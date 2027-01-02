@@ -44,7 +44,7 @@ Read the documents for your layer, and skip the rest until you need them.
 
 - **A unit test sits beside the code it tests,** in its package, in the `_test.go` named after the
   file that declares what the test's name says it tests, as `TestTypes_RegisterTakesNoCoordinate`,
-  of `Types` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's tests split by
+  of `TypeInterner` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's tests split by
   topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside `load.go`. A
   scenario several files of a package decide together goes in a file named for the scenario, as
   `passes/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
@@ -85,8 +85,8 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A copy compiles beside the original.
 - **Code only tests call is test code.** A production function no binary reaches, itself or
   through what calls it, is deleted or moved into the tests it serves: into the test file that
-  calls it, or into the package's `export_test.go` when an external test does, as `compile`'s
-  `Types.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
+  calls it, or into the package's `export_test.go` when an external test does, as
+  `compilerkit`'s `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
   `internal/archtest`'s `apiRoots`, and a package whose production files exist for tests, such as
   `openapitest`, in its `testSupport`.
@@ -312,7 +312,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    responsibility it serves, as a visibility rule's joins `merge`'s `visibility.go`. A construct or
    responsibility no file holds yet starts a file named for it, however small, and a helper goes
    with what it serves, not with its caller. A rule reads a schema from its statement
-   (`compilers/openapi/internal/statement`), not from the parser library's model, and a keyword the
+   (`compilers/openapi/internal/schemaast`), not from the parser library's model, and a keyword the
    statement lacks is added to `specrules`'s rows and filled in the statement's `model.go`, the one
    file that reads the model. Two places outside it still read the model's fields: the load phase,
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
@@ -336,19 +336,19 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    reading for itself:
 
    - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
-     `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
+     `unmodeled.Collector`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
      once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
      conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullanswermemo.go`, which
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `null_memo.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
      `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
      that differs at a case the core writes.
-   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `union_beside_structure.go` lists the
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideRest_EverySpellingLowersAlike` and
@@ -548,15 +548,15 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    production file the rule audits imports. For a package of the OpenAPI compiler,
    `TestLayers_EveryCompilerPackageHasOne` fails for one with no row in `layers`, and
    `TestLayers_NoPackageImportsAboveItsLayer` for an import of a layer above its own.
-3. **Mint IDs and names through the framework.** Intern types through `compile.Types`, derive IDs
+3. **Mint IDs and names through the framework.** Intern types through `compilerkit.TypeInterner`, derive IDs
    and canonical names with `compilers/compilerkit`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
-   `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
+   `ir.IRVersion`. Once the last lowering returns, take the registry from `compilerkit.TypeInterner.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
    `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
    `Base` names, in what a reader of the alias chain takes from it, and a
    `compile/registry-refused` error for each entry the registry refused. Take
-   the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
+   the `*compilerkit.TypeInterner` as a parameter, as `run` does, so a test can drive the refusal no source
    provokes. Name each source in `Document.Sources` with the format it was recognized as and
    `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
    read through `compilers.Options.Reader`.

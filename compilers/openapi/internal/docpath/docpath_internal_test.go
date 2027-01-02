@@ -183,7 +183,7 @@ func (r *linkReader) LocateDirectory(dir string) string {
 	return dir
 }
 
-// TestFileResolver_FileResolverAFileWhereItsDirectoryLies pins where a compile's files
+// TestFileResolver_PlacesAFileWhereItsDirectoryLies pins where a compile's files
 // lie: an absolute path, its dot segments removed, in its directory as the
 // reader places it, asked once a directory, its own name kept; a relative path
 // and every path under a reader placing none, as spelled. One file spelled

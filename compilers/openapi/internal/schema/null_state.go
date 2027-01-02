@@ -59,7 +59,7 @@ type nullAnswerReadings struct {
 	asDeclared, underInference, asLowered nullabilityState
 }
 
-// nullAnswerLookup returns the settled null answers of a schema schemaast.
+// nullAnswerLookup returns the settled null answers of a normalized schema.
 type nullAnswerLookup func(*schemaast.NormalizedSchema) nullAnswerReadings
 
 // nullAnswerReadingsAlike is the reading of what reads the same under both

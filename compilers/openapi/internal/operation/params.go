@@ -335,7 +335,7 @@ func fillParamDetail(serviceContext servicectx.Context, param *ir.Parameter, par
 }
 
 // promoteShadowed reads, for its findings alone, the deprecation and redaction
-// each statement Carried passes over beneath scopes states (promotion.Shadowed),
+// each statement ScopedExtensions passes over beneath scopes states (promotion.Shadowed),
 // so a misfit behind a nearer statement of its key is reported once, at its own
 // key, as the nearest statement's is by schema.PromoteUse.
 func promoteShadowed(serviceContext servicectx.Context, own ir.Unmodeled, scopes ...string) []ir.Diagnostic {

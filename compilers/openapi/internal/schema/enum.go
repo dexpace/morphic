@@ -116,7 +116,7 @@ func finishEnumNode(loweringContext schemactx.Context, site valueSetSite, enum *
 }
 
 // maxValueSetAdmissionJudgments bounds cumulative value-admission judgments per
-// value-set check so adversarial patterns cannot stall schemactx.
+// value-set check so adversarial patterns cannot stall lowering.
 const maxValueSetAdmissionJudgments = 1 << 20
 
 // boundsRefuseEveryMember is the one warning the Enum at nodePointer draws, at

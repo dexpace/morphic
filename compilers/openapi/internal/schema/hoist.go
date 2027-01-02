@@ -53,9 +53,9 @@ func internNode(loweringContext schemactx.Context, types *compilerkit.TypeIntern
 		return typeDef
 	}
 	coordinate := loweringContext.IDs().Coordinate(pointer)
-	if _, minted := loweringContext.IDs().SyntheticID(pointer); minted {
+	if _, minted := loweringContext.IDs().ComposedKey(pointer); minted {
 		// A node minted in place of the position's own claims a minted
-		// namespace (schemactx.WithSyntheticID).
+		// namespace (schemactx.WithComposedKey).
 		built.id = types.InternSynthetic(coordinate, id, buildNode)
 		return built
 	}
@@ -68,9 +68,9 @@ func internNode(loweringContext schemactx.Context, types *compilerkit.TypeIntern
 // inline position is anonymous and carries only the hint its coordinate names
 // it by (schemactx.NameAt), whichever lowering builds it. A node minted in
 // place of the position's own sits at its key, placed and named by the
-// pointer the context gives (schemactx.WithSyntheticID).
+// pointer the context gives (schemactx.WithComposedKey).
 func commonFor(loweringContext schemactx.Context, id ir.TypeID, pointer jsontext.Pointer) ir.TypeCommon {
-	key, placedBy, minted := loweringContext.SyntheticIDAt(pointer)
+	key, placedBy, minted := loweringContext.ComposedKeyAt(pointer)
 	if !minted {
 		key, placedBy = pointer, pointer
 	}

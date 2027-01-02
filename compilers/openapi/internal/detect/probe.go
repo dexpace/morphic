@@ -102,7 +102,7 @@ func documentRoot(doc *yaml.Node) *yaml.Node {
 	return doc.Content[0]
 }
 
-// probeFromMapping reads the probe keys off a root mapping through nodeview,
+// probeFromMapping reads the probe keys off a root mapping through yamltree,
 // the one reading of a mapping the compile's parser gives: through aliases, its
 // `<<` merges expanded as the library expands them, and a key written twice at
 // its last value (docs/parser-library.md#duplicate-key). A second reading

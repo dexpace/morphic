@@ -90,7 +90,7 @@ func TestBuildRecovered_QuotesAPanicOnOneBoundedLine(t *testing.T) {
 
 	require.ErrorIs(t, err, ErrParserPanic)
 	assert.Nil(t, doc)
-	assert.Equal(t, "parser panicked ("+diag.OneLine(errors.New(huge))+"): "+ErrParserPanic.Error(), err.Error())
+	assert.Equal(t, diag.OneLine(errors.New(huge))+": "+ErrParserPanic.Error(), err.Error())
 	assert.NotContains(t, err.Error(), "\n")
 	assert.Less(t, len(err.Error()), len(huge)/4, "the bound cut the value")
 }
@@ -162,7 +162,7 @@ func aliasBomb(depth int) string {
 	return b.String()
 }
 
-// TestUnmarshal_ExpandsAliasesIntoTheModel pins why scan's alias weigher is the
+// TestUnmarshal_ExpandsAliasesIntoTheModel pins why treescan's alias weigher is the
 // defence against a billion-laughs document and not a backstop to one. The
 // decode expands nothing — a node tree holds an alias as a pointer — but the
 // model build follows every alias as though its target were written in place,

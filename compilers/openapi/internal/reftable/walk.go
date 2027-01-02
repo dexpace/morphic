@@ -70,7 +70,7 @@ type finder struct {
 	expansions     []dynamicExpansion
 	landings       map[DocumentPointer]bool
 	// objLandings is each position a reference object's chain lands on that
-	// the grammar reads as no object of its kind (ExternalObjectTarget).
+	// the grammar reads as no object of its kind (RawObjectTarget).
 	objLandings map[objectKey]bool
 	// tupled is each schema the parser's model cannot hold, by the schema
 	// writing it (tupleOf).

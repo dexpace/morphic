@@ -128,8 +128,8 @@ func TestObjectBuild_EndsOnceTheContextIsDoneWhereItWouldOnlySkip(t *testing.T) 
 	root := readAside(t, "openapi: 3.1.0\npaths:\n  /a: {$ref: '#/x-item'}\nx-item: {get: {responses: {'200': {description: ok}}}}\n")
 	table := reftable.Build(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
 		reftable.Config{Self: "spec.yaml"})
-	require.NotEmpty(t, table.ExternalObjectTargets())
-	landing := table.ExternalObjectTargets()[0]
+	require.NotEmpty(t, table.RawObjectTargets())
+	landing := table.RawObjectTargets()[0]
 	objectBuildValue := objectBuild{bd: refmodel.NewBuilder(table), table: table,
 		tried: map[objectSite]bool{{at: landing.At, kind: landing.Kind}: true}}
 	cancelled, cancel := context.WithCancel(t.Context())

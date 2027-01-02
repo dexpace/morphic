@@ -766,7 +766,7 @@ func TestWholeDocumentReaders_DoNotRecurse(t *testing.T) {
 
 // packagesTaking returns, sorted and repo-relative, the directories under
 // compilers whose production files declare a function with a parameter
-// spelled as one of typs, such as "lowering.Ctx".
+// spelled as one of typs, such as "schemactx.Context".
 func packagesTaking(t *testing.T, typs ...string) []string {
 	t.Helper()
 	root := irtest.RepoRoot(t)
@@ -794,7 +794,7 @@ func packagesTaking(t *testing.T, typs ...string) []string {
 }
 
 // declaresParam reports whether f declares a function with a parameter
-// spelled as one of typs: "lowering.Ctx" and "service.Ctx" are the schema
+// spelled as one of typs: "schemactx.Context" and "servicectx.Context" are the schema
 // and the service lowerings' contexts taken by value, which is what every
 // lowering in this compiler is.
 func declaresParam(f *ast.File, typs []string) bool {

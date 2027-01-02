@@ -19,7 +19,7 @@ import (
 // anything beside some keywords asks it, so they agree.
 func keySaysNothing(schema *schemaast.Schema, key schemaast.Key) bool {
 	return slices.Contains(noteKeywords, key.Name) || strings.HasPrefix(key.Name, "x-") ||
-		specrules.ParamKeyOf(key.Name) == specrules.SlotResource || unmodeled.WritesKeywordLeftOut(schema, key.Name)
+		specrules.SlotOf(key.Name) == specrules.SlotResource || unmodeled.WritesKeywordLeftOut(schema, key.Name)
 }
 
 // hasKey reports whether schema writes key and it is read: a null is the

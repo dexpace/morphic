@@ -116,7 +116,7 @@ func TestReadDialects_GovernsWhatEachRootHoldsAndWarnsOfWhatItCannotRead(t *test
 			unread = append(unread, ir.Provenance{Source: diagnostic.Provenance.Source, Pointer: diagnostic.Provenance.Pointer})
 		}
 	}
-	other, ok := doc.ExternalDocs.Named("/r/o.yaml")
+	other, ok := doc.ExternalDocuments.Named("/r/o.yaml")
 	require.True(t, ok)
 	assert.ElementsMatch(t, []ir.Provenance{
 		{Source: 0, Pointer: "/jsonSchemaDialect"},
@@ -222,7 +222,7 @@ func TestReadDialects_WarnsOfADocumentReadUnderTwoNamesOnce(t *testing.T) {
 	)}, Options{Reader: customServed{}})
 	require.NoError(t, err)
 	require.Equal(t, 2, doc.Bindings.Table().DocumentCount(), "the binder reads one name")
-	require.Len(t, doc.ExternalDocs.List(), 1, "sanity: of one document")
+	require.Len(t, doc.ExternalDocuments.List(), 1, "sanity: of one document")
 	var unread []ir.Diagnostic
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.UnsupportedSchemaDialect {
@@ -298,7 +298,7 @@ func TestLoad_TheSourceSharesItsRowsWithADocumentOfItsMinor(t *testing.T) {
 		"  schemas:\n    A: {$ref: 'same.yaml#/components/schemas/S'}\n    B: {$ref: 'other.yaml#/components/schemas/S'}\n",
 		Options{})
 	rows := map[string]RuleSet{}
-	for _, other := range doc.ExternalDocs.List() {
+	for _, other := range doc.ExternalDocuments.List() {
 		rows[other.Label] = other.RuleSet
 	}
 	require.Len(t, rows, 2, "both documents are read")
@@ -325,7 +325,7 @@ func TestLoad_TheSourcesRowsAreThoseOfItsJSONSchemaDialect(t *testing.T) {
 		"components:\n  schemas:\n    A: {$ref: 'named.yaml#/components/schemas/S'}\n"+
 		"    B: {$ref: 'none.yaml#/components/schemas/S'}\n", Options{})
 	rows := map[string]RuleSet{}
-	for _, other := range doc.ExternalDocs.List() {
+	for _, other := range doc.ExternalDocuments.List() {
 		rows[other.Label] = other.RuleSet
 	}
 	require.Len(t, rows, 2, "both documents are read")

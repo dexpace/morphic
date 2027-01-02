@@ -299,7 +299,7 @@ components:
 // a schema's xml, discriminator and externalDocs objects, and of the
 // discriminator an allOf entry writes for its union, distributed over a body or
 // alone at the position, to every key their models name no field for, as
-// annotation.TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable
+// unmodeled.TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable
 // holds the schema's own: one merged in through `<<` from past
 // yamltree.MergeDepthLimit, which the compiler reads no pair for, is reported
 // unreachable rather than dropped in silence.

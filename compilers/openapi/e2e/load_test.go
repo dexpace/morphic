@@ -38,6 +38,31 @@ import (
 // FuzzCycleDetector found it; the same bytes are committed as a corpus entry.
 const parserPanicSpec = "openapi: 3.0\ncomponents:\n responses:\n  000: {$ref: '#/B'}\nB: {$ref}"
 
+// TestCompile_AnUnreadableSourceIsADiagnostic pins that both failures to read a
+// source, bytes that will not decode and a parser fault building what did, are
+// one diagnostic about the source and no Go error, which the CLI reads as a
+// misuse of itself.
+func TestCompile_AnUnreadableSourceIsADiagnostic(t *testing.T) {
+	t.Parallel()
+	for name, source := range map[string]string{
+		"undecodable bytes": "\tnot: yaml\n",
+		"parser panic":      " ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			doc, diags, err := openapi.New().Compile(t.Context(),
+				[]compilers.Source{{Path: "unreadable.yaml", Data: []byte(source)}}, compilers.Options{})
+
+			require.NoError(t, err, "a source that cannot be read is a spec problem, not a Go error")
+			assert.Nil(t, doc)
+			require.Len(t, diags, 1)
+			assert.Equal(t, diag.ParseError, diags[0].Code)
+			assert.Equal(t, ir.SeverityError, diags[0].Severity)
+		})
+	}
+}
+
 // TestCompile_AParserPanicIsADiagnostic is the end-to-end half: what a
 // reference reaches that the parser would fault building, a Reference Object
 // whose $ref is null, is judged before it is built and set aside for the
@@ -50,7 +75,7 @@ func TestCompile_AParserPanicIsADiagnostic(t *testing.T) {
 		compilers.Options{})
 	require.NoError(t, err, "a malformed spec is a spec problem, not a Go error")
 	assert.NotNil(t, doc)
-	assert.Zero(t, countCode(diags, diag.Validation, "/components/responses/000"), "no build failed: %+v", diags)
+	assert.Zero(t, countCode(diags, diag.Validation+"/unreadable-object", "/components/responses/000"), "no build failed: %+v", diags)
 	assert.Equal(t, 1, countCode(diags, diag.Validation+"/type-mismatch", "/B/$ref"), "%+v", diags)
 }
 

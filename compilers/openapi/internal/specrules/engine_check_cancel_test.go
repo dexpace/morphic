@@ -198,7 +198,7 @@ func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 
 // TestCheck_InvokesNoCallbackOnceRefused sweeps every callback field Options
 // declares (verified by reflection) across Check and CheckPending — maps,
-// lists, references, rules, deferred schemas (Later), and skipped objects
+// lists, references, rules, deferred schemas (OnDeferredSchema), and skipped objects
 // (Skip returning false or true) — refusing each ask from the first
 // (pre-cancelled, Left: 0) onward, and requires no callback to fire once the
 // context has refused (nor on Left: 0 at all).
@@ -249,7 +249,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Seen on map entries",
+			name:     "OnObjectVisited on map entries",
 			callback: "OnObjectVisited",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -259,7 +259,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Judged on shared map entries",
+			name:     "OnValueValidated on shared map entries",
 			callback: "OnValueValidated",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -280,7 +280,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "RootRows on nested schemas",
+			name:     "SchemaRulesAtRoot on nested schemas",
 			callback: "SchemaRulesAtRoot",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -490,7 +490,7 @@ func TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames(t *testing.T) {
 }
 
 // TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames pins that once a
-// check crosses its work budget, Options.Later is neither invoked on remaining
+// check crosses its work budget, Options.OnDeferredSchema is neither invoked on remaining
 // schemas nor bypasses the stopped guard when the context cancels afterwards,
 // while open-frame findings still report.
 func TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames(t *testing.T) {
@@ -521,7 +521,7 @@ components:
 	})
 	assert.Equal(t, 8, ctx.Calls, "no context ask after BudgetExceeded")
 	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded")
-	assert.Zero(t, laterCalls, "Options.Later must not run once the walk stopped at its budget")
+	assert.Zero(t, laterCalls, "Options.OnDeferredSchema must not run once the walk stopped at its budget")
 	assert.Len(t, diagnostics, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
 }
 

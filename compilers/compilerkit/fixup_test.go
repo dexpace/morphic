@@ -169,7 +169,7 @@ func TestTypes_FinishReportsEveryRefusalWithTheRegistry(t *testing.T) {
 	assert.Contains(t, again[0].Message, "defer rejected", "a deferral after finishing is refused, and a later Finish says so")
 }
 
-// TestTypes_SettleStopsBetweenSettlementsOnCancellation pins that Settle
+// TestTypes_SettleStopsBetweenSettlementsOnCancellation pins that RunFixups
 // honours ctx as the walks do: once it is done, no further settlement is
 // taken, and what the ones before it reported is returned.
 func TestTypes_SettleStopsBetweenSettlementsOnCancellation(t *testing.T) {
@@ -195,7 +195,7 @@ func TestTypes_SettleStopsBetweenSettlementsOnCancellation(t *testing.T) {
 	assert.Empty(t, types.Violations(), "a stop is the caller's to act on, not a breach")
 }
 
-// TestTypes_SettleStopsBeforeRewriteCheckOnCancellation pins that Settle asks
+// TestTypes_SettleStopsBeforeRewriteCheckOnCancellation pins that RunFixups asks
 // ctx again after the last settlement returns, skipping the rewrite digest
 // check and returning what the settlements already reported.
 func TestTypes_SettleStopsBeforeRewriteCheckOnCancellation(t *testing.T) {
@@ -246,7 +246,7 @@ func TestTypes_SettleStopsBeforeInitialDigestOnCancellation(t *testing.T) {
 	assert.Empty(t, registries[0].Violations())
 }
 
-// TestTypes_SettleAllocatesNothingAfterCancellation cancels Settle at every
+// TestTypes_SettleAllocatesNothingAfterCancellation cancels RunFixups at every
 // ctx ask — before initial alias digesting, before each settlement, and before
 // the final rewrite check — and pins that none allocates after refusal. It
 // does not run in parallel, since MostAllocatedAfterRefusal pauses GC.
@@ -281,7 +281,7 @@ func TestTypes_SettleWithNothingDeferredReturnsNothing(t *testing.T) {
 
 // TestTypes_DeferRefusesWhatSettleWouldNeverTake pins the two settlements Defer
 // and QueueFixupFirst refuse rather than drop: one queued
-// after Settle ran, which no later Settle is promised to take, and a nil one,
+// after RunFixups ran, which no later RunFixups is promised to take, and a nil one,
 // which cannot be taken.
 func TestTypes_DeferRefusesWhatSettleWouldNeverTake(t *testing.T) {
 	t.Parallel()
@@ -383,7 +383,7 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 }
 
 // TestTypes_SettlementThatAddsOrRemovesANodeIsRefused pins the writes a
-// settlement may not make. Nothing lowers after Settle, so a node written past
+// settlement may not make. Nothing lowers after RunFixups, so a node written past
 // Register is one no lowering produced, and a removed one leaves its references
 // dangling. Either is reported as a breach, and left in place.
 func TestTypes_SettlementThatAddsOrRemovesANodeIsRefused(t *testing.T) {

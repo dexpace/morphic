@@ -1143,7 +1143,7 @@ paths:
 	var placed []string
 	for _, diagnostic := range diags {
 		if strings.HasPrefix(diagnostic.Code, diag.Validation+"/") {
-			other, ok := doc.ExternalDocs.At(diagnostic.Provenance.Source)
+			other, ok := doc.ExternalDocuments.At(diagnostic.Provenance.Source)
 			require.True(t, ok, "placed in a document read beside the source: %+v", diagnostic)
 			placed = append(placed, fmt.Sprintf("%s#%s %d:%d", other.Label, diagnostic.Provenance.Pointer,
 				diagnostic.Provenance.Position.Line, diagnostic.Provenance.Position.Column))
@@ -1167,7 +1167,7 @@ paths:
 	require.Len(t, failed, 1, "%+v", diags)
 	assert.Equal(t, `unresolved $ref "sub/ext2.yaml#/components/responses/Scalar": it names a position that holds `+
 		"no response", failed[0].Message)
-	broken, ok := doc.ExternalDocs.At(failed[0].Provenance.Source)
+	broken, ok := doc.ExternalDocuments.At(failed[0].Provenance.Source)
 	require.True(t, ok)
 	assert.Equal(t, "ext.yaml", broken.Label)
 	assert.Equal(t, jsontext.Pointer("/components/responses/Broken"), failed[0].Provenance.Pointer,
@@ -1217,8 +1217,8 @@ paths:
 				"1 /components/parameters/Bad 3:11",
 				"1 /components/parameters/Bad/in 3:31",
 			}, placed, "%+v", diags)
-			require.Len(t, doc.ExternalDocs.List(), 1, "one file, one entry")
-			assert.Equal(t, "ext.yaml", doc.ExternalDocs.List()[0].Label)
+			require.Len(t, doc.ExternalDocuments.List(), 1, "one file, one entry")
+			assert.Equal(t, "ext.yaml", doc.ExternalDocuments.List()[0].Label)
 		})
 	}
 }

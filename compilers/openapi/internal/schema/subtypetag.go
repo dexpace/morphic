@@ -42,7 +42,7 @@ type subtypeTagReading struct {
 	name            string           // the component name the discriminator routes it by
 }
 
-// Settle reads the strings the subtype admits for its tag and, where they rule
+// Apply reads the strings the subtype admits for its tag and, where they rule
 // its name out, tags it by the one it admits, or by none where it admits
 // several or none, as no one tag then routes to it. Either is marked and
 // reported.

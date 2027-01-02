@@ -556,7 +556,7 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 // mergeBoundOrderSpec writes one document whose resource boundary is reachable
 // only through a YAML merge chain, with the two schemas that walk it declared
 // in the given order. P's chain is 51 hops and expands whole; Q's rides on P's
-// tail for 72, past nodeview's MergeDepthLimit of 64.
+// tail for 72, past yamltree's MergeDepthLimit of 64.
 func mergeBoundOrderSpec(pFirst bool) string {
 	var builder strings.Builder
 	builder.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")

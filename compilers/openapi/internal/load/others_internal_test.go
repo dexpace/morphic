@@ -60,7 +60,7 @@ func TestOthers_NamesADocumentByEverySpellingItIsReadUnder(t *testing.T) {
 	t.Parallel()
 	doc, codes := loadReferencing(t, "http://h/a b.yaml#/X")
 	require.Equal(t, []string{diag.Validation + "/invalid-format"}, codes)
-	others := doc.ExternalDocs.List()
+	others := doc.ExternalDocuments.List()
 	require.Len(t, others, 1)
 	ext := others[0]
 	assert.Equal(t, 1, ext.Index, "the first entry after the source")
@@ -74,17 +74,17 @@ func TestOthers_NamesADocumentByEverySpellingItIsReadUnder(t *testing.T) {
 		"http://h/c.yaml":     false,
 		"http://h/%zz":        false,
 	} {
-		got, ok := doc.ExternalDocs.Named(name)
+		got, ok := doc.ExternalDocuments.Named(name)
 		assert.Equal(t, want, ok, name)
 		if want {
 			assert.Equal(t, ext, got, name)
 		}
 	}
 	for index, want := range map[int]bool{0: false, 1: true, 2: false} {
-		_, ok := doc.ExternalDocs.At(index)
+		_, ok := doc.ExternalDocuments.At(index)
 		assert.Equal(t, want, ok, "index %d", index)
 	}
-	_, ok := ExternalDocs{}.At(1)
+	_, ok := ExternalDocuments{}.At(1)
 	assert.False(t, ok, "an empty list holds no index")
 }
 

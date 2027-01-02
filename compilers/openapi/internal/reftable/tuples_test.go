@@ -18,7 +18,7 @@ import (
 func landingsAt(t *testing.T, table *reftable.ReferenceTargetTable) map[jsontext.Pointer]jsontext.Pointer {
 	t.Helper()
 	out := map[jsontext.Pointer]jsontext.Pointer{}
-	for _, landing := range table.ExternalSchemaTargets() {
+	for _, landing := range table.RawSchemaTargets() {
 		if landing.At.Doc == reftable.Source {
 			out[landing.At.Pointer] = landing.Site.Pointer
 			assert.True(t, landing.Reached, "%s is reached", landing.At.Pointer)

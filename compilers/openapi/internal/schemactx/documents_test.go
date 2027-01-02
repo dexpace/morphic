@@ -75,7 +75,7 @@ func extDoc(t *testing.T, loweringContext schemactx.Context) reftable.DocID {
 func TestInDocument_PlacesWhatAnotherDocumentDeclares(t *testing.T) {
 	t.Parallel()
 	loweringContext, doc := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
-	others := doc.ExternalDocs.List()
+	others := doc.ExternalDocuments.List()
 	require.Len(t, others, 1)
 	assert.Equal(t, 1, others[0].Index)
 	assert.Equal(t, "ext.yaml", others[0].Label)
@@ -86,21 +86,21 @@ func TestInDocument_PlacesWhatAnotherDocumentDeclares(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, ids.ForDocument("ext.yaml"), there.IDs())
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/X"}, there.Place().At("/X"))
-	assert.True(t, there.RefScope().IsExternalDoc)
-	assert.Equal(t, loweringContext.Bindings().Table().Document(id).Name, there.RefScope().CurrentDocURI)
+	assert.True(t, there.RefScope().IsExternalDocument)
+	assert.Equal(t, loweringContext.Bindings().Table().Document(id).Name, there.RefScope().ExternalDocumentName)
 
 	back, ok := schemactx.InDocument(there, reftable.Source)
 	require.True(t, ok)
 	assert.Equal(t, ids.DocNamespace{}, back.IDs())
 	assert.Equal(t, ir.Provenance{Pointer: "/X"}, back.Place().At("/X"))
-	assert.False(t, back.RefScope().IsExternalDoc)
-	assert.Empty(t, back.RefScope().CurrentDocURI)
+	assert.False(t, back.RefScope().IsExternalDocument)
+	assert.Empty(t, back.RefScope().ExternalDocumentName)
 	assert.Equal(t, there.DocPointer("/X").Pointer, back.DocPointer("/X").Pointer)
 	assert.Equal(t, reftable.Source, back.DocPointer("/X").Doc)
 	assert.Equal(t, id, there.DocPointer("/X").Doc)
 
 	none := *doc
-	none.ExternalDocs = load.ExternalDocs{}
+	none.ExternalDocuments = load.ExternalDocuments{}
 	unread := servicectx.New(0, &none, servicectx.Policy{})
 	same, ok := schemactx.InDocument(unread.Context, id)
 	assert.False(t, ok, "a document the compile did not list")
@@ -116,18 +116,18 @@ func TestMinting_MintsOnePositionUntilAnotherDocumentIsEntered(t *testing.T) {
 	t.Parallel()
 	loweringContext, _ := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
 	const at, key, from = "/components/schemas/A", "/components/schemas/A/oneOf/-/0", "/components/schemas/A/oneOf/0"
-	minting := schemactx.WithSyntheticID(loweringContext, at, key, from)
+	minting := schemactx.WithComposedKey(loweringContext, at, key, from)
 	assert.Equal(t, ids.DocNamespace{}.ComposedType(key), minting.IDs().ForPointer(at))
-	mintedKey, mintedFrom, minted := minting.SyntheticIDAt(at)
+	mintedKey, mintedFrom, minted := minting.ComposedKeyAt(at)
 	require.True(t, minted)
 	assert.Equal(t, [2]jsontext.Pointer{key, from}, [2]jsontext.Pointer{mintedKey, mintedFrom})
-	_, _, minted = minting.SyntheticIDAt(from)
+	_, _, minted = minting.ComposedKeyAt(from)
 	assert.False(t, minted, "the pointer placing the node is no position minted in place")
-	_, _, minted = loweringContext.SyntheticIDAt(at)
+	_, _, minted = loweringContext.ComposedKeyAt(at)
 	assert.False(t, minted, "the context minting was made from mints nothing")
 	back, ok := schemactx.InDocument(minting, reftable.Source)
 	require.True(t, ok)
-	_, _, minted = back.SyntheticIDAt(at)
+	_, _, minted = back.ComposedKeyAt(at)
 	assert.False(t, minted, "entering a document mints nothing")
 	assert.Empty(t, cmp.Diff(ids.DocNamespace{}, back.IDs(), cmp.AllowUnexported(ids.DocNamespace{})), "IDs (-want +got)")
 }
@@ -214,7 +214,7 @@ func TestRules_AtReadsTheDialectOfWhereASchemaIs(t *testing.T) {
 
 // TestNew_ReadsTheSourcesRowsFromTheLoad pins where a context over a loaded
 // document gets the source's rows: the load phase's own
-// (load.Document.Rows), held by identity, not rows the context
+// (load.Document.RuleSet), held by identity, not rows the context
 // derives again from the rule table.
 func TestNew_ReadsTheSourcesRowsFromTheLoad(t *testing.T) {
 	t.Parallel()

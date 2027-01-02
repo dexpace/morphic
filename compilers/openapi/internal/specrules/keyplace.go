@@ -22,7 +22,7 @@ type keyPlacer struct {
 	w       *walker
 	mapping *yaml.Node
 	// shared holds each key the mapping writes itself whose last copy another
-	// place may read, read on the first key placed: n keys placed cost one treescan.
+	// place may read, read on the first key placed: n keys placed cost one scan.
 	shared  map[string]*yaml.Node
 	scanned bool
 }

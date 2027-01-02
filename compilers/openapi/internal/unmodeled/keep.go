@@ -132,7 +132,7 @@ func ExtensionDropCause(schema *schemaast.Schema, keyword string) (string, bool)
 // pointer, the schema that wrote it. What KeepSchemaKeyword keeps nothing
 // of, it announces nothing of, reporting whether the entry was written. A
 // validation-only entry combining several keywords has no such node and is not
-// kept here but by Read, which attributes it by the keywords it holds
+// kept here but by annotation.Read, which attributes it by the keywords it holds
 // (GitHub #534).
 func KeepValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	pointer jsontext.Pointer, doc provenance.DocLocator,
@@ -152,7 +152,7 @@ func KeepValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *schemaast.Schema
 // leaves no trace at all, which is a losslessness failure rather than a
 // compromise (GitHub #144).
 //
-// The vendor-extension reader (ExtensionsFrom) reports the same conversion
+// The vendor-extension reader (annotation.ExtensionsFrom) reports the same conversion
 // failure as a warning and is deliberately left alone: it already branches on the
 // error and never says it kept anything, so it is not the defect this
 // code exists for.

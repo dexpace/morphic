@@ -125,7 +125,7 @@ func jsonOf(t *testing.T, doc *ir.Document) string {
 	return encodedWithoutSourcesOrFindings(t, doc)
 }
 
-// containsJSON reports whether doc's encoding holds refuri.
+// containsJSON reports whether doc's encoding holds fragment.
 func containsJSON(t *testing.T, doc *ir.Document, fragment string) bool {
 	t.Helper()
 	return strings.Contains(jsonOf(t, doc), fragment)

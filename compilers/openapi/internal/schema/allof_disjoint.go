@@ -201,7 +201,7 @@ func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 // one (docs/compilers/openapi.md#allof-disjoint-conjuncts), a null every
 // conjunct may admit among them. A read cut short decides nothing. A conjunct
 // admitting nothing whose schema reports it where it is written leaves the
-// report to it, but at the bottom, schema's own schemactx. One conjunct
+// report to it, but at the bottom, schema's own lowering. One conjunct
 // contradicts nothing, so a lone `type: "null"` beside what takes its null
 // away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext schemactx.Context, schema *schemaast.Schema, atoms []conjunctAtom) []string {

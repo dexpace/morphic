@@ -8,7 +8,7 @@
 // Memory holds from it and the rest through a fallback reader. Each implements
 // compilers.DocumentReader.
 //
-// Default judges each address an http(s) read dials against the request's Reach
+// Default judges each address an http(s) read dials against the request's MaxAddressSpace
 // where it is dialled, redirects included, and states the space of the address
 // that answered (compilers.DocumentRead).
 package docloader

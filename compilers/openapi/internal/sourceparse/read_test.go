@@ -163,7 +163,7 @@ func TestRead_AnAliasIsCountedAsItself(t *testing.T) {
 	assert.Equal(t, 9, doc.Nodes)
 }
 
-// TestRead_ATailIsWhatTheStreamHoldsPastItsFirstDocument pins what Rest says of
+// TestRead_ATailIsWhatTheStreamHoldsPastItsFirstDocument pins what Trailing says of
 // a stream: how many documents past the first hold content, where the first
 // begins, and the three ways counting can end.
 func TestRead_ATailIsWhatTheStreamHoldsPastItsFirstDocument(t *testing.T) {

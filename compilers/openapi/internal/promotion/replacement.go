@@ -13,7 +13,7 @@ import (
 // Replacements reads from own the names its node's replacements go by
 // (TargetDeprecationReplacedBy), with the provenance of the key stating them,
 // where a name that names nothing is reported. A string is one name and a list
-// of strings several; another value is a extValueInvalid, reported as every target
+// of strings several; another value is an extValueInvalid, reported as every target
 // reports one. Nothing is read from a referent: a replacement names an entity
 // of its own node's class, which a carrier and the type it uses are not.
 func (p Promoter) Replacements(own ir.Unmodeled) ([]string, ir.Provenance, []ir.Diagnostic) {

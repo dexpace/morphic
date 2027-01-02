@@ -19,7 +19,7 @@ import (
 // classifyRows is every way a scalar is written that classification turns on:
 // tag × style × spelling. Each row is parsed from its YAML spelling, so the tag
 // and style are the ones a parse gives, and names the kind and value it reads
-// as, or that it is refused. annotation's renderer agreement test reads the
+// as, or that it is refused. unmodeled's renderer agreement test reads the
 // same rows through both renderers.
 var classifyRows = []struct {
 	name, src string

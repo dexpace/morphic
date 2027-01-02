@@ -28,7 +28,7 @@ import (
 // interns its content once at its declaration, not once per mount site, under
 // the component's name rather than the operationId hint (issue #107). A body
 // $ref'd from another operation has no component name, so it is named for the
-// operation declaring it, never this mount's (lowering.NameAt, GitHub #433).
+// operation declaring it, never this mount's (schemactx.NameAt, GitHub #433).
 func lowerRequestBody(serviceContext servicectx.Context, loweringState operationLoweringState, operation *ir.Operation, hb *ir.HTTPBinding, src *soa.Operation, operationDeclPtr jsontext.Pointer) []ir.Diagnostic {
 	usePtr := jsonpointer.Append(operationDeclPtr, "requestBody")
 	rb, dc, bodyPtr := servicectx.ResolveObjectRef[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr)

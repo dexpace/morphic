@@ -20,11 +20,11 @@ import (
 
 // Merger is what folding the declarations of one field reads besides them, as
 // values, so a test drives a fold with a map and a stub walk rather than a
-// document. ModelPropertyDeclarations.Settle runs it once every node exists.
+// document. ModelPropertyDeclarations.Reconcile runs it once every node exists.
 type Merger struct {
-	// Walk is the walk that declared the field.
+	// Context is the walk that declared the field.
 	Context FieldDeclarationContext
-	// Reg is the registry every lowering left. The judgment compares what two
+	// Registry is the registry every lowering left. The judgment compares what two
 	// references point at there, not the references themselves.
 	Registry ir.TypeRegistry
 	// AliasChainMemos holds merge's answers about the run's alias
@@ -57,7 +57,7 @@ type Merger struct {
 // FieldDeclarationContext is what a fold asks of the walk that declared the
 // field.
 type FieldDeclarationContext interface {
-	// Mint registers node, which represents the declarations of the field
+	// SynthesizeType registers node, which represents the declarations of the field
 	// pointer names (fieldSpan), or what their types hold at a position below
 	// it, and returns its ID, filling what in node's TypeCommon names and
 	// places it and an enum's member IDs. The fold reads what it mints, so it
@@ -99,7 +99,7 @@ type FieldDeclarationContext interface {
 	// external link and deprecation, at the same place, or for one an alias
 	// says, anywhere on the chain.
 	CompareTypeAnnotations(kept, other ir.TypeID) AnnotationCarriage
-	// Admits reports what the schema written at a node's provenance, read in
+	// InstanceTypeAcceptance reports what the schema written at a node's provenance, read in
 	// its own document and dialect, admits of the instances of kind: every
 	// one, as `properties` alone admits a string
 	// (docs/compilers/openapi.md#allof-redeclared-property); none, as `not`

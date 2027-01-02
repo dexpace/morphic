@@ -18,13 +18,15 @@ const (
 	// Validation reports a document breaking a rule of the OpenAPI Specification
 	// at its declared minor, which the load phase's rule table finds; it is
 	// suffixed with the finding's class (e.g.
-	// "openapi/validation/required-field").
+	// "openapi/validation/required-field"). The load phase reports two classes
+	// of its own: "unreadable-object", what the parser cannot build, and
+	// "walk-failed", an error its walk returned.
 	Validation = "openapi/validation"
 	// UnsupportedVersion reports an OpenAPI version the compiler cannot lower.
 	UnsupportedVersion = "openapi/unsupported-version"
 	// UnresolvedRef reports a $ref, a schema's or a reference object's, whose
 	// own hop resolves to nothing, at the $ref, in whichever document writes
-	// it, with why (reftable.Hop.Why); a $ref whose chain ends on it reports
+	// it, with why (reftable.Hop.FailureReason); a $ref whose chain ends on it reports
 	// nothing of its own (docs/compilers/openapi.md#references). The lowering
 	// reports a $ref it cannot follow at its position too, kept only where the
 	// load phase reported none there (openapi.withoutRereported), once however
@@ -49,11 +51,11 @@ const (
 	// the validator finds is: nothing is lost, and the rest of the document
 	// remains.
 	InvalidLink = "openapi/invalid-link"
-	// UnmodeledLinkExpression reports a link, at the link, that reads a value no
+	// UnmodeledLink reports a link, at the link, that reads a value no
 	// ir.LinkValue spells, such as an operation of another document or a member
 	// reached through an array index, and is kept verbatim. An info: the
 	// document is sound, and the IR has no field for what it says.
-	UnmodeledLinkExpression = "openapi/unmodeled-link-expression"
+	UnmodeledLink = "openapi/unmodeled-link"
 	// CyclicRef reports a degenerate cycle. A recursive YAML anchor is refused
 	// before the parser library overflows its stack on it
 	// (docs/parser-library.md#alias-cycle). A loop of schema $refs that never
@@ -304,7 +306,7 @@ const (
 	// response can carry is seldom what the document set out to say.
 	DisjointVisibility = "openapi/disjoint-visibility"
 	// AliasAmplification reports a document whose YAML aliases expand it past a
-	// fixed multiple of its own size (scan's maxAliasAmplification, with a floor
+	// fixed multiple of its own size (treescan's maxAliasAmplification, with a floor
 	// for small documents) — a billion-laughs shape that would exhaust memory
 	// inside soa.Unmarshal (docs/parser-library.md#alias-expansion, GitHub #27).
 	// A positive, measured finding, unlike CycleScanFailed, it refuses the
@@ -318,7 +320,7 @@ const (
 	AliasAmplification = "openapi/alias-amplification"
 	// PointerAmplification reports a document whose nodes' JSON pointers, the
 	// keys and indexes on the way to each, total past a fixed multiple of the
-	// bytes it writes (scan's maxPointerAmplification, with a floor for small
+	// bytes it writes (treescan's maxPointerAmplification, with a floor for small
 	// documents). A compile spells a pointer for every node of the model it
 	// reads, and the IR's IDs embed them, so long keys nested deep cost gigabytes
 	// inside every other bound (GitHub #931). It refuses the document before the
@@ -424,7 +426,7 @@ const (
 	// UnloweredConstruct reports a construct malformed or contradictory, so not
 	// lowered as written: a consumer gets the IR without it. A default no
 	// ir.Value holds is reported once, where it is written, and every carrier
-	// reading it takes none (schema.Use.Default).
+	// reading it takes none (schema.UseSite.Default).
 	UnloweredConstruct = "openapi/unlowered-construct"
 	// UnpreservableConstruct reports a construct that reached the IR in no form at
 	// all: the compiler had no field to model it and its source node could not be
@@ -464,7 +466,7 @@ const (
 	// UnpromotedExtension reports a promotion key whose value states nothing
 	// usable, saying why, at the key: a key a target reads that states nothing
 	// the target can fill on its node, or states it where the node has nothing
-	// to fill, as a stream's terminator or the input selecting it (stream) and
+	// to fill, as a stream's terminator or the input selecting it (streamext) and
 	// a choice among parameters (paramchoice)
 	// (docs/compilers/openapi.md#extension-promotion), and a pagination key
 	// written true where neither its path item nor the document's root states
@@ -523,7 +525,7 @@ const (
 	// The carriers holding more than one object's entries are where two constructs
 	// can spell one entry: a parameter's own keys and the keywords its schema had
 	// no home for share one unscoped namespace on ir.Parameter. Copying a path
-	// item's entries onto an operation is guarded too (annotation.CopyEntriesInto),
+	// item's entries onto an operation is guarded too (unmodeled.CopyEntriesInto),
 	// refusing a key on that operation alone. Warning rather than error because
 	// the document is otherwise lowered whole, and the entry that did survive is
 	// in it.
@@ -576,7 +578,7 @@ const (
 	// templating rules, those of 3.2.0 §4.8.2 read at every version: no leading
 	// "/", a character a path admits only percent-encoded, a brace outside a
 	// template expression, an expression used twice, an empty segment, a query
-	// or a refuri. One warning per key names each, at the key's path item.
+	// or a fragment. One warning per key names each, at the key's path item.
 	//
 	// Warning, as InvalidStatusKey is: the key is used as written, but for a
 	// fragment, which the URI template leaves out and each operation's binding
@@ -624,7 +626,7 @@ const (
 	// InferredHTTPDate reports a response header or a header parameter the
 	// HTTP-date policy writes and reads as an HTTP-date, a field an RFC defines
 	// so whose schema declares a date-time, whose text format spells as RFC
-	// 3339's, at the header or the parameter (convention). The node is marked
+	// 3339's, at the header or the parameter (httpconventions). The node is marked
 	// Inferred (docs/compilers/openapi.md#http-date-inference).
 	// Info, as InferredDiscriminator is: the reading departs from what the
 	// format says, and the mark keeps what the document declared.

@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// judgment is what a check told its Judged and Referenced hooks.
+// judgment is what a check told its OnValueValidated and Referenced hooks.
 type judgment struct {
 	refused, accepted []*yaml.Node
 	referenced        map[specrules.Kind][]*yaml.Node

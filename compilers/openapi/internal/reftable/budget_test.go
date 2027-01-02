@@ -316,7 +316,7 @@ func TestBind_CountsWorkLinearInTheDocument(t *testing.T) {
 	}
 }
 
-// TestTable_SaysWhyARefWentUnread pins Unread: none for a table that read
+// TestTable_SaysWhyARefWentUnread pins IncompleteReason: none for a table that read
 // everything, the budget for one it stopped, and the merge bound for one a
 // merge past it hid a $ref from, whose site is missing while the shallow
 // merge's is read, whatever documents it read after the source.
@@ -495,7 +495,7 @@ func TestBind_AnswersAlikeInEitherOrder(t *testing.T) {
 	forward, backward := build(lines), build(reversed)
 	assert.Equal(t, forward.SchemaRefs(), backward.SchemaRefs())
 	assert.Equal(t, forward.Loops(), backward.Loops())
-	assert.Equal(t, forward.ExternalSchemaTargets(), backward.ExternalSchemaTargets())
+	assert.Equal(t, forward.RawSchemaTargets(), backward.RawSchemaTargets())
 	disc := documentPointerAt("/components/schemas/P/discriminator")
 	for _, v := range []string{"#/x-lib/C", "#/components/schemas/M"} {
 		mapping, _ := forward.Mapping(disc, v)
@@ -560,7 +560,7 @@ func TestBind_TablesNothingOnceTheContextIsDone(t *testing.T) {
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
 	full := reftable.Build(whole, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
 	require.NotEmpty(t, full.SchemaRefs())
-	require.NotEmpty(t, full.ExternalSchemaTargets())
+	require.NotEmpty(t, full.RawSchemaTargets())
 
 	for left := range whole.Calls {
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
@@ -569,7 +569,7 @@ func TestBind_TablesNothingOnceTheContextIsDone(t *testing.T) {
 
 		require.True(t, ctx.Refused(), "ask %d of %d refused", left+1, whole.Calls)
 		assert.Empty(t, table.SchemaRefs(), "ask %d", left+1)
-		assert.Empty(t, table.ExternalSchemaTargets(), "ask %d", left+1)
+		assert.Empty(t, table.RawSchemaTargets(), "ask %d", left+1)
 		assert.Zero(t, table.DocumentCount(), "ask %d", left+1)
 		assert.False(t, table.Exhausted(), "ask %d: a stop is no budget crossed", left+1)
 	}

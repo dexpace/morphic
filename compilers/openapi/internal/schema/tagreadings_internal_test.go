@@ -499,7 +499,7 @@ func TestModelFields_ReportsAFoldFollowingAStoredReading(t *testing.T) {
 }
 
 // TestTagSetMemo_ReadAModelAsTheMapItSwapsFor pins what lets a reading stored
-// before a settlement swaps a model for its map (modelRouteSettlement.Settle)
+// before a settlement swaps a model for its map (modelRouteSettlement.Apply)
 // answer as one taken after: a model holding only a catch-all, of a pinned
 // type, admits any value at a property, as a variant or a conjunct, and any
 // string as a value, as its map does.

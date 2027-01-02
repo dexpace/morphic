@@ -5,12 +5,12 @@
 // references, and what the IR has no field for.
 //
 // Representative files by phase:
-//   - Reading: admission*, admitted, nullanswer*, nullread, bound*, refchain, refhop, referentroot, use.
-//   - Decisions: refinementdecision, decidingconjunct, unionbesidestructure, unionbesiderest, besideref.
+//   - Reading: admission*, admitted, null_*, bound*, ref_chain, ref_hop, referentroot, use.
+//   - Decisions: refinement_decision, decidingconjunct, union_beside_structure, union_beside_rest, besideref.
 //   - Lowering: schema, model, scalar, array, enum, union, allof*, catchallmembers, variant, hoist.
-//   - Settlement: pendingkeeps, placementkept, entrykept, refkept, unionkeys, unread, tag*.
+//   - Settlement: pendingkeeps, placementkept, entrykept, ref_kept, union_keys, unread, tag*.
 //
-// Run-wide memoized readings include statement.MemoizingSchemaReader,
+// Run-wide memoized readings include schemaast.SchemaCache,
 // nullAnswerReadingsOf, admissionOf, readConjunction, and decisionOf. It
 // exports only entry points and facts carrier lowerings share.
 package schema

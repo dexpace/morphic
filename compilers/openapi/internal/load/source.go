@@ -46,7 +46,7 @@ func treeOf(ctx context.Context, doc provenance.DocLocator, root *yaml.Node) pro
 }
 
 // treeHolds reports whether tree holds node, so a finding about node is placed
-// in tree's document. A tree with no pointers, such as the zero Tree, holds
+// in tree's document. A tree with no pointers, such as the zero NodeLocator, holds
 // none.
 func treeHolds(tree provenance.NodeLocator, node *yaml.Node) bool {
 	if tree.Pointers == nil {

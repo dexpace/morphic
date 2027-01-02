@@ -63,7 +63,7 @@ func settledNullRead(loweringContext schemactx.Context, schemaStatement *schemaa
 }
 
 // inlineBranch reports whether schemaStatement is a schema written in place: no
-// boolean, and no reference site (typed.Bindings.RefSite).
+// boolean, and no reference site (refmodel.Bindings.RefSite).
 func inlineBranch(schemaStatement *schemaast.NormalizedSchema) bool {
 	return schemaStatement != nil && stated(schemaStatement.Schema) && schemaStatement.Ref == nil
 }

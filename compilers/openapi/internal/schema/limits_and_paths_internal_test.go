@@ -492,7 +492,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 	})
 }
 
-// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Settle on a
+// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Apply on a
 // non-union target and on a closed union pointing to an open enum or nullable
 // variant.
 func TestUnionBoundsReading_EdgeCases(t *testing.T) {

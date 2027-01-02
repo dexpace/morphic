@@ -73,7 +73,7 @@ func runPromoterPolicy() openapi.ExtensionPromotions {
 }
 
 // runPromoterOperations compiles runPromoterSpec under promotions and returns
-// its operations by ID, its api_key parameter, and its unread-extension
+// its operations by ID, its api_key parameter, and its unknown-extension
 // reports.
 func runPromoterOperations(t *testing.T, promotions openapi.ExtensionPromotions) (map[ir.OperationID]ir.Operation, ir.Parameter, int) {
 	t.Helper()

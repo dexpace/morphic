@@ -47,7 +47,7 @@ same change.
 | rest | The conjunction outside the union a position lowers. A *body* is only an HTTP body. |
 | flattened entry | An inline `allOf` entry merged into the node its position lowers to. [`allof-inline-residue`](#allof-inline-residue) is the rule for flattened entries and what they keep. |
 | keep, kept | Write verbatim into an Unmodeled entry, and nothing else. [`verbatim-preservation`](#verbatim-preservation) is the rule for what is kept. |
-| pending keep | One conjunct's keep of one keyword, resolved once its node's lowering finishes. `annotation.PendingKeeps` holds a node's pending keeps. |
+| pending keep | One conjunct's keep of one keyword, resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's pending keeps. |
 | chosen, passed over | What a rule takes over the others, and each it does not take. |
 | unread | Read by no lowering. |
 | unhomed | Without a field in the IR, and kept under `unimplemented`. |
@@ -710,7 +710,10 @@ server URL against its variables, a tag's parent, where an encoding applies, and
 as `openapi/validation` suffixed with its class (`openapi/validation/required-field`), at
 the node it is about, its message naming the object, the field, the minor and the section of the
 specification it cites. A finding never refuses the document,
-which lowers as written.
+which lowers as written. Two classes report no rule of the table: `unreadable-object`, what the
+parser cannot build where a `$ref` lands, in a media type or from the fields beside a path item's
+`$ref`, and `walk-failed`, an error the parser's walk returns to the check of repeated parameters and
+servers.
 
 A finding is an error where the document's meaning is missing or contradicted: a REQUIRED field
 absent, a value of the wrong type, a value outside the set the specification allows, fields that
@@ -1012,9 +1015,9 @@ only from an http(s) URL: one naming another location, by a `file:` URI, a drive
 `$id`, a draft 4 `id` or the source's `$self` moves onto one, fails unread where it is written, and
 the rest of the document is read. Nor does such a reference reach an address more private than the
 one its document was read from, a public address ranking below a private one and a private one below
-loopback: the reader bounds the read to that space (`compilers.DocumentRequest.Reach`), judging each
+loopback: the reader bounds the read to that space (`compilers.DocumentRequest.MaxAddressSpace`), judging each
 address it dials, redirects included. Each read states two spaces: where the address that answered
-lies (`compilers.DocumentRead.Space`), which ranks the document as a referrer, and the most private
+lies (`compilers.DocumentRead.AddressSpace`), which ranks the document as a referrer, and the most private
 it can have dialled, every hop of a redirect included (`compilers.DocumentRead.MostPrivate`), which
 ranks it as a target. A document
 read before is judged by the second, and where that read stated none, by a read of the reference's
@@ -1095,8 +1098,8 @@ document, is read as the kind it is reached as where it is a mapping. It is held
 before anything is built for it, by the one judgement whose findings are reported, so a value that
 judgement refuses reads as left out there too, and a shape the model faults on is set aside there
 as in the source. An object is built there, and the references inside it are bound where it lies,
-as the source's are; one no object can be built from is reported as an `openapi/validation` error
-at the reference, and lowers nothing.
+as the source's are; one no object can be built from is reported as an
+`openapi/validation` error of the class `unreadable-object` at the reference, and lowers nothing.
 
 A schema `$ref`, and a discriminator mapping value naming no schema component of the entry document
 ([`discriminator`](#discriminator)), is bound by the compiler itself, never by the parser's resolver
@@ -1227,7 +1230,7 @@ Binding is held to one work budget, which every pass spends, reported as an
 `openapi/budget-exceeded` error once it runs out. The pass it runs out in is the last: the `$ref`s
 past it are left unresolved, and one it answered keeps that answer, though a later pass might have
 changed it. A `<<` merge chain deeper than the levels a mapping's merges are expanded to
-(`nodeview.MergeDepthLimit`) is reported as an `openapi/degraded-construct` warning, and a `$ref`
+(`yamltree.MergeDepthLimit`) is reported as an `openapi/degraded-construct` warning, and a `$ref`
 past it is left unresolved, as is one that reads a key past it: a key its pointer names, an `$id`
 that may give the base it is read against, or, for a `#/$defs/...` pointer, a definition the rule
 reads before the one that would answer. So is a plain name no schema declares where a schema merging
@@ -1537,7 +1540,7 @@ never moves a fetched document's reference onto a file, which is an `openapi/unr
 error where the reference is written. A `$self` holding a `#` is the rule table's format error at
 `#/$self`, and names nothing. So a 3.2 document whose `$self` is an http(s) URL
 reads the documents its relative references name from that URL, not from the files beside it; a
-`locate` option ([`references`](#references)) maps the URL to them.
+`ref-map` option ([`references`](#references)) maps the URL to them.
 
 - Cases: `self-uri`
 - Codes: `openapi/later-version-construct`, `openapi/unresolved-ref`
@@ -1661,7 +1664,7 @@ list among them, which every reader takes for the entry left out ([`references`]
 kept as the source wrote it, beside the rule table's error at the `$ref`. A key an entry writes that
 its object does not define is reported all the same, by the rule table
 ([`unknown-keys`](#unknown-keys)), and rides inside the kept entry. Where the components merge
-through `<<` deeper than the levels a mapping's merges are expanded to (`nodeview.MergeDepthLimit`),
+through `<<` deeper than the levels a mapping's merges are expanded to (`yamltree.MergeDepthLimit`),
 an `openapi/degraded-construct` warning at `components` says so, and an entry past that depth is not
 kept.
 
@@ -3947,7 +3950,7 @@ schema's null answers fold under ([`nullable`](#nullable)).
 The fold waits for every type to lower because the judgment reads the nodes the declarations name, a
 component declared after the schema composing it or a node a `$ref` into another document promises
 among them; it finishes the model before any other decision reads it
-(`compile.Types.QueueSettlementBeforeDeferredOnes`), so a form part's flags read the merged field. A
+(`compilerkit.TypeInterner.QueueFixupFirst`), so a form part's flags read the merged field. A
 fold judges every pair of declarations, so it judges 64 of a field's declarations at most, the first
 64 written, in the document listed first and then at the pointer written first, as above, whatever
 the order of the entries; each written after them is kept verbatim, unjudged, under an
@@ -4493,7 +4496,7 @@ beside others: an inline entry, which nothing lowers apart from the `allOf`, and
 a schema that admits none and says nothing of it, such as a `type` other than `object` beside a
 union none of whose branches it admits, or beside a `$ref` to another kind. A read cut short decides
 nothing: a cycle of `allOf` entries, a value no reading converts, or an entry nested past
-`statement.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
+`schemaast.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
 loop, is read as admitting every kind, so the conjuncts beside it are still reported where they
 share no value. A `$dynamicRef` the bindings read as
 no `$ref` masks nothing, and a `not`, an `if` or a `dependentSchemas` is followed no further than
@@ -5209,7 +5212,7 @@ rest that leaves holding a map and nothing else lowers to that map's `Map`
 ([containers](../ir/containers.md)). A union whose branches declare no shape (`validation_only`) is
 held to the same rule. A multi-typed rest leaves no discriminator to settle:
 [`type-arrays`](#type-arrays) keeps it on the `Union` the rest lowers to, beside the kept union. The
-compiler decides once every node is interned (`compile.Settlement`), because neither the walk nor the
+compiler decides once every node is interned (`compilerkit.Fixup`), because neither the walk nor the
 source schemas can answer it: a subtype declared after the `Model` has no `Base` while the `Model`
 lowers, and a schema whose `allOf` names the `Model` may still lower to no subtype — an `enum` or a
 `const` beside it.
@@ -5587,7 +5590,7 @@ routes each variant by the name of its type, unless
 
 A model's `Mapping` and `DecodeOnlyRoutes` together hold its whole route table, read once every node is interned by one settlement
 of the run's model discriminators against one index of the document's facts (`irfacts.Index`,
-`compile.Settlement`): each entry that routes to the model itself, which the compiler never makes
+`compilerkit.Fixup`): each entry that routes to the model itself, which the compiler never makes
 `Abstract`, or to a subtype of it (`ir.Supertypes`, which counts no mixin), then the model's own
 component name, then each subtype it routes by name — every component of the entry document composing
 it at any depth, or, beside a union, each one a branch names ([`discriminator-value`](#discriminator-value)).
@@ -5830,7 +5833,7 @@ So the rest beside a union that redeclares the tag as a string, which its compos
 leaves each branch's pin in force ([`union-beside-structure`](#union-beside-structure)), and a tag
 written as a `oneOf` of `const`s reads as one written as an `enum`, the set
 [`string-const-union`](#string-const-union) later normalizes it to. A variant pins a property where
-it admits one or more strings and nothing else. The reading is a settlement (`compile.Settlement`):
+it admits one or more strings and nothing else. The reading is a settlement (`compilerkit.Fixup`):
 it waits for every node to be interned, since a variant lowered after its union has no node while
 the union lowers, and for every redeclared field to fold
 ([`allof-redeclared-property`](#allof-redeclared-property)). No settlement after it changes what it
@@ -6690,7 +6693,7 @@ schema the document writes as a mapping where a keyword beneath it fails to deco
 name, such as an `items` above a JSON Schema draft's list of `items`
 ([`failure-beneath-itself`](../parser-library.md#failure-beneath-itself)). The load phase decodes
 each such schema again as written, and in turn each one that leaves `false` below it, up to
-`typed.MaxMends` of them one below another; one past them becomes the top type, reported as an
+`refmodel.MaxRepairDepth` of them one below another; one past them becomes the top type, reported as an
 `openapi/degraded-construct` error at it, since it is no `false` the document writes.
 
 That preservation is load-bearing, not decorative: a closed empty `Model` admits `{}`, and the
@@ -7917,7 +7920,7 @@ a document's qualifier where it is not the source (`degraded_lowering`), once ho
 reach it: such an Unmodeled entry belongs to the declaration, which no node represents, and a
 parameter or header lowers once per reference. Each is reported in one `openapi/degraded-construct`
 warning at the `content` map, beside the `openapi/validation` error ([`validation`](#validation))
-such a map draws, which names the lowest `annotation.MaxUnknownKeys` and counts the rest. The media
+such a map draws, which names the lowest `unmodeled.MaxUnknownKeys` and counts the rest. The media
 type serializes the value, so a parameter whose content entry is chosen states no style: its
 binding's `Style` is the one it writes, and empty where it writes none, where the `schema` spelling
 takes its location's default. A `style`, `explode` or `allowReserved` written beside `content`,
@@ -8777,7 +8780,7 @@ A link that does not lower whole is kept verbatim on its response under `openapi
    `operationRef` that is no JSON pointer, or its target, a parameter it names or a value it reads
    names nothing the document declares or names it more than once, or a value breaks the
    runtime-expression grammar or reads a response's query or path.
-2. An `openapi/unmodeled-link-expression` info when the link is sound but reads what no link value spells: an
+2. An `openapi/unmodeled-link` info when the link is sound but reads what no link value spells: an
    operation of another document or one mounted more than once, a request value no parameter of the
    operation answered binds, a header the response does not declare once, a body the document does
    not describe, a member reached through an array index, a map, a union or any type but a model,
@@ -8786,7 +8789,7 @@ A link that does not lower whole is kept verbatim on its response under `openapi
    list or an object the value holds, or a constant the IR has no value for.
 
 - Cases: `response-links`, `body-alias`
-- Codes: `openapi/invalid-link`, `openapi/unmodeled-link-expression`
+- Codes: `openapi/invalid-link`, `openapi/unmodeled-link`
 - Tests: `operation.TestLinks_AFindingKeepsTheLinkWhole`, `operation.TestLinks_ResolvedFormsLower`,
   `operation.TestLinks_EveryValueKindLowers`, `operation.TestLinks_ErrorsAndDefaultsCarryLinks`,
   `operation.TestLinks_ASharedResponseResolvesPerOperation`,
@@ -9097,7 +9100,7 @@ it, where that node would keep it, a value no JSON value holds being reported at
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is
-off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `annotation.MaxUnknownKeys` keys,
+off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `unmodeled.MaxUnknownKeys` keys,
 taken in byte order after the keys another reader already kept at the same pointer are set aside,
 and the rest reach the IR in no form, reported as one `openapi/unknown-key-limit-exceeded` warning at the
 object.
@@ -9143,8 +9146,9 @@ how operations are arranged rather than filling a fact a node holds.
 1. **Injection.** Each policy is one field of `Options`, a struct whose zero value is the policy
    switched on and whose `Disabled` switches it off, with a data member, such as the promotion's
    `Targets` or a list of media types, only where a caller sets one. Each policy also has a text
-   option, a row of the compiler's one table of switches, spelled as the marker the policy leaves,
-   which `false` turns off.
+   option, a row of the compiler's one table of switches, which `false` turns off. It is spelled as
+   the marker the policy leaves, but for two: `promotions`, named beside `promotion-targets` and
+   `promotion-prefixes`, whose marker is `extension-promotion`, and `title-names`, which leaves none.
 2. **Marking.** A fact is of one of three classes, which the `Inferred` list beside it tells apart
    ([promotion](../ir/unmodeled.md#promotion)): declared by a keyword, with no marker; promoted from
    an extension the document writes, marked `extension-promotion` on the node keeping the
@@ -9166,10 +9170,10 @@ how operations are arranged rather than filling a fact a node holds.
    reading replaces what the document writes, as an HTTP-date replaces the RFC 3339 text a written
    `date-time` names, reports an info `openapi/inferred-<fact>`. One whose trigger, the evidence its
 rule reads, is satisfied where the document has not spoken, and which then declines to fill the
-   fact, reports an info `openapi/undecided-<fact>` saying why.
+   fact, reports an info `openapi/ambiguous-<fact>` saying why.
 5. **Placement and order.** A fact read once the document is whole is read in a package named for
    the fact or for the convention, which imports only `ir`, the compiler's `diag`, `ids` and
-   `promotion`, and `compileddoc`, the one reading of the finished document every such step shares,
+   `promotion`, and `irindex`, the one reading of the finished document every such step shares,
    and `runtimeexpr` where it reads an expression the document writes, and so nothing of the walks
    that built the document. The compiler's run reads them in one block, in one order: links
    ([`links`](#links)), then the document's root, whose kept keys a promotion may read, then
@@ -9192,7 +9196,7 @@ rule reads, is satisfied where the document has not spoken, and which then decli
 ### `extension-promotion`
 
 A vendor extension the promotion policy, `Options.Promotions` and the text option
-`extension-promotion` ([`policies`](#policies)), maps to a typed field is read into that field as
+`promotions` ([`policies`](#policies)), maps to a typed field is read into that field as
 well as kept ([unmodeled](../ir/unmodeled.md#promotion) states the four rules a promotion keeps).
 Its `Targets` replace the default mapping. A target reads a list of sources, each an extension key
 and, where the key's value is an object holding several facts, the member of it to read. The list

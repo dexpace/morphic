@@ -85,7 +85,7 @@ func FilePart(uri string) string {
 
 // escapesADelimiter reports whether uri escapes a character that delimits a
 // file reference once decoded: a separator, which would split a segment, or a
-// '#', which would start a refuri.
+// '#', which would start a fragment.
 func escapesADelimiter(uri string) bool {
 	lower := strings.ToLower(uri)
 	return strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%23")

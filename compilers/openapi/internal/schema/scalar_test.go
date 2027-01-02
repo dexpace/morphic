@@ -362,7 +362,7 @@ func TestScalar_ANumberAsTextIsItsNumberOnAString(t *testing.T) {
 // number carried as text. Its Constraints speak of the number, and none of them
 // does: a length or a pattern bounds the text, and a numeric bound no string
 // instance. Each is kept verbatim on the Scalar under unimplemented, with an
-// unhomed-construct info at it, neither the Scalar nor a property or
+// unmodeled-construct info at it, neither the Scalar nor a property or
 // parameter carrying it holds a bound, and the carrier keeps no copy. A length
 // beside a date, whose value is no text either, its carrier keeps verbatim,
 // and an alias an allOf refinement lowers to loses none of its own.

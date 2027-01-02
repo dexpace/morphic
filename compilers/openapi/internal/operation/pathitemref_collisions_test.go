@@ -92,7 +92,7 @@ func TestPathItemRefSiblings_CollisionIsLoudAndUseSiteWins(t *testing.T) {
 	require.True(t, ok)
 	assert.JSONEq(t, `"use"`, string(ext.Value))
 	only, ok := getA.Unmodeled["openapi:pathItem/x-refOnly"]
-	require.True(t, ok, "an extension only the referent declares is kept beside the one it isOverridden")
+	require.True(t, ok, "an extension only the referent declares is kept beside the one it cedes")
 	assert.Equal(t, jsontext.Pointer("/paths/~1b/x-refOnly"), only.Provenance.Pointer)
 	bogus, ok := getA.Unmodeled["openapi:pathItem/bogusBoth"]
 	require.True(t, ok)

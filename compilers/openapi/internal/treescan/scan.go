@@ -36,7 +36,7 @@ func NewPointerIndex(ctx context.Context, root *yaml.Node) func(*yaml.Node) (jso
 		}
 		if steps == nil {
 			// Never cut short by the bound for a tree the loader reads: each
-			// passed a sourcetreestats walk under the same bound first.
+			// passed Build's walk under the same bound first.
 			steps = placesIn(ctx, root)
 		}
 		if _, held := steps[node]; !held {
@@ -201,7 +201,7 @@ func CheckAliases(ctx context.Context, tree provenance.NodeLocator, whole ir.Pro
 }
 
 // anchorCycle reports a recursive anchor the index found, if any, at the alias
-// with the least pointer (Least): the parser cannot decode one
+// with the least pointer (MinPointerNode): the parser cannot decode one
 // (docs/parser-library.md#alias-cycle). It is read before anything weighs the
 // document's aliases: a recursive anchor makes the expanded weight infinite,
 // and having refused those makes the alias graph a DAG above the index's

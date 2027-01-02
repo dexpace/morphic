@@ -6,5 +6,5 @@ package reach
 import "github.com/dexpace/morphic/ir"
 
 // Registry builds a registry, which cmd/morphic-vet refuses outside ir and
-// compilers/compile.
+// compilers/compilerkit.
 func Registry() ir.TypeRegistry { return ir.TypeRegistry{} }

@@ -295,7 +295,7 @@ func TestAdmissionOf_MergesWhatGrowsWithTheDocument(t *testing.T) {
 }
 
 // TestInstanceKinds_ReadsEachKindOfInstance pins the kinds each kind of JSON
-// instance a merge asks of a structure's source is (modelFields.Admits): an
+// instance a merge asks of a structure's source is (modelFields.InstanceTypeAcceptance): an
 // integer apart from a number, which holds it, and none for the null, which
 // the null answer reads.
 func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
@@ -340,7 +340,7 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 }
 
 // TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch pins which
-// statements a node written at a position is read with (modelFields.Admits):
+// statements a node written at a position is read with (modelFields.InstanceTypeAcceptance):
 // a union's branch with the schema writing the union and each schema holding
 // that one as an allOf entry or a union branch, and any other position alone:
 // an allOf entry, an entry of another keyword, a pointer naming an entry its

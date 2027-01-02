@@ -395,7 +395,7 @@ class LintTest(unittest.TestCase):
               'func split(noun string) (string, string) {\n\thead := "ir/split" + noun\n'
               '\ttail := noun + "-c"\n\treturn head, tail\n}\n')
         good = ("Codes `ir/duplicate-property-id`, `ir/duplicate-enummember-id`, `ir/a-bx-c`, "
-                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch`, "
+                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/type-mismatch`, "
                 "`pass/t-x-u` and `pass/bound-code`.\n")
         bad = ("Not codes: `ir/duplicate-property`, `ir/duplicate-id`, `openapi/validation/`,\n"
                "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`,\n"

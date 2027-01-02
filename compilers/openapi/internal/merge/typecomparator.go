@@ -121,7 +121,7 @@ func newRegistryReader(lookup ir.TypeLookup, memos *AliasChainMemos, admission *
 // and the walk that reads what the source writes at a node's site.
 type declarationSites struct {
 	// walk is Merger.Context, whose DeclarationsEquivalent says two nodes held alike keeping a
-	// reference are one type only where they admit alike, and whose Admits
+	// reference are one type only where they admit alike, and whose InstanceTypeAcceptance
 	// says whether a node's source admits a kind of instance.
 	walk FieldDeclarationContext
 	// written is where declarations a and b were written: one place, or, for a

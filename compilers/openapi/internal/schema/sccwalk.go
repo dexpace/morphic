@@ -37,7 +37,7 @@ type componentWalkPool[Vertex comparable] struct {
 type schemaRunStoresKey struct{}
 
 // schemaRunStores consolidates all per-run schema memo tables and walk pools
-// behind a single ReadOncePerRun lookup to avoid extra cross-package closures
+// behind a single Memoize lookup to avoid extra cross-package closures
 // and interface boxing.
 type schemaRunStores struct {
 	reachedRoots       map[*schemaast.NormalizedSchema]boundRoot

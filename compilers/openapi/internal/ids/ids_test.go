@@ -250,15 +250,15 @@ func TestDocumentIDNamespace_MintsOnePositionInPlace(t *testing.T) {
 	t.Parallel()
 	const at, key = "/components/schemas/P", "/components/schemas/P/oneOf/0"
 	for _, namespace := range []ids.DocNamespace{{}, ids.ForDocument("dir/a.yaml")} {
-		minting := namespace.WithSyntheticID(at, key)
+		minting := namespace.WithComposedKey(at, key)
 		assert.Equal(t, namespace.ComposedType(key), minting.ForPointer(at))
 		assert.Equal(t, string(namespace.ComposedType(key)), minting.Coordinate(at), "a coordinate no pointer spells")
-		minted, ok := minting.SyntheticID(at)
+		minted, ok := minting.ComposedKey(at)
 		assert.True(t, ok)
 		assert.Equal(t, jsontext.Pointer(key), minted)
-		_, ok = minting.SyntheticID(key)
+		_, ok = minting.ComposedKey(key)
 		assert.False(t, ok, "the key is no position minted in place")
-		_, ok = namespace.SyntheticID(at)
+		_, ok = namespace.ComposedKey(at)
 		assert.False(t, ok, "a namespace minting nothing mints nothing")
 		for _, pointer := range []jsontext.Pointer{key, "/components/schemas/Q", at + "/properties/a"} {
 			assert.Equal(t, namespace.ForPointer(pointer), minting.ForPointer(pointer), pointer)

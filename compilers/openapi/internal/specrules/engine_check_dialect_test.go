@@ -192,7 +192,7 @@ func TestCheck_ARefsSiblingsInADraftAreWarnedOf(t *testing.T) {
 	}
 }
 
-// TestCheck_ARootReadsItsOwnRows pins Options.RootRows: a schema it names a
+// TestCheck_ARootReadsItsOwnRows pins Options.SchemaRulesAtRoot: a schema it names a
 // dialect root of is read with that root's rows, and so is what that schema
 // holds, while a schema beside it reads the document's.
 func TestCheck_ARootReadsItsOwnRows(t *testing.T) {
@@ -218,10 +218,10 @@ func TestCheck_ARootReadsItsOwnRows(t *testing.T) {
 	assert.Contains(t, asked, jsontext.Pointer("/x/components/schemas/T/properties/b"), "asked at every schema, Root included")
 }
 
-// TestCheckPending_ReadsWhatACheckHandedBack pins Options.Later and
+// TestCheckPending_ReadsWhatACheckHandedBack pins Options.OnDeferredSchema and
 // CheckPending: a check hands back each Schema Object no schema holds and reads
 // none of it, and CheckPending reads them, in order, with the rows it is given,
-// telling Seen of each mapping it reads, and once of a node two of them mount.
+// telling OnObjectVisited of each mapping it reads, and once of a node two of them mount.
 func TestCheckPending_ReadsWhatACheckHandedBack(t *testing.T) {
 	var node yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("openapi: 3.1.0\ninfo: {title: t, version: v}\npaths: {}\ncomponents:\n"+

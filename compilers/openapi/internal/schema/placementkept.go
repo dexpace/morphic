@@ -182,7 +182,7 @@ func (placement nodePlacement) outcome(loweringContext schemactx.Context) outcom
 
 // keptWhole reports whether placement's position keeps the inline principal
 // written at pointer whole, under its entry's key, for a cause read before
-// schemactx. A type list asks before it builds its variants, before the union
+// lowering. A type list asks before it builds its variants, before the union
 // node exists.
 func (placement nodePlacement) keptWhole(loweringContext schemactx.Context, pointer jsontext.Pointer) bool {
 	return placement.position != nil && placement.outcome(loweringContext).holdsWhole(pointer)

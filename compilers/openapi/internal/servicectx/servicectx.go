@@ -72,7 +72,7 @@ type Context struct {
 type loaded struct {
 	siblings load.PathItemSiblings
 	media    load.MediaTypes
-	others   load.ExternalDocs
+	others   load.ExternalDocuments
 	encoding map[reftable.DocID]specrules.EncodingRules
 }
 
@@ -99,7 +99,7 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 	documents, encoding := documentsOf(srcIndex, doc)
 	streaming, binary := policy.StreamingInference, policy.BinaryInference
 	return Context{
-		Context: schemactx.New(schemactx.Inputs{Location: doc.Location, FileResolver: doc.PathResolver, Bindings: doc.Bindings,
+		Context: schemactx.New(schemactx.Inputs{Location: doc.Location, FileResolver: doc.FileResolver, Bindings: doc.Bindings,
 			Declares:  refmodel.NewNames(slices.Collect(doc.Doc.Components.GetSchemas().Keys())...),
 			Documents: documents, Rules: doc.Dialects, Sources: sourcesOf(doc)}, policy.Schema),
 		Doc:               doc.Doc,
@@ -108,7 +108,7 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 		GroupingExtension: policy.GroupingExtension,
 		streaming:         mediaTypeSet(streaming.Disabled, streaming.MediaTypes, DefaultStreamingMediaTypes()),
 		binary:            mediaTypeSet(binary.Disabled, binary.MediaTypes, DefaultBinaryMediaTypes()),
-		loaded:            &loaded{siblings: doc.PathItemSiblings, media: doc.MediaTypes, others: doc.ExternalDocs, encoding: encoding},
+		loaded:            &loaded{siblings: doc.PathItemSiblings, media: doc.MediaTypes, others: doc.ExternalDocuments, encoding: encoding},
 		expansion:         newExpansion(policy.MaxReferenceExpansion),
 	}
 }
@@ -119,7 +119,7 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 // is named as the writer of a position it introduced or rewrote, read with its
 // own rows, and each other whose name the documents a reference read beside
 // the source know (load.ExternalDocs.Named), at the minor and in the dialect it is
-// read in (load.ExternalDoc.Rows). Two names one document is read by are two
+// read in (load.ExternalDoc.RuleSet). Two names one document is read by are two
 // entries naming one Document.Sources entry.
 func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx.BoundDocument, map[reftable.DocID]specrules.EncodingRules) {
 	documents := map[reftable.DocID]schemactx.BoundDocument{
@@ -132,7 +132,7 @@ func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx
 	}
 	for id := range reftable.DocID(table.DocumentCount()) {
 		name := table.Document(id).Name
-		other, ok := doc.ExternalDocs.Named(name)
+		other, ok := doc.ExternalDocuments.Named(name)
 		if !ok || id == reftable.Source {
 			continue
 		}
@@ -150,7 +150,7 @@ func sourcesOf(doc *load.Document) []ir.SourceInfo {
 	if doc.Overlay.Applied() {
 		out = append(out, doc.Overlay.Source())
 	}
-	for _, other := range doc.ExternalDocs.List() {
+	for _, other := range doc.ExternalDocuments.List() {
 		out = append(out, other.Info)
 	}
 	return out
@@ -178,10 +178,10 @@ func (c Context) ExpansionBudgetError() (ir.Diagnostic, bool) {
 	return c.expansion.refusal(c.SrcIndex)
 }
 
-// ExternalDocNamespaces returns how the IDs of what each document a reference read beside
+// ExternalDocumentNamespaces returns how the IDs of what each document a reference read beside
 // the source declares name it, in the order Document.Sources lists them: the
 // documents whose namespaces the compile declares beside the source's.
-func ExternalDocNamespaces(serviceContext Context) []ids.DocNamespace {
+func ExternalDocumentNamespaces(serviceContext Context) []ids.DocNamespace {
 	others := serviceContext.loaded.others.List()
 	out := make([]ids.DocNamespace, 0, len(others))
 	for _, other := range others {

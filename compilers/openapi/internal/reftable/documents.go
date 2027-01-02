@@ -18,7 +18,7 @@ import (
 )
 
 // maxPointerTokens bounds the tokens a pointer is read through, as
-// nodeview's own walk bounds them: no document the compiler admits nests
+// yamltree's own walk bounds them: no document the compiler admits nests
 // deeper.
 const maxPointerTokens = 1024
 
@@ -93,7 +93,7 @@ func (doc *loadedDocument) writesRef(node *yaml.Node) bool {
 
 // child is the node token names below node in doc, read as RFC 6901 reads a
 // token (section 4): a key of a mapping, or an index of a sequence, written as
-// a decimal with no leading zero. nodeview reads any integer strconv.Atoi does,
+// a decimal with no leading zero. yamltree reads any integer strconv.Atoi does,
 // "00" and "+0" too, which would place one node at two positions (GitHub #843).
 func (doc *loadedDocument) child(node *yaml.Node, token string) *yaml.Node {
 	if node = yamltree.Deref(node); node != nil && node.Kind == yaml.SequenceNode && !jsonpointer.IsArrayIndex(token) {

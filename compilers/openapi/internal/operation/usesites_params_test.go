@@ -108,7 +108,7 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 		doc, diags := parseFull(t, src)
 		docs[name] = doc
 		for _, f := range findings(diags) {
-			assert.NotContains(t, f, "unknown-key-entry-already-claimed", name)
+			assert.NotContains(t, f, "unmodeled-key-collision", name)
 		}
 		// The format beside r's $ref restricts it, keeping nothing.
 		assert.Len(t, findings(diags), 5, "%s: three table findings, two schema keywords", name)

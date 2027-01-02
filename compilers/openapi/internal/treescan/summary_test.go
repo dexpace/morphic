@@ -32,7 +32,7 @@ func TestBuild_EmptyDocumentIndexesNothing(t *testing.T) {
 			assert.Nil(t, idx.Root(), "an empty document has no content node")
 			assert.Equal(t, 0, idx.Nodes())
 			assert.False(t, idx.Truncated(), "nothing to index is fully indexed")
-			assert.Equal(t, 0, idx.CheckNestingDepth())
+			assert.Equal(t, 0, idx.Nesting())
 			assert.Empty(t, idx.AnchorCycles())
 			assert.Empty(t, idx.TaggedMappings())
 		})
@@ -51,7 +51,7 @@ func TestBuild_WhitespaceOnlySourceIsOneEmptyNode(t *testing.T) {
 	require.NotNil(t, idx.Root())
 	assert.Equal(t, yaml.Kind(0), idx.Root().Kind, "yaml.v3 leaves the node untouched")
 	assert.Equal(t, 1, idx.Nodes())
-	assert.Equal(t, 0, idx.CheckNestingDepth(), "a node of no kind nests nothing")
+	assert.Equal(t, 0, idx.Nesting(), "a node of no kind nests nothing")
 	assert.Empty(t, idx.AnchorCycles())
 }
 
@@ -257,7 +257,7 @@ func TestBuild_IsAFunctionOfTheTreeAlone(t *testing.T) {
 	assert.Equal(t, first.Nodes(), second.Nodes())
 	assert.Equal(t, first.Truncated(), second.Truncated())
 
-	assert.Equal(t, first.CheckNestingDepth(), second.CheckNestingDepth())
+	assert.Equal(t, first.Nesting(), second.Nesting())
 	assert.Equal(t, first.AnchorCycles(), second.AnchorCycles())
 	assert.Equal(t, first.TaggedMappings(), second.TaggedMappings())
 }
@@ -368,7 +368,7 @@ func TestNesting_CountsTheMappingsAndSequencesOnTheDeepestPath(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, treescan.Build(t.Context(), openapitest.YAMLDocument(t, tc.src), treescan.MaxIndexedNodes).CheckNestingDepth())
+			assert.Equal(t, tc.want, treescan.Build(t.Context(), openapitest.YAMLDocument(t, tc.src), treescan.MaxIndexedNodes).Nesting())
 		})
 	}
 }
@@ -395,7 +395,7 @@ func TestNesting_AnAliasNestsAsItsTarget(t *testing.T) {
 			t.Parallel()
 			idx := treescan.Build(t.Context(), openapitest.YAMLDocument(t, tc.src), treescan.MaxIndexedNodes)
 			require.Empty(t, idx.AnchorCycles())
-			assert.Equal(t, tc.want, idx.CheckNestingDepth())
+			assert.Equal(t, tc.want, idx.Nesting())
 		})
 	}
 }
@@ -428,7 +428,7 @@ func TestNesting_CountsAMergeValueWhereItIsWritten(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, treescan.Build(t.Context(), openapitest.YAMLDocument(t, tc.src), treescan.MaxIndexedNodes).CheckNestingDepth())
+			assert.Equal(t, tc.want, treescan.Build(t.Context(), openapitest.YAMLDocument(t, tc.src), treescan.MaxIndexedNodes).Nesting())
 		})
 	}
 }
@@ -440,14 +440,14 @@ func TestNesting_CountsAMergeValueWhereItIsWritten(t *testing.T) {
 func TestNesting_DoesNotReadAnchorNames(t *testing.T) {
 	t.Parallel()
 	root := openapitest.YAMLDocument(t, "a: &x {b: {c: 1}}\nd: {e: *x}\n")
-	named := treescan.Build(t.Context(), root, treescan.MaxIndexedNodes).CheckNestingDepth()
+	named := treescan.Build(t.Context(), root, treescan.MaxIndexedNodes).Nesting()
 	openapitest.ClearAnchors(root)
 
-	assert.Equal(t, named, treescan.Build(t.Context(), root, treescan.MaxIndexedNodes).CheckNestingDepth(), "the same tree without its anchor names")
+	assert.Equal(t, named, treescan.Build(t.Context(), root, treescan.MaxIndexedNodes).Nesting(), "the same tree without its anchor names")
 
 	target := ynode.Map(ynode.Scalar("k"), ynode.Map(ynode.Scalar("v"), ynode.Scalar("1")))
 	built := ynode.Map(ynode.Scalar("a"), target, ynode.Scalar("b"), ynode.Map(ynode.Scalar("c"), ynode.Alias(target)))
-	assert.Equal(t, 4, treescan.Build(t.Context(), built, treescan.MaxIndexedNodes).CheckNestingDepth(), "a hand-built alias to an unnamed node")
+	assert.Equal(t, 4, treescan.Build(t.Context(), built, treescan.MaxIndexedNodes).Nesting(), "a hand-built alias to an unnamed node")
 }
 
 // TestNesting_AnAnchorCycleCountsOneTurn pins that a recursive anchor, which
@@ -461,7 +461,7 @@ func TestNesting_AnAnchorCycleCountsOneTurn(t *testing.T) {
 
 	idx := treescan.Build(t.Context(), root, treescan.MaxIndexedNodes)
 	require.Len(t, idx.AnchorCycles(), 1)
-	assert.Equal(t, 4, idx.CheckNestingDepth(), "root, inner, and one turn back through root and inner")
+	assert.Equal(t, 4, idx.Nesting(), "root, inner, and one turn back through root and inner")
 }
 
 // TestNesting_DeepTreeCostsNoStack pins that neither the walk nor the measure
@@ -481,7 +481,7 @@ func TestNesting_DeepTreeCostsNoStack(t *testing.T) {
 
 	idx := treescan.Build(t.Context(), root, treescan.MaxIndexedNodes)
 	require.False(t, idx.Truncated())
-	assert.Equal(t, depth+1, idx.CheckNestingDepth())
+	assert.Equal(t, depth+1, idx.Nesting())
 	assert.Equal(t, depth, treescan.NewDepthMeasurer(treescan.MaxIndexedNodes).Of(t.Context(), deep))
 }
 
@@ -520,7 +520,7 @@ func TestBuild_TotalsThePointersToItsNodes(t *testing.T) {
 	require.False(t, idx.Truncated())
 	assert.Equal(t, 1+3+1+2+1+2+2+2+2, idx.Written())
 	assert.Equal(t, 32+22, idx.PointerBytes())
-	assert.Equal(t, 3, idx.CheckNestingDepth())
+	assert.Equal(t, 3, idx.Nesting())
 
 	items := append(make([]*yaml.Node, 10), ynode.Scalar("abc"))
 	skipped := treescan.Build(t.Context(), ynode.Seq(items...), treescan.MaxIndexedNodes)

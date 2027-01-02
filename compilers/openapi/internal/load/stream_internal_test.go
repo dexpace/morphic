@@ -352,7 +352,7 @@ func titleOf(t *testing.T, parsed *Parsed) *yaml.Node {
 func TestLoad_IgnoresAParseItCannotUse(t *testing.T) {
 	t.Parallel()
 	data := []byte(minimal31)
-	other, err := Decode(t.Context(), []byte("openapi: 3.1.0\ninfo: {title: ExternalDoc, version: \"1\"}\npaths: {}\n"), budget.Unbounded())
+	other, err := Decode(t.Context(), []byte("openapi: 3.1.0\ninfo: {title: Other, version: \"1\"}\npaths: {}\n"), budget.Unbounded())
 	require.NoError(t, err)
 
 	for name, parsed := range map[string]any{

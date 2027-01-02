@@ -110,7 +110,7 @@ func itemsSchema(schema *schemaast.Schema) schemaast.Subschema {
 // buildListedTuple lowers the n schemas schema writes `items` as a list of into
 // a Tuple's ElementTypes, the `additionalItems` beside them into its Rest, its
 // Constraints being cons. The parser's model holds none of them, so each is the
-// schema the load phase built at its position (reftable.ExternalSchemaTarget). An absent
+// schema the load phase built at its position (reftable.RawSchemaTarget). An absent
 // additionalItems leaves every element past them unconstrained, as `true` does,
 // and `false` admits none. An entry or rest written as a number, a string or a
 // list lowers as `false` does, and a `null` as one left out, as 2020-12's are,
@@ -169,7 +169,7 @@ func writtenAt(loweringContext schemactx.Context, schema *schemaast.Schema, poin
 // ListedTuple returns the entries the array schemaStatement writes as a tuple
 // in a list of `items`, its $ref followed, where the dialect of where it is
 // reads that list so (listedTuple), and the `additionalItems` beside them,
-// Unwritten where none is written: the schemas the load phase built there, as
+// FormAbsent where none is written: the schemas the load phase built there, as
 // the parser's model holds neither. It is false where schemaStatement is no
 // such tuple, or the bindings place it in no document the compile read.
 func ListedTuple(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) (
@@ -198,7 +198,7 @@ func ListedTuple(loweringContext schemactx.Context, schemaStatement *schemaast.N
 
 // heldAt returns the statement of the schema the bindings hold at pointer of
 // loweringContext's document, the one the parser modelled or the load phase
-// built there, and an Unwritten one where they hold none.
+// built there, and a FormAbsent one where they hold none.
 func heldAt(loweringContext schemactx.Context, pointer jsontext.Pointer) *schemaast.NormalizedSchema {
 	return loweringContext.Statements().At(loweringContext.DocPointer(pointer))
 }

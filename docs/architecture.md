@@ -67,10 +67,10 @@ budgets: decoding options reads nothing. The compiler says how far a read may go
 must stay inside, and the reader enforces it, symbolic links included: the OpenAPI compiler keeps
 every read inside the spec's directory, following relative references alone, unless
 `allow-external-refs` lifts that. A read over http(s) also names the most private address it may
-dial (`compilers.DocumentRequest.Reach`), and the reader states two things: where the address that
-answered lies, where it dialled it itself (`compilers.DocumentRead.Space`), which bounds what the
+dial (`compilers.DocumentRequest.MaxAddressSpace`), and the reader states two things: where the address that
+answered lies, where it dialled it itself (`compilers.DocumentRead.AddressSpace`), which bounds what the
 document's own references may dial, and the most private address the read can have dialled
-(`compilers.DocumentRead.Bound`), by which a bounded reference to the document read before is
+(`compilers.DocumentRead.MaxDialedSpace`), by which a bounded reference to the document read before is
 judged. It refuses a dial past the reach with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
 cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read from the network makes the
 compile dial no address more private than its own. A read keeps the route its
@@ -134,9 +134,9 @@ must agree on. That is the type registry with the source-coordinate map behind s
 rule that a minted node takes a namespace no source coordinate addresses), diagnostic accumulation,
 the canonical naming grammar, and the identifier grammar — the kind prefix and the namespace after
 it, with the declaration of the namespaces a compiler mints in. The registry also holds the
-decisions that read nodes other lowerings intern (`compile.Settlement`), deferred until the walk
+decisions that read nodes other lowerings intern (`compilerkit.Fixup`), deferred until the walk
 ends, and the nodes a reference names, promised to the lowering that owns them
-(`compile.Types.ReserveNodeAtCoordinate`): a walk lowers one declaration at a time, so a decision
+(`compilerkit.TypeInterner.ReserveNodeAtCoordinate`): a walk lowers one declaration at a time, so a decision
 taken mid-walk, or a node a reference built, would follow declaration order (micro-compiler-design
 §6.2). They live on the registry, though only OpenAPI uses them yet, because the registry is the one
 handle a lowering holds (micro-compiler-design §4). What stays with the compiler is what only it can
@@ -210,7 +210,7 @@ nothing tells a whole answer from a cut one. `Registry.Detect` treats a `Detect`
 the engine a pass (§2.2).
 
 What a document holds whatever produced it, the namespaces, a service and a well-formed source table
-among them, is `irverify`'s. `compile.Types.Finish` hands a compiler its registry with the
+among them, is `irverify`'s. `compilerkit.TypeInterner.Finish` hands a compiler its registry with the
 diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
 settlement changed, itself or the node its `Base` names, in what a reader of the alias chain takes
 from it, and a `compile/registry-refused` error for each entry the registry refused. The engine
@@ -223,9 +223,9 @@ document, the SHA-256 of its canonical JSON, so a pass that changes the document
 caught: the one duty no walk of a single document can check.
 
 **What stays in the OpenAPI compiler.** Some of its pieces read as if any format could use them: the
-YAML view (`internal/nodeview`), the JSON reader (`internal/doctree`), version sniffing
-(`internal/detect`) and document identity (`componentlookup.Locate`, `componentlookup.Places`,
-`componentlookup.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
+YAML view (`internal/yamltree`), the JSON reader (`internal/sourceparse`), version sniffing
+(`internal/detect`) and document identity (`docpath.Locate`, `docpath.FileResolver`,
+`docpath.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
 with the OpenAPI parser library, not with YAML, JSON or RFC 3986 alone. The view reads a mapping as
 the library's unmarshaller does, its `<<` merges and repeated keys included, which yaml.v3's own
 decoder reads differently. The reader reads a JSON text into the node tree that parser builds, which
@@ -269,7 +269,7 @@ a compile does (§2.1): a pass cut short may return what its contract forbids. V
 reads no context, and the engine asks after it too, so a run cancelled anywhere returns no document.
 
 A transform changes a document through an `ir.Editor` (`ir.NewEditor`), which is to a pass what
-`compile.Types` is to a compiler: its way into the document. It reaches every part: a type, service,
+`compilerkit.TypeInterner` is to a compiler: its way into the document. It reaches every part: a type, service,
 operation group, operation, server, channel, message and auth scheme is read, changed and removed by
 its ID, and the document's own fields, its tag definitions and versions among them, are changed
 through `UpdateDocument`. A part nested in one of those, a property, a parameter, an enum member, is
@@ -609,7 +609,7 @@ morphic/
 │   ├── irtest/             #           Golden-snapshot and fixture helpers for IR documents.
 │   └── irverify/           #           Structural-invariant oracle (dangling refs, IDs, naming).
 ├── compilers/              # Layer 1 — compiler contract + registry.
-│   ├── compile/            #           What every compiler shares: type registry + coordinates,
+│   ├── compilerkit/        #           What every compiler shares: type registry + coordinates,
 │   │                       #           diagnostics, and the naming/identifier grammars.
 │   ├── openapi/            #           OpenAPI 3.x → IR (milestone 1). The public face: the
 │   │   │                   #           Compiler, its Options, and the run that calls the
@@ -731,9 +731,9 @@ under its output root. The CLI parses flags, picks the streams, cancels the run 
 or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
-the source, least first, and a package may import its own layer and those below it. **Inference**
+the source, least first, and a package may import its own layer and those below it. **IR**
 reads the built document and no tree: its finding codes, its IDs, and what is read off it under a
-policy. **Document** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
+policy. **Source** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
 library alone. **Grammar** holds a format's objects as data, where references sit and which rows
 read a position, and reaches the YAML library and the parser library's reference grammar. **Schema**
 reads JSON Schema, and may use the parser library whole. **Service** reads OpenAPI's own objects and
@@ -747,7 +747,7 @@ what the built document is written in. A package's allowlist says what it import
 no row, or a row naming no package, fails `TestLayers_EveryCompilerPackageHasOne`.
 
 In `internal/schema` a position is lowered from run-wide memoized readings — among them what its
-schema writes (`statement.MemoizingSchemaReader`), whether it admits null (`nullAnswerReadingsOf`),
+schema writes (`schemaast.SchemaCache`), whether it admits null (`nullAnswerReadingsOf`),
 what that admits (`admissionOf`), which union its conjunction lowers (`readConjunction`), and which
 conjunct of its `allOf` decides it (`decisionOf`). The build of its node then says which keywords it
 read, of those whose home the node's kind decides (`keySet`), and the node keeps the rest verbatim

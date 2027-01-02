@@ -332,7 +332,7 @@ func TestBuild_CostsLinearInItsLandings(t *testing.T) {
 		var root yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(b.String()), &root))
 		table := reftable.Build(t.Context(), &root, reftable.Config{Self: "spec.yaml"})
-		require.Len(t, table.ExternalSchemaTargets(), count)
+		require.Len(t, table.RawSchemaTargets(), count)
 		return allocated(func() { refmodel.NewBuilder(table).Build(t.Context()) })
 	}
 	assert.Less(t, cost(2_000), 3*cost(1_000), "twice the landings, about twice the bytes")

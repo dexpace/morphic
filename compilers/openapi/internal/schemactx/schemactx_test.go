@@ -398,7 +398,7 @@ func atSource(t *testing.T, loweringContext schemactx.Context) schemactx.Context
 	return at
 }
 
-// TestNew_ReadsWhatTheLoadPhaseReadAsValues pins what New makes of a Inputs:
+// TestNew_ReadsWhatTheLoadPhaseReadAsValues pins what New makes of an Inputs:
 // the context reads the source's own content, placed, named and positioned as
 // its Documents entry says; another listed document is reached by InDocument
 // alone; and what the caller handed over is copied, so a later write to it
@@ -416,13 +416,13 @@ func TestNew_ReadsWhatTheLoadPhaseReadAsValues(t *testing.T) {
 	assert.Equal(t, ir.Provenance{Source: 3, Pointer: "/a"}, loweringContext.Place().At("/a"))
 	assert.Equal(t, reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/a"}, loweringContext.DocPointer("/a"))
 	assert.True(t, loweringContext.DeclaresSchema("User"))
-	assert.False(t, loweringContext.RefScope().IsExternalDoc)
+	assert.False(t, loweringContext.RefScope().IsExternalDocument)
 	there, ok := schemactx.InDocument(loweringContext, 1)
 	require.True(t, ok)
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/a"}, there.Place().At("/a"))
 	assert.Equal(t, ids.ForDocument("ext.yaml"), there.IDs())
-	assert.True(t, there.RefScope().IsExternalDoc)
-	assert.Equal(t, "/r/ext.yaml", there.RefScope().CurrentDocURI)
+	assert.True(t, there.RefScope().IsExternalDocument)
+	assert.Equal(t, "/r/ext.yaml", there.RefScope().ExternalDocumentName)
 	_, ok = schemactx.InDocument(loweringContext, 2)
 	assert.False(t, ok, "a document the compile did not read")
 

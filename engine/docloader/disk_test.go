@@ -50,7 +50,7 @@ func diskTree(t *testing.T) string {
 
 // diskCase is one request to a Disk and what it must answer: the bytes want,
 // or an error that wraps wantIs and names names. A row with fails set is
-// refused with some error. Location, Within and names may hold the
+// refused with some error. (field Within is RootDir) Location, RootDir and names may hold the
 // placeholders expander reads.
 type diskCase struct {
 	name, within, location string
@@ -187,7 +187,7 @@ func TestDisk_ReadDocumentConfinedBelowALinkedWorkingDirectory(t *testing.T) {
 	}
 }
 
-// TestDisk_ReadDocumentUnconfined pins a read with no Within: any file is
+// TestDisk_ReadDocumentUnconfined pins a read with no RootDir: any file is
 // read wherever it lies, links followed, by path or as the file URI that
 // names it, which is read percent-decoded and with dot segments removed. A
 // path no file answers to fails as the file system says, and a file URI

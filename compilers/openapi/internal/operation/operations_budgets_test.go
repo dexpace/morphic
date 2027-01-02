@@ -167,7 +167,7 @@ func leastBudget(t *testing.T, spec string) int {
 
 // TestLowerService_AnItemsParametersAreChargedOnceACopy pins what an item's
 // parameters add to the least budget it lowers within, beside a get and a
-// LINK: a $ref'd one is charged at each operation, by Declared, with the
+// LINK: a $ref'd one is charged at each operation, by ResolveObjectRef, with the
 // $ref's own mapping (1), and not again, and one written beside the item's
 // $ref, a layer of its own, is charged at LINK, as it weighs, 25 as a parameter
 // of this shape does, and once more in the use's mapping, which writes it beside

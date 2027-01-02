@@ -132,7 +132,7 @@ func lowerPaths(ctx context.Context, serviceContext servicectx.Context, lowering
 
 // lowerPathItem lowers each method operation the layers of one path declare
 // into its group, carrying along any callback operations registered under the
-// same group, and makes each group the operation's groupAssignment names a remount
+// same group, and makes each group the operation's assignment names a remount
 // under. Each operation keeps its mount pointer (under path) as its identity,
 // and lowers from where its layer declares it (see pathItemLayers). A fragment
 // the path's key carries is left out of the URI template and the grouping, and
@@ -150,7 +150,7 @@ func lowerPathItem(serviceContext servicectx.Context, loweringState operationLow
 		grp := groups.place(mountedOperation.levels)
 		grp.Operations = append(grp.Operations, mountedOperation.operation)
 		grp.Operations = append(grp.Operations, mountedOperation.extra...)
-		for _, levels := range mountedOperation.secondaryPaths {
+		for _, levels := range mountedOperation.secondaryGroupPaths {
 			groups.place(levels)
 		}
 	}
@@ -168,13 +168,13 @@ func keepFragment(serviceContext servicectx.Context, operation *ir.Operation, pt
 }
 
 // mountedOperation is one operation a path item mounts, the callback operations
-// lowered under it, the groups its route files it in, nil on a route groupAssignment
-// none, and the further groups its groupAssignment names a remount under.
+// lowered under it, the groups its route files it in, nil on a route assigning
+// none, and the further groups its assignment names a remount under.
 type mountedOperation struct {
-	operation      ir.Operation
-	extra          []ir.Operation
-	levels         []groupLevel
-	secondaryPaths [][]groupLevel
+	operation           ir.Operation
+	extra               []ir.Operation
+	levels              []groupLevel
+	secondaryGroupPaths [][]groupLevel
 }
 
 // mountSite is where a route mounts a path item: the pointer the operations it
@@ -240,7 +240,7 @@ func mountPathItem(loweringState operationLoweringState, layers []layer, at moun
 		}
 		diags = append(diags, keepOn(&operation, kept, docs, at.use.Sources())...)
 		diags = append(diags, promoteOperation(itemLayer.in.Promoter(), &operation)...)
-		mounted = append(mounted, mountedOperation{operation: operation, extra: extra, levels: filed.levels, secondaryPaths: filed.secondaryPaths})
+		mounted = append(mounted, mountedOperation{operation: operation, extra: extra, levels: filed.levels, secondaryGroupPaths: filed.secondaryGroupPaths})
 		if po.additional {
 			// mergeParameters puts the operation's own parameters first, so what
 			// follows them is what it takes of its item's.
@@ -466,7 +466,7 @@ func applyPathItemDocs(serviceContext servicectx.Context, into pathItemTarget, p
 
 // writePathDocs writes into docs the summary and description pi declares, each
 // unless isOverridden says another layer of the mount writes it. A layer leaving one
-// out isOverridden it to any layer writing it, as only a written keyword is owned
+// out cedes it to any layer writing it, as only a written keyword is owned
 // (declaresText), so its empty text lands only where no layer writes one.
 func writePathDocs(docs *ir.Docs, pi *soa.PathItem, isOverridden func(string) bool) {
 	if !isOverridden(constructOf(constructDoc, "summary")) {

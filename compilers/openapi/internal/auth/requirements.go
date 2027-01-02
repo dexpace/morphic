@@ -156,7 +156,7 @@ func refFailureReason(ref reftable.ObjectRef) string {
 // first decides nothing. One naming no mechanism, or that nothing could be
 // built for, is minted in the space ir reserves for that kind, at its position
 // in its document, as a key naming nothing is
-// (ids.DocNamespace.UnresolvedAuth).
+// (ids.DocNamespace.UnresolvedAuthAt).
 func (r *Registry) lowerExternalScheme(serviceContext servicectx.Context, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
 	dc, read := servicectx.InDocument(serviceContext, end.Doc)
 	id := dc.IDs().AuthAt(end.Pointer)

@@ -553,18 +553,18 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	chain := func(chain reftable.Chain) string {
 		return fmt.Sprintf("chain %s %s %d", chain.Status, at(chain.End), chain.Hops)
 	}
-	lines := make([]string, 0, len(table.SchemaRefs())+len(table.ExternalSchemaTargets())+len(table.ObjectRefs())+
-		len(table.ExternalObjectTargets()))
+	lines := make([]string, 0, len(table.SchemaRefs())+len(table.RawSchemaTargets())+len(table.ObjectRefs())+
+		len(table.RawObjectTargets()))
 	for _, referenceSite := range table.SchemaRefs() {
 		lines = append(lines, "entry "+at(referenceSite.Site)+": "+hop(referenceSite.Hop)+chain(referenceSite.Chain))
 	}
-	for _, landing := range table.ExternalSchemaTargets() {
+	for _, landing := range table.RawSchemaTargets() {
 		lines = append(lines, fmt.Sprintf("landing %s site %s reached %t", at(landing.At), at(landing.Site), landing.Reached))
 	}
 	for _, reference := range table.ObjectRefs() {
 		lines = append(lines, "reference "+at(reference.Site)+" "+reference.Kind.String()+": "+hop(reference.Hop)+chain(reference.Chain))
 	}
-	for _, objectLanding := range table.ExternalObjectTargets() {
+	for _, objectLanding := range table.RawObjectTargets() {
 		lines = append(lines, "object-landing "+at(objectLanding.At)+" "+objectLanding.Kind.String())
 	}
 	return lines

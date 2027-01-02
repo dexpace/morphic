@@ -22,7 +22,7 @@ type kindNode struct {
 
 // TestCheck_SkipLeavesUnreadAMappingItAnswersTrueFor holds the hook to what it
 // says: a mapping about to be read as an object of a kind for which it answers
-// true is not read, so it draws no finding and is not told to Seen, and one it
+// true is not read, so it draws no finding and is not told to OnObjectVisited, and one it
 // answers false for is read as always.
 func TestCheck_SkipLeavesUnreadAMappingItAnswersTrueFor(t *testing.T) {
 	t.Parallel()
@@ -42,11 +42,11 @@ func TestCheck_SkipLeavesUnreadAMappingItAnswersTrueFor(t *testing.T) {
 
 	assert.Empty(t, diags, "the parameter written in: bogus is not read")
 	for _, kindNode := range seen {
-		assert.False(t, skipped[kindNode.node], "a skipped mapping is not told to Seen")
+		assert.False(t, skipped[kindNode.node], "a skipped mapping is not told to OnObjectVisited")
 	}
 }
 
-// TestCheck_ANodeSeenIsSkippedWhenItIsReadAgain holds Seen and Skip, handed one
+// TestCheck_ANodeSeenIsSkippedWhenItIsReadAgain holds OnObjectVisited and Skip, handed one
 // set, to reading each (node, kind) once: a second check of the same tree reads
 // nothing and reports nothing, where the first reported its finding.
 func TestCheck_ANodeSeenIsSkippedWhenItIsReadAgain(t *testing.T) {

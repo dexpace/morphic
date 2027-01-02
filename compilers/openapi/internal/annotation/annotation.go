@@ -173,7 +173,7 @@ type Kind int
 // (attachDeclaredAnnotations), and a component that aliases another keeps the
 // target's annotations reachable through its Base. A reader that inherits,
 // FillPropertyDetail (schema/property.go) or fillParamSchema, builds its own
-// SchemaPositionAnnotationSources (schema.UseOf).
+// SchemaPositionAnnotationSources (schema.ResolveUseSite).
 type SchemaPositionAnnotationSources struct {
 	Node *schemaast.Schema
 	// FlattenedAllOfEntries are the entries read as written at Node
@@ -313,12 +313,12 @@ func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc
 	return out, reports
 }
 
-// HasUnmodeledKeywords reports whether Read, reading schema as a declaration's own schema
+// HasAnnotations reports whether Read, reading schema as a declaration's own schema
 // in dialect, with no folded entry, referent or closure, keeps anything of it
 // that only a node holds. A false answer where the node would hold something
 // drops it, while a true one where it holds nothing costs only a build, so XML
 // hints count however empty.
-func HasUnmodeledKeywords(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
+func HasAnnotations(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
 	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.DocLocator{})
 	if set.Deprecated || set.Sensitive || set.XML != nil {
 		return true
@@ -344,7 +344,7 @@ type FlattenedEntryKept struct {
 // discriminator and unevaluated keywords no fold reads and the entry keeps,
 // dialect is what its dialect spells otherwise
 // (SchemaPositionAnnotationSources.Dialect), and typed is
-// SchemaPositionAnnotationSources.Typed.
+// SchemaPositionAnnotationSources.LoweredUnevaluated.
 func readLocal(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator, role unmodeled.SchemaRole, dialect unmodeled.Dialect, lowered unmodeled.LoweredUnevaluated) (Set, unmodeled.KeptReports) {
 	var out Set
 	out.XML = XMLHints(schema.XML())

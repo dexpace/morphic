@@ -229,7 +229,7 @@ empty namespace and none carrying the separator (`ir/id-spaces-unknown-kind`,
 a namespace no ID uses is not an error here; a compiler's own test holds its vocabulary to what its
 corpus uses, in both directions. In this repository a lint rule also holds a compiler to building a
 namespace only from a literal, which is where a path gets glued on, or through the framework's
-qualifier for another document (`compile.Space.Qualified`). Every class of ID has a kind prefix, a
+qualifier for another document (`compilerkit.Space.Qualified`). Every class of ID has a kind prefix, a
 channel's `channel` and a message's `message` among them, so every ID is held to its shape and to
 the declaration.
 

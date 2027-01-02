@@ -218,7 +218,7 @@ func TestBuildObjects_AShapeTheModelFaultsOnIsAFailedBuild(t *testing.T) {
 	root := readAside(t, "openapi: 3.1.0\npaths:\n  /a:\n    get:\n      parameters: [{$ref: '#/x-p'}]\nx-p: {$ref: ~}\n")
 	table := reftable.Build(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
 		reftable.Config{Self: "spec.yaml"})
-	require.NotEmpty(t, table.ExternalObjectTargets())
+	require.NotEmpty(t, table.RawObjectTargets())
 
 	failed := buildObjects(t.Context(), refmodel.NewBuilder(table), table, MediaTypes{}, mediaFaults{}, &PathItemSiblings{})
 

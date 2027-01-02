@@ -1,4 +1,4 @@
-// Package compile stands for the framework, where every rule's subject is
+// Package compilerkit stands for the framework, where every rule's subject is
 // allowed: it owns the registry and the grammars.
 package compilerkit
 

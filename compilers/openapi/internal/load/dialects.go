@@ -84,7 +84,7 @@ func (d *dialects) at(version, uri string) dialectRows {
 // which in a document a reference reaches is only what the reference reaches.
 // Each document is read under one name (docpath.Locate), so warned of
 // once.
-func readDialects(table *reftable.ReferenceTargetTable, others ExternalDocs, dialectCache *dialects, sites places) (dialect.Table, []ir.Diagnostic) {
+func readDialects(table *reftable.ReferenceTargetTable, others ExternalDocuments, dialectCache *dialects, sites places) (dialect.Table, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	unread := func(at ir.Provenance, keyword, uri string) {
 		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.UnsupportedSchemaDialect, at,
@@ -123,7 +123,7 @@ func readDialects(table *reftable.ReferenceTargetTable, others ExternalDocs, dia
 			b.Root(root.At, root.Node, dialectRows.rows.Schema)
 		}
 		// Outermost last: a node no root holds reads its document's own rows,
-		// noted only where they are not the source's, which Table.Of gives a
+		// noted only where they are not the source's, which Table.RulesForNode gives a
 		// node it notes nothing of.
 		if own != source {
 			b.AssignSubtree(table.Document(id).Root, own)
@@ -134,7 +134,7 @@ func readDialects(table *reftable.ReferenceTargetTable, others ExternalDocs, dia
 
 // versionOf returns the version the schemas of document id of table are read
 // at, and false for a document the compile did not read beside the source.
-func versionOf(table *reftable.ReferenceTargetTable, others ExternalDocs, dialectCache *dialects, id reftable.DocID) (string, bool) {
+func versionOf(table *reftable.ReferenceTargetTable, others ExternalDocuments, dialectCache *dialects, id reftable.DocID) (string, bool) {
 	if id == reftable.Source {
 		return dialectCache.version, true
 	}

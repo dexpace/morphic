@@ -110,7 +110,7 @@ func invalid(format string, args ...any) *linkFailure {
 
 // untyped is a sound link reading what no ir.LinkValue spells.
 func untyped(format string, args ...any) *linkFailure {
-	return &linkFailure{code: diag.UnmodeledLinkExpression, severity: ir.SeverityInfo, reason: fmt.Sprintf(format, args...)}
+	return &linkFailure{code: diag.UnmodeledLink, severity: ir.SeverityInfo, reason: fmt.Sprintf(format, args...)}
 }
 
 // resolveLink resolves linkDraft, which a response of from carries, at.

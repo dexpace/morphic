@@ -6,5 +6,6 @@
 // for each pointer, where the library's Pointer.AppendToken makes one to three
 // per token (two or three past 32 bytes). Every token the OpenAPI compiler
 // appends to a pointer is appended here, as a lint rule in .golangci.yml holds;
-// a walk's location is spelled by the parser library that walks.
+// a walk's location is spelled by the parser library that walks. It also holds
+// the order a document writes its pointers in (ComparePointers).
 package jsonpointer

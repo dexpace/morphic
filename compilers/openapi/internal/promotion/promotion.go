@@ -323,7 +323,7 @@ func readElsewhere(targets map[ExtensionTarget][]ExtensionSource, src ExtensionS
 }
 
 // listed reads raw as src's Values state target's fact: one of them states it,
-// and any other value is a extValueInvalid where no other source of targets reads it
+// and any other value is an extValueInvalid where no other source of targets reads it
 // off the same member of the key, and states nothing where one does.
 func listed(targets map[ExtensionTarget][]ExtensionSource, src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
 	if listsWord(src, raw) {
@@ -734,7 +734,7 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 // names no tier: what it states, such as the word `deprecated`, is that target's
 // statement, and what it reports is its report. Answering those here too would
 // report one defect twice, or call a word misread that was read. Any other
-// value, and any value on a key only this target reads, is a extValueInvalid.
+// value, and any value on a key only this target reads, is an extValueInvalid.
 func readStability(promoter Promoter, src ExtensionSource, raw ir.RawValue) (ir.Stability, sourceValueMeaning) {
 	if text, ok := extensionText(raw); ok {
 		if tier := stabilityTier(text); tier != ir.StabilityUnstated {

@@ -91,11 +91,11 @@ func (s ConjunctSite) contains(other ConjunctSite) bool {
 	}
 }
 
-// OwnerID identifies a caller-owned keyword keeping that writes a group of
+// WriterID identifies a caller-owned keyword keeping that writes a group of
 // settled keywords onto a node's Unmodeled and returns their diagnostics
 // (GitHub #2422). Zero means no external keeping: the pending keep writes its
 // own Value and emits its own Report.
-type OwnerID int
+type WriterID int
 
 // EntryID identifies a caller-owned allOf-entry reporter that builds
 // diagnostics when an entry settles whole or apart. Zero means no reporter.
@@ -105,19 +105,19 @@ type EntryID int
 // produced by the tagged pending keeps and entries. Zero means no filter.
 type MuteGroup int
 
-// pendingKeeping keys the keywords one OwnerID keeps plain, apart from those
+// pendingKeeping keys the keywords one WriterID keeps plain, apart from those
 // it keeps for the position to report.
 type pendingKeeping struct {
-	keeping    OwnerID
+	keeping    WriterID
 	atPosition bool
 }
 
 // apartGroup groups pending keeps settled apart at one site into readings for
 // ResolutionReportApart: an explicit AsOneReading takes precedence over
-// OwnerID.
+// WriterID.
 type apartGroup struct {
 	reading *reading
-	keeping OwnerID
+	keeping WriterID
 }
 
 // KeptKeywordSource is where a pending keep comes from, which says how the
@@ -180,7 +180,7 @@ type PendingUnmodeled struct {
 	// Keeping identifies the caller-owned keeping that writes the value and
 	// reports it with the others it keeps, zero where written under Key as
 	// pending.
-	Keeping OwnerID
+	Keeping WriterID
 	// Mute identifies the caller-owned diagnostic filter for this keep's
 	// reports (MuteReports), zero when unmuted.
 	Mute MuteGroup
@@ -232,9 +232,9 @@ const (
 	// ResolutionDiagnostics emits pre-rendered diagnostics already attached to
 	// pending keeps or raised by settlement itself.
 	ResolutionDiagnostics ResolutionStepKind = iota + 1
-	// ResolutionOwnerWrite invokes the caller's keeping identified by Keeping for
+	// ResolutionWrite invokes the caller's keeping identified by Keeping for
 	// Keywords, writing onto the node's Unmodeled and emitting its diagnostics.
-	ResolutionOwnerWrite
+	ResolutionWrite
 	// ResolutionReportWhole emits the caller's whole-entry report identified by
 	// Entry for Keywords under Reason.
 	ResolutionReportWhole
@@ -251,7 +251,7 @@ type ResolutionStep struct {
 	Reason           ir.UnmodeledReason
 	Diagnostics      []ir.Diagnostic
 	Keywords         []string
-	Keeping          OwnerID
+	Keeping          WriterID
 	Entry            EntryID
 	Mute             MuteGroup
 	Kind             ResolutionStepKind
@@ -259,11 +259,11 @@ type ResolutionStep struct {
 	CollidedWithNode bool
 }
 
-// ResolutionPlan is the pure data result of Collector.Settle. Unmodeled
-// holds every entry settled directly (plain keeps without a OwnerID and
+// ResolutionPlan is the pure data result of Collector.Resolve. Unmodeled
+// holds every entry settled directly (plain keeps without an WriterID and
 // whole or apart allOf entries); Steps carries every keeping write, entry
 // report, and pre-rendered diagnostic in exact settlement order; RelocatedKeys
-// lists keys written by a OwnerID whose Provenance must be set to Position
+// lists keys written by an WriterID whose Provenance must be set to Position
 // after all Steps run.
 type ResolutionPlan struct {
 	Unmodeled     ir.Unmodeled
@@ -289,7 +289,7 @@ func ReportedAt(diags []ir.Diagnostic, position ir.Provenance) []ir.Diagnostic {
 // Collector is a node's pending keeps: what each of its conjuncts keeps,
 // settled once into a pure ResolutionPlan
 // (docs/compilers/openapi.md#allof-inline-residue). The zero value is empty.
-// It settles once: Add and AddEntry record nothing after Settle.
+// It settles once: Add and AddEntry record nothing after Resolve.
 type Collector struct {
 	pendingKeeps []PendingUnmodeled
 	entries      []KeptAllOfEntry
@@ -425,7 +425,7 @@ func (pendingKeeps *Collector) Resolve(position ir.Provenance) ResolutionPlan {
 }
 
 // settlement decides how every pending keep and entry settles (Phase 1 of
-// Settle), each unit's parts in the order first added and settled indexed as
+// Resolve), each unit's parts in the order first added and settled indexed as
 // pendingKeeps.
 type settlement struct {
 	entries          map[jsontext.Pointer]KeptAllOfEntry
@@ -442,7 +442,7 @@ type settlement struct {
 }
 
 // planBuilder constructs the pure ResolutionPlan from a decided settlement
-// (Phase 2 of Settle).
+// (Phase 2 of Resolve).
 type planBuilder struct {
 	entries          map[jsontext.Pointer]KeptAllOfEntry
 	bySite           map[jsontext.Pointer][]int
@@ -689,7 +689,7 @@ func (keepSettlement *settlement) heldWhole(site ConjunctSite) bool {
 	return slices.ContainsFunc(keepSettlement.wholeLowered, func(around ConjunctSite) bool { return around.contains(site) })
 }
 
-// settleUnit places each part of unit (Settle).
+// settleUnit places each part of unit (Resolve).
 func (keepSettlement *settlement) settleUnit(unit []*conjunctPart) {
 	var live, held []*conjunctPart
 	for _, part := range unit {
@@ -933,7 +933,7 @@ func buildSettlementPlan(keepSettlement *settlement, position ir.Provenance) Res
 
 // index settles what a reading pending keeps as nowhere, lists the pending
 // keeps kept apart by the entry key holding them, and groups the keywords each
-// OwnerID keeps plain.
+// WriterID keeps plain.
 func (builder *planBuilder) index() {
 	builder.pending = map[pendingKeeping][]string{}
 	builder.apartBy = map[jsontext.Pointer][]int{}
@@ -971,7 +971,7 @@ func (builder *planBuilder) writePendingKeep(index int) {
 		}
 		delete(builder.pending, key)
 		builder.plan.Steps = append(builder.plan.Steps, ResolutionStep{
-			Kind:       ResolutionOwnerWrite,
+			Kind:       ResolutionWrite,
 			Keeping:    pendingKeep.Keeping,
 			Keywords:   keys,
 			Mute:       pendingKeep.Mute,

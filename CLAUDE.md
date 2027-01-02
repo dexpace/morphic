@@ -204,7 +204,7 @@ compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Im
              never each other, never emitters/engine.
     internal/  Layer 1 — that compiler's own packages, each with its own allowlist rather than
              the compiler's. The ordering among them is real and enforced, from diag (reaches
-             only ir and panicguard) up to operation, document and detect: each sits in one of
+             only ir and panicguard) up to operation, docmeta and detect: each sits in one of
              five layers, which `layers` in `internal/archtest` names. None may reach the
              compiler above it.
     e2e/     Test files only, so outside the layering: that compiler's end-to-end tests, the

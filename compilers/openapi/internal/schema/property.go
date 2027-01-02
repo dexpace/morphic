@@ -153,7 +153,7 @@ func PromoteUse(loweringContext schemactx.Context, from promotion.Referent, kept
 
 // UseSiteExtensionFallbacks returns what the mapped keys of what a carrier of
 // schemaStatement falls back to lend it, schemaStatement written at pointer and
-// lowered to typeRef (Use.fallbackKeys). A position owning a node lends its
+// lowered to typeRef (UseSite.fallbackKeys). A position owning a node lends its
 // carrier none, as it lends no keyword: the node takes them
 // (attachDeclaredAnnotations).
 func UseSiteExtensionFallbacks(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema, typeRef ir.TypeRef, pointer jsontext.Pointer) promotion.Referent {

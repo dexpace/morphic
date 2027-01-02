@@ -224,7 +224,7 @@ func TestMessage_ANameTwoParametersCarryIsReported(t *testing.T) {
 }
 
 // TestMessage_YieldsToWhatTheDocumentSays pins the precedence: Infer, run
-// after Resolve as the compiler runs them, leaves a replacement a mapped key
+// after Promote as the compiler runs them, leaves a replacement a mapped key
 // names, and reads no message beside a mapped key whatever it holds, one
 // naming nothing, false or an empty list, nor reports one; a node that is not
 // deprecated, or whose deprecation has no message, takes none; with the

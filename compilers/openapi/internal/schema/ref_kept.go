@@ -448,7 +448,7 @@ func collapsedPrincipal(loweringContext schemactx.Context, principal *allOfEntry
 
 // isUnionKeyword reports whether keyword is oneOf or anyOf.
 func isUnionKeyword(keyword string) bool {
-	return specrules.ParamKeyOf(keyword) == specrules.SlotChoice
+	return specrules.SlotOf(keyword) == specrules.SlotChoice
 }
 
 // isAdditionalProperties reports whether keyword is additionalProperties: the

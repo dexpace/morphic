@@ -3,7 +3,7 @@
 
 // Package budget counts the work and the size of a compile against their
 // limits. A Limit says how far a count may go, or that nothing bounds it, and
-// a Budget counts what is spent against one (GitHub #785).
+// a Counter counts what is spent against one (GitHub #785).
 //
 // Every count the compile holds to a limit counts through it, so "unbounded"
 // has one spelling, the zero Limit, and no sum passes math.MaxInt. A depth, a

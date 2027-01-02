@@ -6,7 +6,7 @@ package yamltree
 import yaml "go.yaml.in/yaml/v3"
 
 // MaskAsNull turns node into the null every reader takes for a field left out,
-// keeping what the source wrote there for Written. The null keeps node's place
+// keeping what the source wrote there for UnmaskOriginal. The null keeps node's place
 // in the tree, its position, anchor and comments, so an alias of node reads the
 // null too. The decoder and the encoder read a scalar's Alias field nowhere
 // (docs/parser-library.md#alias-field-on-scalar), and no walk here follows it
@@ -23,7 +23,7 @@ func MaskAsNull(node *yaml.Node) {
 	}
 }
 
-// UnmaskOriginal returns what the source wrote at node: the node Unread replaced, kept
+// UnmaskOriginal returns what the source wrote at node: the node MaskAsNull replaced, kept
 // in the null's Alias field (docs/parser-library.md#alias-field-on-scalar), or
 // node itself, nil for nil. Only a renderer of what the source wrote, which a
 // verbatim copy shows, asks it.

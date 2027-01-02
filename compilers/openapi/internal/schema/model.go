@@ -192,19 +192,19 @@ func (f modelFields) place(provenance ir.Provenance) (schemactx.Context, reftabl
 	return in, in.DocPointer(provenance.Pointer), placed
 }
 
-// DeclarationsAdmitAlike is merge.FieldDeclarationContext's, judged on the
+// DeclarationsEquivalent is merge.FieldDeclarationContext's, judged on the
 // nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) DeclarationsEquivalent(a, b ir.Provenance) bool {
 	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).declarations(a, b)
 }
 
-// NodesAdmitAlike is merge.FieldDeclarationContext.NodesAdmitAlike, judged on
+// TypesEquivalent is merge.FieldDeclarationContext.TypesEquivalent, judged on
 // the nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) TypesEquivalent(a, b ir.TypeID) bool {
 	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).admitAlike([][2]ir.TypeID{{a, b}})
 }
 
-// AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
+// CompareTypeAnnotations is merge.FieldDeclarationContext.CompareTypeAnnotations,
 // judged on the nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) CompareTypeAnnotations(kept, other ir.TypeID) merge.AnnotationCarriage {
 	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).annotationsCarried(kept, other)
@@ -216,7 +216,7 @@ func (f modelFields) lowered() loweredNodes {
 	return loweredNodes{at: f.loweredAt, lookup: membersOf(f.loweringContext).registry.Lookup}
 }
 
-// Admits is merge.FieldDeclarationContext.Admits, reading the schema at
+// InstanceTypeAcceptance is merge.FieldDeclarationContext.InstanceTypeAcceptance, reading the schema at
 // provenance as the run reads it (admissionOf), a variant with every schema
 // holding it (variantHolders). A site it cannot read, or a read a keyword it
 // does not follow could narrow (logicKinds), is not exact, which keeps the
@@ -300,8 +300,8 @@ func holderOf(loweringContext schemactx.Context, at reftable.DocumentPointer, sc
 	return holder, keyword, true
 }
 
-// Mint registers node, the type of the field the declaration at pointer names
-// (merge.FieldDeclarationContext.Mint). That pointer denotes the declaration's
+// SynthesizeType registers node, the type of the field the declaration at pointer names
+// (merge.FieldDeclarationContext.SynthesizeType). That pointer denotes the declaration's
 // own schema, so node takes the ID of a node no schema occupies
 // (ids.ComposedType) and points back at it, as a distributed variant points at
 // its branch. The variants of one distributed union fold the same declarations,

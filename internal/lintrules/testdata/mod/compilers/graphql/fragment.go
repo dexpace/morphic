@@ -10,7 +10,7 @@ import (
 // lookalikeReader has a GetJSONPointer of its own.
 type lookalikeReader struct{}
 
-// GetJSONPointer is no reading of a refuri.
+// GetJSONPointer is no reading of a fragment.
 func (lookalikeReader) GetJSONPointer() string { return "" }
 
 // Reference is named like the library's type, with its method.

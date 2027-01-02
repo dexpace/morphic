@@ -33,14 +33,14 @@ const minPointerBytes = 1 << 26 // 64 MiB
 // diag.PointerAmplification error at whole, the document's place, or reports
 // nothing for one within it. The index must cover the tree the parser will be
 // handed, untruncated, and a document holding a recursive anchor the index
-// finds is left to the anchor-cycle refusal, as Nesting leaves it. Every node
+// finds is left to the anchor-cycle refusal, as CheckNestingDepth leaves it. Every node
 // counts, values kept verbatim among them; the load phase weighs a closed
 // document past it again by what a compile names (GitHub #1499).
 func CheckPointerAmplification(whole ir.Provenance, idx TreeSummary) (ir.Diagnostic, bool) {
 	return pointerAmplificationWithin(whole, idx, PointerAllowance(idx.Written()))
 }
 
-// pointerAmplificationWithin is PointerAmplification under an allowance of
+// pointerAmplificationWithin is CheckPointerAmplification under an allowance of
 // allowance bytes, so a test can cross it without a document spelling the
 // floor.
 func pointerAmplificationWithin(whole ir.Provenance, idx TreeSummary, allowance int) (ir.Diagnostic, bool) {

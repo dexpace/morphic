@@ -68,7 +68,7 @@ func TestSniff_ReadsALargeDocumentWhole(t *testing.T) {
 }
 
 // TestSniff_ReadsAMergeChainAsFarAsTheViewExpandsIt pins where the bound on the
-// root's merges lies, nodeview's, and what a read it cuts short answers. A key
+// root's merges lies, yamltree's, and what a read it cuts short answers. A key
 // past the bound may outrank what the read found, so the answer is unknown, and
 // Recognize says the bound stopped it, unless the root's own pairs, which
 // outrank every merge, settle it.
@@ -210,7 +210,7 @@ func TestDecodeYAML_PassesOverWhatNamesNoVersion(t *testing.T) {
 }
 
 // TestProbeVersion_RefusesAnAliasThatResolvedToNothing covers the guard on a
-// value nodeview could not dereference. A parser resolves every alias it
+// value yamltree could not dereference. A parser resolves every alias it
 // accepts, so the node is built here rather than parsed: the guard exists
 // because reading the value is what the next line does, and a nil there is a
 // panic in detection, which runs before the compiler has decided the bytes are
@@ -245,7 +245,7 @@ func breadthMergeDoc(k int) []byte {
 // TestProbeFromMapping_CostIsLinearInMergeBreadth pins the bound GitHub #487
 // was about: the merge bound limits how deep a chain is followed, not how wide,
 // and a walk entering an anchored mapping once per merge key naming it costs
-// the product of the two. nodeview's memo is what keeps it a sum. It counts
+// the product of the two. yamltree's memo is what keeps it a sum. It counts
 // allocations, not time, so load cannot move it, and runs serially because
 // AllocsPerRun measures the whole process.
 func TestProbeFromMapping_CostIsLinearInMergeBreadth(t *testing.T) {

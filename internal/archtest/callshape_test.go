@@ -84,7 +84,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi/internal/schema": 15,
 	},
 	"compilers/openapi/internal/yamltree": {
-		// What nodeview.Walk calls as it visits and leaves a node: traversal
+		// What yamltree.Walk calls as it visits and leaves a node: traversal
 		// callbacks.
 		"compilers/openapi/internal/sourceparse": 1,
 		"compilers/openapi/internal/load":        3,
@@ -93,12 +93,13 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi/internal/treescan":    2,
 	},
 	"compilers/openapi/internal/specrules": {
-		// specrules.Options' Locate, Seen, Skip, Judged, Referenced, RootRows
-		// and Later, which #1488 keeps under #1477's rule: the checker places
-		// its own findings, and the nodes their messages name, to drop the
-		// repeat an alias makes, a policy, and the others observe or steer the
-		// walk, RootRows answering the rows of each schema it enters and Later
-		// taking each it leaves unread: traversal callbacks.
+		// specrules.Options' Locate, OnObjectVisited, Skip, OnValueValidated,
+		// Referenced, SchemaRulesAtRoot and OnDeferredSchema, which #1488 keeps
+		// under #1477's rule: the checker places its own findings, and the nodes
+		// their messages name, to drop the repeat an alias makes, a policy, and
+		// the others observe or steer the walk, SchemaRulesAtRoot answering the
+		// rows of each schema it enters and OnDeferredSchema taking each it leaves
+		// unread: traversal callbacks.
 		"compilers/openapi/internal/load": 30,
 	},
 	"compilers/openapi/internal/promotion": {
@@ -107,7 +108,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi/internal/schema": 1,
 	},
 	"compilers/openapi/internal/provenance": {
-		// provenance.Tree's Pointers, a node's pointer in the tree it places, read
+		// provenance.NodeLocator's Pointers, a node's pointer in the tree it places, read
 		// off an index built on the first node asked about, under the context of
 		// the load reading the tree: a lazily built index.
 		"compilers/openapi/internal/load":     1,
@@ -127,7 +128,7 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
 		// schemas the run hands it, read as it asks for each: a traversal
-		// callback. A parameter's CarrierKeywordKeeper keeps what an entry of its
+		// callback. A parameter's UseSiteKeywordPreserver keeps what an entry of its
 		// schema writes that the parameter has no field for: a designed seam.
 		"compilers/openapi":                    1,
 		"compilers/openapi/internal/operation": 1,
@@ -164,7 +165,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// filtered visitor for). The lookup an ir.AliasChainIndex and an
 		// ir.ValueChecker read their types through, and the
 		// ir.AliasChainStep implementations an ir.AliasChainValues is built of,
-		// operation's, merge's, convention's and pass's run memos among them:
+		// operation's, merge's, httpconventions' and pass's run memos among them:
 		// designed seams (GitHub #1478). And the fold's
 		// ir.FormatChecker, which the reader asks what ir cannot read:
 		// an immediate callback (GitHub #2208).

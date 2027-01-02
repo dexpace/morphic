@@ -32,33 +32,33 @@ func lookupType(ir.TypeID) {}
 
 // as converts to its type parameter, which an ID or compilerkit.Space satisfies.
 func as[T ~string](s string) T {
-	return T(s) // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	return T(s) // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 }
 
 // glue joins two values of its type parameter.
 func glue[T ~string](a, b T) T {
-	return a + b // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	return a + b // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 }
 
 // extend glues onto a value of its type parameter in place.
 func extend[T ~string](t T) T {
-	t += "/x" // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	t += "/x" // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 	return t
 }
 
 // spell spells a value of its type parameter as a constant.
 func spell[T ~string]() T {
-	return "type/graphql/generic" // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	return "type/graphql/generic" // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 }
 
 // operationID converts to a type parameter only an ID satisfies.
 func operationID[T interface{ ir.OperationID }](s string) T {
-	return T(s) // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	return T(s) // want "idderivations: builds a value of the type parameter T, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 }
 
 // namespace converts to a type parameter only compilerkit.Space satisfies.
 func namespace[S interface{ compilerkit.Space }](s string) S {
-	return S(s) // want "idderivations: builds a value of the type parameter S, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	return S(s) // want "idderivations: builds a value of the type parameter S, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 }
 
 // blank, same and number build nothing an ID can be: an empty constant, a

@@ -107,7 +107,7 @@ func TestParamKey_NilParameterIsNotAKey(t *testing.T) {
 
 // standalone returns the statement of js read alone, by a table of its own
 // that knows no bindings and reads no rows: for a test handing a schema it
-// decoded to a reader that takes a schemaast.
+// decoded to a reader that takes a normalized schema.
 func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *schemaast.NormalizedSchema {
 	return schemaast.NewSchemaCache(schemaast.Source{}).Of(js)
 }

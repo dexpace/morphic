@@ -424,7 +424,7 @@ B: {$ref}   # decoded as a response, which A names
 - Code:
   - `load.runRecovered` turns a panic in decoding an object a reference lands on, in a walk, or in
     building the fields beside a path item's `$ref` into an error naming what was running.
-  - `load.buildRecovered` turns a panic in decoding into an `ErrParse` error.
+  - `load.buildRecovered` turns a panic in decoding into an `ErrParserPanic` error.
   - `refmodel.Builder.decodeRecovered` turns a panic in decoding raw YAML as a schema into a
     failure to build it.
 
@@ -452,7 +452,7 @@ paths:
     one a reference reaches outside the source's model once `load.judgeReached` has judged it.
   - `load.aside` holds what it set aside, puts it back while what a reference reaches is judged as
     written, and puts it back for good.
-  - `load.buildRecovered` turns the panic into an `ErrParse` error.
+  - `load.buildRecovered` turns the panic into an `ErrParserPanic` error.
 
 ### `alias-field-on-scalar`
 
@@ -534,7 +534,7 @@ security:
 ### `duplicate-key`
 
 A key written twice is read as its last occurrence through the model, which skips the earlier ones
-and warns (`duplicate-key`). Through raw YAML it is read as its first: by
+and warns (`validation-duplicate-key`). Through raw YAML it is read as its first: by
 `jsonpointer.GetTarget` on a `*yaml.Node`, and by the model's own fallback to raw YAML for what it
 does not hold, such as an extension's value. The compiler binds every `$ref` itself and reads every
 mapping as the model does, raw YAML included, so a `$ref` into raw YAML, a schema's or a reference

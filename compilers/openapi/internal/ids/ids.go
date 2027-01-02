@@ -135,7 +135,7 @@ func Namespaces(others ...DocNamespace) compilerkit.Namespaces {
 
 // DocNamespace is a document of the compile as the IDs of what it
 // declares name it. The zero value is the source, whose IDs take the bare
-// spaces; another is named by its label (In), which qualifies each space
+// spaces; another is named by its label (ForDocument), which qualifies each space
 // (compilerkit.Space.Qualified), so one pointer in two documents derives two IDs,
 // each still the pointer it records. Operations, parameters and services are
 // named by where the source mounts or names them, so they take no
@@ -145,7 +145,7 @@ func Namespaces(others ...DocNamespace) compilerkit.Namespaces {
 type DocNamespace struct {
 	label string
 	// mintAt is the one position whose node is minted at mintKey rather
-	// than hoisted at it, where mints says so (Minting).
+	// than hoisted at it, where mints says so (WithComposedKey).
 	mintAt, mintKey jsontext.Pointer
 	mints           bool
 }
@@ -157,18 +157,18 @@ func ForDocument(label string) DocNamespace { return DocNamespace{label: label} 
 // IsRootDocument reports whether d names the source document's IDs.
 func (d DocNamespace) IsRootDocument() bool { return d.label == "" }
 
-// WithSyntheticID returns d where the schema at pointer lowers to a node minted in the
+// WithComposedKey returns d where the schema at pointer lowers to a node minted in the
 // composed namespace at key (ComposedType), whose coordinate no pointer
 // spells, as a union variant conjoining the rest with one branch is. Every
 // other pointer derives as in d.
-func (d DocNamespace) WithSyntheticID(pointer, key jsontext.Pointer) DocNamespace {
+func (d DocNamespace) WithComposedKey(pointer, key jsontext.Pointer) DocNamespace {
 	d.mintAt, d.mintKey, d.mints = pointer, key, true
 	return d
 }
 
-// SyntheticID returns the key the node of the schema at pointer is minted at in d
-// (Minting), and false where it is hoisted at pointer.
-func (d DocNamespace) SyntheticID(pointer jsontext.Pointer) (jsontext.Pointer, bool) {
+// ComposedKey returns the key the node of the schema at pointer is minted at in d
+// (WithComposedKey), and false where it is hoisted at pointer.
+func (d DocNamespace) ComposedKey(pointer jsontext.Pointer) (jsontext.Pointer, bool) {
 	if !d.mints || pointer != d.mintAt {
 		return "", false
 	}
@@ -188,9 +188,9 @@ func (d DocNamespace) space(space compilerkit.Space) compilerkit.Space {
 // in d under: the pointer itself in the source, and the pointer behind d's
 // qualifier elsewhere, which no pointer spells, so one pointer in two
 // documents is two coordinates; the minted ID for the position d mints in
-// place of (Minting).
+// place of (WithComposedKey).
 func (d DocNamespace) Coordinate(pointer jsontext.Pointer) string {
-	if key, minted := d.SyntheticID(pointer); minted {
+	if key, minted := d.ComposedKey(pointer); minted {
 		return string(d.ComposedType(key))
 	}
 	if d.label == "" {
@@ -257,7 +257,7 @@ type ParamKey struct {
 	Name, In string
 }
 
-// ParamKeyOf returns the slot of a parameter named name in location in.
+// ParamKeyOf returns the key of a parameter named name in location in.
 func ParamKeyOf(name, in string) ParamKey {
 	if in == "header" {
 		name = strings.ToLower(name)
@@ -398,9 +398,9 @@ func componentEntryName(pointer jsontext.Pointer) (string, bool) {
 // ForPointer returns the stable TypeID for a schema hoisted at pointer in d:
 // the named-component ID for a top-level component schema, the anonymous
 // (hoisted-inline) ID otherwise, and the composed one d mints for the
-// position it mints in place of (Minting).
+// position it mints in place of (WithComposedKey).
 func (d DocNamespace) ForPointer(pointer jsontext.Pointer) ir.TypeID {
-	if key, minted := d.SyntheticID(pointer); minted {
+	if key, minted := d.ComposedKey(pointer); minted {
 		return d.ComposedType(key)
 	}
 	if schemaSpace(pointer) == OpenAPISpace {

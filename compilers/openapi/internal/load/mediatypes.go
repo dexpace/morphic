@@ -85,7 +85,7 @@ func (m MediaTypes) Use(media *soa.MediaType) (*refmodel.ReferencedMediaType, bo
 // parser reads a section of its own, through `<<` merges, and returns an error
 // diagnostic for each entry the parser faulted on. An entry that is no mapping,
 // or whose $ref holds no scalar, is not modelled, as the rule table reports it,
-// nor is one past the merge bound, which document.retainUnreferencedComponents
+// nor is one past the merge bound, which docmeta.retainUnreferencedComponents
 // reports.
 func modelMediaTypes(ctx context.Context, doc *soa.OpenAPI, tree provenance.NodeLocator) (MediaTypes, []ir.Diagnostic) {
 	return mediaTypesFrom(ctx, doc, tree, buildMediaType)

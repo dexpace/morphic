@@ -53,7 +53,7 @@ func RenderRawValue(node *yaml.Node) (ir.RawValue, error) {
 
 // Bounds on one conversion, a backstop. A YAML node is a graph, not a tree: an
 // alias may point at an ancestor, and a chain of aliases each naming the one
-// above it expands multiplicatively. scan's cycle detector refuses both shapes
+// above it expands multiplicatively. treescan's cycle detector refuses both shapes
 // long before a node reaches here, at far tighter bounds, so the walk is
 // bounded on its own terms rather than by what runs before it.
 //

@@ -107,7 +107,7 @@ func TestObjectAt_AliasChainLeavingDocumentInternsAtTheDeclarationThere(t *testi
 
 // TestObjectAt_AliasedComponentChainInternsAtFinalDeclaration guards a
 // component that is itself a bare $ref to another component (PageAlias ->
-// Page, OKAlias -> OK): ObjectAt must walk the whole chain to Page's and
+// Page, OKAlias -> OK): ResolveObjectAt must walk the whole chain to Page's and
 // OK's own declaration, not stop at the one-hop alias pointer, which is a
 // one-key $ref object with no schema (or content) child of its own to hoist.
 func TestObjectAt_AliasedComponentChainInternsAtFinalDeclaration(t *testing.T) {
@@ -295,7 +295,7 @@ func loaded(t *testing.T, src string) *load.Document {
 	return doc
 }
 
-// TestObject_ReadsTheTableNotTheWrapper pins what Object answers: the object
+// TestObject_ReadsTheTableNotTheWrapper pins what ResolveObject answers: the object
 // the bindings' table ends the chain of the Reference Object written where the
 // wrapper was read on, and nothing where that chain does not resolve. A $ref a
 // `<<` merges in makes the parser decode an inline wrapper holding an empty
@@ -338,7 +338,7 @@ components:
 	assert.Nil(t, refmodel.ResolveObject[soa.Parameter](doc.Bindings, ref), "a wrapper the bindings never read")
 }
 
-// TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses pins what ObjectAt
+// TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses pins what ResolveObjectAt
 // records in its scope's VisitedPointers: each alias its chain passes and the
 // declaration it ends at, in the source, and nothing for an inline entry, a
 // chain that fails or a scope recording nothing. The hops it returns are the
@@ -376,7 +376,7 @@ func TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses(t *testing.T) {
 
 // brittleEntry is a reference-or-inline entry whose getter dereferences its
 // receiver. Every speakeasy alias happens to tolerate a nil one, which is why
-// TestObject_NilEntryIsNil passes with or without the guard Object opens with —
+// TestObject_NilEntryIsNil passes with or without the guard ResolveObject opens with —
 // the entries it lists cannot tell the two apart. This one can: nothing about
 // the constraint promises nil-tolerance.
 type brittleEntry struct{ obj int }
@@ -395,7 +395,7 @@ func TestObject_NilEntryIsNotDereferenced(t *testing.T) {
 	assert.Nil(t, refmodel.ResolveObject[int, brittleEntry](nil, ref))
 }
 
-// TestObjectAt_AHopIntoTheSourceReadsOnAsTheSources pins where ObjectAt ends a
+// TestObjectAt_AHopIntoTheSourceReadsOnAsTheSources pins where ResolveObjectAt ends a
 // chain leaving the source and coming back: the source's /hop names ext.yaml's
 // /hop, whose $ref names the source's Q, an alias of P, so the chain ends at P,
 // in the source, as the bindings' table reads each $ref against the document

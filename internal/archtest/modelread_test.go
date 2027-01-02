@@ -25,9 +25,9 @@ import (
 
 // modelReadBaseline counts, by repo-relative package path, how many times each
 // selects a member of the parser library's schema types outside the statement
-// adapter (statement's model.go), or names a bridge (bridgeKey). It holds the
+// adapter (schemaast's model.go), or names a bridge (bridgeKey). It holds the
 // two modelHolders besides the adapter that read the model's fields: the
-// operation walk, and reftable/typed, which builds the bindings from the model
+// operation walk, and refmodel, which builds the bindings from the model
 // before any statement is read. A count rising is a second reading beside the
 // statement, and one falling asks for the map to be lowered, so it only shrinks
 // (GitHub #1991).
@@ -90,7 +90,7 @@ var modelHolders = map[string]string{
 	"compilers/openapi/internal/schemaast":   "the adapter, and the handles it keeps",
 }
 
-// bridgeKey is the key modelReadBaseline counts each use of the schemaast's
+// bridgeKey is the key modelReadBaseline counts each use of the adapter's
 // bridges under: a function handing back the parser's value a statement was
 // read from, which the operation walk reads the model through as surely as
 // by a selection on it.
@@ -432,7 +432,7 @@ func TestModelHolders_NoOtherPackageHoldsAParserSchema(t *testing.T) {
 		switch {
 		case !listed && len(at) > 0:
 			t.Errorf("%s holds a parser schema in %d expressions, the first at %s: read the schema from "+
-				"compilers/openapi/internal/statement, or list the package in modelHolders with its reason",
+				"compilers/openapi/internal/schemaast, or list the package in modelHolders with its reason",
 				rel, len(at), relPosition(at[0], root))
 		case listed && len(at) == 0:
 			t.Errorf("%s is listed in modelHolders (%s) and holds no parser schema: remove the entry", rel, reason)

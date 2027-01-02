@@ -43,8 +43,8 @@ type Config struct {
 	Map func(name string) string
 	// Open returns the tree of the document named name, as a reference
 	// written in the document named from reads it, under the compile's
-	// budgets, or an *ParseError for one that was read and does not
-	// parse, ErrEmptyDocument for one that holds nothing, or a *AccessDeniedError
+	// budgets, or a *ParseError *ParseError for one that was read a *ParseErrord does not
+	// parse, ErrEmptyDocument for one that holds nothing, or an *AccessDeniedError
 	// for one refused to from alone. It is asked again of a document read
 	// before, for each asker read over http(s), which it may refuse. Nil
 	// reads no other document.
@@ -184,7 +184,7 @@ type binder struct {
 }
 
 // Build reads every reference the source tree src holds, a schema's or a
-// ObjectRef Object's, and every position one reaches, into a table, within the
+// Reference Object's, and every position one reaches, into a table, within the
 // budget. Once ctx is done it returns an empty table.
 //
 // It reads in passes, as whether a URI is an identifier turns on which
@@ -237,7 +237,7 @@ func newBinder(docs *documentSet, work *workBudget, ids *identifiers, asked *rea
 // run answers every reference the pass reaches, going on past what it held
 // for as long as that changes no answer it gave (goOn). A site still waiting
 // when the pass ends, as the budget or a change stopped it, has no entry: the
-// table says why (ReferenceTargetTable.Unread), or the pass is read again.
+// table says why (ReferenceTargetTable.IncompleteReason), or the pass is read again.
 func run(pass *binder) *ReferenceTargetTable {
 	pass.res.find.walk(rootOf(Source, sDocument), false)
 	pass.res.ids.begin()
@@ -469,15 +469,15 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	attributed := b.attribute(referenceTargetTable)
 	for at := range b.res.find.landings {
 		site, isReached := attributed[at]
-		referenceTargetTable.landings = append(referenceTargetTable.landings, ExternalSchemaTarget{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: site, Reached: isReached})
+		referenceTargetTable.landings = append(referenceTargetTable.landings, RawSchemaTarget{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: site, Reached: isReached})
 	}
 	for at, holder := range b.res.find.tupled {
 		if !b.res.find.landings[at] {
-			referenceTargetTable.landings = append(referenceTargetTable.landings, ExternalSchemaTarget{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
+			referenceTargetTable.landings = append(referenceTargetTable.landings, RawSchemaTarget{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
 		}
 	}
 	keys = positionSortKeyWriterOf(b.res.docs)
-	sortByKeys(referenceTargetTable.landings, func(key []byte, landing ExternalSchemaTarget) []byte { return keys.append(key, landing.At) })
+	sortByKeys(referenceTargetTable.landings, func(key []byte, landing RawSchemaTarget) []byte { return keys.append(key, landing.At) })
 	referenceTargetTable.objLandings = b.res.objs.landings(referenceTargetTable)
 	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
 	sortByKeys(referenceTargetTable.refList, keys.appendReference)
@@ -549,7 +549,7 @@ type ReferencedDocument struct {
 }
 
 // ReferenceTargetTable is every reference a source holds, a schema's $ref or a
-// ObjectRef Object's, where each lands and where its chain ends, the loops
+// Reference Object's, where each lands and where its chain ends, the loops
 // among them, and what the reading cost. It is built once, and no answer it
 // gives changes after: only its base lookups write, to remember the walks they
 // make (baseCache), so one is not safe for concurrent use. Each list it gives
@@ -561,8 +561,8 @@ type ReferenceTargetTable struct {
 	roots             map[DocumentPointer]grammarState
 	mappings          map[discriminatorMappingKey]Mapping
 	loops             []Loop
-	landings          []ExternalSchemaTarget
-	objLandings       []ExternalObjectTarget
+	landings          []RawSchemaTarget
+	objLandings       []RawObjectTarget
 	referenceSiteList []SchemaRef
 	refList           []ObjectRef
 	docs              []ReferencedDocument
@@ -598,7 +598,7 @@ func (t *ReferenceTargetTable) SchemaRefs() []SchemaRef {
 
 // Mapping returns where the mapping value written by the discriminator at at
 // lands, and false for one the table did not read: a value naming a schema
-// component of the source (Config.Components), or one it left unread (Unread).
+// component of the source (Config.Components), or one it left unread (IncompleteReason).
 func (t *ReferenceTargetTable) Mapping(at DocumentPointer, value string) (Mapping, bool) {
 	mapping, ok := t.mappings[discriminatorMappingKey{at: at, value: value}]
 	return mapping, ok
@@ -607,8 +607,8 @@ func (t *ReferenceTargetTable) Mapping(at DocumentPointer, value string) (Mappin
 // Loops returns every loop of $refs.
 func (t *ReferenceTargetTable) Loops() []Loop { return slices.Clone(t.loops) }
 
-// ExternalSchemaTargets returns every landing, ordered by position.
-func (t *ReferenceTargetTable) ExternalSchemaTargets() []ExternalSchemaTarget {
+// RawSchemaTargets returns every landing, ordered by position.
+func (t *ReferenceTargetTable) RawSchemaTargets() []RawSchemaTarget {
 	return slices.Clone(t.landings)
 }
 
@@ -618,7 +618,7 @@ func (t *ReferenceTargetTable) Document(id DocID) ReferencedDocument { return t.
 // DocumentCount reports how many documents the table read, the source included.
 func (t *ReferenceTargetTable) DocumentCount() int { return len(t.docs) }
 
-// ObjectRef returns the entry of the ObjectRef Object written at site, read
+// ObjectRef returns the entry of the Reference Object written at site, read
 // as kind, and false for a position the table read no such reference at: one
 // writing no $ref, one no walk read as that kind, or one the budget left
 // unread.
@@ -627,13 +627,13 @@ func (t *ReferenceTargetTable) ObjectRef(site DocumentPointer, kind RefKind) (Ob
 	return reference, ok
 }
 
-// ObjectRefs returns every ObjectRef Object's entry, ordered by site, then
+// ObjectRefs returns every Reference Object's entry, ordered by site, then
 // kind.
 func (t *ReferenceTargetTable) ObjectRefs() []ObjectRef { return slices.Clone(t.refList) }
 
-// ExternalObjectTargets returns every object landing, ordered by position, then
+// RawObjectTargets returns every object landing, ordered by position, then
 // kind.
-func (t *ReferenceTargetTable) ExternalObjectTargets() []ExternalObjectTarget {
+func (t *ReferenceTargetTable) RawObjectTargets() []RawObjectTarget {
 	return slices.Clone(t.objLandings)
 }
 

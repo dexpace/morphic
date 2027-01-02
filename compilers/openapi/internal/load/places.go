@@ -19,7 +19,7 @@ import (
 // position of the bindings is in; it is nil before binding.
 type places struct {
 	source provenance.DocLocator
-	others ExternalDocs
+	others ExternalDocuments
 	table  *reftable.ReferenceTargetTable
 }
 

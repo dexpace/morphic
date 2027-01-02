@@ -59,7 +59,7 @@ func partEncodings(serviceContext servicectx.Context, loweringState operationLow
 		diags = append(diags, partDiags...)
 		keys.parts = append(keys.parts, kp)
 		if kp.entry != nil && keptMap == nil {
-			// The content holds this map, which Settle writes each entry's records to.
+			// The content holds this map, which Apply writes each entry's records to.
 			keptMap = ir.Unmodeled{}
 		}
 	}
@@ -210,7 +210,7 @@ func unknownEncodingKey(serviceContext servicectx.Context, name, owner string, a
 }
 
 // partKeys keys a form body's part encodings once the registry is whole
-// (compilerkit.Fixup): Settle fills out, the body's Content.Encoding, with an
+// (compilerkit.Fixup): Apply fills out, the body's Content.Encoding, with an
 // entry for each declaration the body's type holds of a part's name
 // (partMembers) left carrying something, and catchAll, its CatchAllEncoding
 // (settleCatchAlls). kept is the content's Unmodeled, which takes each entry's

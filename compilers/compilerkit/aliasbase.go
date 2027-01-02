@@ -28,12 +28,12 @@ type aliasDigests struct {
 	// node an alias names.
 	digestOf map[ir.TypeID][2]uint64
 	// first and second are independently seeded hashes reused across nodes within
-	// one settle call.
+	// one runFixups call.
 	first  maphash.Hash
 	second maphash.Hash
 }
 
-// newAliasDigests prepares a per-settle digest table backed by two
+// newAliasDigests prepares a per-runFixups digest table backed by two
 // independently seeded maphash.Hash streams.
 func newAliasDigests() *aliasDigests {
 	digests := &aliasDigests{

@@ -98,7 +98,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `name-what-it-holds`
 
 - **Rule.** Names stay long, literal and plain: the specification's term where one exists
-  (`allOfEntryFoldingOf`, not `voicesAmong`), what it declares (`Measurements`, not an `Index`
+  (`allOfEntryFoldingOf`, not `voicesAmong`), what it declares (`TreeSummary`, not an `Index`
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
@@ -346,7 +346,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** When a new caller reuses a reader, name the decision its fallback (its answer for what
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
-  the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
+  the reader reports that it fell back, as `Counter.Exhausted` reports a cut, and the caller takes
   its own safe answer.
 - **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, leaving
   `allof-disjoint-conjuncts` unreported. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,

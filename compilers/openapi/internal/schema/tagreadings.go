@@ -24,8 +24,8 @@ type readKey struct {
 // and a model's members and composition. Of the settlements, only a fold
 // changes any of that, a member's type, and a fold is a completion: it runs
 // before every reading, and reports one stored before it as a compiler bug
-// (modelFields.Settle). A model swapped for its map
-// (modelRouteSettlement.Settle) holds no member and composes nothing,
+// (settleMembers.Apply). A model swapped for its map
+// (modelRouteSettlement.Apply) holds no member and composes nothing,
 // admitting any value either way.
 type tagSetMemo struct {
 	read  map[readKey]tagSet
@@ -50,7 +50,7 @@ type aliasedTypes struct {
 }
 
 // stored reports whether r holds a reading, which no settlement rewriting
-// what one reads may follow (modelFields.Settle).
+// what one reads may follow (settleMembers.Apply).
 func (r *tagSetMemo) stored() bool { return len(r.read) > 0 }
 
 // object returns what an instance of the object flat flattens holds at the

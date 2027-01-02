@@ -524,7 +524,7 @@ func TestParams_OwnAnnotationsWinOverTheSchema(t *testing.T) {
 // parameter-visibility rescue that the own-node guard used to swallow. A
 // parameter whose schema is an object, an enum or an array hoists a node, and
 // neither home held the keywords: the keywords a declaration keeps skips the
-// position because a parameter is an annotation.HomeCarrier, and ir.Parameter
+// position because a parameter is an annotation.OwnerUseSite, and ir.Parameter
 // has no Visibility field, so they were dropped for exactly the shapes that own
 // a node.
 func TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode(t *testing.T) {
@@ -550,7 +550,7 @@ func TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode(t *testing.T) {
 }
 
 // TestParams_RefSiteKeywordsAreKeptOnTheParameter covers the third
-// annotation.HomeCarrier position keeping a $ref's unread siblings (GitHub #283).
+// annotation.OwnerUseSite position keeping a $ref's unread siblings (GitHub #283).
 //
 // A parameter whose schema is a $ref resolves straight to the target, so a
 // bound written beside that $ref reaches the parameter's own constraints, as
@@ -941,7 +941,7 @@ func TestParams_ABoundBesideAReferenceIsReadByItsNamedType(t *testing.T) {
 }
 
 // TestParams_AnUnconvertibleDefaultIsReportedWhereItIsWritten holds a
-// parameter's default to the reading a property's takes (schema.Use.Default):
+// parameter's default to the reading a property's takes (schema.UseSite.Default):
 // one the IR holds no value for leaves the parameter none and is reported once,
 // as a construct left unlowered, at the default itself rather than its schema.
 func TestParams_AnUnconvertibleDefaultIsReportedWhereItIsWritten(t *testing.T) {

@@ -116,11 +116,11 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup ir.TypeLookup) (*stubbe
 	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }
 
-// stubWalk is the walk a test folds under. Mint registers a node in reg under
+// stubWalk is the walk a test folds under. SynthesizeType registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
 // interned lists, DeclarationsEquivalent reads every two sites against one base unless apart
 // says they are read apart, TypesEquivalent reads two nodes alike where they encode
-// alike but for their sites, Admits answers untypedAt, exactly, IsComposedOf
+// alike but for their sites, InstanceTypeAcceptance answers untypedAt, exactly, IsComposedOf
 // answers composedOf where set and reg's composition otherwise, and
 // InDiscriminatorHierarchy answers for the declarations hierarchy lists.
 type stubWalk struct {
@@ -137,7 +137,7 @@ type stubWalk struct {
 	partPointers map[ir.TypeID][]jsontext.Pointer
 }
 
-// Mint is FieldDeclarationContext.SynthesizeType.
+// SynthesizeType is FieldDeclarationContext.SynthesizeType.
 func (w *stubWalk) SynthesizeType(pointer jsontext.Pointer, node ir.TypeDef, partPointers, _ []jsontext.Pointer) ir.TypeID {
 	common := node.Common()
 	common.ID = composedAt(pointer)
@@ -243,7 +243,7 @@ func sitelessNode(node ir.TypeDef) any {
 	return typeDef
 }
 
-// Admits is FieldDeclarationContext.InstanceTypeAcceptance: every instance under /untyped and
+// InstanceTypeAcceptance is FieldDeclarationContext.InstanceTypeAcceptance: every instance under /untyped and
 // some under /some, exactly, every one inexactly under /loose, and none
 // elsewhere, as a structure stating its instance type admits none of another.
 func (w *stubWalk) InstanceTypeAcceptance(at ir.Provenance, _ JSONTypeKeyword) (admits TypeAcceptance, exact bool) {

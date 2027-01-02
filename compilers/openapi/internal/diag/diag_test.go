@@ -163,7 +163,7 @@ func codes() []string {
 		diag.IncompleteSecurityScheme, diag.OAuth2NoFlow, diag.EmptyRequestContent, diag.UnknownEncodingKey,
 		diag.UnresolvedSecurityScheme,
 		diag.InvalidLink,
-		diag.UnmodeledLinkExpression,
+		diag.UnmodeledLink,
 		diag.ReservedHeaderName, diag.UnloweredConstruct, diag.UnpreservableConstruct,
 		diag.UnknownSchemaKeyword, diag.UnknownObjectKey, diag.UnknownExtension, diag.UnpromotedExtension, diag.UnmodeledConstruct, diag.UnknownKeyLimitExceeded,
 		diag.NonObjectFormBody, diag.BodyWithoutSemantics, diag.BodyForbiddenByMethod,

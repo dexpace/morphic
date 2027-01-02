@@ -11,7 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
 
-// TestReferenceSite_LandsWhereItsHopResolvesOffALoop pins Lands: a hop that
+// TestReferenceSite_LandsWhereItsHopResolvesOffALoop pins Resolves: a hop that
 // resolves lands, unless its position is a member of a loop of $refs, whose
 // chain resolves nowhere, and a hop that does not resolve lands nowhere.
 func TestReferenceSite_LandsWhereItsHopResolvesOffALoop(t *testing.T) {

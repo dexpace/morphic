@@ -18,7 +18,7 @@ import (
 
 // TestCheck_AFindingIsMadeOnceWhereItIsPlaced pins that a finding two positions
 // draw about one node, as an alias mounts it at both, is made once, and that
-// ReadAt names the position that read it first where that is not where it is
+// AnnotateReadPointer names the position that read it first where that is not where it is
 // placed, under Root, where the root is read. The locator takes the place of
 // the source's, placing both tags at the node an anchor writes.
 func TestCheck_AFindingIsMadeOnceWhereItIsPlaced(t *testing.T) {

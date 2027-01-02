@@ -618,7 +618,7 @@ func (r resources) ignoresIdentifier(id DocID, node *yaml.Node, rule DialectRule
 // read as rule says, where it names a fragment alone, "#name", as the drafts
 // before 2019-09 have one: of the plain-name grammar where rule gives it
 // (DialectRule.PlainFragments), as drafts 6 and 7 do, else any no JSON pointer
-// spells, as in draft 4, read as land reads a $ref's refuri. It is false for
+// spells, as in draft 4, read as land reads a $ref's fragment. It is false for
 // any other, a fragment holding a second '#' among them, as a $ref writing one
 // names nothing, or where written is false.
 func fragmentName(rule DialectRule, id string, written bool) (string, bool) {

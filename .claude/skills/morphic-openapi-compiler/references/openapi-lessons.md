@@ -120,7 +120,7 @@ canary. A behaviour found that the page lacks is added there.
 ## Trust a comparison of text only as far as text decides
 `text-decides-under-one-base`
 
-- **Rule.** Text alike writing a relative `$ref` or `$dynamicRef` (`annotation.WritesReference`)
+- **Rule.** Text alike writing a relative `$ref` or `$dynamicRef` (`unmodeled.WritesReference`)
   names one schema only under one base URI; text writing none, or only absolute ones, says the same
   under any. Text apart can name one schema, as a `$ref` and its target do. So trust an "equal" of
   text writing a relative one only under one base, and an "unequal" only where a false one errs

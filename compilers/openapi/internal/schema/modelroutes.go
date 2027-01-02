@@ -175,7 +175,7 @@ type modelRouteSettlement struct {
 	store           *modelDiscriminators
 }
 
-// Settle settles each held discriminator in model ID order against one index
+// Apply settles each held discriminator in model ID order against one index
 // of the document's facts, swapping a model it leaves a map for its Map.
 func (s modelRouteSettlement) Apply(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.loweringContext)++

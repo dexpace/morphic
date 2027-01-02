@@ -194,7 +194,7 @@ func (e external) documentID(key string) string {
 }
 
 // fetch reads the document id names at location through Options.Reader,
-// confined to Options.Within, held to the byte budget and dialling no
+// confined to Options.RootDir, held to the byte budget and dialling no
 // address more private than reach, and prepares it under key, the spelling
 // that asked for it. A refusal names the document by id, which no spelling
 // asking first changes. A redirected document's references resolve against
@@ -213,7 +213,7 @@ func (e external) fetch(ctx context.Context, id, key, location string, reach com
 }
 
 // request reads the document at location through Options.Reader, confined to
-// Options.Within, held to the byte budget and dialling no address more
+// Options.RootDir, held to the byte budget and dialling no address more
 // private than reach: the one request a read and a judgement alike make.
 func (e external) request(ctx context.Context, location string, reach compilers.AddressSpace) (compilers.DocumentRead, error) {
 	return e.opts.Reader.ReadDocument(ctx, compilers.DocumentRequest{
@@ -288,7 +288,7 @@ func namesSource(places *docpath.FileResolver, self, uri string) bool {
 // readFailure returns the error a reference into the document under key fails
 // with when the reader, asked under opts and reach, refused it: one past reach,
 // or one whose reader cannot judge reach, is refused to that asker alone
-// (barredFor), a document past the byte budget, outside Options.Within or on
+// (barredFor), a document past the byte budget, outside Options.RootDir or on
 // the network a confined read never reaches is refused with the reason, and
 // any other failure is the reader's own account of it, passed through.
 func readFailure(opts Options, key string, err error, reach compilers.AddressSpace) error {

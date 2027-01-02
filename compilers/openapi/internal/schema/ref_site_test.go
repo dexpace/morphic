@@ -194,9 +194,9 @@ components:
 `)}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.Empty(t, diags)
-	require.Len(t, loaded.ExternalDocs.List(), 1, "sanity: the load reads ext.yaml")
+	require.Len(t, loaded.ExternalDocuments.List(), 1, "sanity: the load reads ext.yaml")
 	unlisted := *loaded
-	unlisted.ExternalDocs = load.ExternalDocs{}
+	unlisted.ExternalDocuments = load.ExternalDocuments{}
 
 	lowerer := schema.LowererOver(servicectx.New(0, &unlisted, servicectx.Policy{Grouping: servicectx.GroupByTags}))
 	lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
@@ -318,7 +318,7 @@ func TestSchema_EmptyFragmentRef(t *testing.T) {
 func TestSchema_EmptyStringRefMirrorBranches(t *testing.T) {
 	t.Parallel()
 	// An empty-string $ref has IsReference()==false (the ref value is "") yet a
-	// non-nil oas3 Ref pointer, exercising that mirror path in schema.Ref and a
+	// non-nil oas3 Ref pointer, exercising that mirror path in schema.LowerTypeRef and a
 	// branch named by its position, since a $ref that suggests no name leaves it
 	// its own.
 	spec := openapitest.ComponentSpec(`    Owner:
@@ -542,7 +542,7 @@ func TestCrossPathReference_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 // docs/compilers/openapi.md#vocabulary-coverage), is reached only by
 // references. Two references into one such region, one aimed at the outer
 // position and one beneath it, name the inner position alike in either order,
-// because its name is a function of its coordinate (lowering.NameAt).
+// because its name is a function of its coordinate (schemactx.NameAt).
 func TestUndeclaredRegion_TwoReferencesAgreeInBothOrders(t *testing.T) {
 	t.Parallel()
 	const preamble = "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\npaths:\n"
