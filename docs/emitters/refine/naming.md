@@ -364,15 +364,15 @@ Objective-C name, resolved in the namespace every unit shares ([Swift](../target
 which Swift callers depend on as Kotlin callers depend on its Kotlin name.
 
 Only the choice is pinned, never the name: an entity whose own rendered name changed, as a renamed
-`operationId` does, gets a new `Base`, so rule 1 does not hold for it and it is named afresh. An ID
-alone pins nothing, since an ID built from an array index can name another entity in the next
+`operationId` does, gets a new `BaseSymbol`, so rule 1 does not hold for it and it is named afresh.
+An ID alone pins nothing, since an ID built from an array index can name another entity in the next
 revision (#678): the correlation key must agree too. On a first generation, or one run without its
-prior manifest, rule 2 decides alone; its order is independent of declaration order, so the two-order
-oracle holds it. What the promise rests on is stated with it: a name stays only while its entity's
-correlation key survives the revision, under its ID or in place of it. An ID derived from a pointer
-changes when the pointer does ([across revisions](../../ir/identity.md#across-revisions)), and the
-key carries it across where the key's own source holds, as an operation's route does when a path
-variable is renamed ([correlation keys](../../ir/derived-facts.md#correlation-keys)).
+prior manifest, rule 2 decides alone; its order is independent of declaration order, so the
+two-order oracle holds it. What the promise rests on is stated with it: a name stays only while its
+entity's correlation key survives the revision, under its ID or in place of it. An ID derived from a
+pointer changes when the pointer does ([across revisions](../../ir/identity.md#across-revisions)),
+and the key carries it across where the key's own source holds, as an operation's route does when a
+path variable is renamed ([correlation keys](../../ir/derived-facts.md#correlation-keys)).
 
 The prior manifest is an input like any other, so a generation is still a pure function of its
 inputs ([contract rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)).

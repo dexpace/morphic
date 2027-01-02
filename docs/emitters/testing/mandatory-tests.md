@@ -632,83 +632,84 @@ throughout these documents.
     empty subdirectory under a directory a write replaces, or an edited tracked path whose folded
     path is a directory prefix of a generated path or vice versa (`Models` beside `models/user.go`,
     `Models/user.go` beside `models`), on a volume that ignores case and one that does not, is
-    `engine/artifact-would-overwrite` before any write; one plan refuses every path something of
-    its owner's is in the way of, and none for a directory that only what other findings name keeps,
-    so a plan its owner has moved everything named for refuses no generated path the one before it
-    did not; a directory at a colliding path of a directory a generated path passes through, an
-    up-to-date file's too, is the same error unless the run's prunes and directory removals remove
-    it first, and so is a file there, `Models` beside `models/user.go`, on either volume, one named
-    by a canonically equivalent name being the path's own on a volume that joins the two and a
-    colliding one on a volume that does not; a directory at an orphaned tracked path that collides
-    with a generated one, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where it holds
-    anything; an empty directory at an orphaned tracked path, or at a colliding path of a generated
-    or tracked one or of a directory one of them passes through, is removed with each directory
-    above it that leaves empty; a symlink at a generated path or above one is the same error, and
-    one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
-    written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
-    digest the manifest records; a file at either path that is no manifest or no write journal, or a
-    directory or a symlink at its path or at the temporary path both are written through, is
-    `engine/invalid-manifest` with nothing written, and a file at that temporary path makes a
-    regeneration that otherwise changes nothing remove that temporary file first and write its
-    write journal; a write interrupted between its temporary file and the rename leaves that file
-    at `.morphic.tmp` beside its destination, and the next run removes it before its first write,
-    whether or not it writes that destination, never keeping its bytes as its owner's, counting it
-    pruned or reporting it, one the manifest's or the journal's own write left being removed first
-    before the next write journal is written; anything else its owner holds at `.morphic.tmp` where
-    the run writes a file beside it, and a file there where the run records a path beside it,
-    `.Morphic.Tmp` among them on a volume that ignores case, is `engine/artifact-would-overwrite`
-    naming it before any write, while a run that changes nothing minds none of them and one writing
-    no file beside a directory or a symlink there leaves it; no history of runs interrupted
-    anywhere, their paths changing, with its owner saving, deleting and linking between and within
-    them, at that name as elsewhere, a manifest deleted among them, and a power loss keeping or
-    rolling back each change no sync made durable, loses what its owner saved, but a file saved
-    there beside a path an interrupted run's write journal records, or lets a record land before
-    what it records is durable, and none takes back what a finished run did; a root holding another
-    target's manifest, or its write journal alone, is `engine/manifest-target-mismatch`, and nothing
-    there is pruned; two targets whose roots are one directory, or one inside the other, by the path
-    fold or through a symlink, are refused before any target runs; of two targets one of which would
-    overwrite a file, neither is written, in either order they are named, and at the `none`
-    threshold, or under a triage rule overriding the code's severity to one below the threshold, the
-    other is written and that root left as it was, as the root of a target reporting an error and no
-    artifact is, where one reporting a warning and none has its files pruned; a root changed between
-    its plan and its writes, a file edited or a second plan applied, is refused with nothing
-    written, and a file or an empty directory added under a directory a write replaces is refused
-    when that write meets it and left there, the next run finding it in the write's way; a root
-    planning found absent is made only once its writes are applied, and a refused run leaves none; a
-    write interrupted after any single operation on the disk, a temporary file made, a file removed,
-    a directory removed, the lower of two that one pruned file leaves empty among them, a directory
-    made, the leftover temporary file of the manifest's or the journal's own write removed, or a
-    file written, recovers over any root when the same generation or a later one runs next, itself
-    interrupted at any operation and run again, the tree then an uninterrupted run's, with no empty
-    directory the root did not hold, no temporary file, no write journal and no file reported as
-    edited or in the way, and the run after it doing nothing, a run interrupted before its write
-    journal landed being one that never ran but for the temporary file the next run removes; so does
-    a first generation over untracked marked files, interrupted before it replaced them, a run
-    interrupted before it replaced an empty directory with a file whose path the next generation
-    drops, and a run interrupted once it replaced a directory `a/b` with a file `a/b`, whose next
-    run removes nothing above the orphaned `a/b/x.go`; an orphaned path below a file such an
-    interruption leaves removes nothing; a write journal records no new digest at a path kept as
-    user-edited, so a save of exactly those bytes after an interrupted run stays its owner's; a spec
-    reformatted, one drawing a warning among them, is the same generation; a generated file edited
-    outside its regions is reported `engine/file-edited` and neither overwritten nor pruned, by the
-    next generation too, an entity a rename moves out of it written in its new place and its regions
-    left in the kept file, written once, while one edited only inside a region, or checked out with
-    other line endings, is not an edit; a region follows its entity into the file a rename moves it
-    to, one the declaration enclosed still inside it, and one whose entity is gone is reported and
-    its file kept; a scoped run's manifest keeps every entry it left out; the staleness check lists
-    no entity a correlation key carried across a renamed path variable; a file written once is never
-    written again, even after its user deletes it, nor reported when its user edits it, and one
-    marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
-    runtime-policy key, an envelope's `Except` entry and a `Remount` group naming nothing in the
-    document each draw `emitters/unmatched-key` once, naming the entity of the same correlation key,
-    and no other diagnostic; a README's text outside its blocks and its frozen blocks survive byte
-    for byte, an edit outside its blocks draws nothing and one inside an unfrozen block is replaced
-    and draws a warning, a block new to the generation lands beside its neighbours in the generated
-    order, the first of them included, a block whose ID holds `-->` keeps its markers whole, one
-    frozen before its entity's path variable is renamed gains no twin, and its table of contents
-    lists the user's headings; and a manifest of an older `SchemaVersion` is migrated, one of a
-    newer, or a write journal of a newer, refused as `engine/unsupported-manifest-version` with
-    nothing written ([write / integrate](../write-integrate.md)).
+    `engine/artifact-would-overwrite` before any write; one changeset refuses every path something
+    of its owner's is in the way of, and none for a directory that only what other findings name
+    keeps, so once its owner has moved everything a changeset names, the next refuses no generated
+    path that one did not; a directory at a colliding path of a directory a generated path passes
+    through, an up-to-date file's too, is the same error unless the run's prunes and directory
+    removals remove it first, and so is a file there, `Models` beside `models/user.go`, on either
+    volume, one named by a canonically equivalent name being the path's own on a volume that joins
+    the two and a colliding one on a volume that does not; a directory at an orphaned tracked path
+    that collides with a generated one, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error
+    where it holds anything; an empty directory at an orphaned tracked path, or at a colliding path
+    of a generated or tracked one or of a directory one of them passes through, is removed with each
+    directory above it that leaves empty; a symlink at a generated path or above one is the same
+    error, and one at or above an orphaned tracked path is kept and reported `engine/file-edited`,
+    nothing written or pruned through it, though `os.Root` follows a symlink above the path to a
+    file whose digest the manifest records; a file at the manifest's path that is no manifest, or at
+    the write journal's that is no write journal, or a directory or a symlink at either path or at
+    the temporary path both are written through, is `engine/invalid-manifest` with nothing written,
+    and a file at that temporary path makes a regeneration that otherwise changes nothing remove
+    that temporary file first and write its write journal; a write interrupted between its temporary
+    file and the rename leaves that file at `.morphic.tmp` beside its destination, and the next run
+    removes it before its first write, whether or not it writes that destination, never keeping its
+    bytes as its owner's, counting it pruned or reporting it, one the manifest's or the journal's
+    own write left being removed first before the next write journal is written; anything else its
+    owner holds at `.morphic.tmp` where the run writes a file beside it, and a file there where the
+    run records a path beside it, `.Morphic.Tmp` among them on a volume that ignores case, is
+    `engine/artifact-would-overwrite` naming it before any write, while a run that changes nothing
+    minds none of them and one writing no file beside a directory or a symlink there leaves it; no
+    history of runs interrupted anywhere, their paths changing, with its owner saving, deleting and
+    linking between and within them, at that name as elsewhere, a manifest deleted among them, and a
+    power loss keeping or rolling back each change no sync made durable, loses what its owner saved,
+    but a file saved there beside a path an interrupted run's write journal records, or lets a
+    record land before what it records is durable, and none takes back what a finished run did; a
+    root holding another target's manifest, or its write journal alone, is
+    `engine/manifest-target-mismatch`, and nothing there is pruned; two targets whose roots are one
+    directory, or one inside the other, by the path fold or through a symlink, are refused before
+    any target runs; of two targets one of which would overwrite a file, neither is written, in
+    either order they are named, and at the `none` threshold, or under a triage rule overriding the
+    code's severity to one below the threshold, the other is written and that root left as it was,
+    as the root of a target reporting an error and no artifact is, where one reporting a warning and
+    none has its files pruned; a root changed between its changeset and its writes, a file edited or
+    a second changeset applied, is refused with nothing written, and a file or an empty directory
+    added under a directory a write replaces is refused when that write meets it and left there, the
+    next run finding it in the write's way; a root planning found absent is made only once its
+    writes are applied, and a refused run leaves none; a write interrupted after any single
+    operation on the disk, a temporary file made, a file removed, a directory removed, the lower of
+    two that one pruned file leaves empty among them, a directory made, the leftover temporary file
+    of the manifest's or the journal's own write removed, or a file written, recovers over any root
+    when the same generation or a later one runs next, itself interrupted at any operation and run
+    again, the tree then an uninterrupted run's, with no empty directory the root did not hold, no
+    temporary file, no write journal and no file reported as edited or in the way, and the run after
+    it doing nothing, a run interrupted before its write journal landed being one that never ran but
+    for the temporary file the next run removes; so does a first generation over untracked marked
+    files, interrupted before it replaced them, a run interrupted before it replaced an empty
+    directory with a file whose path the next generation drops, and a run interrupted once it
+    replaced a directory `a/b` with a file `a/b`, whose next run removes nothing above the orphaned
+    `a/b/x.go`; an orphaned path below a file such an interruption leaves removes nothing; a write
+    journal records no new digest at a path kept as user-edited, so a save of exactly those bytes
+    after an interrupted run stays its owner's; a spec reformatted, one drawing a warning among
+    them, is the same generation; a generated file edited outside its regions is reported
+    `engine/file-edited` and neither overwritten nor pruned, by the next generation too, an entity a
+    rename moves out of it written in its new place and its regions left in the kept file, written
+    once, while one edited only inside a region, or checked out with other line endings, is not an
+    edit; a region follows its entity into the file a rename moves it to, one the declaration
+    enclosed still inside it, and one whose entity is gone is reported and its file kept; a scoped
+    run's manifest keeps every entry it left out; the staleness check lists no entity a correlation
+    key carried across a renamed path variable; a file written once is never written again, even
+    after its user deletes it, nor reported when its user edits it, and one marked
+    `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a runtime-policy key,
+    an envelope's `Except` entry and a `Remount` group naming nothing in the document each draw
+    `emitters/unmatched-key` once, naming the entity of the same correlation key, and no other
+    diagnostic; a README's text outside its blocks and its frozen blocks survive byte for byte, an
+    edit outside its blocks draws nothing and one inside an unfrozen block is replaced and draws a
+    warning, a block new to the generation lands beside its neighbours in the generated order, the
+    first of them included, a block whose ID holds `-->` keeps its markers whole, one frozen before
+    its entity's path variable is renamed gains no twin, and its table of contents lists the user's
+    headings; and a manifest of an older `SchemaVersion` is migrated, one of a newer, or a write
+    journal of a newer, refused as `engine/unsupported-manifest-version` with nothing written
+    ([write / integrate](../write-integrate.md)).
 41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `OtherResponses` and
     `Errors` with the service's `CommonErrors` among them, the `Default` once wherever the plan
     places it, and every content, the primary response and the chosen content first; a table for
@@ -1687,7 +1688,7 @@ throughout these documents.
     past its `Timeout` is ended with the processes it started and has failed; a failing check leaves
     the written files in place, and one reported under `check-failed` fails the run at the default
     threshold; and a run that does not ask for the check, or that failed before it, starts no
-    process, and a run that goes on starts none in a root whose plan drew an error
+    process, and a run that goes on starts none in a root whose changeset drew an error
     ([verification](../verification.md#the-output-builds)).
 74. **T-74 · The manifest checked** — an operation with neither an entry nor a diagnostic, an entry
     naming no entity of the document, a declaration written under an `Origin` with no entry, a
