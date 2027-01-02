@@ -277,9 +277,10 @@ outermost such codec registers one marshaler for every union its value can reach
 as its decoder registers an unmarshaler ([unions](unions.md#an-inclusive-union)). Before it encodes
 a value it adds the depth reached outside to the encoder's own, and refuses one past `MaxDepth`; it
 refuses a text past `MaxValues`; and it keeps the text of each inclusive union it has written, by
-its variants' pointers. Built so, the same value was refused at the 65th level, one nested 31 unions
-deep in two variants each encoded at once, and one holding a child twice at each of 30 levels was
-refused at a count of 100,000 in 15 ms (Go 1.27.5).
+its variants' pointers, one with no variant set being written each time. Built so, the same value
+was refused at the 65th level, one nested 31 unions deep in two variants each encoded at once, and
+one holding a child twice at each of 30 levels was refused at a count of 100,000 in 15 ms (Go
+1.27.5).
 
 So a model, a tuple's positional struct or a union that can hold itself through a list or a map, and
 no other, declares `Format(fmt.State, rune)`, one line calling the runtime, which writes the value

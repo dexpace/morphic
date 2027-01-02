@@ -458,9 +458,11 @@ context.Context, e runtime.Event) context.Context)` and the Kotlin builder's `ho
 -> context }`, a `(CoroutineContext, Event) -> CoroutineContext`. Each is handed the context the
 call runs in, the caller's for its first event and for each later one what the hook returned for the
 one before, and returns the context the call goes on in, a Go hook's nil being the one it was
-handed; an attempt's request is sent in what its `attempt` event returned. So a tracer starts the
-call's span under the caller's at the first `attempt`, and a `Transport` wrapper finds it in the
-request's context and writes the header that propagates it
+handed. A hook that throws or rejects, in TypeScript and Kotlin, leaves the context as it was and
+decides nothing of the call, so a `POST` the server answered is not a failure because a log line
+could not be written; an attempt's request is sent in what its `attempt` event returned. So a tracer
+starts the call's span under the caller's at the first `attempt`, and a `Transport` wrapper finds it
+in the request's context and writes the header that propagates it
 ([auth](../operations/auth.md#where-a-credential-can-be-read)). Measured with Go 1.27.3, and with
 Kotlin 2.4.0 over Ktor 3.2.3 in a `suspend` call: each of two overlapping calls sent a header naming
 its own call's span under its caller's, and a call sent again sent it on both attempts. A hook

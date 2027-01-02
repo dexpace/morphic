@@ -27,7 +27,7 @@ list](../../contract/runtime-policy.md#what-a-layer-writes). A duration is a num
 - **`hook`** is `(event: runtime.Event, context: unknown) => unknown`. Its `context` is the one the
   call was given, until a hook returns another for the next event and `transport`: the runtime
   awaits what the hook returns, and `undefined`, which a hook that only logs gives, leaves the
-  context as it was. This was not measured.
+  context as it was.
 
 ## The request type
 
@@ -53,8 +53,14 @@ accountsUpdateAccount(
   to it breaks no caller.
 - A form or multipart body gives its fields to `params` in `body`'s place, a file being a
   `runtime.File`, the web's `Blob`, whose `type` is its media type, or a `File`, which holds a
-  `name` too. A body that is bytes whole, a file or a stream the caller writes, is a `runtime.File`
-  or a `runtime.Source<Uint8Array>`, whichever the caller has.
+  `name` too, each part's name given to `FormData` outright, which calls a `Blob` `blob` otherwise.
+  A body that is a map is under `body`, as any whole body is, and the entries of a catch-all beside
+  a form's members are under `entries`, an input of that name taking a trailing underscore. A body
+  that is bytes whole, a file or a stream the caller writes, is a `runtime.File`, a
+  `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`, whichever the caller has.
+  The last is named for itself, since a caller whose `lib` is TypeScript 5.9's `dom` has one that is
+  no `AsyncIterable`, a response's `body` among them, and the runtime reads it through
+  `getReader()`.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -83,14 +89,17 @@ source's `return()`, whenever the call ends: left to `fetch`, an endless source 
 300 ms after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
-attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has two bounds of its own, 300 s
-without a response's head and 300 s without a body's next byte, each ending a call as a transport's
-failure (`UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_BODY_TIMEOUT`, 22.24.0), which is sent again where the
-operation is idempotent. So `Timeout.Request` and `Timeout.Idle` hold to 5m at most here: a
-configured one past it is reported as [a setting that cannot
-apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option past it
-is refused, but for a client given a `transport` of its own. Joining the two signals with
-`AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
+attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has three bounds of its own, which
+no option of it raises: 10 s to connect, 300 s without a response's head and 300 s without a body's
+next byte, the last counted while the caller works on what it has read too. The runtime makes each a
+`TimeoutError`, by its code (`UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and
+`UND_ERR_BODY_TIMEOUT`, 22.24.0), and the client's documentation says that on Node.js a stream quiet
+for 300 s ends whatever its reader is doing. So `Timeout.Request` and `Timeout.Idle` hold to 5m at
+most here: a configured one past it is reported as [a setting that cannot
+apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option, or
+`Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
+own, whose documentation says that one calling `fetch` keeps these bounds. Joining the two signals
+with `AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
 
 ## Redirects
 
@@ -118,7 +127,14 @@ which headers go to the next origin, and a key in a header of the API's own coul
   `keep-alive`, and sends its own `Host` with nothing said, so an operation declaring one is
   reported as `emitters/typescript/unsupported-header`, and its method takes no such input. A
   `Content-Length` is [held to the length of the body](../../refine/requests.md#the-body), a
-  stream's too. A browser refuses more, `Content-Length` among them, and says nothing.
+  stream's too. One that disagrees with a body the runtime holds, a string, a `Blob` or bytes, is a
+  `RefusedError`, compared before anything is sent: given one shorter than such a body, Node.js's
+  `fetch` sent nothing and never ended (22.24.0). A browser refuses more, `Content-Length` among
+  them, and says nothing.
+- **Two statuses and some ports.** `fetch` answers a 407 itself, as a failure with no status, which
+  the runtime gives as a `TransportError`, and sends a request answered 421 once more by itself, a
+  `POST` among them. It refuses the ports the web blocks, 6000 and 10080 among them, with no reason
+  given, so a base URL on one is refused when the client is built.
 - **An empty `User-Agent`.** Node.js sends `node` where no such header is set, so
   `UserAgent.Template` set to `""` is [a setting that cannot
   apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply).
@@ -176,9 +192,11 @@ type Authenticator = (request: {
 }) => void | Promise<void>;
 ```
 
-It writes into `url` and `headers`, last ([where a credential can be
-read](../../operations/auth.md#where-a-credential-can-be-read)). A credential holding a character no
-header takes is refused with the scheme's name alone, where `fetch`'s own error quotes the value.
+It writes into `url` and `headers`, a query parameter by appending to `url.search`, since
+`url.searchParams` writes the whole query again with `+` for each `%20`, last ([where a credential
+can be read](../../operations/auth.md#where-a-credential-can-be-read)). A credential holding a
+character no header takes is refused with the scheme's name alone, where `fetch`'s own error quotes
+the value.
 
 ## Stability
 

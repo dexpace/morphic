@@ -75,19 +75,24 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
 - **The struct declares the codec pair**, as a closed sum's struct does. `UnmarshalJSONFrom` reads
   the value once (`dec.ReadValue()`) and decides which variants admit it by a check generated from
   the IR over that value, which reads nullability and required members where json/v2 does not. It
-  decodes each variant that admits it through the variant's own codec, under `dec.Options()` and an
-  unmarshaler for each union and polymorphic base the value can reach. That unmarshaler keys a
-  position by its type and its offset in the outermost value, adding the offset at which the buffer
-  being read begins, since a closed union between two inclusive ones reads from a buffer of its own.
-  So a position one variant decoded is handed to the next rather than decoded again, and to no other
-  position. It is joined after the caller's own (`json.JoinUnmarshalers` over
-  `json.GetOption(dec.Options(), json.WithUnmarshalers)`), which keep their precedence: a second
-  `WithUnmarshalers` would replace them, and a caller's unmarshaler would stop applying inside the
-  variants. Every type keeps its one codec, which reaches a variant in another unit with no exported
-  helper, and each variant still reads the bytes beneath it. `MarshalJSONTo` writes the merge,
-  reading each candidate text back under the runtime's integer readers whatever options the caller
-  encodes under, and runs each set field's admission check over it, each variant encoded within [the
-  limits](models.md#nesting) of the value around it.
+  decodes each variant that admits it through the variant's own codec, and, where more than one
+  does, under an unmarshaler for each union and polymorphic base the value can reach. That
+  unmarshaler keys a position by its type and its offset in the outermost value, adding the offset
+  at which the buffer being read begins, since a closed union between two inclusive ones reads from
+  a buffer of its own. So a position one variant decoded is handed to the next rather than decoded
+  again, and to no other position. Every type keeps its one codec, which reaches a variant in
+  another unit with no exported helper, and each variant still reads the bytes beneath it.
+  `MarshalJSONTo` writes the merge and runs each set field's admission check over it, each variant
+  encoded within [the limits](models.md#nesting) of the value around it.
+- **It reads and writes the API's own spelling, whatever options the caller passes.** The check
+  reads the wire's kinds, so the union decodes and encodes its variants under the runtime's options
+  alone: the caller's `json.StringifyNumbers`, `json.RejectUnknownMembers`, marshalers and
+  unmarshalers stop at it, where they reach into a model's members and a closed union's variant, and
+  its indentation still shapes the text. The struct's documentation says so. Passed on, a caller's
+  marshaler writing a time as Unix seconds had the check refuse the union's own merge,
+  `RejectUnknownMembers` refused a member one variant declares and another does not, and a caller's
+  unmarshaler that buffers a model, as the SDK's own unions do, handed one price the product of
+  another. A `Holder` of such a union read back equal under each (Go 1.27.5).
 - **A check passes when one set field's does** ([when a check
   runs](../../refine/constraints.md#check-timing)), reports every set field's failures when
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,
@@ -135,9 +140,9 @@ its member, or first where the object has none, reading it once and decoding not
 variant with several own tags, or with none, is written as it is once its tag is checked.
 
 A tag routed to a base that reads the same member and does not route it means the base's own shape
-([the shared rule](../../refine/unions.md#a-polymorphic-base)), and the base's codec, handed it,
-would give its fallback. So the outer codec decodes `DogBase` itself and hands over the `Dog`
-holding it, and its encoder refuses a `Dog` holding anything else under that tag.
+([the shared rule](../../refine/unions.md#a-polymorphic-base)), and the base's codec, handed it, may
+find no route for it. So the outer codec decodes `DogBase` itself and hands over the `Dog` holding
+it, and its encoder refuses a `Dog` holding anything else under that tag.
 
 ## `Payment` in Go
 

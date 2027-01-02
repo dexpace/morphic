@@ -43,8 +43,9 @@ Each scope compares names exactly, but the entries' and the files', which are pa
 [the path fold](../../emit/rules.md). A name that meets a reserved one takes a trailing underscore.
 
 - **The entries**: `runtime`, `shared` and `index`, and each Windows device name.
-- **The files** beneath `src`: `index`, `client`, `models`, `shared`, `units` and `internal`, and
-  each Windows device name.
+- **The files and folders** beneath `src`: `index`, `client`, `models`, `shared`, `units` and
+  `internal`, and each Windows device name; a partition's folder and a group's file meet there as
+  two entries do.
 - **A unit's types and functions**: `Client`, `ClientOptions` and `connect` in the root, `Receiver`
   in the unit holding a service's receiver ([operations the API
   sends](operations.md#operations-the-api-sends)), and `Promise` in every unit

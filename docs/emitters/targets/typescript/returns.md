@@ -15,8 +15,11 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
   a `runtime.EnvelopedResponse<Zone, GetZoneHeaders, GetZoneResponse>`, whose `envelope` is the
   body.
 - **Another declared response.** With no body, the return gains `| undefined`.
-- **A body that is no JSON**, a proxy's HTML in a `200` among them, rejects with an
-  `OtherResponseError`.
+- **A body of text**, whose media type is `text/*` and whose type a string, such as a `text/csv`, is
+  its text. One of any other media type the runtime has no reader for is a file, reported as
+  `emitters/typescript/unsupported-media-type`.
+- **A body that is no JSON** where JSON is declared, a proxy's HTML in a `200` among them, rejects
+  with an `OtherResponseError`.
 
 A body that is JSON of another shape than its type is returned as it came, since nothing checks it
 ([a value is its JSON](overview.md#values-as-json)). `OtherResponse` is an error class here,
