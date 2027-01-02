@@ -137,7 +137,9 @@ changes in the same generation, which is the break a caller sees.
 
 Each redacted position holds its value as a `runtime.Secret[T]`, `T` being what it lowers to
 otherwise: a member, a sensitive list element or map value, a variant wrapper's `Value`, a request
-type's or a headers type's field. A map with sensitive keys is held whole.
+type's or a headers type's field. A map with sensitive keys is held whole. An argument passed by
+position and a value a method returns bare are held by nothing of the SDK's, so each is its plain
+type.
 
 ```go
 type Secret[T any] struct {                // unexported, so only the runtime reads it
