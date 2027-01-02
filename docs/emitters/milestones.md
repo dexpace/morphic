@@ -92,7 +92,7 @@ It builds, of the layout's packages:
   integrate](write-integrate.md)); and the command that generates;
 - `emitters/emittertest`: a fake target, a golden tree and the oracles every target is held to.
 
-`ident` and `typemap` land ahead of their first caller, since they hold the rules two targets
+`naming` and `typemap` land ahead of their first caller, since they hold the rules two targets
 must agree on and each is tested against its document without a target. Everything else the
 layout names lands with its first reader, since a package or a member with no caller is held by no
 test:

@@ -1,10 +1,10 @@
-# `plan.Operation` — the fixed per-operation decision set
+# OpPlan — the fixed per-operation decision set
 
 Adopted from oagen's production `OperationPlan` (prior-art §1), the decision set the emitters
 demonstrably needed:
 
 ```go
-type Operation struct {
+type OpPlan struct {
     PrimaryResponse *ir.Response      // SDK-ergonomic pick; IR keeps ALL responses
     Return          ResponsePlan      // how the primary response is read
     OtherResponses  []PlannedResponse // every other response the operation declares (responses.md)

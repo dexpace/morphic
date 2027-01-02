@@ -8,7 +8,7 @@ names, each written once: a carrier holds a bound only where its use owns no nod
 model or a map finds its counts on that node
 ([annotations](../../ir/annotations.md#one-structural-home-per-declaration)). A model's counts are
 the intersection of those of every model and map its composition brings, `ir.PropertyCountBounds`,
-which `plan.Type` reads ([the flattening](../../ir/models.md#the-flattening)): a model's own
+which `TypePlan` reads ([the flattening](../../ir/models.md#the-flattening)): a model's own
 `Constraints` hold only what its schema writes, so a check reading them alone misses a mixin's
 bound. An enum's bounds are
 its `Constraints` ([enums](../../ir/enums.md#bounds)). It *builds the

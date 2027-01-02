@@ -29,7 +29,7 @@ func RunSteps[State any](ctx context.Context, state *State, steps []Step[State])
 ```
 
 - **`State` is the target's own**, a struct it declares: what it reads, the fields of its
-  `emitters.Input` ([the contract](../contract/emitter.md)) and its decoded options with the merged
+  `EmitterInput` ([the contract](../contract/emitter.md)) and its decoded options with the merged
   type table and the naming tables they give ([type table](../contract/type-table.md),
   [naming](naming.md)), and what it builds, its AST root, such as `*goast.Module`, and the symbols
   it resolves. Every member has the target's own type, so a step asserts nothing.

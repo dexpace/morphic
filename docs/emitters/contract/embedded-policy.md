@@ -28,7 +28,7 @@ type ConfigBinding struct {
 type Layer struct {
     Policy runtimepolicy.Layer          // the lowest layer of runtime policy
     Hints  map[string]hints.ShapeHint   // the lowest layer of hints, by entity ID, as
-                                        // emitters.Input.Hints is keyed
+                                        // EmitterInput.Hints is keyed
 }
 
 type ConfigKind string         // "policy" | "hint"

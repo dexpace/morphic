@@ -9,13 +9,12 @@ FinalType:&TypeRef→Export, ResultPath:body→result }, Request:{ExportRequest}
 `HTTPBinding{POST /exports}`; the
 declared poll op `GetExport` is `HTTPBinding{GET /exports/{id}}` returning an `ExportStatus` monitor.
 
-`plan.Operation{ Return:{Shape:value}, LRO:&LongRunningPlan{ FinalStateVia:"status-monitor",
-PollOp:GetExport.ID, FinalType:Export, PollType:ExportStatus, ResultPath:body→result } }`. Which
-response signals terminal state, and where the result lives, are plan facts unwrapped from the
-monitor type — the same "classify, don't decide" split pagination uses. Poll *pacing* is **not**
-here; it is runtime policy, `Policy.Polling` ([runtime
-policy](../contract/runtime-policy.md#what-a-layer-writes)), exactly like `Pagination` pacing
-([pagination](pagination.md)).
+`OpPlan{ Return:{Shape:value}, LRO:&LongRunningPlan{ FinalStateVia:"status-monitor", PollOp:GetExport.ID,
+FinalType:Export, PollType:ExportStatus, ResultPath:body→result } }`. Which response signals
+terminal state, and where the result lives, are plan facts unwrapped from the monitor type — the
+same "classify, don't decide" split pagination uses. Poll *pacing* is **not** here; it is runtime
+policy, `Policy.Polling` ([runtime policy](../contract/runtime-policy.md#what-a-layer-writes)),
+exactly like `Pagination` pacing ([pagination](pagination.md)).
 
 ## What a target generates
 

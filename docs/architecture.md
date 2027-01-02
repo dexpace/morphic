@@ -67,14 +67,14 @@ budgets: decoding options reads nothing. The compiler says how far a read may go
 must stay inside, and the reader enforces it, symbolic links included: the OpenAPI compiler keeps
 every read inside the spec's directory, following relative references alone, unless
 `allow-external-refs` lifts that. A read over http(s) also names the most private address it may
-dial (`compilers.DocumentRequest.MaxAddressSpace`), and the reader states two things: where the
-address that answered lies, where it dialled it itself (`compilers.DocumentRead.AddressSpace`),
-which bounds what the document's own references may dial, and the most private address the read can
-have dialled (`compilers.DocumentRead.MaxDialedSpace`), by which a bounded reference to the document
-read before is judged. It refuses a dial past the reach with `compilers.ErrDisallowedAddressSpace`,
-and a bounded read it cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read
-from the network makes the compile dial no address more private than its own. A read keeps the route
-its transport chose; through a proxy a bounded read is judged by the host the URL writes and every
+dial (`compilers.DocumentRequest.Reach`), and the reader states two things: where the address that
+answered lies, where it dialled it itself (`compilers.DocumentRead.Space`), which bounds what the
+document's own references may dial, and the most private address the read can have dialled
+(`compilers.DocumentRead.Bound`), by which a bounded reference to the document read before is
+judged. It refuses a dial past the reach with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
+cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read from the network makes the
+compile dial no address more private than its own. A read keeps the route its
+transport chose; through a proxy a bounded read is judged by the host the URL writes and every
 address the reader's own resolver gives a name, and the proxy resolves the name again and may get
 another answer, which the compile cannot see. So a read a proxy dialled by a name states no space,
 and a bounded one states the bound it judged. A reader of files may also
@@ -609,7 +609,7 @@ morphic/
 │   ├── irtest/             #           Golden-snapshot and fixture helpers for IR documents.
 │   └── irverify/           #           Structural-invariant oracle (dangling refs, IDs, naming).
 ├── compilers/              # Layer 1 — compiler contract + registry.
-│   ├── compilerkit/        #           What every compiler shares: type registry + coordinates,
+│   ├── compile/            #           What every compiler shares: type registry + coordinates,
 │   │                       #           diagnostics, and the naming/identifier grammars.
 │   ├── openapi/            #           OpenAPI 3.x → IR (milestone 1). The public face: the
 │   │   │                   #           Compiler, its Options, and the run that calls the
@@ -619,18 +619,18 @@ morphic/
 │   │   └── internal/       #             Its own packages, each below that face and in one of
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
-├── passes/                 # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
-├── emitters/               # Layer 2 — contract and registry; emittertest/, ident/, manifest/,
+├── passes/                  # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
+├── emitters/               # Layer 2 — contract and registry; emittertest/, manifest/, naming/,
 │                           #           options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
-│   ├── docloader/          #           Reads what a run's references name: disk, network or memory.
+│   ├── reader/             #           Reads what a run's references name: disk, network or memory.
 │   ├── triage/             #           The rules a caller writes about a run's findings, and the findings as rated.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
-│   ├── irwrite/            #           Writes the IR document to a stream, or to a file atomically.
+│   ├── output/             #           Writes the IR document to a stream, or to a file atomically.
 │   ├── project/            #           The project a run generates from: each target's root and options.
-│   ├── generation/         #           The emit stage: each target configured, then run on one plan.
-│   └── filesync/           #           A generation's writes and prunes, planned, then applied.
+│   ├── emit/               #           The emit stage: each target configured, then run on one plan.
+│   └── artifacts/          #           A generation's writes and prunes, planned, then applied.
 ├── internal/archtest/      #           Layering, the recursion pin, reachability, call shape, caps (tooling).
 ├── internal/census/        #           Counts which IR facts a set of documents sets (tooling).
 ├── internal/conformance/   #           Holds each registered format to its matrix column (tooling, tests only).

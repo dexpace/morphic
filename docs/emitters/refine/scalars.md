@@ -5,7 +5,7 @@
   reaches the serializer; a nil `Map.Key` is a string key, and any other is its value as text ([a
   map's key](../contract/type-table.md#a-maps-key-is-text)); tuples take a positional form whose
   positions past `Constraints.MinItems` are optional and whose `Rest`, when present, trails them.
-- **Scalars**: the plan walks `Base` transitively once (`plan.Type.Scalar`), holding the chain's
+- **Scalars**: the plan walks `Base` transitively once (`TypePlan.Scalar`), holding the chain's
   `Constraints` as one intersection and merging its `Encoding` ([a scalar's
   chain](../plan/types.md#a-scalars-chain)), so the SDK, its docs and its mock read one chain;
   `ResolveScalarChains` lowers what it found, checking every entry of the intersection, the root

@@ -83,9 +83,9 @@ holds.
 with those of the alias scalars its reference reaches, admit no value of the kind they apply to,
 `pass/unsatisfiable-bounds`, a warning: a `Min` above a `Max`, an exclusive bound that equals the
 other end exactly, a `MinLength` above a `MaxLength`, and the same for items and members, as
-`ir.ConstraintsUnsatisfiable` reads them, the one reading of the fact a compiler asks too. It is
-told once, at the type or position where the contradiction completes, and an enum's members refused
-by such bounds draw no finding of their own ([enums](./enums.md#bounds)). A union's own bounds are
+`ir.CheckConstraintsNoValue` reads them, the one reading of the fact a compiler asks too. It is told
+once, at the type or position where the contradiction completes, and an enum's members refused by
+such bounds draw no finding of their own ([enums](./enums.md#bounds)). A union's own bounds are
 judged kind by kind, the first kind of number, string, list and object they admit none of named, and
 a chain that reaches a union reads it no further ([unions](./unions.md#bounds-beside-a-union)). A
 model's member counts are judged across its composition, the intersection

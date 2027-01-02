@@ -14,9 +14,9 @@ Stream:&ContentStream{Inferred:streaming-inference}}] }`, bound `HTTPBinding{GET
 event stream's `Stream` says it is the content that streams, and no binding field states the
 framing: the content's `MediaType` does.
 
-`plan.Operation{ Return:{Shape:value, Content:application/json, Type:MetricsPage},
-Stream:&StreamPlan{ Direction:server, Recv:&StreamSide{ Content:text/event-stream, Framing:sse,
-Element:Metrics } } }`. The ranking chooses JSON for `Return`, and `Recv` holds the stream beside it
+`OpPlan{ Return:{Shape:value, Content:application/json, Type:MetricsPage}, Stream:&StreamPlan{
+Direction:server, Recv:&StreamSide{ Content:text/event-stream, Framing:sse, Element:Metrics } }
+}`. The ranking chooses JSON for `Return`, and `Recv` holds the stream beside it
 ([streams](../plan/streams.md)).
 
 ## What a target generates

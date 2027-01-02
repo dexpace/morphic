@@ -100,7 +100,7 @@ spelled as the target spells it ([Go](../targets/go/returns.md),
   no declared response or error case matches is the error taxonomy's to classify
   ([failures](errors.md)).
 - **An anonymous decorator** (`200 → {allOf: [{$ref: Zone}], description: …}`). **plan.** `Shape`
-  `value`, `Type` the decorator, as the content names it, whose `plan.Type.Alias` is `Zone`
+  `value`, `Type` the decorator, as the content names it, whose `TypePlan.Alias` is `Zone`
   ([decorators](../refine/decorators.md)). **refine.** `CollapseAliases` lowers the reference to
   `Zone`, so the method returns `Zone`; the description, which no return position holds, stays in
   the IR for the docs emitter and is reported once ([decorators](../refine/decorators.md)).

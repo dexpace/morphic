@@ -37,7 +37,7 @@ type InputPath struct{ Param *ParameterID; Segments []PropertyID } // nil Param 
                                                             // no Segments = the root whole
 // InputPath.Param, like Idempotency.TokenParam, names a parameter of the operation
 // carrying it: another operation's ParameterID, or a field argument's, is a well-formed
-// reference to the wrong parameter, and passes.Validate rejects it
+// reference to the wrong parameter, and pass.Validate rejects it
 // (pass/param-binding-mismatch).
 ```
 

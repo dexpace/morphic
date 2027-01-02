@@ -20,7 +20,7 @@ type Policy struct {
                                        // does not know (below)
     OpenEnums       bool               // default on: a closed enum keeps a value it does
                                        // not list (below)
-    StrictExclusive bool               // default off: every one_of union is Type.StrictOneOf
+    StrictExclusive bool               // default off: every one_of union is TypePlan.Strict
                                        // (../refine/unions.md)
     ProtocolEffects bool               // default on: an operation stating no effects takes
                                        // what its binding's protocol defines (below)
@@ -57,7 +57,7 @@ guard against a heuristic silently defaulting on and quietly making the plan non
 
 Every field is a value from a closed vocabulary the plan package defines, or a count such as an
 example bound, and none is a function. So a policy encodes, compares and hashes as what it says, and
-`Plan.Digest` hashes it ([the plan](overview.md#the-plans-version)). A function has no bytes to
+`Plan.Version` hashes it ([the plan](overview.md#the-plans-version)). A function has no bytes to
 hash: its printed form is an address that changes every run, and skipping it gives two policies that
 pick different responses one version. A heuristic the vocabulary lacks is added to it, in this
 package, so it ships in a new build, which the plan cache keys on ([the
@@ -71,13 +71,13 @@ A configuration is read as a target's options are ([target options](../contract/
 `DecodePolicy(raw)` is `options.Decode` over the policy's versions, strictly, and over the defaults
 of the version it states, which `DefaultPolicy(version)` returns, so a default that changes is a new
 version and an existing configuration keeps planning what it did. Its upgrade report is coded
-`emitters/plan/outdated-policy-version`. One that states no version is refused, and so is an absent
-one, as a target's are, since which defaults apply must not be guessed. The comments above name the
-current version's defaults, and `TestDecodePolicy_PinsEachVersion` holds each version's to a golden
-of its own, `emitters/plan/testdata/policy/v<N>.json`, decoded from a configuration stating only
-that version, so a default changed in place fails a test. Version 1 holds the default named above of
-each member `Policy` declares; a member joining `Policy` joins version 1 with that default until
-#2617 decides otherwise. The zero `Policy` is not the default: it turns every switch off and lists
+`emitters/plan/policy-behind`. One that states no version is refused, and so is an absent one, as a
+target's are, since which defaults apply must not be guessed. The comments above name the current
+version's defaults, and `TestDecodePolicy_PinsEachVersion` holds each version's to a golden of its
+own, `emitters/plan/testdata/policy/v<N>.json`, decoded from a configuration stating only that
+version, so a default changed in place fails a test. Version 1 holds the default named above of each
+member `Policy` declares; a member joining `Policy` joins version 1 with that default until #2617
+decides otherwise. The zero `Policy` is not the default: it turns every switch off and lists
 nothing, so no rule picks a primary response and every operation returns `void`. A `Policy` built in
 Go meets no decoder, so `Build` reports a rule outside the vocabulary or listed twice, and a
 negative example bound, as an error `emitters/plan/policy-invalid`, and plans as if the rule were
@@ -104,12 +104,12 @@ summarizes only the streams an operation's success responses declare, so no `Str
 An API that adds a variant must not break every SDK already deployed on the first response carrying
 it, so under `OpenUnions` a closed union, a polymorphic base, or a model narrowing a closed union,
 which the three targets lower as that union ([inheritance](../refine/models.md#inheritance)), is
-`AllowUnknown`, marked `Inferred`, whichever way it travels. A value no variant recognizes is then
-kept rather than refused ([unions](../refine/unions.md)). The policy leaves closed only what the IR
-marks `InputOnly`, a union, a base or a narrowing model: its identity is a request's alone, so no
-response carries it, and the mark is the type's own ([open unions](../../ir/unions.md#open-unions)).
-A union the IR declares open, `Closed` false as a Smithy union lowers or a promoted key makes one,
-is `AllowUnknown` too, and so is a model narrowing one, unmarked since the IR states it, as
+`Open`, marked `Inferred`, whichever way it travels. A value no variant recognizes is then kept
+rather than refused ([unions](../refine/unions.md)). The policy leaves closed only what the IR marks
+`InputOnly`, a union, a base or a narrowing model: its identity is a request's alone, so no response
+carries it, and the mark is the type's own ([open unions](../../ir/unions.md#open-unions)). A union
+the IR declares open, `Closed` false as a Smithy union lowers or a promoted key makes one, is `Open`
+too, and so is a model narrowing one, unmarked since the IR states it, as
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win. Turning the policy off leaves every union as the IR says, and every polymorphic
 base and every model narrowing a closed union closed. Opening a closed union no more overrides
@@ -118,8 +118,8 @@ the API admits, not what a later one will add ([open unions](../../ir/unions.md#
 plan records the choice so that docs and a mock agree with the SDK ([docs and
 mocks](../docs-and-mock.md)).
 
-`AllowUnknown` is what a client survives, never what the API admits. A request carries what the
-declared `Closed` admits: the fallback has no factory
+`Open` is what a client survives, never what the API admits. A request carries what the declared
+`Closed` admits: the fallback has no factory
 ([unions](../refine/unions.md#a-value-no-variant-recognizes)), so a caller builds only the variants
 the document lists, and a value kept from a response goes out as it came. A mock holds a request to
 the declared `Closed` and sends the examples the plan holds, each checked against it ([docs and
@@ -129,31 +129,31 @@ T-58 hold this section.
 ## An enum keeps a value it does not list
 
 The reason unions are open holds for an enum: an API that adds a member must not break every SDK
-already deployed on the first response carrying it. So under `OpenEnums` a closed enum is
-`AllowUnknown`, marked `Inferred`, whichever way it travels, and a value it does not list is kept
-rather than refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` false
-through a promoted `x-extensible-enum` among others, is `AllowUnknown` too, unmarked since the IR
-states it, so the SDK, the docs and a mock each read one field. Before `OpenEnums` decides
-`plan.Type.AllowUnknown`, the plan evaluates each member's `Value` of a non-flags `Enum` carrying
-`Enum.Constraints` against those bounds through `ir.ValueChecker.CheckConstraints` ([admission
+already deployed on the first response carrying it. So under `OpenEnums` a closed enum is `Open`,
+marked `Inferred`, whichever way it travels, and a value it does not list is kept rather than
+refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` false through a
+promoted `x-extensible-enum` among others, is `Open` too, unmarked since the IR states it, so the
+SDK, the docs and a mock each read one field. Before `OpenEnums` decides `TypePlan.Open`, the plan
+evaluates each member's `Value` of a non-flags `Enum` carrying `Enum.Constraints` against those
+bounds through `ir.ValueChecker.ConstraintsAdmit` ([admission
 answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.MatchInvalid` and
 keeping `ir.MatchUnknown` ([a member the enum's bounds
 refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`
 binds the combined bitmask rather than individual bit constants, so none of its members are
-filtered. Two closed enums stay closed (`plan.Type.AllowUnknown` false), each for what it declares
-itself: one with an effective `FallbackMember`, since the document already says what a value it does
-not list decodes to, and one with no surviving members — either an empty `Enum.Members` or a closed
+filtered. Two closed enums stay closed (`TypePlan.Open` false), each for what it declares itself:
+one with an effective `FallbackMember`, since the document already says what a value it does not
+list decodes to, and one with no surviving members — either an empty `Enum.Members` or a closed
 non-flags enum whose every listed member returns `ir.MatchInvalid` — which admits no value and which no
 policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
 [enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
 `Enum.Constraints` refuses (`ir.MatchInvalid`) on a non-flags enum, the plan treats the enum as having
-no effective fallback, so `OpenEnums` governs `plan.Type.AllowUnknown` as on any closed enum without
-a fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective fallback
+no effective fallback, so `OpenEnums` governs `TypePlan.Open` as on any closed enum without a
+fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective fallback
 rather than the refused one. Turning the policy off leaves every enum as the IR says. Admission and
 the rules proving variants disjoint read the declared `Closed`
-([`plan.Type`](types.md#variants-that-can-share-a-value)), so opening an enum changes no union's
-shape: inside a union, a value an enum variant does not list is not that variant's, and an open
-union keeps it as its own unknown.
+([TypePlan](types.md#variants-that-can-share-a-value)), so opening an enum changes no union's shape:
+inside a union, a value an enum variant does not list is not that variant's, and an open union keeps
+it as its own unknown.
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
 are all it admits. The SDK honours that in what it sends: its constants name the surviving listed
@@ -206,7 +206,7 @@ A `PATCH` body sent as `application/merge-patch+json` carries only the members i
 §1), and documents commonly give it the schema of the resource it edits, required members and all.
 Under `MergePatch` such a body's shape is a patch shape, every member optional, where its binding's
 `PatchImplicitOptionality` is nil, and the shape's `Inferred` marks its `Patch`
-([`plan.Type`](types.md#what-a-patch-relaxes)). A binding stating the field decides for itself, as
+([TypePlan](types.md#what-a-patch-relaxes)). A binding stating the field decides for itself, as
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win: `true` relaxes whatever the media type, unmarked, and `false` relaxes nothing.
 Turning the policy off leaves every body requiring what its schema requires. Where the operation
@@ -218,22 +218,22 @@ T-59 holds this section.
 
 ## An operation's effects come from its binding
 
-`plan.Operation.Effects` ([`plan.Operation`](operations.md)) says whether calling an operation is
-safe and whether it is idempotent. A declared `Operation.Idempotency` decides, its token kind
-counting as idempotent since a retry sends the token it first sent. Where the IR states none,
-`ProtocolEffects` takes them from what the operation's binding defines, marked `Inferred` as
-`protocol-effects`. A GraphQL binding's `query` is safe and idempotent, since GraphQL defines a
-query as a read-only fetch (GraphQL §2.3), and a `mutation` or `subscription` is neither. An HTTP
-binding's method counts as RFC 9110 §9.2 defines it: `GET`, `HEAD`, `OPTIONS` and `TRACE` are safe,
-and those with `PUT` and `DELETE` are idempotent, while `POST` and `PATCH` state neither. `QUERY`,
-which OpenAPI 3.2 names, is safe and idempotent, as the HTTP QUERY method's specification defines
-it. Any other method a document declares, as OpenAPI 3.2's `additionalOperations` can, takes what
-the IANA HTTP Method Registry (RFC 9110 §16.1) records for it, its name compared with case as HTTP
-compares a method (RFC 9110 §9.1); the plan package holds the registry as data, so a change to it
-ships in a new build. A method the registry does not list, and an operation whose bindings define
-neither, as a message or an OTP binding does, take neither, and one several bindings carry takes
-only what every one of them states. An RPC system's own level, such as gRPC's `idempotency_level`,
-reaches `Operation.Idempotency` ([the matrix](../../ir-spec-matrix.md)), the declared fact above.
+`OpPlan.Effects` ([OpPlan](operations.md)) says whether calling an operation is safe and whether it
+is idempotent. A declared `Operation.Idempotency` decides, its token kind counting as idempotent
+since a retry sends the token it first sent. Where the IR states none, `ProtocolEffects` takes them
+from what the operation's binding defines, marked `Inferred` as `protocol-effects`. A GraphQL
+binding's `query` is safe and idempotent, since GraphQL defines a query as a read-only fetch
+(GraphQL §2.3), and a `mutation` or `subscription` is neither. An HTTP binding's method counts as
+RFC 9110 §9.2 defines it: `GET`, `HEAD`, `OPTIONS` and `TRACE` are safe, and those with `PUT` and
+`DELETE` are idempotent, while `POST` and `PATCH` state neither. `QUERY`, which OpenAPI 3.2 names,
+is safe and idempotent, as the HTTP QUERY method's specification defines it. Any other method a
+document declares, as OpenAPI 3.2's `additionalOperations` can, takes what the IANA HTTP Method
+Registry (RFC 9110 §16.1) records for it, its name compared with case as HTTP compares a method (RFC
+9110 §9.1); the plan package holds the registry as data, so a change to it ships in a new build. A
+method the registry does not list, and an operation whose bindings define neither, as a message or
+an OTP binding does, take neither, and one several bindings carry takes only what every one of them
+states. An RPC system's own level, such as gRPC's `idempotency_level`, reaches
+`Operation.Idempotency` ([the matrix](../../ir-spec-matrix.md)), the declared fact above.
 
 A method says nothing of whether an operation destroys something: `DELETE` and `PUT` are
 idempotent and may be destructive, so nothing derives a confirmation from `Effects`. On the golden
@@ -266,16 +266,16 @@ type Envelope struct {
 ```
 
 An envelope reads the bodies of `Return` and `OtherResponses`, the responses that succeed. A body matches
-an `Envelope` when its type, read through `plan.Type.Alias`, is a model that is one of `Bases` or
-composes one through `Base`, `Implements` or `Mixins` at any distance, as the models
-`FlattenedProperties` reads do, or declares every name in `Members`, read through
-`FlattenedProperties`. Either way it must also declare the members `Value` and `Flag` name, and
-where `Flag` is set a flag admitting a value `Succeeds` lists. A body takes the first envelope that
-matches it, and an envelope never matches a body of an operation its `Except` lists, so the next one
-may. An operation opts out through `Except` rather than a hint, since the plan reads none ([plan or
-refine](plan-or-refine.md)). [Responses](responses.md#envelopes) says how a matched body is read, a
-failure's among them. Each field the match sets is marked `Inferred` as `envelope:` followed by the
-envelope's `Name`, apart from every other heuristic's mark.
+an `Envelope` when its type, read through `TypePlan.Alias`, is a model that is one of `Bases` or
+composes one through `Base`, `Implements` or `Mixins` at any distance, as the models `Flattened`
+reads do, or declares every name in `Members`, read through `Flattened`. Either way it must also
+declare the members `Value` and `Flag` name, and where `Flag` is set a flag admitting a value
+`Succeeds` lists. A body takes the first envelope that matches it, and an envelope never matches a
+body of an operation its `Except` lists, so the next one may. An operation opts out through
+`Except` rather than a hint, since the plan reads none ([plan or refine](plan-or-refine.md)).
+[Responses](responses.md#envelopes) says how a matched body is read, a failure's among them. Each
+field the match sets is marked `Inferred` as `envelope:` followed by the envelope's `Name`, apart
+from every other heuristic's mark.
 
 An envelope is reported as an error `emitters/plan/policy-invalid`, and matches nothing, when it has
 no `Name`, a `Name` holding a comma, which an `Inferred` list cannot hold, or a `Name` another
@@ -294,7 +294,7 @@ nothing](../write-integrate.md#a-key-that-matches-nothing)).
 `Succeeds` lists what success looks like, not failure, because a flag may fail in more than one way:
 JSend's `status` fails as `fail` and as `error`, and a numeric `code` succeeds at `0` alone. A
 flag's value is compared with them as JSON Schema compares instances, so `0.0` is `0`
-([`plan.Type`](types.md#variants-that-can-share-a-value)). A nil `Value` serves an API that puts its
+([TypePlan](types.md#variants-that-can-share-a-value)). A nil `Value` serves an API that puts its
 data beside the flag, such as `{ok, channel}`: the body is returned whole, and the flag is still
 read.
 
@@ -349,15 +349,14 @@ the page that request gets, `PagePlan.FirstPage`
 ([pagination](../operations/pagination.md#what-a-pager-sends-next)). The page input's declared
 default is it, unmarked, since a request sending none gets that page. A page input declaring none
 says nothing of where its pages start, so `FirstPage` takes the policy's number, marked `Inferred`
-in `plan.Operation.Inferred` under `Page.FirstPage`, since `PagePlan.Inferred` says only that the
-walk as a whole was inferred. A declared minimum is not read: it says what the API admits, and 4 of
-the golden spec's `GET`s taking a `page` query parameter declare a default of 1 beside an inclusive
-minimum of 0 (spec @bc6fad24, morphic @fa253fe19), so reading the minimum would start them at a page
-the API does not number first. With the policy holding a number every page walk whose input holds
-one has a pager, so a default a document gains later changes the number sent and no method. With
-`FirstPage` set to null the plan guesses none: an operation whose page input declares no default has
-no `Page`, so every target lowers it as a plain method taking the number as any input, the mock
-answers it with its example, and the plan reports it once as a warning
-`emitters/plan/first-page-unknown`. A pager reading only the page its caller names was weighed and
-refused: a caller sending no number would read one page of a walk it asked to read whole. T-45 holds
-this section.
+in `OpPlan.Inferred` under `Page.FirstPage`, since `PagePlan.Inferred` says only that the walk as a
+whole was inferred. A declared minimum is not read: it says what the API admits, and 4 of the golden
+spec's `GET`s taking a `page` query parameter declare a default of 1 beside an inclusive minimum of
+0 (spec @bc6fad24, morphic @fa253fe19), so reading the minimum would start them at a page the API
+does not number first. With the policy holding a number every page walk whose input holds one has a
+pager, so a default a document gains later changes the number sent and no method. With `FirstPage`
+set to null the plan guesses none: an operation whose page input declares no default has no `Page`,
+so every target lowers it as a plain method taking the number as any input, the mock answers it with
+its example, and the plan reports it once as a warning `emitters/plan/first-page-unknown`. A pager
+reading only the page its caller names was weighed and refused: a caller sending no number would
+read one page of a walk it asked to read whole. T-45 holds this section.

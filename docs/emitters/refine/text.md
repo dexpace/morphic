@@ -33,39 +33,39 @@ billion digits.
 
 An array or an object is arranged from its elements' and its members' texts as the binding's `Style`
 and `Explode` say in OpenAPI's terms (§4.12.3, Appendix C): a model's members in the order
-`plan.Type.FlattenedProperties` holds them, each under its `WireName`, or the name
-`WireNameByFormat` gives it for a form body's media type, and a map's entries in the order of their
-keys' texts, compared by UTF-8 bytes, so a Go map's unordered iteration never reaches a request. In
-a cookie, a `form` style that explodes a list or an object joins its pairs with `; `, as the
-`cookie` style does, since the `&` it writes in a query would leave one cookie holding them all
-(Appendix D.1). What a list of objects or of lists sends, which OpenAPI leaves undefined, is
-[below](#a-value-no-style-arranges). A member holding its style's own delimiter where expansion
-writes it as it writes the delimiter, a `.` under an exploded `label`, a space under
-`spaceDelimited`, a `|` under `pipeDelimited` or a `[` in a `deepObject` key, reads back as that
-delimiter, which OpenAPI leaves to an escaping of the API's own (Appendix E.6). A binding whose
-`Prefix` is set, and a response header whose `Prefix` is set, writes each entry of its map, in that
-order, as a field of its own, named by the prefix followed by the entry's key, its value the entry's
-text, and an entry naming a field another binding writes, in any case for a header, gives way to it,
-as Smithy has a client and a server do. Two entries naming one header field, as keys `A` and `a` do,
-fail the call before anything is sent, as a reader would hold one of them. The empty prefix names
-each field by its key alone, Smithy's catch-all for every header or query parameter ([prefix
-bindings](../../ir/http-binding.md#prefix-bindings)). A map a `form` or `cookie` style explodes into
-parameters of its own is a catch-all the same way: an entry under a name another binding owns
-([below](#a-value-no-style-arranges)) gives way to it, as Smithy's protocol tests have a client
-write its query map, and its reader holds each parameter of its location that no other binding owns,
-which is what a client wrote into it. Smithy has a server put every parameter in the map, a named
-one too, which would hand one pair to two inputs. A parameter whose `ContentType` names a media type
-([bindings](../plan/bindings.md)), and a form field or part of another content type, carries that
-media type's serialization of the value instead, so as JSON a string keeps its quotes, a field's or
-a part's only where its encoding sets no `Style` and no `Explode`, either of which OpenAPI has
-replace its content type (the Encoding Object's `style`). A field or part under
-`PartEncoding.RepeatsPerArrayItem` is one for each element of its list, each carrying its element as
-the rules here carry a value, as OpenAPI applies an Encoding Object to each item (§4.14.5.1), and a
-value that is no list, which a union with a list among its variants can hold, is one field or part.
-A part's own headers (`PartEncoding.Headers`) have no rule yet (#1786). That holds where its
-encoding sets no `Style` and no `Explode`; where it sets either, the style arranges the value as it
-does a parameter's, since `RepeatsPerArrayItem`, which the compiler sets from the type alone, says
-only that the field may repeat: under `style: form, explode: false` a list is the one field `u=a,b`.
+`TypePlan.Flattened` holds them, each under its `WireName`, or the name `WireNameByFormat` gives it
+for a form body's media type, and a map's entries in the order of their keys' texts, compared by
+UTF-8 bytes, so a Go map's unordered iteration never reaches a request. In a cookie, a `form` style
+that explodes a list or an object joins its pairs with `; `, as the `cookie` style does, since the
+`&` it writes in a query would leave one cookie holding them all (Appendix D.1). What a list of
+objects or of lists sends, which OpenAPI leaves undefined, is [below](#a-value-no-style-arranges). A
+member holding its style's own delimiter where expansion writes it as it writes the delimiter, a `.`
+under an exploded `label`, a space under `spaceDelimited`, a `|` under `pipeDelimited` or a `[` in a
+`deepObject` key, reads back as that delimiter, which OpenAPI leaves to an escaping of the API's own
+(Appendix E.6). A binding whose `Prefix` is set, and a response header whose `Prefix` is set, writes
+each entry of its map, in that order, as a field of its own, named by the prefix followed by the
+entry's key, its value the entry's text, and an entry naming a field another binding writes, in any
+case for a header, gives way to it, as Smithy has a client and a server do. Two entries naming one
+header field, as keys `A` and `a` do, fail the call before anything is sent, as a reader would hold
+one of them. The empty prefix names each field by its key alone, Smithy's catch-all for every header
+or query parameter ([prefix bindings](../../ir/http-binding.md#prefix-bindings)). A map a `form` or
+`cookie` style explodes into parameters of its own is a catch-all the same way: an entry under a
+name another binding owns ([below](#a-value-no-style-arranges)) gives way to it, as Smithy's
+protocol tests have a client write its query map, and its reader holds each parameter of its
+location that no other binding owns, which is what a client wrote into it. Smithy has a server put
+every parameter in the map, a named one too, which would hand one pair to two inputs. A parameter
+whose `ContentType` names a media type ([bindings](../plan/bindings.md)), and a form field or part
+of another content type, carries that media type's serialization of the value instead, so as JSON a
+string keeps its quotes, a field's or a part's only where its encoding sets no `Style` and no
+`Explode`, either of which OpenAPI has replace its content type (the Encoding Object's `style`). A
+field or part under `PartEncoding.RepeatsPerArrayItem` is one for each element of its list, each
+carrying its element as the rules here carry a value, as OpenAPI applies an Encoding Object to each
+item (§4.14.5.1), and a value that is no list, which a union with a list among its variants can
+hold, is one field or part. A part's own headers (`PartEncoding.Headers`) have no rule yet (#1786).
+That holds where its encoding sets no `Style` and no `Explode`; where it sets either, the style
+arranges the value as it does a parameter's, since `RepeatsPerArrayItem`, which the compiler sets
+from the type alone, says only that the field may repeat: under `style: form, explode: false` a list
+is the one field `u=a,b`.
 
 ## Null and empty
 
@@ -295,18 +295,18 @@ values are a list of strings and an associative array of them (§2.3), and OpenA
 a text (§4.12.6, §4.12.7). A leaf is a type whose value travels as one string, number or boolean: a
 primitive, `any` and the `Any` type among them, an enum, a literal, an `External`, a scalar over one
 of these, and a union of them. So whether an input has an arrangement is a fact of its type, the
-member's its `ParamPath` names where it names one, read through `plan.Type.Alias` and its scalar
+member's its `ParamPath` names where it names one, read through `TypePlan.Alias` and its scalar
 chain, and of where it is bound:
 
 - under a `Style`, a parameter's, a header's or a form field's, it has one where its type is a leaf,
-  a list or a tuple of leaves, a model whose `plan.Type.FlattenedProperties` members and catch-all
-  are leaves, a map of leaves, or a union each of whose variants is one of these, and OpenAPI's
-  table gives that shape a text under that `Style` and `Explode` (§4.12.6): it gives a leaf none
-  under `spaceDelimited`, `pipeDelimited` or `deepObject`, a list none under `deepObject`, and a
-  list or an object none where either delimited style explodes it. `Explode` is not read under
-  `deepObject`, where OpenAPI 3.2 gives it no effect (§4.12.2.2) and 3.1 leaves undefined the
-  `false` it defaults to, which a nil `Explode` reads as under `deepObject`, so such an object is
-  arranged as an exploded one is;
+  a list or a tuple of leaves, a model whose `TypePlan.Flattened` members and catch-all are leaves,
+  a map of leaves, or a union each of whose variants is one of these, and OpenAPI's table gives that
+  shape a text under that `Style` and `Explode` (§4.12.6): it gives a leaf none under
+  `spaceDelimited`, `pipeDelimited` or `deepObject`, a list none under `deepObject`, and a list or
+  an object none where either delimited style explodes it. `Explode` is not read under `deepObject`,
+  where OpenAPI 3.2 gives it no effect (§4.12.2.2) and 3.1 leaves undefined the `false` it defaults
+  to, which a nil `Explode` reads as under `deepObject`, so such an object is arranged as an
+  exploded one is;
 - a form field, or a multipart part that is no file (`HasFilename`), whose `PartEncoding` is absent
   or sets no `Style`, no `Explode` and no content type has one where its type is a leaf, a list of
   leaves or a union of the two: a field is written as an exploded `form` writes it, and a part is
@@ -380,16 +380,16 @@ The plan decides once for every target which positions hold such a value, and ca
 no refiner derives it again: `ParamBind.AsText` for a parameter, a request's header among them
 ([bindings](../plan/bindings.md)), `ResponsePlan.Text` for a response's headers and the content it
 reads, whose reader's `Type` is then `string`, or whose shape is `raw` where a field or part of it
-is such a value ([body shapes](../plan/responses.md#body-shapes)), and `plan.Operation.RequestText`
-for a request's contents, with their fields and parts ([`plan.Operation`](../plan/operations.md)),
-which the request type holds in the body's place ([request shaping](requests.md#the-body)). It
-reports each as a warning `emitters/plan/unarranged-value` at its binding, its header or its
-content. A content no choice picks is not reported, and no choice passes over one. Whether a content
-holds such a value is its own fact, however it is chosen: an inbound request is read through the
-content its `Content-Type` names ([operations the API sends](../operations/inbound.md)), so each
-such content of its request is reported, and one that arrives is the string it held, as a response a
-receiver writes in one is the string it is given. Such an input or content has no example: a
-declared one holds its value, not its text, so it is refused as one its type refuses is ([docs and
+is such a value ([body shapes](../plan/responses.md#body-shapes)), and `OpPlan.RequestText` for a
+request's contents, with their fields and parts ([OpPlan](../plan/operations.md)), which the request
+type holds in the body's place ([request shaping](requests.md#the-body)). It reports each as a
+warning `emitters/plan/unarranged-value` at its binding, its header or its content. A content no
+choice picks is not reported, and no choice passes over one. Whether a content holds such a
+value is its own fact, however it is chosen: an inbound request is read through the content its
+`Content-Type` names ([operations the API sends](../operations/inbound.md)), so each such content of
+its request is reported, and one that arrives is the string it held, as a response a receiver writes
+in one is the string it is given. Such an input or content has no example: a declared one holds its
+value, not its text, so it is refused as one its type refuses is ([docs and
 mocks](../docs-and-mock.md)), and none is synthesized, a text made up for it being a guess, so the
 mock answers in such a content with no body and a warning `emitters/mock/example-missing`.
 

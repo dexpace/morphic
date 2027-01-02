@@ -53,15 +53,15 @@ A parse method reads one request as it arrived, in an order a signature needs:
    to, and each parse method refuses a body longer than its own operation's. Nothing decodes the
    body before the checks, which read the bytes as they arrived: a signature covers those, and
    neither a decoded value nor its encoding again reproduces them.
-3. **The checks.** The operation's own `Auth`, as `plan.Operation.Auth` holds it, says how the API
+3. **The checks.** The operation's own `Auth`, as `OpPlan.Auth` holds it, says how the API
    authenticates to the receiver ([auth](auth.md)), and is read as the IR defines it
    ([auth](../../ir/auth.md)): an alternative is satisfied when each of its schemes is, and the
    request passes on the first alternative, in order, that is. The receiver satisfies a scheme
    itself, comparing in constant time, where the credential sits in the request's text and the
-   receiver was given its value: an `api_key` with `Location` `header`, `query` or `cookie`, after
-   its `HTTPScheme` where it states one, an `http_basic` and an `http_bearer` ([where a credential
-   can be read](auth.md#where-a-credential-can-be-read)). The caller's check takes the place of
-   exactly what the receiver has no means to compare: any other scheme, one of those whose value the
+   receiver was given its value: an `apiKey` with `In` `header`, `query` or `cookie`, after its
+   `Scheme` where it states one, an `http_basic` and an `http_bearer` ([where a credential can be
+   read](auth.md#where-a-credential-can-be-read)). The caller's check takes the place of exactly
+   what the receiver has no means to compare: any other scheme, one of those whose value the
    receiver was not given, and an alternative naming no scheme, which an operation stating no
    alternative counts as holding. The check is asked once for each scheme use it takes the place of
    and once for each alternative naming none, the alternatives read in order to the first satisfied
@@ -108,13 +108,13 @@ the document sets. T-71 holds this section.
 
 ## What the plan holds for one
 
-`plan.Operation` keeps its fields' meanings. `Return`, `OtherResponses` and `Errors` each plan a
-response the receiver may write, its content chosen as for one a client reads, which is the content
-the response is written in, and `Errors` holds no `CommonErrors`, which are what the API answers its
-client. `RequestContent` is the content the mock server sends. `Auth` is the operation's own.
-`Effects` and the retry settings decide nothing, since nothing sends it again, so the operation's
-row of the runtime's settings holds only the bound its body is read to. The plan infers no `Page`
-and no `LRO` for an inbound operation, and a `Stream` on one is a warning
+`OpPlan` keeps its fields' meanings. `Return`, `OtherResponses` and `Errors` each plan a response the
+receiver may write, its content chosen as for one a client reads, which is the content the response
+is written in, and `Errors` holds no `CommonErrors`, which are what the API answers its client.
+`RequestContent` is the content the mock server sends. `Auth` is the operation's own. `Effects` and
+the retry settings decide nothing, since nothing sends it again, so the operation's row of the
+runtime's settings holds only the bound its body is read to. The plan infers no `Page` and no `LRO`
+for an inbound operation, and a `Stream` on one is a warning
 `emitters/<target>/unsupported-inbound-stream` with nothing generated for it, until a target designs
 a receiver reading frames.
 

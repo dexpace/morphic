@@ -213,18 +213,18 @@ a map requires no key and a decorator says nothing its `Base` does not.
 
 ## Catch-alls
 
-`AdditionalProperties` types the members a model does not declare, and `AdditionalPropertiesMode`
-says whether any are allowed: `""`, `closed` or `closed_after_composition`, and `irverify` reports
-any other value (`ir/unknown-additional-mode`). `Value` types a key no pattern matches, each
-pattern's `Value` a key it matches, and `Key` every key the catch-all governs. Three combinations
-arise, and each says one thing about the keys no pattern matches:
+`AdditionalProperties` types the members a model does not declare, and `Additional` says whether any are
+allowed: `""`, `closed` or `closed_after_composition`, and `irverify` reports any other value
+(`ir/unknown-additional-mode`). `Value` types a key no pattern matches, each pattern's `Value` a key it matches, and `Key`
+every key the catch-all governs. Three combinations arise, and each says one thing about the keys
+no pattern matches:
 
 - **A value.** Such a key is allowed and its value is of `Value`'s type: an object writing
   `additionalProperties` as a schema, or as `true`, which types it as the top type.
 - **Patterns and no value.** No such key is allowed, as `Tuple.Rest` is nil when no element may
   follow: an object writing `patternProperties` beside `additionalProperties: false`. The model is
-  `AdditionalPropertiesMode` closed as well, which says the same of every member beyond its declared
-  ones and the patterns. Beside `closed_after_composition` instead, from `patternProperties` and
+  `Additional` closed as well, which says the same of every member beyond its declared ones and
+  the patterns. Beside `closed_after_composition` instead, from `patternProperties` and
   `unevaluatedProperties: false` with no `additionalProperties`, such a key is allowed only where
   composition evaluates it, and the source types it nowhere else, so nothing is supplied for it.
 - **Patterns and a value.** Both hold: an object writing `patternProperties` and neither
@@ -309,23 +309,22 @@ lists that no member declares and the composition entries that name no model. It
   smallest maximum, as an instance is held to the bounds of each, and nil where none of them writes
   one. `Implements` is no part, and a union the composition names intersects none. What a count
   bound means on a model carrying a catch-all, `Implements` or a `Discriminator` is open (#2341).
-  For a shape `ir.NarrowedShapes` lists, the counts intersect too those of each variant its
-  `SelectedVariants` reads in a union's place and of every model or map that one composes
+  For a shape `ir.NarrowedShapes` lists, the counts intersect too those of each variant its `Over`
+  reads in a union's place and of every model or map that one composes
   ([below](#the-shapes-of-a-model-narrowing-a-union)). One reader reads
   each strongly connected component of the composition once, every model of a cycle sharing one
   intersection, so it answers every model of a document in time linear in its models and entries,
   where a walk per model grows with the square of a deep hierarchy. Each model's `Constraints` keep
   what its own schema writes, so a mixin's bound is stated once and a model's own stays
-  recoverable, and a reader intersects: `plan.Type` and `passes.Validate`'s model check read the
+  recoverable, and a reader intersects: `TypePlan` and `passes.Validate`'s model check read the
   intersection, never the model's own alone. Writing the intersection into each model was weighed
   and rejected: it restates a mixin's bound on every model composing it and loses each model's
   own.
-- *What it leaves.* A catch-all, `AdditionalProperties` and `AdditionalPropertiesMode`, is not
-  flattened: a consumer reads the model's own ([`plan.Type`](../emitters/plan/types.md)), so a
-  conjunct closing its property set is the consumer's to weigh. A property marked `Flatten` is one
-  member like any other, the hoisting of its fields being its wire's
-  ([properties](./properties.md)). Layout order is no wire order: a `Positional` model's elements
-  follow their `WireID`.
+- *What it leaves.* A catch-all, `AdditionalProperties` and `Additional`, is not flattened: a
+  consumer reads the model's own ([TypePlan](../emitters/plan/types.md)), so a conjunct closing its
+  property set is the consumer's to weigh. A property marked `Flatten` is one member like any other,
+  the hoisting of its fields being its wire's ([properties](./properties.md)). Layout order is no
+  wire order: a `Positional` model's elements follow their `WireID`.
 - *Addressing a member.* A `PropertyID` naming a model's member, an encoding key in
   `Content.Encoding` ([payloads](./payloads.md)) or a discriminator's `Property`, names the
   declaration the flattening of that model takes, the content's type for an encoding key, or of each
@@ -472,9 +471,9 @@ JSON Schema conjoins sibling keywords, so
 `{allOf: […], oneOf: [{$ref: A}, {$ref: B}]}` is a composition *and* a union at once. A compiler
 must never return early on the combinator and drop the composition. It distributes instead —
 `S ∧ (X | Y)` is lowered as `(S ∧ X) | (S ∧ Y)`: the node is a `Union` whose every `Variant.Type`
-is a `Model` carrying `S`'s own `Base`/`Mixins`/`Properties`/`required`/`AdditionalPropertiesMode`,
-with that branch's referent conjoined by the same rule as an `allOf` entry (`Base` when the
-composition named none, else a `Mixin`), and so only where the branch is an object
+is a `Model` carrying `S`'s own `Base`/`Mixins`/`Properties`/`required`/`Additional`, with that
+branch's referent conjoined by the same rule as an `allOf` entry (`Base` when the composition
+named none, else a `Mixin`), and so only where the branch is an object
 ([above](#composition-entries)): a variant over a branch admitting another kind beside an object
 names no `Base`, and the OpenAPI compiler keeps that branch verbatim on it, so where `S` is a map
 and nothing else that variant is the map's `Map` ([containers](containers.md)), as such a `Model`
@@ -604,14 +603,14 @@ model's flattening with a variant of the union in its place:
   reads the variant there instead, as that entry's target, read through alias scalars. So the
   variant's members are laid out, overridden, required, redacted and deprecated as any conjunct's
   are ([the flattening](#the-flattening)), and a variant composing its own union reads itself in its
-  place there too. A variant naming no model is listed in `NonModelBases` as the union's `Variants`
+  place there too. A variant naming no model is listed in `Unflattened` as the union's `Variants`
   write it. `Stored` above takes two shapes: over `Block`, `action` and `status` and then `id`, and
   over `Log`, `action` and then `id`.
 - *Unions in turn.* Where the composition over a variant narrows a union in turn, as a variant that
   is a union, or composes one, makes it, that shape gives way to one for each of that union's
-  variants, and `NarrowedShape.SelectedVariants` lists the variants read, outermost first. So no
-  shape narrows a union, and the shapes follow each union's variants in source order, depth first. A
-  union with no variant gives none.
+  variants, and `NarrowedShape.Over` lists the variants read, outermost first. So no shape narrows
+  a union, and the shapes follow each union's variants in source order, depth first. A union with no
+  variant gives none.
 - *What it does not distribute* (`Narrowing.Failure`): a composition narrowing two unions or
   more, the model's own or one over the variants a shape reads (`several`), whose shapes no one list
   of variants names; one no distribution ends (`unending`), where a variant read in a union's place
@@ -629,10 +628,10 @@ model's flattening with a variant of the union in its place:
   whole composition again, so it counts every step of every walk, and one for each shape, against a
   limit its caller sets, and stops once they pass it, finishing the walk it is taking. The emitter
   plan sets `plan.MaxComposedSize`
-  ([`plan.Type`](../emitters/plan/types.md#a-model-narrowing-a-union)).
+  ([TypePlan](../emitters/plan/types.md#a-model-narrowing-a-union)).
 
 It is a function of `ir`, beside the flattening it extends, and the one reading of these rules: the
-emitter plan's `plan.Type.Composed` takes its shapes, and the docs, the example set, a mock and the
+emitter plan's `TypePlan.Composed` takes its shapes, and the docs, the example set, a mock and the
 SDK targets read those. Two designs were weighed against it:
 
 - **A walk taking the variants to read, each caller listing the shapes.** Every caller would then

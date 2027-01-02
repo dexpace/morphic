@@ -6,9 +6,9 @@ included, because each is easy to lose once code exists and none shows in a sing
 T-25 gives each a test.
 
 A rule over the paths a target returns is one only a bug in the target can break, so it is a duty
-of the contract and no finding. The checked call, `ConfiguredTarget.Generate`, refuses an output
-that breaks one, with a Go error wrapping `emitters.ErrContract` that names the target, the artifact
-and its path, the segment where the rule is over one, and the rule ([the
+of the contract and no finding. The checked call, `Bound.Generate`, refuses an output that breaks
+one, with a Go error wrapping `emitters.ErrContract` that names the target, the artifact and its
+path, the segment where the rule is over one, and the rule ([the
 contract](../contract/emitter.md#the-checked-calls)). It draws no diagnostic: a diagnostic is a
 finding about the user's document, which a threshold or a triage rule may accept, and no document
 causes two artifacts on one path. Codes `engine/duplicate-artifact-path`,
@@ -174,7 +174,7 @@ the tree the rule exists to prevent.
   ([write / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)).
   Configuring writes nothing and is no generation, so `Registry.Configure` refuses the code
   outright, at any severity, as a breach ([the contract](../contract/emitter.md#the-checked-calls)).
-- **Contained writes.** Every `Path` is one `manifest.ValidatePath` admits, or the generation is a
+- **Contained writes.** Every `Path` is one `manifest.CheckPath` admits, or the generation is a
   breach and nothing of the run is written. Its rule is lexical: it reads the string alone, so its
   verdict is the same on every host. The path is forward-slashed, holding no `\`; clean, which
   `path.Clean` leaves as it is; local, neither starting with `/` nor being `..` or starting with

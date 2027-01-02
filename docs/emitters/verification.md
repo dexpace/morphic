@@ -65,11 +65,10 @@ answer to each:
   an SDK uses changes none of its files, so that SDK has not changed, whatever else moved.
 - **What it does to callers** is the surface's change records and the level they give
   ([surface verification](surface-verification.md#the-level-a-regeneration-reports)).
-- **Why** is which of the manifest's `Inputs` moved: `DocumentDigest`, the API itself; `PlanDigest`,
-  where `DocumentDigest` held, the plan's policy; `ConfigDigest`, the owner's configuration;
-  `ContextDigest`, what other runs handed this one; `MorphicBuild`, Morphic, whose release notes
-  cover the two versions the manifests name; and beside them `Options`, the defaults the owner moved
-  to ([target options](contract/options.md)).
+- **Why** is which of the manifest's `Inputs` moved: `Doc`, the API itself; `Plan`, where `Doc`
+  held, the plan's policy; `Config`, the owner's configuration; `ContextDigest`, what other runs handed
+  this one; `Emitter`, Morphic, whose release notes cover the two versions the manifests name; and
+  beside them `Options`, the defaults the owner moved to ([target options](contract/options.md)).
 
 A version on each refine step and boilerplate template, recorded by the manifest for the steps a
 generation used, so that release notes could name the steps that moved, was weighed and not taken:

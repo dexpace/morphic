@@ -18,18 +18,17 @@ package plan
 func Build(doc *ir.Document, facts *irfacts.Index, policy Policy) (*Plan, []ir.Diagnostic)
 
 type Plan struct {
-    Operations map[ir.OperationID]Operation // one entry per operation
-    Types      map[ir.TypeID]Type   // one entry per registry type
-    Examples   map[string][]Example // by the ID of each type, property, parameter, enum
-                                    // member, operation and message: its declared examples,
-                                    // else its type's where it adds no constraint, a
-                                    // message's its payload's paired with its headers',
-                                    // else one synthesized, an operation's assembled; read
-                                    // by the docs, the samples, SDK tests and the mock
-                                    // (../docs-and-mock.md#one-set-of-examples)
-    Policy     Policy               // the policy Build ran under, whose Examples ProjectExample
-                                    // reads
-    Digest     string               // hashes the document and policy it was built from (below)
+    Ops       map[ir.OperationID]OpPlan // one entry per operation
+    Types     map[ir.TypeID]TypePlan    // one entry per registry type
+    Examples  map[string][]Example      // by the ID of each type, property, parameter, enum
+                                        // member, operation and message: its declared examples,
+                                        // else its type's where it adds no constraint, a
+                                        // message's its payload's paired with its headers',
+                                        // else one synthesized, an operation's assembled; read
+                                        // by the docs, the samples, SDK tests and the mock
+                                        // (../docs-and-mock.md#one-set-of-examples)
+    Policy    Policy                    // the policy Build ran under, whose Examples ProjectExample reads
+    Version   string                    // hashes the document and policy it was built from (below)
 }
 
 type Example struct {
@@ -43,7 +42,7 @@ type Example struct {
 // and left out.
 const MaxExampleValues = 10_000
 
-// MaxComposedSize bounds one Type.Composed: its entries and what the walks flattening them
+// MaxComposedSize bounds one TypePlan.Composed: its entries and what the walks flattening them
 // read, counted together, the limit ir.NarrowedShapes takes. A model whose entries would pass it
 // is reported and composes none (types.md#a-model-narrowing-a-union).
 const MaxComposedSize = 100_000
@@ -84,7 +83,7 @@ no reserved-word handling, no target types, and no runtime or target policy.
 A reference the plan records — `Return.Type`, a page's item type, an error's type, a stream's
 element, a variant a discriminator maps a tag to — names the type the IR names there. Where a
 derivation reads a type's contents, such as the property a page's items are found under, it reads
-them through `plan.Type.Alias` ([decorators](../refine/decorators.md)), and every consumer lowers a
+them through `TypePlan.Alias` ([decorators](../refine/decorators.md)), and every consumer lowers a
 reference it reads through `Alias`, the plan's as the IR's, so no field holds a reference already
 lowered beside others that are not.
 

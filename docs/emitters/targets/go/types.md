@@ -74,11 +74,11 @@ And a second struct with such types, converted after decoding, cannot convert a 
 An enum is a named type with a typed constant per surviving member, over its `ValueType`'s Go row
 or, where that row's type has no constants, over the members' wire text (below). A `Flags` enum
 lowers to a bitset, open or closed, an open one keeping a bit no member names. Go cannot express
-other open enums, so any other enum `plan.Type.AllowUnknown` marks, every one `Closed=false`
-declares among them ([enums](../../refine/enums.md)), lowers to that type + its consts + a
-passthrough that preserves unknown values, and any other lowers to that type + its consts with
-strict decode. Either decodes a value no member holds as its `FallbackMember` where the enum has an
-effective one (not refused by `Enum.Constraints` on a non-flags enum,
+other open enums, so any other enum `TypePlan.Open` marks, every one `Closed=false` declares among
+them ([enums](../../refine/enums.md)), lowers to that type + its consts + a passthrough that
+preserves unknown values, and any other lowers to that type + its consts with strict decode. Either
+decodes a value no member holds as its `FallbackMember` where the enum has an effective one (not
+refused by `Enum.Constraints` on a non-flags enum,
 [enums](../../refine/enums.md#a-member-the-enums-bounds-refuse)), which is why `OpenEnums` leaves
 such a closed enum closed ([plan
 policy](../../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). The two forms are one named

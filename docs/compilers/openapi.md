@@ -1017,11 +1017,11 @@ only from an http(s) URL: one naming another location, by a `file:` URI, a drive
 `$id`, a draft 4 `id` or the source's `$self` moves onto one, fails unread where it is written, and
 the rest of the document is read. Nor does such a reference reach an address more private than the
 one its document was read from, a public address ranking below a private one and a private one below
-loopback: the reader bounds the read to that space (`compilers.DocumentRequest.MaxAddressSpace`),
-judging each address it dials, redirects included. Each read states two spaces: where the address
-that answered lies (`compilers.DocumentRead.AddressSpace`), which ranks the document as a referrer,
-and the most private it can have dialled, every hop of a redirect included
-(`compilers.DocumentRead.MostPrivate`), which ranks it as a target. A document
+loopback: the reader bounds the read to that space (`compilers.DocumentRequest.Reach`), judging each
+address it dials, redirects included. Each read states two spaces: where the address that answered
+lies (`compilers.DocumentRead.Space`), which ranks the document as a referrer, and the most private
+it can have dialled, every hop of a redirect included (`compilers.DocumentRead.MostPrivate`), which
+ranks it as a target. A document
 read before is judged by the second, and where that read stated none, by a read of the reference's
 own at its reach, made once per reach, which reads nothing into the compile and charges nothing to
 the document budget. A read whose reader states no bound, or one the reader cannot bound, is refused
@@ -5561,7 +5561,7 @@ model carries it the node holds no `Discriminator`, and the whole object is kept
 with a report saying why ([`shape-applicator`](#shape-applicator)): a union so written is untagged,
 and [`discriminator-inference`](#discriminator-inference) reads nothing for it. Each `mapping` entry
 lowers to its key and the type its value routes to, and 3.2's `defaultMapping` to
-`Discriminator.Default`. `IsInferred` is not set: the document declares the discriminator. OpenAPI
+`Discriminator.Default`. `Inferred` is not set: the document declares the discriminator. OpenAPI
 reads a tag per value, as the name of a component schema unless a `mapping` entry keys that value,
 its implicit mapping: 3.0.4, 3.1.1 and 3.2.0 say so ("_unless_ a `mapping` is present for that
 value"), and 3.0.3 and 3.1.0, which those patch releases clarify, fail a value only where it matches
@@ -5981,7 +5981,7 @@ does. Where the bounds refuse every
 member the `Enum` lists, as `ir.CheckConstraints` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
 at the position, and `passes` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
-Bounds admitting no value of the members' kind at all (`ir.ConstraintsUnsatisfiable`), as a
+Bounds admitting no value of the members' kind at all (`ir.CheckConstraintsNoValue`), as a
 `minLength` past the `maxLength`, are the cause, which `pass/unsatisfiable-bounds` reports alone,
 so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern` outside
 the subset ir reads ([patterns](../ir/values.md#patterns)) refuses no member. An enumeration an
@@ -6080,16 +6080,16 @@ lowered first.
 `additionalProperties: false` lowers to `Model.AdditionalPropertiesMode` closed, and `additionalProperties: true`
 or a schema to `Model.AdditionalProperties`, whose `Value` types every key no property names. An
 object whose one member fact is that catch-all lowers to a `Map` instead
-([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to
-`AdditionalPropertiesMode` closed after composition where no `additionalProperties` is written
-beside it and every evaluator it reaches is one the IR types
-([`validation-only`](#validation-only)), and an `unevaluatedProperties` schema to the catch-all's
-`Value` where that holds and nothing its composition brings evaluates members past the flattening's.
-An `additionalProperties` of any value evaluates every property that `properties` and
-`patternProperties` leave (JSON Schema 2020-12 §10.3.2.3), which leaves `unevaluatedProperties`
-nothing to apply to (§11.3), so beside one the object's openness is `additionalProperties`' alone,
-closed for `false` and a catch-all for anything else, and the keyword that says nothing is kept
-verbatim with it ([`validation-only`](#validation-only));
+([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `Additional` closed
+after composition where no `additionalProperties` is written beside it and every evaluator it
+reaches is one the IR types ([`validation-only`](#validation-only)), and an `unevaluatedProperties`
+schema to the catch-all's `Value` where that holds and nothing its composition brings evaluates
+members past the flattening's. An `additionalProperties` of
+any value evaluates every property that `properties` and `patternProperties` leave (JSON Schema
+2020-12 §10.3.2.3), which leaves `unevaluatedProperties` nothing to apply to (§11.3), so beside one
+the object's openness is `additionalProperties`' alone, closed for `false` and a catch-all for
+anything else, and the keyword that says nothing is kept verbatim with it
+([`validation-only`](#validation-only));
 `{type: object, additionalProperties: {…}, unevaluatedProperties: false}` is a `Map`.
 
 A closure or a typed catch-all over a `Model` holding members its own schema object does not
@@ -6105,10 +6105,10 @@ position's own types the model and an entry's is kept under its entry key, with 
 `$ref` entry brings, closed by its own closure, that declares no member another conjunct requires
 leaves the position no instance, which one warning at the position says.
 `minProperties` and `maxProperties` lower to the `Model`'s `Constraints`, which bound the property
-set's cardinality as against `AdditionalPropertiesMode`'s openness, or to a `Map`'s, which bound its
-entry count, and to the node alone: a property, a parameter or a header naming the node holds
-neither ([`constraints`](#constraints)). Each model states its own, and an instance satisfies the
-counts of every model it composes, which a reader intersects ([the
+set's cardinality as against `Additional`'s openness, or to a `Map`'s, which bound its entry count,
+and to the node alone: a property, a parameter or a header naming the node holds neither
+([`constraints`](#constraints)). Each model states its own, and an instance satisfies the counts of
+every model it composes, which a reader intersects ([the
 flattening](../ir/models.md#the-flattening)); a cycle of models composing one another whose
 intersected counts admit no object is `passes.Validate`'s to report, once
 ([constraints](../ir/constraints.md#constraints)). Written with no `type` beside a union whose
@@ -6120,16 +6120,15 @@ holding the closure or the catch-all, as beside `type: object`.
 is the empty schema, so it types the catch-all as the top type exactly as `{}` does: alone it is a
 `Map` of the top type, and beside properties an `AdditionalProperties` of the top type. An absent
 `additionalProperties` states nothing, so `{type: object}` stays a `Model` with no properties and
-`AdditionalPropertiesMode` unspecified; whether such an object is a free-form map is a target's
-policy, not a fact the source declared. Beside `patternProperties` the catch-all's `Value` types a
-key no pattern matches ([catch-alls](../ir/models.md#catch-alls)): absent, such a key is
-unconstrained, so it is the top type, and the IR does not tell an absent `additionalProperties` from
-`true`; `false` admits no such key, so the catch-all holds the patterns and no `Value` beside
-`AdditionalPropertiesMode` closed. Beside a live `unevaluatedProperties: false`, with no
-`additionalProperties`, such a key is admitted only where composition evaluates it, and the source
-writes no schema for it, so the catch-all holds the patterns and no `Value` beside
-`AdditionalPropertiesMode` closed after composition. That object stays a `Model`, since a `Map` has
-no field for a pattern-scoped value.
+`Additional` unspecified; whether such an object is a free-form map is a target's policy, not a fact
+the source declared. Beside `patternProperties` the catch-all's `Value` types a key no pattern
+matches ([catch-alls](../ir/models.md#catch-alls)): absent, such a key is unconstrained, so it is
+the top type, and the IR does not tell an absent `additionalProperties` from `true`; `false` admits
+no such key, so the catch-all holds the patterns and no `Value` beside `Additional` closed. Beside
+a live `unevaluatedProperties: false`, with no `additionalProperties`, such a key is admitted only
+where composition evaluates it, and the source writes no schema for it, so the catch-all holds the
+patterns and no `Value` beside `Additional` closed after composition. That object stays a
+`Model`, since a `Map` has no field for a pattern-scoped value.
 
 `additionalProperties` reads the `properties` and `patternProperties` of the schema object writing
 it, and no other's (JSON Schema 2020-12 §10.3.2.3), so a composing `Model` takes its openness and
@@ -6696,8 +6695,8 @@ schema the document writes as a mapping where a keyword beneath it fails to deco
 name, such as an `items` above a JSON Schema draft's list of `items`
 ([`failure-beneath-itself`](../parser-library.md#failure-beneath-itself)). The load phase decodes
 each such schema again as written, and in turn each one that leaves `false` below it, up to
-`refmodel.MaxRepairDepth` of them one below another; one past them becomes the top type, reported as
-an `openapi/degraded-construct` error at it, since it is no `false` the document writes.
+`typed.MaxMends` of them one below another; one past them becomes the top type, reported as an
+`openapi/degraded-construct` error at it, since it is no `false` the document writes.
 
 That preservation is load-bearing, not decorative: a closed empty `Model` admits `{}`, and the
 source admits nothing, so the lowered type is one value wider than what was written. Without the
@@ -7923,7 +7922,7 @@ a document's qualifier where it is not the source (`degraded_lowering`), once ho
 reach it: such an Unmodeled entry belongs to the declaration, which no node represents, and a
 parameter or header lowers once per reference. Each is reported in one `openapi/degraded-construct`
 warning at the `content` map, beside the `openapi/validation` error ([`validation`](#validation))
-such a map draws, which names the lowest `unmodeled.MaxUnknownKeys` and counts the rest. The media
+such a map draws, which names the lowest `annotation.MaxUnknownKeys` and counts the rest. The media
 type serializes the value, so a parameter whose content entry is chosen states no style: its
 binding's `Style` is the one it writes, and empty where it writes none, where the `schema` spelling
 takes its location's default. A `style`, `explode` or `allowReserved` written beside `content`,
@@ -9103,10 +9102,10 @@ it, where that node would keep it, a value no JSON value holds being reported at
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is
-off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object
-contributes at most `unmodeled.MaxUnknownKeys` keys, taken in byte order after the keys another
-reader already kept at the same pointer are set aside, and the rest reach the IR in no form,
-reported as one `openapi/unknown-key-limit-exceeded` warning at the object.
+off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `annotation.MaxUnknownKeys` keys,
+taken in byte order after the keys another reader already kept at the same pointer are set aside,
+and the rest reach the IR in no form, reported as one `openapi/unknown-key-limit-exceeded` warning at the
+object.
 Two other outcomes also keep nothing and warn: `openapi/unmodeled-key-collision`, where
 `openapi:<key>` is already held by a construct written elsewhere on a carrier two objects share, a
 parameter's own key and its schema's keyword, whichever lowered first surviving; and
@@ -9530,7 +9529,7 @@ continuing the walk, a cursor beside no next cursor or a next cursor beside no c
 a page number beside no items, which a pager counts to advance an offset and to end either walk
 ([pagination](../emitters/operations/pagination.md#what-a-pager-sends-next)), and a walk with
 neither an input nor a next link are each reported as an info `openapi/degraded-construct`, at the
-value or at the operation, and leave the field unset. The pagination sets its own `IsInferred` and
+value or at the operation, and leave the field unset. The pagination sets its own `Inferred` and
 states no `Stop`, which no extension of either convention states, and each node whose key it read
 lists the marker `extension-promotion`. A later source of a target naming another value than the
 first is reported and loses, as for every target. An operation holding a pagination already is not
@@ -9670,8 +9669,8 @@ every operation. A name is compared by its canonical words (`Naming.Canonical`),
    A plain string `next` beside a string cursor may be the cursor or a link, so where it is
    alone the walk is undecided. Where the body names none, the next cursor is the response header
    every success response declares once whose canonical name, a leading `x_` aside, is the
-   cursor's with `next` before it, or the cursor's own, a `NextCursor` whose `Location` is `header`;
-   a next cursor the body and a header both name leaves the walk undecided. A `POST` reads no header
+   cursor's with `next` before it, or the cursor's own, a `NextCursor` whose `In` is `header`; a
+   next cursor the body and a header both name leaves the walk undecided. A `POST` reads no header
    next cursor, as its next cursor is the page's member named as the cursor with `next` before it
    (point 1). Such a walk lists
    `no_next` in `Stop`, as an empty next cursor names no page; a walk under `page` or `offset` lists

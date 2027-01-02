@@ -51,9 +51,9 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
 
 - [The plan layer](plan/overview.md), and [plan fact or refine fact](plan/plan-or-refine.md), the
   test a candidate field must pass.
-- [`plan.Operation`](plan/operations.md), [responses](plan/responses.md), [streams](plan/streams.md)
-  and [bindings](plan/bindings.md): what is decided per operation.
-- [`plan.Type`](plan/types.md): what is decided per type.
+- [OpPlan](plan/operations.md), [responses](plan/responses.md), [streams](plan/streams.md) and
+  [bindings](plan/bindings.md): what is decided per operation.
+- [TypePlan](plan/types.md): what is decided per type.
 - [plan.Policy](plan/policy.md): the plan's injectable heuristics.
 
 **Refine: what every target's lowering does**
@@ -296,7 +296,7 @@ Three rules keep it open, each met from a target's first node:
 
 | INV | Where satisfied |
 |---|---|
-| 1 IR is the ABI | `emitters.Input.Doc` is the only structural input; each package under `emitters/` imports what its row of the package layout lists, never `compiler`/`engine`/a sibling target ([the contract](contract/emitter.md), [package layout](packages.md)) |
+| 1 IR is the ABI | `EmitterInput.Doc` is the only structural input; each package under `emitters/` imports what its row of the package layout lists, never `compiler`/`engine`/a sibling target ([the contract](contract/emitter.md), [package layout](packages.md)) |
 | 2 Lossless, lowered late | all lowering is in `refine` steps building a fresh target AST; the IR is never mutated; unions/enums/discriminators/visibility/pagination/streaming/LRO arrive un-lowered and the step list is the acceptance test ([refine](refine/pipeline.md), [operations](operations/returns.md)) |
 | 3 Stable IDs, names presentation | plan, AST `Origin`, manifest, surface, hints, and the collision table are all keyed by IR stable ID; a rename that keeps an entity's pointer is a lookup, and one that moves it the correlation key's where the key's own source holds, as an operation's route does when a path variable is renamed; collisions never touch identity; a name with no words is named from its own characters alone, and placement reads no count, so neither moves when something else changes ([the plan](plan/overview.md), [naming](refine/naming.md), [output units](refine/output-units.md), [write / integrate](write-integrate.md)) |
 | 4 Names neutral, emitter cases | `Ident` starts as the `Naming.Canonical` word sequence, the source spelling beside each word for its letter case only; `RenderCasing`/`EscapeReservedWords` are the only casing steps; struct tags come from `WireName`/`WireID`, a separate channel ([naming](refine/naming.md), [emit](emit/printing.md)) |
@@ -305,4 +305,4 @@ Three rules keep it open, each met from a target's first node:
 | 7 Serializable/deterministic | `Plan` + manifest are JSON-serializable, and `Facts` is rebuilt from the document; maps walked sorted, slices source order; identical input ⇒ identical bytes ([who computes the plan](contract/emitter.md#who-computes-the-plan), [the plan](plan/overview.md), [determinism](emit/printing.md#determinism-and-the-velocity-answer), [mandatory tests](testing/mandatory-tests.md)) |
 | 8 Optionality ≠ nullability | `LowerOptionality` renders all four states plus protobuf `Presence` as a third axis; collapses are diagnosed ([optionality](refine/models.md#optionality--nullability--presence-inv8)) |
 | 9 Capability surface designed against every format | every `ir.TypeKind` and every operation facet (pagination/streaming/LRO/one-way/messaging) has a lowering path or diagnosed degrade ([step list](refine/steps.md), [lowering table](refine/lowering-table.md)); docs/mock/validation are registry entries over the same `Doc + Plan`; a new language forces no IR or plan change ([docs and mocks](docs-and-mock.md), [M5](milestones.md)) |
-| 10 Runtime policy separate | `runtimepolicy.Policy` trees, resolved per operation, in `emitters.Input.Policy`, never on `ir.Document`; it parameterises only boilerplate; declared IR facts win over its defaults ([runtime policy](contract/runtime-policy.md)) |
+| 10 Runtime policy separate | `runtimepolicy.Policy` trees, resolved per operation, in `EmitterInput.Policy`, never on `ir.Document`; it parameterises only boilerplate; declared IR facts win over its defaults ([runtime policy](contract/runtime-policy.md)) |
