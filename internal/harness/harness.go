@@ -238,7 +238,7 @@ var errUnrecognized = errors.New("unrecognized source")
 // compileSources is, for tests that need a compiler the engine does not carry.
 var registered = engine.Compilers
 
-// passes is the pass list a sweep runs: the engine's default, so a pass that
+// defaultPasses is the pass list a sweep runs: the engine's default, so a pass that
 // joins it is swept, and held to the idempotence oracle, with no change here.
 // It is a seam, as registered is, for tests that need a pass the default list
 // does not hold.
@@ -304,7 +304,7 @@ func runOn(ctx context.Context, compileEngine *engine.Engine, sources []compiler
 	opts := runOptions()
 	opts.TextCompilerOptions = options
 	if len(sources) == 1 {
-		return compileEngine.RunOverlay(ctx, sources[0], opts)
+		return compileEngine.RunMemorySpec(ctx, sources[0], opts)
 	}
 	return compileEngine.RunMemorySources(ctx, sources, opts)
 }

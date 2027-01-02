@@ -625,7 +625,7 @@ morphic/
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
 │   ├── docloader/          #           Reads what a run's references name: disk, network or memory.
-│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings once they are applied.
+│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings once the rules are applied.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
 │   ├── irwrite/            #           Writes the IR document to a stream, or to a file atomically.
 │   ├── project/            #           The project a run generates from: each target's root and options.
@@ -719,7 +719,7 @@ than one no check sees.
 The engine owns every read, every write and every rendering for a person, so a second driver — an
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
-disk (`RunOverlay`, for an edited buffer or a harness), sources already in memory
+disk (`RunMemorySpec`, for an edited buffer or a harness), sources already in memory
 (`RunMemorySources`, which reads nothing else), or a document already compiled (`RunDocument`, which
 runs the passes over it and then evaluates and generates targets as `Run` does). `engine/docloader`
 reads what a source's references name, `engine/irwrite` writes the document to a stream or replaces
@@ -806,14 +806,14 @@ edited, as a line does not. The decisions it rests on:
   expiry by date would make one run's verdict depend on the day it ran, and morphic has no release a
   rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
-  findings as their stages reported them, `Result.Findings` holds them once the rules are applied,
-  and the cache keys no rule, so a cached run is evaluated by the rules of the run it answers. The
-  document keeps only the findings its own stages reported, the compiler's and the passes', which
-  lead `Result.Diagnostics`. A run that generates adds what it reports after them there alone: the
-  project's upgrade report, each target's lifecycle warning and upgrade report, the plan's findings,
-  each generation's and each changeset's ([library](library.md#generating)). A document saved and
-  run again through `RunDocument` would otherwise carry one run's target and write findings into the
-  next as its own.
+  diagnostics as their stages reported them, `Result.Findings` holds them once the rules are
+  applied, and the cache keys no rule, so a cached run is evaluated by the rules of the run it
+  answers. The document keeps only the findings its own stages reported, the compiler's and the
+  passes', which lead `Result.Diagnostics`. A run that generates adds what it reports after them
+  there alone: the project's upgrade report, each target's lifecycle warning and upgrade report, the
+  plan's findings, each generation's and each changeset's ([library](library.md#generating)). A
+  document saved and run again through `RunDocument` would otherwise carry one run's target and
+  write findings into the next as its own.
 - *A rule cannot hide a broken stage.* A finding reported at a severity the IR does not declare
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written
@@ -915,9 +915,10 @@ SDK built on it is something a caller asks for with `none`, never a default.
 1. **IR + OpenAPI 3.x compiler** — `ir` package, validate pass, golden corpus, JSON round-trip.
 2. **Swagger 2.0 lift** — normalization into the OpenAPI compiler; proves the
    format-version-normalization seam.
-3. **First emitters** — Go, Kotlin/JVM and Kotlin Multiplatform end-to-end from one plan; proves the
-   plan/refine/emit boundary, the plan's neutrality across three targets, and that the IR retains
-   everything a refiner needs ([the milestone plan](./emitters/milestones.md)).
+3. **First emitters** — Go, TypeScript and Kotlin/JVM in parallel, each end-to-end from one plan;
+   proves the plan/refine/emit boundary, the plan's neutrality across three targets, nominal types
+   and structural, and that the IR retains everything a refiner needs ([the milestone
+   plan](./emitters/milestones.md)). Kotlin Multiplatform follows on Kotlin/JVM's package.
 4. **Second family compiler (TypeSpec or Smithy)** — proves the spec-agnostic claim: richer-than-
    OpenAPI concepts (interfaces, custom scalars, lifecycle visibility, declared pagination) flow
    through untouched IR code.

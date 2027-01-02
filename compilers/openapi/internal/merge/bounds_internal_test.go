@@ -649,7 +649,7 @@ func TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn(t *testing.T) {
 // TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds pins the guard behind a
 // dangling reference: it says nothing of its bounds, and the value
 // checker cannot judge a value written against it, so the field adopts the value,
-// as it does one the reader cannot judge on any type the fold keeps.
+// as it does one the checker cannot judge on any type the fold keeps.
 func TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds(t *testing.T) {
 	t.Parallel()
 	value := stringValue("hello")

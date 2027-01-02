@@ -562,14 +562,14 @@ being taken of what each alias names. A primitive an action writes over one the 
 the same place, rather than adding a value the source lacks, is an `openapi/overlay-replaced-value`
 info naming both values, at the replacing value in the overlay; info, since overriding is a
 legitimate use, and `--fail-on` is a threshold over every code, so a run failing on this one alone
-needs a rating by code. A write over what an earlier action wrote is not reported, nor is one into a
-copy of a shared value lying at an alias's or a merge's position, nor an array an action appends to,
-which keeps what the source declares in it. An action that changes nothing is an
-`openapi/overlay-action` warning. An action whose target, or whose `copy`, selects nothing changes
-nothing, as the specification has it. Application is strict unless `Overlay.Lax` is set, and under
-strict such an action refuses the overlay as a likely typo, an `openapi/overlay-failed` error at
-each, once every action has applied; under lax it is an `openapi/overlay-action` warning, and the
-rest of the overlay applies.
+takes a triage rule overriding the code's severity. A write over what an earlier action wrote is not
+reported, nor is one into a copy of a shared value lying at an alias's or a merge's position, nor an
+array an action appends to, which keeps what the source declares in it. An action that changes
+nothing is an `openapi/overlay-action` warning. An action whose target, or whose `copy`, selects
+nothing changes nothing, as the specification has it. Application is strict unless `Overlay.Lax` is
+set, and under strict such an action refuses the overlay as a likely typo, an
+`openapi/overlay-failed` error at each, once every action has applied; under lax it is an
+`openapi/overlay-action` warning, and the rest of the overlay applies.
 
 An action writes the positions it selects and no other. Every target is selected before anything
 is written, and each is then made the action's own along its path from the root: a slot holding a
@@ -693,8 +693,6 @@ no overlay, reported as an `openapi/overlay-origin-incomplete` warning.
   does not count, so an overlay that deepens a chain by copies and selects down it can hold
   gigabytes (#1960); an overlay over a tree at the node budget's edge counts the tree at each action
   (#1959); a finding inside a shared node an action copies is repeated at each copy (#1970).
-  Rating
-  `openapi/overlay-replaced-value` apart from other codes, to fail a run on it alone, is #1812.
 
 ### `validation`
 
@@ -2764,7 +2762,7 @@ but saying anything else, a `type` or a bound, it is one so too: JSON equality j
 alike, so `2` is `2.0`, and the rest's keywords judge each through the value checker, its kinds and
 each of its conjuncts read as a branch beside a value set is
 ([`union-beside-structure`](#union-beside-structure)), a member one refuses dropped and reported, a
-pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns)) leaving it in.
+pattern outside the subset the checker reads ([patterns](../ir/values.md#patterns)) leaving it in.
 The position is what a flat `enum` of the members left lowers to beside the rest
 ([`enum-const`](#enum-const)), each member, or its `Literal`, holding what the branch writing it
 alone, by a `const` or an `enum` of one, says of it, its docs, deprecation, examples and extensions,
@@ -3829,7 +3827,7 @@ admit it, judged per keyword and all or nothing: the run's value checker judges 
 the field's type, a union by its variants, a model by its composition, a kind by its grammar, the
 `full-time` grammar where a `Scalar` is hoisted for `time`, and the constraints a node carries, each
 bound, `multipleOf`, a length counted in code points, an item or property count, `uniqueItems` and a
-`pattern` in the subset the reader reads ([patterns](../ir/values.md#patterns)), while what it
+`pattern` in the subset the checker reads ([patterns](../ir/values.md#patterns)), while what it
 cannot read, a `pattern` outside that subset or a step past the digits it reads, leaves the value
 unknown, and unknown refuses nothing. A keyword another declaration keeps verbatim with no IR home
 is read by its keyword. Every declaration's value is held by the same checks to each bound the field
@@ -4372,8 +4370,8 @@ property required without declaring it a second time.
 
 - Cases: `allof-required-only`
 - Tests: `schema.TestAllOf_CompositionRequiredAttaches`,
-  `schema.TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires`,
-  `schema.TestAllOf_RequiredNameNothingDeclaresLandsInRequires`,
+  `schema.TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequiredProperties`,
+  `schema.TestAllOf_RequiredNameNothingDeclaresLandsInRequiredProperties`,
   `schema.TestAllOf_NestedWrapperRequiredAttaches`,
   `schema.TestAllOf_NestedWrapperRequiredAttachesBesideUnion`
 
@@ -6209,10 +6207,10 @@ stays one when a discriminator moves off it. A `required` beside a `$ref` lands 
 `Model` over `User` whose `RequiredProperties` names `id`, at a property as at a component.
 
 - Cases: `allof-required-only`, `required-members`
-- Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequires`,
+- Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties`,
   `schema.TestObject_ACatchAllBesideARequiredNameStaysAModel`,
   `schema.TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel`,
-  `schema.TestAllOf_RequiresIsTheSameInEitherComponentOrder`,
+  `schema.TestAllOf_RequiredPropertiesIsTheSameInEitherComponentOrder`,
   `schema.TestAllOf_ARequiredNameWrittenInSeveralListsIsListedOnce`,
   `schema.TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody`
 

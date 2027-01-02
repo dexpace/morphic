@@ -21,7 +21,7 @@ import (
 // (GitHub #141).
 //
 // An ID type is one ir declares with a name ending in ID, and generic code is
-// held through its type parameters. pass and irverify convert an ID back to
+// held through its type parameters. passes and irverify convert an ID back to
 // look a node up, so only compilers are held.
 func (l layout) idDerivations() *analysis.Analyzer {
 	return &analysis.Analyzer{

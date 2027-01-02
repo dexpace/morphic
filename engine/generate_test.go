@@ -547,8 +547,8 @@ func TestRun_EveryEntryPointGenerates(t *testing.T) {
 	spec := writeSpec(t, testspec.Tiny)
 	runs := map[string]func(runner *engine.Engine) (*engine.Result, error){
 		"Run": func(runner *engine.Engine) (*engine.Result, error) { return runner.Run(t.Context(), spec, options) },
-		"RunOverlay": func(runner *engine.Engine) (*engine.Result, error) {
-			return runner.RunOverlay(t.Context(), compilers.Source{Path: spec, Data: []byte(testspec.Tiny)}, options)
+		"RunMemorySpec": func(runner *engine.Engine) (*engine.Result, error) {
+			return runner.RunMemorySpec(t.Context(), compilers.Source{Path: spec, Data: []byte(testspec.Tiny)}, options)
 		},
 		"RunMemorySources": func(runner *engine.Engine) (*engine.Result, error) {
 			return runner.RunMemorySources(t.Context(), []compilers.Source{{Path: spec, Data: []byte(testspec.Tiny)}}, options)

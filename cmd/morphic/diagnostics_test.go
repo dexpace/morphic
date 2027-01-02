@@ -53,7 +53,7 @@ func triageFile(t *testing.T, text string) string {
 }
 
 // TestRun_TriageAppliesBeforeTheVerdict pins --triage on both
-// commands: with no file the spec's errors exit 1; a rule accepting one at its
+// commands: with no file the spec's errors exit 1; a rule suppressing one at its
 // place and another making the other a warning exit 0, the warning written at
 // its effective severity, the suppressed one counted, and the rule no finding met
 // named, but one of a code only a target would report.
@@ -78,7 +78,7 @@ func TestRun_TriageAppliesBeforeTheVerdict(t *testing.T) {
 			lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
 			require.Len(t, lines, 3, stderr)
 			assert.True(t, strings.HasPrefix(lines[0], "warning "+valuesCode+" "), lines[0])
-			assert.Equal(t, "  triage rule for openapi/unmet matched no finding", lines[1])
+			assert.Equal(t, "  triage rule for openapi/unmet matched no diagnostic", lines[1])
 			assert.Equal(t, "  1 of 2 findings shown: 0 error, 1 warning, 0 info, 1 suppressed", lines[2])
 		})
 	}

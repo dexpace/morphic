@@ -8,25 +8,25 @@
     "type/openapi/components/schemas/BothCombinators": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/BothCombinators",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/ConstWithinEnum": {},
     "type/openapi/components/schemas/NarrowedConst": {},
     "type/openapi/components/schemas/NarrowedEnum": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/NarrowedEnum",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/NullableWithCombinators": {
       "scalar": {

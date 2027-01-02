@@ -83,9 +83,9 @@ a variant typing it as a number owns the tags whose text is that number's litera
 variant's value carries](../emitters/refine/unions.md#the-tag-a-variants-value-carries)). So
 `passes.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
 nothing a variant declares of the tag. It warns, `pass/discriminator-tag-not-admitted`, only at
-a variant no payload carrying the tag can be, where the tag is a property inline: the variant's
-flattening holds no member of the tag's name, and a model or map of its composition along `Base`
-and `Mixins` refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
+a variant no payload carrying the tag can be, where the tag is a property inline: a model or map
+of the variant's composition along `Base` and `Mixins`, itself included, holds no member of the
+tag's name and refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
 refuses it; a catch-all writing no pattern refuses it where its key type refuses the tag's name, or
 its value type every tag a route names the variant by, which none does where `Default` routes to
 it; and a model closed after composition refuses it where nothing its own composition holds, a

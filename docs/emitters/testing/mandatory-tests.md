@@ -210,7 +210,7 @@ throughout these documents.
     members in order and each number's text intact; `Default` takes it first; a closed union refuses
     it with a coded error, and a known tag over a body that does not match is an error on both;
     turning `OpenUnions` off closes every union and removes its `Inferred` mark, and a declared
-    answer, once the IR has one, wins; a closed union only requests carry has `AllowUnknown` set as
+    answer, once the IR has one, wins; a closed union only requests carry has `AllowsUnknown` set as
     one a response carries is, and a union, a polymorphic base and a narrowing model the IR marks
     `InputOnly` each stay closed ([plan policy](../plan/policy.md), [unions](../refine/unions.md)).
 23. **T-23 · Errors** — a fixture whose failures have as bodies one model across several statuses, a
@@ -489,14 +489,14 @@ throughout these documents.
     Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open has `AllowUnknown` set wherever it is used, with no `Inferred` mark. On a
+    enum declared open has `AllowsUnknown` set wherever it is used, with no `Inferred` mark. On a
     non-flags enum carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
     `ir.ValueChecker.CheckConstraints` are dropped from generated constants while members returning
     `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is refused keeps
-    `plan.Type.AllowUnknown` false under `OpenEnums` and lowers as an enum with no members; an open
+    `plan.Type.AllowsUnknown` false under `OpenEnums` and lowers as an enum with no members; an open
     one with every listed member refused stays open and holds unlisted values to `Constraints`;
     where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
-    effective fallback so `OpenEnums` governs `plan.Type.AllowUnknown` and refine omits fallback
+    effective fallback so `OpenEnums` governs `plan.Type.AllowsUnknown` and refine omits fallback
     substitution with a warning naming the dropped member; and a `Flags` enum keeps every listed bit
     constant and validates the combined bitmask against `Enum.Constraints` in `Validate()`. A
     `oneOf` of two string variants only their `pattern`s tell apart decodes each value into the
@@ -645,7 +645,7 @@ throughout these documents.
     above it that leaves empty; a symlink at a generated path or above one is the same error, and
     one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
     written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
-    digest the manifest records; a manifest or a write journal that is no manifest, or a
+    digest the manifest records; a file at either path that is no manifest or no write journal, or a
     directory or a symlink at its path or at the temporary path both are written through, is
     `engine/invalid-manifest` with nothing written, and a file at that temporary path makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
@@ -735,7 +735,7 @@ throughout these documents.
     expands to, each member anchored once, one the model declares in the first table holding it and
     one a variant declares where that variant is rendered, an anonymous union only the model's
     composition reaches giving its anonymous variants no table of their own and naming them
-    unlinked, a model `plan.Type.AllowUnknown` marks documented as holding variants the document
+    unlinked, a model `plan.Type.AllowsUnknown` marks documented as holding variants the document
     does not list, a model adding nothing to its union showing that union and no table, and one the
     plan composes no entry for listing its own members beside its union, linked; each example
     through the shape it is shown in, a write-only member in no response's; a placeholder for every
@@ -1286,13 +1286,13 @@ throughout these documents.
     bounding its length refusing a value past the bound in a model narrowing no union too, or
     carries a tag routing to no entry, the model's own members admitting all of them. It refuses, in
     a request, an enum value and a variant the document does not list whatever
-    `plan.Type.AllowUnknown` says, and accepts one where the IR declares the type open; and it tries
-    each entry of a body narrowing an untagged union at most once ([what a mock
+    `plan.Type.AllowsUnknown` says, and accepts one where the IR declares the type open; and it
+    tries each entry of a body narrowing an untagged union at most once ([what a mock
     accepts](../docs-and-mock.md#what-a-mock-accepts)).
 58. **T-58 · A declaration no operation moves** — adding to a fixture an operation that returns an
     enum, a union, a polymorphic base and a model narrowing a union until then only sent, and
     removing the one operation returning others, changes no declaration on any target: each has
-    `AllowUnknown` set before and after, marked `Inferred`. On Multiplatform an open enum, a flags
+    `AllowsUnknown` set before and after, marked `Inferred`. On Multiplatform an open enum, a flags
     enum, a scalar's declaration over a string, over a number and over `bytes`, and the runtime's
     `Decimal` each reach the Swift export as a class a Swift caller names, constructs and compares
     with `==`, an enum's with a constant for each member, with which that caller builds a request

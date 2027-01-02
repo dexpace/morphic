@@ -61,18 +61,18 @@ it.
 ## Inheritance
 
 Go has only embedding. Kotlin's single class inheritance cannot hold several `Mixins`, and extending
-a base would make it an open class the SDK must keep compatible for every subclass. So on all three
-targets a model's `Base` and `Mixins` are flattened into it (`plan.Type.FlattenedProperties`), which
-holds the members its `Implements` declare as well, since a type conforming to an interface carries
-them. Subtyping survives as interfaces: `Implements` becomes an interface, and a discriminated or
-abstract base a sealed interface of its subtypes, which Go holds in a struct ([Go
+a base would make it an open class the SDK must keep compatible for every subclass. So on every
+first target a model's `Base` and `Mixins` are flattened into it (`plan.Type.FlattenedProperties`),
+which holds the members its `Implements` declare as well, since a type conforming to an interface
+carries them. Subtyping survives as interfaces: `Implements` becomes an interface, and a
+discriminated or abstract base a sealed interface of its subtypes, which Go holds in a struct ([Go
 unions](../targets/go/unions.md)).
 
 A union in `plan.Type.Unflattened`, an entry along the model's composition, or one an alias scalar
 there names ([plan.Type](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:
 each instance of the model is an instance of one of the union's variants, with the rest of the
-composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each of the
-three targets lowers the model as the union it narrows, distributing the composition over the
+composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each
+first target lowers the model as the union it narrows, distributing the composition over the
 union's variants as [models](../../ir/models.md#composition-beside-a-union) distributes a union
 written beside one: a variant for each entry of `plan.Type.Composed`, the model with that variant's
 type in the union's place, flattened as the entry says and lowered as any model is, and entries
@@ -98,7 +98,7 @@ the model reaches the union ([a shape reaches what it
 holds](../plan/types.md#a-shape-reaches-what-it-holds)), so what the variants hold is projected with
 them, and a variant's `readOnly` member is in no create or patch shape of the model's. In each shape
 the model is inclusive and strict where the union is, since two variants the union keeps apart stay
-apart once composed, and it is open as `plan.Type.AllowUnknown` says of the model
+apart once composed, and it is open as `plan.Type.AllowsUnknown` says of the model
 ([policy](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). Every path to a variant
 composed here passes through the model, which a target declares as a union, so it breaks a cycle
 through the variant as a union does ([recursive references](#recursive-references)). Such a variant

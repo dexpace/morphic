@@ -514,8 +514,8 @@ func encodeModelManifests(t *testing.T) encodings {
 		require.NoError(t, err)
 		return string(raw)
 	}
-	encodePending := func(pending manifest.WriteJournal) string {
-		raw, err := manifest.EncodeJournal(pending)
+	encodeJournal := func(journal manifest.WriteJournal) string {
+		raw, err := manifest.EncodeJournal(journal)
 		require.NoError(t, err)
 		return string(raw)
 	}
@@ -524,11 +524,11 @@ func encodeModelManifests(t *testing.T) encodings {
 	}
 	nine := digestOf(marked("9"))
 	return encodings{
-		foreignPending: encodePending(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: "kotlin",
+		foreignPending: encodeJournal(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: "kotlin",
 			FileDigests: map[string][]string{"k/a.kt": {digestOf(marked("k"))}}}),
 		foreignManifest: encode(manifest.Manifest{SchemaVersion: manifest.SchemaVersion, Target: "kotlin", OptionsVersion: 1, Inputs: modelInputs("k"),
 			Files: []manifest.File{{Path: "k/a.kt", Digest: digestOf(marked("k"))}}}),
-		ownPending: encodePending(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: string(testTarget),
+		ownPending: encodeJournal(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: string(testTarget),
 			FileDigests: map[string][]string{"p/q/left.go": {nine}, "p/r/gone.go": {nine}}}),
 		newer: `{"schemaVersion":2,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"n","planDigest":"plan","morphicBuild":"emitter","configDigest":"config"}}`,
 		recording: func(recordedPath string) string {

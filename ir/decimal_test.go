@@ -316,7 +316,7 @@ func TestParseDecimal_ReadsAHugeLiteralWithoutAllocating(t *testing.T) {
 // through it, such as one a decoder produced, is refused rather than guessed at.
 func TestDecimalLiteral_DecimalReadsWhatNewDecimalLiteralBuilt(t *testing.T) {
 	t.Parallel()
-	for _, s := range bigValDecimalForms {
+	for _, s := range decimalLiteralDecimalForms {
 		decimalLiteral, err := ir.NewDecimalLiteral(s)
 		require.NoError(t, err, s)
 

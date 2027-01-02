@@ -537,7 +537,7 @@ func TestAdditionalProperties_JSONContract(t *testing.T) {
 		})
 }
 
-// TestPatternProperty_JSONContract pins PatternProperty' contract that both
+// TestPatternProperty_JSONContract pins PatternProperty's contract that both
 // fields carry no omitempty and that a populated PatternProperty round-trips.
 func TestPatternProperty_JSONContract(t *testing.T) {
 	t.Parallel()
@@ -545,7 +545,7 @@ func TestPatternProperty_JSONContract(t *testing.T) {
 		ir.PatternProperty{Pattern: "^x-", Value: populatedTypeRef()})
 }
 
-// TestDiscriminator_JSONContract pins Discriminator's contract that Inferred
+// TestDiscriminator_JSONContract pins Discriminator's contract that IsInferred
 // carries no omitempty ("not heuristically inferred" is a declared fact, not
 // an absence — the same reasoning invariant #8 applies elsewhere in the
 // package), while Default and every locator field stay optional, and that a

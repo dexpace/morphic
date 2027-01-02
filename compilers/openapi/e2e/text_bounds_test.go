@@ -135,7 +135,7 @@ func TestTextBounds_ACarrierOverASharedPrimitiveKeepsItsOwn(t *testing.T) {
 // TestTextBounds_TheFoldStillRefusesAnOverlongInstant holds what moving a
 // length off an instant leaves: the fold reads the kept length through its
 // source format, so it still refuses an over-long default another
-// declaration writes, while pass, holding no source format, no longer
+// declaration writes, while passes, holding no source format, no longer
 // reports the same default written beside its bound at one use.
 func TestTextBounds_TheFoldStillRefusesAnOverlongInstant(t *testing.T) {
 	t.Parallel()
@@ -148,6 +148,6 @@ func TestTextBounds_TheFoldStillRefusesAnOverlongInstant(t *testing.T) {
 		assert.Nil(t, componentMemberOf(t, doc, "F", "t").Default, "the fold refuses the default by the kept length")
 		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "", "refuses the default"), "and says so once")
 		assert.NotNil(t, componentMemberOf(t, doc, "H", "at").Default, "a use keeps its own default")
-		assert.Empty(t, codedPointers(diags, "pass/invalid-default-value"), "which pass no longer reads the kept length against")
+		assert.Empty(t, codedPointers(diags, "pass/invalid-default-value"), "which passes no longer reads the kept length against")
 	})
 }

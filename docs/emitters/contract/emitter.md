@@ -16,8 +16,8 @@ configuration gave it ([below](#a-target-is-configured-once)).
 ```go
 package emitters
 
-// TargetKey identifies an emitter in the registry: "go", "kotlin-jvm", "kotlin-multiplatform",
-// "docs", "mock/go", …
+// TargetKey identifies an emitter in the registry: "go", "typescript", "kotlin-jvm",
+// "kotlin-multiplatform", "docs", "mock/go", …
 type TargetKey string
 
 // Emitter is one target — a language SDK, a docs site, a mock server, a validator.
@@ -386,17 +386,17 @@ func (p HeaderPlacement) HasMarker(content []byte) bool
 
 The first line is the bytes read before the first `\n`, or all of them where none is; the second is
 the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
-`none`, and a value outside the three, is never marked. The changeset calls the same predicate on
+`none`, and a value outside the three, is never marked. Reconciling calls the same predicate on
 an untracked file, reading no more of it than `MaxHeaderBytes` ([write /
 integrate](../write-integrate.md#a-file-is-reconciled-by-its-digest)), so what it reads of a file it
 does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
 3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
 a marker on the second. So the checked call refuses a placement outside the three, the empty one
 among them, then requires `none` or a line `HasMarker` finds marked within the first
-`MaxHeaderBytes` less those 4 bytes, 1020 bytes: a marker it admits is one the changeset finds in a
+`MaxHeaderBytes` less those 4 bytes, 1020 bytes: a marker it admits is one reconciling finds in a
 file a checkout gave a byte-order mark or `\r\n` line endings. A conversion that re-encodes the file
 or rewrites text before the marker, as git's `working-tree-encoding` and `ident` and a smudge filter
-can, may hide it, and the changeset then takes an untracked file for one not its own, an error
+can, may hide it, and reconciling then takes an untracked file for one not its own, an error
 `engine/artifact-would-overwrite`, and writes nothing. A breach names the artifact, its path and its
 placement and quotes the marker. 1024 bytes holds a shebang line, of which Linux reads at most 256
 bytes, and a comment line after it with room to spare; a target whose first line runs longer, as
@@ -429,7 +429,7 @@ oracle reads, since a member with neither is held by no test:
 
 | Struct | At landing | Lands later, with |
 |---|---|---|
-| `Input` | `Doc`, `Facts`, `Plan` | `Policy` and `Hints`: the first runtime templates. `Snapshot`, `Samples`, `Routes`: the docs target. `Scope`: the first scoped run. `Prior`: the manifest's entities (M4) |
+| `Input` | `Doc`, `Facts`, `Plan` | `Policy` and `Hints`: their layers (M3c). `Snapshot`, `Samples`, `Routes`: the docs target. `Scope`: the first scoped run. `Prior`: the manifest's entities (M4) |
 | `Output` | `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
 | `TargetOutput` | `Target`, `Configuration`, `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
 | `Artifact` | `Path`, `Content`, `Header` | `Kind`: the first reader of a kind. `Spans`: the build check. `SkipIfExists`: the first scaffolding file. `Overwrite`, `Integration`, `Origins`: M4 |

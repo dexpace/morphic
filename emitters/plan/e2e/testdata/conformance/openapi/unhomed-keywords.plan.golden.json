@@ -18,13 +18,13 @@
     "type/openapi/components/schemas/ConstWithFormat": {},
     "type/openapi/components/schemas/EnumWithProperties": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumWithProperties",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/ItemsBoundOnArray": {},
     "type/openapi/components/schemas/ItemsBoundOnObject": {
@@ -72,23 +72,23 @@
         "wireKey": "a"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/RefDiscriminator",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/RefEnum": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/RefEnum",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/RefFormat": {
       "scalar": {

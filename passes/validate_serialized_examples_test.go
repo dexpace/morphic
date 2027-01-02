@@ -1011,7 +1011,7 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 
 // oneItemOutcome is where a form of a number or a bool, as itself or as its
 // text, ends in matchesSingleItemList: refused by the type, admitted by a list matchesSingleItemList names,
-// unknown at one, whose item carries an assertion the reader does not read, or
+// unknown at one, whose item carries an assertion the checker does not read, or
 // unrefused only by a list of bytes, which it names none of.
 type oneItemOutcome int
 
@@ -1041,8 +1041,8 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused(t *testing.
 	t.Parallel()
 	bytesT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}
 	on := &ir.Value{Kind: ir.ValueBool, Bool: true}
-	// An item the reader cannot judge: it carries a not beside its base, which
-	// the reader does not read, so what the base admits it answers unknown. The
+	// An item the checker cannot judge: it carries a not beside its base, which
+	// the checker does not read, so what the base admits it answers unknown. The
 	// OpenAPI compiler lowers an item schema holding a not so.
 	unreadOf := func(id ir.TypeID, base ir.TypeRef) *ir.Scalar {
 		return &ir.Scalar{ID: id, Base: &base, Provenance: provAt(string(id)),

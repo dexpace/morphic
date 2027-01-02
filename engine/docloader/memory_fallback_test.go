@@ -18,8 +18,8 @@ import (
 )
 
 // recordingReader answers every request with "under" and records it, taking the
-// place of the reader beneath an Overlay. Each test reads through its own, in
-// turn.
+// place of the reader beneath a MemoryWithFallback. Each test reads through its
+// own, in turn.
 type recordingReader struct {
 	reqs []compilers.DocumentRequest
 }
@@ -29,17 +29,17 @@ func (r *recordingReader) ReadDocument(_ context.Context, req compilers.Document
 	return compilers.DocumentRead{Data: []byte("under")}, nil
 }
 
-// TestOverlay_ReadsWhatMemoryHoldsAndTheRestFromDisk pins the default Fallback: a
-// document Memory holds is served from memory though a file of other content
-// sits at its path, named as Memory names it, with or without dot segments or
-// as a file URI, while one it does not hold is read from disk, and one neither
-// holds is missing as Default reports it.
-func TestOverlay_ReadsWhatMemoryHoldsAndTheRestFromDisk(t *testing.T) {
+// TestMemoryWithFallback_ReadsWhatMemoryHoldsAndTheRestFromDisk pins the
+// default Fallback: a document Memory holds is served from memory though a file
+// of other content sits at its path, named as Memory names it, with or without
+// dot segments or as a file URI, while one it does not hold is read from disk,
+// and one neither holds is missing as Default reports it.
+func TestMemoryWithFallback_ReadsWhatMemoryHoldsAndTheRestFromDisk(t *testing.T) {
 	t.Parallel()
 	root := docloader.ResolvedDir(t)
 	spec := writeFile(t, root, "specs/spec.yaml", "on disk")
 	writeFile(t, root, "specs/common.yaml", "common")
-	layered := docloader.Overlay{Memory: newMemory(t, []compilers.Source{{Path: spec, Data: []byte("held")}})}
+	layered := docloader.MemoryWithFallback{Memory: newMemory(t, []compilers.Source{{Path: spec, Data: []byte("held")}})}
 	tests := []struct {
 		name, location string
 		want           string
@@ -65,12 +65,12 @@ func TestOverlay_ReadsWhatMemoryHoldsAndTheRestFromDisk(t *testing.T) {
 	assert.Nil(t, got.Data)
 }
 
-// TestOverlay_EachRequestIsJudgedByTheReaderServingIt pins that holding is
-// decided before confinement and limit: a held document is confined and
-// limited as Memory judges it, and Fallback never sees the request, while a
+// TestMemoryWithFallback_EachRequestIsJudgedByTheReaderServingIt pins that
+// holding is decided before confinement and limit: a held document is confined
+// and limited as Memory judges it, and Fallback never sees the request, while a
 // document Memory does not hold reaches Fallback as it was made, confinement and
 // limit included, though Memory's lexical test would refuse it.
-func TestOverlay_EachRequestIsJudgedByTheReaderServingIt(t *testing.T) {
+func TestMemoryWithFallback_EachRequestIsJudgedByTheReaderServingIt(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
@@ -98,7 +98,7 @@ func TestOverlay_EachRequestIsJudgedByTheReaderServingIt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			under := &recordingReader{}
-			layered := docloader.Overlay{Memory: newMemory(t, memorySources()[:1]), Fallback: under}
+			layered := docloader.MemoryWithFallback{Memory: newMemory(t, memorySources()[:1]), Fallback: under}
 
 			got, err := layered.ReadDocument(t.Context(), tc.req)
 
@@ -118,12 +118,13 @@ func TestOverlay_EachRequestIsJudgedByTheReaderServingIt(t *testing.T) {
 	}
 }
 
-// TestOverlay_NilMemoryHoldsNothing pins the zero Memory: every request reaches
-// Fallback, a request for a path no source could have named among them.
-func TestOverlay_NilMemoryHoldsNothing(t *testing.T) {
+// TestMemoryWithFallback_NilMemoryHoldsNothing pins the zero Memory: every
+// request reaches Fallback, a request for a path no source could have named
+// among them.
+func TestMemoryWithFallback_NilMemoryHoldsNothing(t *testing.T) {
 	t.Parallel()
 	under := &recordingReader{}
-	layered := docloader.Overlay{Fallback: under}
+	layered := docloader.MemoryWithFallback{Fallback: under}
 
 	for _, location := range []string{"specs/a.yaml", "file:a.yaml", ""} {
 		got, err := layered.ReadDocument(t.Context(), compilers.DocumentRequest{Location: location})
@@ -133,14 +134,14 @@ func TestOverlay_NilMemoryHoldsNothing(t *testing.T) {
 	assert.Len(t, under.reqs, 3)
 }
 
-// TestOverlay_ACancelledContextStopsEitherRead pins that a cancelled context
-// stops a read whichever reader would serve it, so holding the spec does not
-// let its read outlive the run.
-func TestOverlay_ACancelledContextStopsEitherRead(t *testing.T) {
+// TestMemoryWithFallback_ACancelledContextStopsEitherRead pins that a cancelled
+// context stops a read whichever reader would serve it, so holding the spec
+// does not let its read outlive the run.
+func TestMemoryWithFallback_ACancelledContextStopsEitherRead(t *testing.T) {
 	t.Parallel()
 	root := docloader.ResolvedDir(t)
 	beside := writeFile(t, root, "beside.yaml", "beside")
-	layered := docloader.Overlay{Memory: newMemory(t, memorySources()[:1])}
+	layered := docloader.MemoryWithFallback{Memory: newMemory(t, memorySources()[:1])}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -151,12 +152,13 @@ func TestOverlay_ACancelledContextStopsEitherRead(t *testing.T) {
 	}
 }
 
-// TestOverlay_LocatesADirectoryAsTheReaderBeneath pins where an Overlay places
-// a directory: as Default does, through its links, for a nil Fallback, as a
-// Fallback placing directories does, and as spelled for one placing none, since
-// every document Memory does not hold is read there. Default keeps a directory
-// whose links do not resolve, a missing one among them, as spelled.
-func TestOverlay_LocatesADirectoryAsTheReaderBeneath(t *testing.T) {
+// TestMemoryWithFallback_LocatesADirectoryAsTheReaderBeneath pins where a
+// MemoryWithFallback places a directory: as Default does, through its links,
+// for a nil Fallback, as a Fallback placing directories does, and as spelled
+// for one placing none, since every document Memory does not hold is read
+// there. Default keeps a directory whose links do not resolve, a missing one
+// among them, as spelled.
+func TestMemoryWithFallback_LocatesADirectoryAsTheReaderBeneath(t *testing.T) {
 	t.Parallel()
 	target, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -166,8 +168,8 @@ func TestOverlay_LocatesADirectoryAsTheReaderBeneath(t *testing.T) {
 
 	assert.Equal(t, target, docloader.Default{}.LocateDirectory(link))
 	assert.Equal(t, missing, docloader.Default{}.LocateDirectory(missing))
-	assert.Equal(t, target, docloader.Overlay{}.LocateDirectory(link), "a nil Fallback reads through Default")
-	assert.Equal(t, target, docloader.Overlay{Fallback: docloader.Default{}}.LocateDirectory(link))
-	assert.Equal(t, link, docloader.Overlay{Fallback: &recordingReader{}}.LocateDirectory(link),
+	assert.Equal(t, target, docloader.MemoryWithFallback{}.LocateDirectory(link), "a nil Fallback reads through Default")
+	assert.Equal(t, target, docloader.MemoryWithFallback{Fallback: docloader.Default{}}.LocateDirectory(link))
+	assert.Equal(t, link, docloader.MemoryWithFallback{Fallback: &recordingReader{}}.LocateDirectory(link),
 		"a Fallback placing none leaves it as spelled")
 }

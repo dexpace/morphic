@@ -31,7 +31,7 @@ func collision(node, message string) ir.Diagnostic {
 		message+", so a target can tell them apart only by ID", ir.Provenance{Source: ir.NoSource, Node: node})
 }
 
-// byPosition is the warning passes.NameCollisions reports at node about parties named
+// byPosition is the warning passes.NameCollisions reports at node about entries named
 // alike that hold no ID.
 func byPosition(node, message string) ir.Diagnostic {
 	return ir.NewDiagnostic(ir.SeverityWarning, "pass/name-collision",
@@ -199,7 +199,7 @@ func TestNameCollisions_ReportsEachScope(t *testing.T) {
 // TestNameCollisions_ReportsAScopesSharedNamesInTheOrderEachIsRepeated holds the order
 // of a scope's findings to where each name is first repeated: the members are
 // declared so that the name read first is repeated last, which an order by
-// first party would report first.
+// first entry would report first.
 func TestNameCollisions_ReportsAScopesSharedNamesInTheOrderEachIsRepeated(t *testing.T) {
 	t.Parallel()
 	doc := withTypes(&ir.Enum{ID: "type/e", Name: named("E"), Members: []ir.EnumMember{

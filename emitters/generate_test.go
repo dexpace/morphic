@@ -22,15 +22,16 @@ import (
 	"github.com/dexpace/morphic/panicguard"
 )
 
-// boundOf returns the ConfiguredTarget of a stable target keyed go whose
-// Configure returns generator, failing the test where Configure refuses it.
-func boundOf(t *testing.T, generator stubGenerator) emitters.ConfiguredTarget {
+// configuredTargetOf returns the ConfiguredTarget of a stable target keyed go
+// whose Configure returns generator, failing the test where Configure refuses
+// it.
+func configuredTargetOf(t *testing.T, generator stubGenerator) emitters.ConfiguredTarget {
 	t.Helper()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, generator: generator})
-	bound, diags, err := registry.Configure("go", []byte(emptyObject))
+	configuredTarget, diags, err := registry.Configure("go", []byte(emptyObject))
 	require.NoError(t, err)
 	require.Empty(t, diags)
-	return bound
+	return configuredTarget
 }
 
 // panicsInGenerate is a generator's Generate that panics, so a row reaching
@@ -175,12 +176,12 @@ func assertHoldsOneOf(t *testing.T, err error, words []string) {
 // pins their order.
 func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	t.Parallel()
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
 	var noContext context.Context
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
 	const (
-		zeroBoundMessage  = "emitters: generate: the zero ConfiguredTarget names no target"
+		zeroTargetMessage = "emitters: generate: the zero ConfiguredTarget names no target"
 		nilContextMessage = "emitters: generate go: nil context"
 		nilDocMessage     = "emitters: generate go: input has a nil Doc"
 		nilFactsMessage   = "emitters: generate go: input has a nil Facts"
@@ -190,29 +191,29 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	noFacts := func(input *emitters.Input) { input.Facts = nil }
 	noPlan := func(input *emitters.Input) { input.Plan = nil }
 	tests := []struct {
-		bound       emitters.ConfiguredTarget
-		name        string
-		want        string
-		changes     []func(*emitters.Input)
-		nilContext  bool
-		doneContext bool
+		configuredTarget emitters.ConfiguredTarget
+		name             string
+		want             string
+		changes          []func(*emitters.Input)
+		nilContext       bool
+		doneContext      bool
 	}{
-		{name: "the zero ConfiguredTarget", want: zeroBoundMessage},
-		{name: "the zero ConfiguredTarget and a context already done", doneContext: true, want: zeroBoundMessage},
+		{name: "the zero ConfiguredTarget", want: zeroTargetMessage},
+		{name: "the zero ConfiguredTarget and a context already done", doneContext: true, want: zeroTargetMessage},
 		// The errors refusing a nil context and a nil input name the
 		// ConfiguredTarget's key, which only a non-zero ConfiguredTarget has,
 		// so the zero ConfiguredTarget is refused before either: after, each
 		// would name no target.
-		{name: "the zero ConfiguredTarget and a nil context", nilContext: true, want: zeroBoundMessage},
-		{name: "the zero ConfiguredTarget and a nil Doc", want: zeroBoundMessage, changes: []func(*emitters.Input){noDoc}},
+		{name: "the zero ConfiguredTarget and a nil context", nilContext: true, want: zeroTargetMessage},
+		{name: "the zero ConfiguredTarget and a nil Doc", want: zeroTargetMessage, changes: []func(*emitters.Input){noDoc}},
 		// Reading the context's error calls it, so a nil one is refused first.
-		{name: "a nil context", bound: bound, nilContext: true, want: nilContextMessage},
+		{name: "a nil context", configuredTarget: configuredTarget, nilContext: true, want: nilContextMessage},
 		// The checks of the output read the document's sources, so a nil Doc
 		// is refused before the target runs and they read it.
-		{name: "a nil Doc", bound: bound, want: nilDocMessage, changes: []func(*emitters.Input){noDoc}},
-		{name: "nil Facts", bound: bound, want: nilFactsMessage, changes: []func(*emitters.Input){noFacts}},
-		{name: "a nil Plan", bound: bound, want: nilPlanMessage, changes: []func(*emitters.Input){noPlan}},
-		{name: "a nil Plan and a context already done", bound: bound, doneContext: true, want: nilPlanMessage,
+		{name: "a nil Doc", configuredTarget: configuredTarget, want: nilDocMessage, changes: []func(*emitters.Input){noDoc}},
+		{name: "nil Facts", configuredTarget: configuredTarget, want: nilFactsMessage, changes: []func(*emitters.Input){noFacts}},
+		{name: "a nil Plan", configuredTarget: configuredTarget, want: nilPlanMessage, changes: []func(*emitters.Input){noPlan}},
+		{name: "a nil Plan and a context already done", configuredTarget: configuredTarget, doneContext: true, want: nilPlanMessage,
 			changes: []func(*emitters.Input){noPlan}},
 	}
 	for _, tc := range tests {
@@ -230,7 +231,7 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 				change(&input)
 			}
 
-			generation, err := tc.bound.Generate(ctx, input)
+			generation, err := tc.configuredTarget.Generate(ctx, input)
 
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, emitters.ErrContract)
@@ -283,9 +284,9 @@ func TestGenerate_ReturnsTheContextsErrorUnjudged(t *testing.T) {
 				}
 				return outputBreakingEveryDuty()
 			}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: generate})
 
-			generation, err := bound.Generate(ctx, inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(ctx, inputOf(t, oneSourceDocument()))
 
 			require.ErrorIs(t, err, tc.want)
 			assert.Equal(t, tc.want.Error(), err.Error(), "the context's error came back wrapped")
@@ -330,9 +331,9 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 				}
 				return panicsInGenerate(ctx, input)
 			}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: generate})
 
-			generation, err := bound.Generate(ctx, inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(ctx, inputOf(t, oneSourceDocument()))
 
 			if tc.cancels {
 				require.ErrorIs(t, ctx.Err(), context.Canceled, "the row's context is not done")
@@ -358,9 +359,9 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 func TestGenerate_ReturnsACopy(t *testing.T) {
 	t.Parallel()
 	said := petOutput()
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: said})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: said})
 
-	generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 	require.NoError(t, err)
 	said.Artifacts[0].Path = "changed.json"
 	said.Artifacts[0].Content[0] = '['
@@ -456,9 +457,9 @@ func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 		handedTheCallersContext, received = receivedContext == ctx, receivedInput
 		return petOutput()
 	}
-	bound := boundOf(t, stubGenerator{configuration: configuration, generate: generate})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: configuration, generate: generate})
 
-	generation, err := bound.Generate(ctx, input)
+	generation, err := configuredTarget.Generate(ctx, input)
 
 	require.NoError(t, err)
 	said := petOutput()
@@ -541,7 +542,7 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
 			var input emitters.Input
 			if tc.noSources {
 				input = inputWithNoSources(t)
@@ -549,7 +550,7 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 				input = inputOf(t, oneSourceDocument())
 			}
 
-			generation, err := bound.Generate(t.Context(), input)
+			generation, err := configuredTarget.Generate(t.Context(), input)
 
 			assertBreach(t, generation, err, tc.words)
 		})
@@ -591,9 +592,9 @@ func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 				tc.write(input.Doc)
 				return petOutputWith(tc.change)
 			}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: generate})
 
-			generation, err := bound.Generate(t.Context(), inputOf(t, doc))
+			generation, err := configuredTarget.Generate(t.Context(), inputOf(t, doc))
 
 			require.Empty(t, irverify.VerifyDiagnostics(petOutputWith(tc.change).Diagnostics, doc.Sources),
 				"the finding breaks a rule against the table the target left")
@@ -642,10 +643,10 @@ func brokenEverywhere(count int) emitters.Output {
 // would grow with the output.
 func TestGenerate_NamesOneBreachOfMany(t *testing.T) {
 	t.Parallel()
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: brokenEverywhere(64)})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: brokenEverywhere(64)})
 
-	generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
-	_, again := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	_, again := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 	assertBreach(t, generation, err)
 	assert.Equal(t, 1, strings.Count(err.Error(), "emitters: generate go: "), "the breach names the target more than once")
@@ -685,9 +686,9 @@ func TestGenerate_AdmitsWhatTheFindingsAllow(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
 
-			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 			require.NoError(t, err)
 			want := emitters.TargetOutput{
@@ -706,8 +707,8 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 	t.Parallel()
 	breachLength := func(runes int) int {
 		output := petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, runes) })
-		bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
-		_, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+		configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: output})
+		_, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 		require.ErrorIs(t, err, emitters.ErrContract)
 		return len(err.Error())
 	}

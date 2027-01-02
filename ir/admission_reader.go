@@ -26,7 +26,7 @@ const maxAdmitsDepth = 64
 // once for its life, so a change to one it has read goes unread: a caller
 // whose types change between calls judges each span of them through its own
 // (WithoutModelCache). A nil or zero value behaves like one over an empty registry. It is
-// not safe for concurrent use, nor are two readers WithoutModelCache relates.
+// not safe for concurrent use, nor are two checkers WithoutModelCache relates.
 type ValueChecker struct {
 	lookup        TypeLookup
 	aliasChains   *AliasChainIndex
@@ -58,7 +58,7 @@ type ValueChecker struct {
 	patterns *PatternCache
 }
 
-// NewValueChecker returns a reader over the types lookup finds, reading
+// NewValueChecker returns a checker over the types lookup finds, reading
 // alias chains through aliasChains (built over lookup when nil), asking
 // sourceFormats (optional) what ir cannot read, and caching regexes in patterns
 // (built with [DefaultPatternCompileBudget] when nil).

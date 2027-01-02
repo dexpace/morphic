@@ -60,13 +60,13 @@
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles/oneOf/1": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/files": {},
@@ -74,13 +74,13 @@
     "type/anonymous/paths/~1value/put/requestBody/content/application~1octet-stream/schema": {
       "union": "any_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1value/put/requestBody/content/application~1octet-stream/schema",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/any": {},
     "type/primitive/bytes": {},

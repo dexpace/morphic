@@ -10,12 +10,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// bigValAdversarialSeeds seeds the fuzzer with the spellings that make the
+// decimalLiteralAdversarialSeeds seeds the fuzzer with the spellings that make the
 // grammar's hard cases reachable at all, as naming_property_test.go's
 // adversarialRunes does: a fuzzer exploring bytes at random is unlikely to
 // construct any of these itself, and #45 lived in two of them that no table
 // test included. Each group's reason sits beside it.
-var bigValAdversarialSeeds = []string{
+var decimalLiteralAdversarialSeeds = []string{
 	// p/P exponents, what #45 reported: math/big's base-10 parser accepts one
 	// regardless of base ("1p4" is 1×2⁴ = 16, not the decimal its digits
 	// suggest), so these are the regression this property exists to catch.
@@ -50,12 +50,12 @@ var bigValAdversarialSeeds = []string{
 // json.Valid would refuse. The seeds carry most of the weight, since an
 // ordinary `go test` runs them without searching and the gate's search is
 // bounded to seconds (scripts/fuzz.sh). They are chosen adversarially, not
-// drawn from real specs, for the reason bigValAdversarialSeeds gives.
+// drawn from real specs, for the reason decimalLiteralAdversarialSeeds gives.
 func FuzzNewDecimalLiteral_AcceptedFormsAreJSONValid(f *testing.F) {
-	for _, seed := range bigValAdversarialSeeds {
+	for _, seed := range decimalLiteralAdversarialSeeds {
 		f.Add(seed)
 	}
-	for _, form := range bigValDecimalForms {
+	for _, form := range decimalLiteralDecimalForms {
 		f.Add(form)
 	}
 

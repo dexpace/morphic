@@ -1,8 +1,8 @@
 # The target AST substrate
 
-The target AST (`emitters/golang/goast` for Go, `emitters/kotlin/ktast` for both Kotlin targets) is
-a small, purpose-built, sealed-sum syntax layer — the exact code the SDK needs, at
-declaration/signature granularity — modelled with the same discipline the IR uses (INV
+The target AST (`emitters/golang/goast`, `emitters/typescript/tsast`, and `emitters/kotlin/ktast`
+for both Kotlin targets) is a small, purpose-built, sealed-sum syntax layer — the exact code the SDK
+needs, at declaration/signature granularity — modelled with the same discipline the IR uses (INV
 Go-conventions): an unexported marker method, one struct per node kind, a `Kind()` accessor, a
 switch-completeness test over the node enum, its kind list held to what the package declares
 (`internal/decls`), as the IR's is.

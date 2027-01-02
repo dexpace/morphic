@@ -26,13 +26,13 @@
     "type/openapi/components/schemas/UnionTarget": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/UnionTarget",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/integer": {},
     "type/primitive/string": {}

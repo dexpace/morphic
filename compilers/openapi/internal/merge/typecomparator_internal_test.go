@@ -710,7 +710,7 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 // TestFoldValueChecker_AdmitsPerNode pins the fold's value
 // checker (NewFoldValueChecker) over the nodes a fold intersects, a held
 // format's grammar among them (sourceFormatAdmissions): a value is adopted
-// only where it says yes.
+// only where it answers valid.
 func TestFoldValueChecker_AdmitsPerNode(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()

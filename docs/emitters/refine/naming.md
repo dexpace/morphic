@@ -133,7 +133,7 @@ type Member struct {
 
 // Collision is a member that took a suffix because it met another of a different neutral name.
 type Collision struct {
-    AssignedSymbol, ExistingSymbol string
+    RenamedSymbol, ExistingSymbol string
     Renamed, Existing              Member
 }
 

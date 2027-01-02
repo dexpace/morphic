@@ -238,7 +238,7 @@ func (s *valueSite) validateValue(value *ir.Value) string {
 	case *ir.Literal:
 		return s.literalRefusal(node, value, nullOK, reading.encoded, sh, bounds)
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.Any:
-		// a value of any other type is judged by the reader below
+		// a value of any other type is judged by the checker below
 	default:
 	}
 	if isContainerShape(sh) && !shapeAdmitsKind(sh, value.Kind) && typeDef.Common().Provenance.Inferred != "" {
@@ -390,7 +390,7 @@ func checkSpecialCase(value *ir.Value, sh shape, target ir.TypeID) (string, bool
 	}
 }
 
-// refusal words why the reader refused value at a position typed target, of
+// refusal words why the checker refused value at a position typed target, of
 // shape sh.
 func refusal(admission *valueAdmission, value *ir.Value, sh shape, target ir.TypeID, bounds boundSets) string {
 	switch {
@@ -413,7 +413,7 @@ func fraction(value *ir.Value) bool {
 
 // enumRefusal returns why value is no value of enum, the type the site names,
 // or "" where it is one (docs/ir/enums.md#bounds): a member it lists or a
-// value an open enum takes, as the reader judges it (checkAgainstType). A
+// value an open enum takes, as the checker judges it (checkAgainstType). A
 // flags enum, which may combine members, and a value written in an encoding
 // are not judged further. Null is a member only where the site's reference
 // admits it.

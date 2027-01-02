@@ -52,7 +52,7 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 // checkMembersOutsideBounds warns at each Enum whose own Constraints refuse
 // some of its members, naming up to maxNamedEnumMembers members with the bounds
 // refusing each (pass/enum-value-out-of-bounds, docs/ir/enums.md#bounds); a
-// member the reader cannot judge is not named. A closed enum whose bounds
+// member the checker cannot judge is not named. A closed enum whose bounds
 // refuse every member is the compiler's to report (openapi/unsatisfiable-schema),
 // and one whose bounds admit no value of its kind is pass/unsatisfiable-bounds's.
 func checkMembersOutsideBounds(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) ([]ir.Diagnostic, error) {

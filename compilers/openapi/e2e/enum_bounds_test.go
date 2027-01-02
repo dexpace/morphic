@@ -102,7 +102,7 @@ func TestEnumBounds_ABoundOfAnotherKindIsKeptAsAtTheBase(t *testing.T) {
 
 // TestEnumBounds_TheGoldenModeTwinHoldsItsLength pins the golden spec's one
 // enum whose bound of its kind moves: a string enum written with no type and a
-// maxLength holds the length in its Constraints, so pass names the member the
+// maxLength holds the length in its Constraints, so passes.Validate names the member the
 // length refuses, while its two string enums writing a count keep it, as at
 // the base.
 func TestEnumBounds_TheGoldenModeTwinHoldsItsLength(t *testing.T) {

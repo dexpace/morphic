@@ -177,9 +177,9 @@ func TestGenerate_RefusesABreachOfTheHeader(t *testing.T) {
 			t.Parallel()
 			output := petOutput()
 			output.Artifacts = append(output.Artifacts, tc.artifacts...)
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: output})
 
-			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 			assertBreach(t, generation, err, tc.words...)
 		})
@@ -222,9 +222,9 @@ func TestGenerate_AdmitsAMarkedHeader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			output := emitters.Output{Artifacts: []emitters.Artifact{tc.artifact}}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: output})
 
-			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 			require.NoError(t, err)
 			assert.Empty(t, cmp.Diff([]emitters.Artifact{tc.artifact}, generation.Artifacts))
@@ -240,9 +240,9 @@ func latestMarkerAdmitted(t *testing.T, placement emitters.HeaderPlacement) stri
 	for end := emitters.MaxHeaderBytes; end >= len(shebang)+len(emitters.GeneratedMarker); end-- {
 		content := markerEndingAt(placement, end)
 		artifact := emitters.Artifact{Path: "z.go", Content: []byte(content), Header: placement}
-		bound := boundOf(t, stubGenerator{configuration: firstVersion,
+		configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion,
 			output: emitters.Output{Artifacts: []emitters.Artifact{artifact}}})
-		if _, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument())); err == nil {
+		if _, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument())); err == nil {
 			return content
 		}
 	}

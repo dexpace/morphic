@@ -171,7 +171,7 @@ func newCollision(t *testing.T) ident.Collision {
 	members := newMembers(t)
 	return ident.Collision{
 		Renamed: members[1], Existing: members[0],
-		AssignedSymbol: members[1].Rendered.Identifier + "2", ExistingSymbol: members[0].Rendered.Identifier,
+		RenamedSymbol: members[1].Rendered.Identifier + "2", ExistingSymbol: members[0].Rendered.Identifier,
 	}
 }
 
