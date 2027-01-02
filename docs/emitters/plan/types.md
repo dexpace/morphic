@@ -56,12 +56,13 @@ type Type struct {
 // with a variant in the union's place, and in that of each union it narrows in turn (below).
 type ComposedVariant struct {
     SelectedVariants    []ir.TypeID     // the variant taken in each union's place, outermost first
-    FlattenedProperties []ir.PropertyID // these six as Type's own, read over the composition
+    FlattenedProperties []ir.PropertyID // these seven as Type's own, read over the composition
     RequiredProperties  []ir.PropertyID // with SelectedVariants in their unions' places
     UndeclaredRequired  []string
     Redacted            []ir.PropertyID
     Deprecated          map[ir.PropertyID]*ir.Deprecation
-    Unflattened       []ir.TypeID
+    Unflattened         []ir.TypeID
+    FreeForm            bool
     Shapes              []ProjectedShape // one for each of the model's, holding what
                                          // FlattenedProperties shows there
 }
@@ -417,7 +418,8 @@ would leave a caller nothing to read and no way to send one. So `plan.Type.FreeF
 the IR leaves open (`AdditionalPropertiesMode` unset) that has no property once flattened, no
 catch-all of its own, no entry in `Unflattened` and no `Discriminator`, and is neither `Abstract`,
 `Positional` nor a decorator. **Every reader takes a type so marked as a map of strings to the top
-type**, as `additionalProperties: true` beside it gives, bound by the counts the model states:
+type**, as `additionalProperties: true` beside one that requires nothing gives, bound by the counts
+the model states:
 
 - it declares nothing, under a shape as elsewhere, and each use is the target's map ([unknown
   members](../refine/models.md#unknown-members));
@@ -425,10 +427,13 @@ type**, as `additionalProperties: true` beside it gives, bound by the counts the
 - a form or multipart body of one holds one field for its entries, and an exploded parameter of one
   owns the names a map's does.
 
-A model that composes one decides for itself, by what it holds once flattened. Names the model
-requires and declares nowhere (`UndeclaredRequired`) make it no less a map, and are documented at
-each use. On the golden spec 1,171 models state nothing else, the `filter` of a vector query among
-them, and 38 declared examples hold members of one (spec @490dda2e). T-81 holds it.
+A model that composes one decides for itself, by what it holds once flattened, and so does an entry
+of `Composed`, whose own `FreeForm` is set where it is laid out over a free-form variant and holds
+nothing beside it. Names the model requires and declares nowhere (`UndeclaredRequired`) make it no
+less a map, and are documented at each use. On the golden spec 1,171 models state nothing else, the
+`filter` of a vector query among them, and 29 examples declared on one hold members (spec
+@490dda2e). The rules proving two variants apart read one as the model it is
+([below](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
 
 ## ProjectedShape — visibility projection
 

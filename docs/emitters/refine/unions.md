@@ -160,9 +160,11 @@ a `string` variant beside it holds as it arrived: the string's text is the one b
 is the one written. A position with no such text is an encode error, never a pick that reports
 nothing, as a member two variants hold at different values is. The merged value is then checked
 against each set variant's admission, as a decoded one is: a member one variant writes that a closed
-one beside it cannot hold, as after a caller adds it to the open one, is an encode error too, since
-the closed variant would no longer read the value back. A union with no variant set refuses to
-encode and fails validation, and the fallback is never set beside a variant.
+one beside it neither holds nor would read past ([plan
+policy](../plan/policy.md#undeclared-members-of-a-closed-model)), as after a caller adds to the open
+one a member it declares, is an encode error too, since the closed variant would no longer read the
+value back. A union with no variant set refuses to encode and fails validation, and the fallback is
+never set beside a variant.
 
 An inclusive union within the nesting limits ([how deep a value
 nests](models.md#how-deep-a-value-nests)) is valid when one set variant is, which is all `anyOf`

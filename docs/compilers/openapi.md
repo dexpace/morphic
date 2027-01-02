@@ -6124,15 +6124,16 @@ holding the closure or the catch-all, as beside `type: object`.
 is the empty schema, so it types the catch-all as the top type exactly as `{}` does: alone it is a
 `Map` of the top type, and beside properties an `AdditionalProperties` of the top type. An absent
 `additionalProperties` states nothing, so `{type: object}` stays a `Model` with no properties and
-`AdditionalPropertiesMode` unspecified; whether such an object is a free-form map is a target's policy, not a fact
-the source declared. Beside `patternProperties` the catch-all's `Value` types a key no pattern
+`AdditionalPropertiesMode` unspecified; the plan marks such an object free-form, and each target
+types it as a map ([a free-form object](../emitters/plan/types.md#a-free-form-object)), which is no
+fact the source declared. Beside `patternProperties` the catch-all's `Value` types a key no pattern
 matches ([catch-alls](../ir/models.md#catch-alls)): absent, such a key is unconstrained, so it is
 the top type, and the IR does not tell an absent `additionalProperties` from `true`; `false` admits
-no such key, so the catch-all holds the patterns and no `Value` beside `AdditionalPropertiesMode` closed. Beside
-a live `unevaluatedProperties: false`, with no `additionalProperties`, such a key is admitted only
-where composition evaluates it, and the source writes no schema for it, so the catch-all holds the
-patterns and no `Value` beside `AdditionalPropertiesMode` closed after composition. That object stays a
-`Model`, since a `Map` has no field for a pattern-scoped value.
+no such key, so the catch-all holds the patterns and no `Value` beside `AdditionalPropertiesMode`
+closed. Beside a live `unevaluatedProperties: false`, with no `additionalProperties`, such a key is
+admitted only where composition evaluates it, and the source writes no schema for it, so the
+catch-all holds the patterns and no `Value` beside `AdditionalPropertiesMode` closed after
+composition. That object stays a `Model`, since a `Map` has no field for a pattern-scoped value.
 
 `additionalProperties` reads the `properties` and `patternProperties` of the schema object writing
 it, and no other's (JSON Schema 2020-12 §10.3.2.3), so a composing `Model` takes its openness and

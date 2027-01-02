@@ -197,13 +197,13 @@ union types:
    several count as few, the value is unrecognized, in an inclusive union and in one the plan proves
    disjoint too.
 
-A model names what it declares, what it requires with no property declared, and what its catch-all
-or a pattern of it governs. A map and an `any` name every member, while a [free-form
-object](types.md#a-free-form-object), though each use of it is a map, names none. A union, or a
-model narrowing one, names what each of its variants does. As a variant it is first read by its own
-rule, over its own variants alone, and admits nothing where that takes none. It then counts what the
-variant so taken counts, the fewest where an inclusive one takes several, each variant's siblings
-there being others to it as well.
+A model names what it declares, what it requires with no property declared, and, where it has a
+catch-all, every other member, whatever its `Patterns`. A map and an `any` name every member, while
+a [free-form object](types.md#a-free-form-object), though each use of it is a map, names only what
+it requires. A union, or a model narrowing one, names what each of its variants does. As a variant
+it is first read by its own rule, over its own variants alone, and admits nothing where that takes
+none. It then counts what the variant so taken counts, the fewest where an inclusive one takes
+several, each variant's siblings there being others to it as well.
 
 So no variant loses a value the document gives it, but to one an exclusive union lists before it,
 and no two variants the plan tells apart by a required member are both taken: neither failed over

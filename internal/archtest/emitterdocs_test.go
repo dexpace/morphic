@@ -198,8 +198,9 @@ func TestEmitterDocs_GoCodeBlocks(t *testing.T) {
 	require.NotZero(t, parsed, "found no Go block, so this proves nothing")
 }
 
-// goFence is a fence opening a block marked as Go, in any spelling a renderer
-// takes for Go.
+// goFence is a fence opening a block marked as Go, in any letter case and under
+// either of its names, on a line of its own: one on a list marker's line or in a
+// quotation is not read.
 var goFence = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*(?i:go|golang)\\b")
 
 // goBlock is a fenced block a document marks as Go: the line its fence is on,
