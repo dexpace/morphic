@@ -205,11 +205,11 @@ differs from its absence (`Operation.auth`'s `[]`), or a value of one of its enu
 - **A kind a milestone leaves out has a type all the same.** Every target types a position of one, a
   union's in M3a first, as the JSON it holds: Go's `jsontext.Value`, TypeScript's `unknown` and
   Kotlin's `JsonElement`, reported once for each type as `emitters/<target>/unsupported-union`. A
-  model whose composition holds a union, and a polymorphic base, is typed so as well, since its
-  declared members alone would drop what the variants hold. So the golden spec's whole SDK builds
-  and carries every value from the first milestone on. Such a position holding a value the document
-  marks secret is redacted whole. The slice that lowers the kind changes those types, so an SDK
-  released before it breaks its callers then.
+  model that [narrows a union](plan/types.md#a-model-narrowing-a-union), and a polymorphic base, is
+  typed so as well, since its declared members alone would drop what the variants hold. So the
+  golden spec's whole SDK builds and carries every value from the first milestone on. Such a
+  position holding a value the document marks secret is redacted whole. The slice that lowers the
+  kind changes those types, so an SDK released before it breaks its callers then.
 - **A fact enters when a compiler first produces it.** The change that makes a compiler produce one
   adds the conformance case that witnesses it, which takes its line out of the file in that change,
   and its lowering lands tested against that compiler's output. A fact only a non-default compiler

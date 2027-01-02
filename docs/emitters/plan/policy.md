@@ -192,17 +192,20 @@ union types:
    position. Where some count none, an inclusive union takes every one. Any other takes those of
    them that pass over the fewest members, named or not, and chooses among these as it does among
    variants that admit a value as declared, by their constraints too.
-3. **Where every variant counts some**, the one that counts fewest alone admits the value. Where
-   several count as few, the value is unrecognized, in an inclusive union and in one the plan proves
-   disjoint too.
+3. **Where every variant counts some**, the one that counts fewest alone admits the value, unless a
+   variant naming a member it passes over refuses the value while holding each member that variant
+   requires. Such a value is that variant's in all but what it refused, an enum value its member
+   does not list most often, and read as the other it would lose the members the other lacks. It is
+   unrecognized then, and where several count as few, in an inclusive union and in one the plan
+   proves disjoint too.
 
 A model names what it declares, what it requires with no property declared, and, where it has a
 catch-all, every other member, whatever its `Patterns`. A map and an `any` name every member, while
 a [free-form object](types.md#a-free-form-object), though each use of it is a map, names only what
-it requires. A union, or a model narrowing one, names what each of its variants does. As a variant
-it is first read by its own rule, over its own variants alone, and admits nothing where that takes
-none. It then counts what the variant so taken counts, the fewest where an inclusive one takes
-several, each variant's siblings there being others to it as well.
+it requires. A union, a polymorphic base or a model narrowing a union names what each of its
+variants does. As a variant it is first read by its own rule, over its own variants alone, and
+admits nothing where that takes none. It then counts what the variant so taken counts, the fewest
+where an inclusive one takes several, each variant's siblings there being others to it as well.
 
 So no variant loses a value the document gives it, but to one an exclusive union lists before it,
 and no two variants the plan tells apart by a required member are both taken: neither failed over
@@ -212,11 +215,14 @@ catch-all, a map or an `any` in the union names it. An exclusive one moves the v
 where another variant now admits it as declared, as an open one listed after a closed one does. It
 moves it as well where a variant listed before passes over as few members, nothing telling which of
 them is the addition, which happened in 2 of 360,000 random trials. On the golden spec's 40 untagged
-unions holding a closed variant, a new name left the value where it was in all 252 cases. A name
-another variant has left it in place in 330 of 470, moved it to a variant that then admits it in 41,
-and left it unrecognized in 99 (members at the top level alone, spec @5b7e5e40, morphic @dafb5a08).
-A tagged union reads none of this, its tag picking the variant, but among the variants no tag routes
-to, which recognition tells apart by this rule
+unions holding a closed variant, a new name left the value where it was in all 252 cases. Given to
+one value of each closed variant, a name another variant has left it in place in 111 of 273, moved
+it to a variant that then admits it in 20, and left it unrecognized, its JSON whole, in 142. Without
+step 3's condition those are 181, 20 and 72, and of 178 such values given an enum value no variant
+lists, 8 were read as another variant without the members it lacks: an answer to a billing top-up
+whose `status` is new, as one of no status (members at the top level alone, spec @490dda2e). A
+tagged union reads none of this, its tag picking the variant, but among the variants that own no
+tag, which recognition tells apart by this rule
 ([discriminators](../refine/unions.md#discriminators)).
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations

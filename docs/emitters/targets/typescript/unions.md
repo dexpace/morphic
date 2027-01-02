@@ -116,7 +116,7 @@ for a cast, whose value is sent as given.
 A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
 variant that states its tag, and a caller could send what it did add. The union's documentation
 names each such tag and the variant it means, and a value carrying one reaches `default`. Every
-`case` keeps a variant no tag routes to where its tag is a plain string or number, and
+`case` keeps a variant that owns no tag where its member is a plain string or number, and
 `Discriminator.Default` is documented on the union.
 
 A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
@@ -178,10 +178,10 @@ name being a tag the enum refuses, and it is `PetBase & { kind: runtime.Unlisted
 it stood it stayed in every `case`, so `pet.purr` did not compile, and `{ kind: "cat", id: "1" }`
 was a `Pet` (5.0.4 to 7.1.2). A subtype that is a base itself, its discriminator reading `kind` too,
 is its own shape here, `DogBase & { kind: "dog" }`, as [the shared
-rule](../../refine/unions.md#a-polymorphic-base) has it, and one reading another member is the union
-it is beside that tag: a union under `kind`'s own tags is `never` beside `kind: "dog"`. `PetBase` is
-the alias of the base's own members ([its name](../../refine/unions.md#a-polymorphic-base)). The
-golden spec has no polymorphic base.
+rule](../../refine/unions.md#a-polymorphic-base) has it, in an ordinary union's tag too, and one
+reading another member is the union it is beside that tag: a union under `kind`'s own tags is
+`never` beside `kind: "dog"`. `PetBase` is the alias of the base's own members ([its
+name](../../refine/unions.md#a-polymorphic-base)). The golden spec has no polymorphic base.
 
 ## A null a variant admits
 

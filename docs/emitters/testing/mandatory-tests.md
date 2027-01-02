@@ -383,16 +383,19 @@ them.
     fits decodes that value into both and re-encodes it as an equal JSON value; a member the two
     write at different values is an encode error, as is a member the open variant declares that a
     caller sets beside a closed one that cannot hold it, while one no variant names, held by a
-    free-form object beside them, goes back out as it came, and a union with neither set refuses to
-    encode. A member the API adds to a closed variant, which no other names, leaves the value in
-    that variant, of a `oneOf` of two closed models one of which lists every member of the other,
-    inside a list, under a variant that is a union, and beside an open variant of an `anyOf`, which
-    holds it still, and so does one added to a closed model two members below an open variant; of
-    two closed variants only their constraints tell apart it leaves the value in the one whose
-    constraints it meets; one another variant declares leaves it there too where that variant does
-    not admit the value and no other passes over as few of the others' members, and moves it where
-    it does admit it; a value an open variant alone admits is read as it whatever closed variant is
-    listed first; a value holding the members two closed variants each require, each as many of the
+    free-form object beside them, goes back out as it came, a member changed on a model beside such
+    an object goes out changed, and a union with neither set refuses to encode. A member the API
+    adds to a closed variant, which no other names, leaves the value in that variant, of a `oneOf`
+    of two closed models one of which lists every member of the other, inside a list, under a
+    variant that is a union, and beside an open variant of an `anyOf`, which holds it still, and so
+    does one added to a closed model two members below an open variant; of two closed variants only
+    their constraints tell apart it leaves the value in the one whose constraints it meets; one
+    another variant declares leaves it there too where that variant lacks a member it requires and
+    no other passes over as few of the others' members, leaves it unrecognized where that variant
+    lacks none and refuses it, and moves it where it admits it; a value of a closed variant holding
+    an enum value the document does not list is unrecognized, never read as a sibling lacking that
+    member; a value an open variant alone admits is read as it whatever closed variant is listed
+    first; a value holding the members two closed variants each require, each as many of the
     other's, is unrecognized in an `anyOf` as in a `oneOf`; and two closed variants each requiring a
     member of its own that neither declares are told apart by it, as a free-form object requiring
     one is from a closed model without it. A `string` variant beside a `datetime_offset` one
@@ -1037,7 +1040,8 @@ them.
     `readOnly` member is in no create or patch shape of the model's, and each variant composed there
     requires what its entry's `RequiredProperties` lists, redacts what its entry's `Redacted` lists
     and marks deprecated each member its entry's `Deprecated` holds, a variant over a free-form
-    object keeping every member where the model adds a required name alone, so each of
+    object keeping every member where the model adds a required name alone, while a model composing
+    a union of one free-form variant declares its own members and no variant, so each of
     `rulesets_ResponseRule`'s variants requires the five members the model requires beside those its
     union's variant does, and a member only one of the union's variants redacts is redacted in the
     variant composed over it alone. Adding a variant to the union renames no variant composed there
@@ -1347,18 +1351,19 @@ them.
     `1` and `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
     payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a
     union carries the outer union's tag in the object its value is, added where that object has no
-    such member; and a variant no tag routes to decodes by recognition, before `Default`, in a union
-    declaring a `Default` too, where a value no such variant admits decodes as `Default`, and
-    refuses to encode a value carrying another variant's tag, as `Default`'s variant refuses one
-    another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
-    decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
-    writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
-    subtype's `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base
-    that reads the same member and does not route it decodes as that base's own shape and goes back
-    out as it came, one of that base's subtypes held there refusing to encode, while under a tag
-    routed to a base that reads another member it decodes as the subtype that member's tag names;
-    and a `null` for a union tagged in its own object, one of whose variants admits null, is read at
-    the reference and sent back. Every example the plan synthesizes for a variant, and every member
+    such member; and a variant that owns no tag, one whose member pins another value than the name
+    routing to it among them, decodes by recognition, before `Default`, in a union declaring a
+    `Default` too, where a value no such variant admits decodes as `Default`, and refuses to encode
+    a value carrying another variant's tag, as `Default`'s variant refuses one another variant
+    owning no tag admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds decodes as the
+    variant it routes to, after `Mapping` and before recognition, and no encoder writes that tag,
+    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
+    `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base that
+    reads the same member and does not route it decodes as that base's own shape and goes back out
+    as it came, one of that base's subtypes held there refusing to encode, while under a tag routed
+    to a base that reads another member it decodes as the subtype that member's tag names; and a
+    `null` for a union tagged in its own object, one of whose variants admits null, is read at the
+    reference and sent back. Every example the plan synthesizes for a variant, and every member
     `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
     it was made from, one whose member's set lists another variant's tag first among them, and a
     declared example that the variant its tag routes to does not admit is
@@ -1808,9 +1813,9 @@ them.
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
     only where the enum is closed and declares no fallback member; a response member added is
     behaviorally breaking for a model whose typed catch-all its value does not fit, for one
-    `plan.Type.Closed` marks, and for a variant of an untagged union, or one no tag of a tagged
-    union routes to, or a model one holds at any depth, where another such variant names the member
-    at that position, or where the union is exclusive, the model declared closed and another such
+    `plan.Type.Closed` marks, and for a variant of an untagged union, or one of a tagged union that
+    owns no tag, or a model one holds at any depth, where another such variant names the member at
+    that position, or where the union is exclusive, the model declared closed and another such
     variant can share a value with the one holding it, as a `Team` listed open beside a closed
     `User` takes a `User` gaining a member, and for no other; a run naming no prior revision of the
     spec, and one whose prior revision does not compile, each report no behavioral record under

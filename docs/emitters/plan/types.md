@@ -233,27 +233,34 @@ and the `Props` the entry's `FlattenedProperties` shows there. In each shape the
 and strict where its union is ([inheritance](../refine/models.md#inheritance)), which the union's
 own plan says, so no entry repeats it.
 
-`Composed` is empty for a model adding nothing to its union, which is that union, and for one no
-distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as it
-does a model narrowing two unions, itself or through an entry, one whose union has a variant
+**A union whose one variant is a free-form object requiring nothing narrows nothing**, since every
+object is an instance of it. A model composing one is its own members, as one composing the object
+itself is: `Composed` is empty, `Unflattened` leaves the union out, and no target degrades it. Typed
+as that union, 42 of the golden spec's models would lose their members to a caller, the `result` of
+70 operations among them, which `type: object, anyOf: [{type: object}, {type: string}]` of a shared
+envelope leaves so, its string fitting no object (spec @490dda2e).
+
+`Composed` is empty as well for a model adding nothing to its union, which is that union, and for
+one no distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as
+it does a model narrowing two unions, itself or through an entry, one whose union has a variant
 composing the model in turn or reaches itself through the unions among its variants, either of which
 no distribution ends, and one over a key-tagged, enveloped or index-tagged union, whose variants are
 not the object values it admits; and one whose entries, counted with what the walks flattening them
 read, would number more than `plan.MaxComposedSize`, a fixed limit the plan package states
 ([overview](overview.md)) and passes as `ir.NarrowedShapes`'s limit, which `Build` reports as a
-warning `emitters/plan/composed-limit` naming the model. `ir.NarrowedShapes` counts what those
-walks read, each step a flattening takes and each variant read in a union's place, which is what
-they cost ([the shapes of a model narrowing a
+warning `emitters/plan/composed-limit` naming the model. `ir.NarrowedShapes` counts what those walks
+read, each step a flattening takes and each variant read in a union's place, which is what they cost
+([the shapes of a model narrowing a
 union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). Nested unions multiply the
 entries and each walk reads the whole composition again, so counting only the members the entries
 hold would leave that cost free: a 124 KB spec composing a chain of 1,000 models, each redeclaring
 one member, beside unions nested 14 deep holds 81,918 entries and members where its walks take 83
-million steps. Counting each variant read keeps the entries' `SelectedVariants` lists within the limit too: a
-193 KB spec nesting unions 1,000 deep, each beside one leaf, gives 1,000 entries whose `SelectedVariants` lists
-hold 500,500 variants, while the entries and the rest of what their walks read count 10,000. On the
-golden spec the most any model counts is `rulesets_ResponseRule`'s 1,220 (spec @86556f6f, compiled
-at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and degrade the others
-([inheritance](../refine/models.md#inheritance)).
+million steps. Counting each variant read keeps the entries' `SelectedVariants` lists within the
+limit too: a 193 KB spec nesting unions 1,000 deep, each beside one leaf, gives 1,000 entries whose
+`SelectedVariants` lists hold 500,500 variants, while the entries and the rest of what their walks
+read count 10,000. On the golden spec the most any model counts is `rulesets_ResponseRule`'s 1,220
+(spec @86556f6f, compiled at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and
+degrade the others ([inheritance](../refine/models.md#inheritance)).
 
 `Composed` leaves out an entry no value takes. An entry admits no value where a member its
 `RequiredProperties` lists has two declarations that each admit finitely many values, as the Values
