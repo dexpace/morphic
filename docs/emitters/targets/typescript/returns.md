@@ -5,13 +5,13 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
 - **A scalar, a list, a map or a union.** `Promise<number>`, `Promise<Pet>`.
 - **A file.** `Promise<runtime.BinaryResponse>`, its bytes those `fetch` gives, which undoes a
   `Content-Encoding`, Deno's aside, and leaves it and `Content-Length` in the headers as they
-  arrived, holding `contentType`, `body`, a `ReadableStream<Uint8Array>`, and `bytes()`, which reads
-  it whole as the runtime's `Bytes`.
+  arrived, holding `contentType`, `body`, a `ReadableStream<runtime.Bytes>`, and `bytes()`, which
+  reads it whole as the runtime's `Bytes`.
 - **No body.** `Promise<void>`. A body that arrives all the same is read and dropped.
 - **Declared headers.** `getZoneWithResponse()` returns `Promise<runtime.APIResponse<Zone,
   GetZoneHeaders>>`, with `status`, `body`, `headers` and `rawHeaders()`. The runtime's type is
   named `APIResponse` since `Response` is `fetch`'s. A headers type has a member for each header
-  under its own name, read from its text by its kind, and is declared even with none.
+  under its own name, read from its text by its kind, and is declared even with none, as `{}`.
 - **An envelope.** `getZone()` returns `Promise<Zone>`, or `Promise<Zone | undefined>` where the
   member at `Value` is optional, and `| null` where it is nullable. `getZoneWithResponse()` returns
   a `runtime.EnvelopedResponse<Zone, GetZoneHeaders, GetZoneResponse>`, whose `envelope` is the
@@ -23,9 +23,9 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
   whose type is a string, such as a `text/csv`. One of any other media type the runtime has no
   reader for is a file, reported as `emitters/typescript/unsupported-media-type`.
 - **A body that is no JSON** where JSON is declared, a proxy's HTML in a `200` among them, rejects
-  with an `OtherResponseError`, as on Node.js one whose `Content-Encoding` it does not hold does, by
-  the code of what undoes it (`Z_DATA_ERROR`). Elsewhere `fetch` gives no code, and that one is a
-  `TransportError`.
+  with an `OtherResponseError`, as on Node.js and Bun one whose `Content-Encoding` it does not hold
+  does, by the code of what undoes it (`Z_DATA_ERROR`, `ZlibError`). Where `fetch` gives no code,
+  that one is a `TransportError`.
 
 **Bytes the SDK hands out are `runtime.Bytes`**, `ReturnType<typeof Uint8Array.from>`, a file's, a
 raw body's and the ones a receiver's check verifies. From 5.9 `Uint8Array` alone stands for one over

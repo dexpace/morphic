@@ -108,8 +108,8 @@ past it is reported as [a setting that cannot
 apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option, or
 `Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
 own, whose documentation says that one calling `fetch` keeps these bounds unless it passes a
-`dispatcher` that sets them. Joining the two signals with `AbortSignal.any` would raise the browser
-floor and leave the runtime to guess which one fired.
+`dispatcher` setting them that the release of Node.js takes. Joining the two signals with
+`AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
 
 ## Redirects
 

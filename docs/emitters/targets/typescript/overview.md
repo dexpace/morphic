@@ -244,36 +244,33 @@ version number and a wrong *additive* a caller's build. Each was compiled agains
 with 5.0.4 and 7.1.2. Additive are:
 
 - **A declaration, a method, an optional argument or a deprecation mark added**, a member of
-  `CallOptions` or `ClientOptions` and a client's member for a new group among them. A caller's
-  object that must hold each method of a client, through a mapped type over the class, then fails to
-  compile, as on Go.
-- **A member's type widened where it is only sent**, a value added to an enum a request alone holds
-  among them.
-- **An optional member added**, to a type only sent or to one read, unless it widens the index
-  signature of a typed catch-all where that is read, or another variant of an untagged union holding
-  the type names it: reading `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each
-  stopped compiling (`TS2339`).
-- **A required member added to a type that is read** and that no write shape is an alias of, under
-  the same two conditions. A caller that builds one, as a test's fixture does, fails to compile
-  (`TS2741`), and each such type's documentation says it gains members.
-- **A `readOnly` member added** to a model whose write shape is already a type of its own ([a shape
-  per lifecycle](models.md#a-shape-per-lifecycle)). It is refused in a value read, rid of the others
-  and sent.
-- **A value added to an open enum of two or more**, which breaks a caller's record over the listed
-  members, `Record<Exclude<Status, runtime.Unlisted<string>>, string>` (`TS2741`), and no `switch`,
-  since an unlisted value already needs a `default`. The enum's documentation says so.
-- **A variant added to an open tagged union**, which breaks a caller whose `default` reads a member
-  of the unlisted variant, `value["note"]`, that the new one lacks (`TS7053`).
+  `CallOptions` or `ClientOptions` and a client's member for a new group among them.
+- **A member's type widened where it is only sent**, a value added to an enum or a variant to a
+  union that a request alone holds among them, and **a request member made optional**.
+- **A member added**, optional, or required where the type is only read and no write shape is an
+  alias of it, unless it widens the index signature of a typed catch-all where that is read, or
+  another variant of an untagged union holding the type already names it: reading
+  `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each stopped compiling
+  (`TS2339`). **A response member made required** is additive too.
+- **A `readOnly` member added** under the same two conditions, to a model whose write shape is
+  already a type of its own ([a shape per lifecycle](models.md#a-shape-per-lifecycle)).
+- **A value added to an open enum of two or more**, and **a variant that owns a tag added to an open
+  tagged union**, for each of which a `switch` already needs its `default`.
 - **A variant added to an open untagged union of objects** that is an object too, every member
   stated and none named by another variant.
+
+Additive is a verdict and no promise that every program compiles. Each of these fails one that must
+name every member, value or variant, as a `Record` over them, a table of handlers or a test's
+fixture does, and one that hands a value one declaration reads to another declaration's type, as an
+enum's read from a `GET` and sent in a `PUT` that declares its own, or what is left of a union to a
+function. Each such type's documentation says that it grows.
 
 So these are breaking, among others: an enum's second member where the enum is read, since an enum
 of one is its literal ([enums](types.md#enums)) and a `switch` over it has no `default` (`TS2366`);
 a required member added to a type a caller sends, which each caller's literal then lacks (`TS2739`),
 as the golden spec's `builds_CreateWorkerRequest` gained two in a month; a model's first `readOnly`
 member, which gives its write shape a type of its own, so a value read and sent back is refused
-(`TS2375`); a variant that is a string, a map or a model with a catch-all added to an untagged
-union, beside which `in` no longer compiles or reads its member as `unknown`; a response member
-turned optional and a request member removed. An operation with no input but its path's gaining one
-takes a `params` argument ahead of `options`, which broke a caller passing `options`, and is
-breaking too.
+(`TS2375`); a variant that is a string, a map or a model with a catch-all added to an untagged union
+that is read, beside which `in` no longer compiles or reads its member as `unknown`; a response
+member turned optional and a request member removed; and an operation with no input but its path's
+gaining one, whose `params` argument goes ahead of `options` and breaks a caller passing `options`.

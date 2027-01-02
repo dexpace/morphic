@@ -116,8 +116,11 @@ is among the types of its index signature.
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
 type asks for it, and a value without it, or with another variant's, does not compile unless a
 variant owning no tag admits it, as one whose tag member is optional does a value without it. There
-is no factory, since a literal is shorter than its call. The two rules differ for a JavaScript
-caller and for a cast, whose value is sent as given.
+is no factory, since a literal is shorter than its call. A value annotated with such a variant's own
+exported type, whose tag is optional, fits the union only under `exactOptionalPropertyTypes`
+(`TS2345` without it, 5.0.4 to 7.1.2), so the union's documentation gives a caller the type that
+fits, `Extract<Rule, { action: "block" }>`. The two rules differ for a JavaScript caller and for a
+cast, whose value is sent as given.
 
 A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
 variant that states its tag, and a caller could send what it did add. The union's documentation
