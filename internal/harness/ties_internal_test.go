@@ -406,11 +406,11 @@ func TestContradicted_FindsATiedMemberTakingWhatItsReportsSayWasPassedOver(t *te
 // returns both documents and what was reversed.
 func bothWays(t *testing.T, src string) (first, second *ir.Document, perm permutation) {
 	t.Helper()
-	baseline, why := reencodeMappings([]byte(src))
+	reencoded, why := reencodeMappings([]byte(src))
 	require.Empty(t, why)
 	reversed, perm, why := reverseSequences([]byte(src))
 	require.Empty(t, why)
-	first, _, err := compile(context.Background(), "spec.yaml", baseline, defaultPasses())
+	first, _, err := compile(context.Background(), "spec.yaml", reencoded, defaultPasses())
 	require.NoError(t, err)
 	second, _, err = compile(context.Background(), "spec.yaml", reversed, defaultPasses())
 	require.NoError(t, err)
@@ -509,11 +509,11 @@ func TestOrderDependentEquivalentTypes_TieCascade(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			baseline, why := reencodeMappings(data)
+			reencoded, why := reencodeMappings(data)
 			require.Empty(t, why)
 			reversed, perm, why := reverseSequences(data)
 			require.Empty(t, why)
-			first, firstDiags, err := compile(context.Background(), "spec.json", baseline, defaultPasses())
+			first, firstDiags, err := compile(context.Background(), "spec.json", reencoded, defaultPasses())
 			require.NoError(t, err)
 			second, secondDiags, err := compile(context.Background(), "spec.json", reversed, defaultPasses())
 			require.NoError(t, err)
