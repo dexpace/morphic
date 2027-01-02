@@ -201,12 +201,16 @@ union types:
 
 **No variant takes a value whose member it would drop for another.** In each step above, a variant
 does not admit a value holding a member it would drop, at any depth, that another variant names
-there, where that other reads the value as step 2 does, or would were its closed enums and its
-unions open too. Two exceptions hold. In an inclusive union, another that reads the value as step 2
-does keeps none out, since it is set beside them and holds the member. And a member the other lists
-one value for, where the value holds a different one, counts for nothing, since it says the value is
-not the other's: a signing key's `use: sig` beside an encryption key whose `use` is `enum: [enc]`. A
-value each variant is so kept from is unrecognized, its JSON whole.
+there, where that other holds each member it requires itself and would read the rest as step 2 does,
+were the closed enums, the literals and the unions in it open and no model it holds missing a member
+it requires. A value each variant is so kept from is unrecognized, its JSON whole. Three things let
+the first variant take it:
+
+- in an inclusive union, the other is set beside it, and holds the member;
+- at a member both declare, the value holds one the first's closed enum or literal lists and the
+  other's does not, as a `type` naming the first says;
+- the member is one the other lists a single value for, and the value holds a different one, which
+  says as much: a signing key's `use: sig` beside an encryption key whose `use` is `enum: [enc]`.
 
 Without the rule a user of a new `type` was read as a team, a host of two addresses as one of the
 first alone, and a protection rule whose reviewer fits neither type its union lists as a rule with
@@ -214,8 +218,10 @@ no reviewers. Changing one place of a full value of each variant of the golden s
 unions, an enum's value or a nested union's to one not listed or an optional member's to `null`,
 gave 1,073 of 5,802 values read as another variant with a member lost without the rule, and 21 with
 it, each losing the one-valued member alone; GitHub's published description gave 297 of 1,260 and
-none. Each example the golden spec declares reads as it did without the rule, and three of GitHub's,
-that protection rule's, are kept whole (spec @490dda2e).
+none. Each example the golden spec declares reads as it did without the rule, and seven of GitHub's
+are kept whole, that protection rule's and a pull request's whose repository's owner lacks a member
+it requires (spec @490dda2e). Turning `OpenModels` off leaves a closed model refusing what it does
+not list, and the rest of this as it is.
 
 A model names what it declares, what it requires with no property declared, and, where it has a
 catch-all, every other member, whatever its `Patterns`. A map and an `any` name every member, while

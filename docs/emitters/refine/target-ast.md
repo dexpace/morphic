@@ -35,7 +35,8 @@ type DecodeTagged struct { // read the tag at Key, and decode the variant it rou
     Recognize  []SymbolRef       // the variants that own no tag, tried in order after the routes
     Untagged   []SymbolRef       // every variant a value holding no tag may be: the one that takes
                                  // it alone, or else the first taking it that owns no tag
-    Default    SymbolRef         // the variant Discriminator.Default names, tried next; zero = none
+    Default    SymbolRef         // the variant Discriminator.Default names, tried next, and for no
+                                 // tag before any that owns one; zero = none
     Fallback   SymbolRef         // the declaration an unknown tag decodes to; zero = refuse
 }
 type SendRequest struct { … }    // the operation's method, URL template, bindings and return

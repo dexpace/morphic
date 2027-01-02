@@ -238,12 +238,12 @@ routed by `Discriminator.Mapping`, or by a variant's type name where a union's `
 then by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag
 that names none, the one recognition finds among the variants that own no tag, a polymorphic base's
 own shape aside where a decode-only route names it, since a new subtype is then kept whole, and for
-a value holding no tag, the one [below](#a-value-with-no-tag); then `Discriminator.Default`; then,
-on a union whose `AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and
-otherwise a coded decode error. A tag that names a variant whose body fails to decode is an error
-either way: the variant is known, and the value does not match it. The fallback is one more variant,
-`Unknown`, holding the value as the target's untyped JSON value
-([Go](../targets/go/unions.md#the-fallback),
+a value holding no tag, or `null` for one, the one [below](#a-value-with-no-tag); then
+`Discriminator.Default`; then, on a union whose `AllowsUnknown` is set ([plan
+policy](../plan/policy.md)), the fallback; and otherwise a coded decode error. A tag that names a
+variant whose body fails to decode is an error either way: the variant is known, and the value does
+not match it. The fallback is one more variant, `Unknown`, holding the value as the target's untyped
+JSON value ([Go](../targets/go/unions.md#the-fallback),
 [TypeScript](../targets/typescript/unions.md#the-unlisted-variant),
 [Kotlin](../targets/kotlin/unions.md#the-fallback)). It re-encodes as the same JSON value, its
 members in order and each number's text intact. It has no factory, since only a response produces
@@ -362,10 +362,12 @@ nobody gave it: of the golden spec's rules, one that arrived with no `action` wa
 its union lists, a rule that blocks, and went back out as one. Where several take it, by the rules
 for [a closed model's undeclared members](../plan/policy.md#undeclared-members-of-a-closed-model),
 it is the first of those that own no tag, a polymorphic base's own shape among them, and where none
-does, a value no variant recognizes. Of the values of the golden spec's tagged variants that leave
-the tag optional, one full and one minimal, 18 of 328 stripped of it fit one variant alone. Each of
-the seven users GitHub's description gives with no `user_view_type` does, and reads as the variant
-it is (spec @490dda2e). T-56 holds this section.
+does, a value no variant recognizes. A union with a `Default` gives it that variant before any that
+owns a tag, as OpenAPI 3.2 has a missing tag read. Of 328 values of the golden spec's tagged
+variants that leave the tag optional, one full and one minimal in the shape a response takes and in
+the one a create request does, 18 fit one variant alone without it. Each of the seven users GitHub's
+description gives with no `user_view_type` does, and reads as the variant it is (spec @490dda2e).
+T-56 holds this section.
 
 ## A discriminated union
 

@@ -333,15 +333,15 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
    the building release. A member's rank is its target's to give. The declaration a visibility shape
    adds to a type ranks after every type's own in its scope
-   ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), as does one a target derives from
-   a group or an operation, a client, a request type or a headers type, so among the names this rule
-   gives, one the plan derives never takes one the source gives, though its key sorts first: a
-   rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
-   other, against a source name added since. On a later revision a new member of a rank can still
-   move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is added), and the name of
-   a member the source did not declare or a heuristic shaped (an anonymous type's `RulesetsRule` to
-   `RulesetsRule2` when the component it repeats is added), where one pass would move only the
-   newcomer; keeping a shipped name is rule 1's, which comes first.
+   ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), as does one a target derives, a
+   base's own shape, a variant a model is composed over, a client, a request type or a headers type,
+   so among the names this rule gives, one the plan derives never takes one the source gives, though
+   its key sorts first: a rank's names depend on no member of a later rank. A shape's name rule 1
+   keeps is kept like any other, against a source name added since. On a later revision a new member
+   of a rank can still move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is
+   added), and the name of a member the source did not declare or a heuristic shaped (an anonymous
+   type's `RulesetsRule` to `RulesetsRule2` when the component it repeats is added), where one pass
+   would move only the newcomer; keeping a shipped name is rule 1's, which comes first.
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`
