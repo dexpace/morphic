@@ -76,30 +76,29 @@ them admit is a coded decode error unless its constraints single one out. A `pat
 
 ## A null a variant admits
 
-On an untagged union, `null` is the union's value, never a variant's. A variant admits `null` when
-`null` decodes into it: its reference is `Nullable`, or its type, read through decorators and alias
-scalars, is the `Any` type or the `any` primitive, or a union one of whose variants admits `null`;
-no enum has a `null` member and no `Literal` a `null` value
-([enums](../../ir/enums.md#the-empty-enum), [containers](../../ir/containers.md#literals)). `null`
-holds nothing a variant could keep apart, so the union holds it itself: every reference to a union
-with such a variant lowers as a nullable reference does
-([optionality](models.md#optionality--nullability--presence-inv8)), a `null` never reaches a
-variant, and a variant admitting nothing else lowers to no member, as a nullable reference to an
-enum with no member does. The OpenAPI compiler lifts a branch of `null` alone onto the union's
+On an untagged union, and on one whose tag sits in the variant's own object, where a `null` carries
+none, `null` is the union's value, never a variant's. A variant admits `null` when `null` decodes
+into it: its reference is `Nullable`, or its type, read through decorators and alias scalars, is the
+`Any` type or the `any` primitive, or a union one of whose variants admits `null`; no enum has a
+`null` member and no `Literal` a `null` value ([enums](../../ir/enums.md#the-empty-enum),
+[containers](../../ir/containers.md#literals)). `null` holds nothing a variant could keep apart, so
+the union holds it itself: every reference to a union with such a variant lowers as a nullable
+reference does ([optionality](models.md#optionality--nullability--presence-inv8)), a `null` never
+reaches a variant, and a variant admitting nothing else lowers to no member, as a nullable reference
+to an enum with no member does. The OpenAPI compiler lifts a branch of `null` alone onto the union's
 reference itself where the branch is written in place and its own keywords admit `null` alone
 ([union-null-variant](../../compilers/openapi.md#union-null-variant)), including one whose `enum`
 lists a member its `type` excludes, `{type: "null", enum: [null, a]}`: a union of it and one other
 branch lowers to a nullable reference to that other branch, keeping the branch verbatim under
 `Unmodeled`. A `$ref` to a declaration of `null` alone and a branch whose `null` a union of its own
-says still reach an emitter as such a variant. The rule reads through unions:
-`Outer: {anyOf: [{$ref: Inner}, {type: integer}]}` admits `null` when `Inner`'s variants are
-nullable, and holds it, where a rule read only at `Outer`'s own variants would let a `null` reach
-them and match none. The golden spec's single-result envelope declares `result` as
-`anyOf: [{type: object, nullable: true}, {type: string, nullable: true}]`: an object, a string or
-`null`, the last held by the reference.
+says still reach an emitter as such a variant. The rule reads through unions: `Outer: {anyOf:
+[{$ref: Inner}, {type: integer}]}` admits `null` when `Inner`'s variants are nullable, and holds it,
+where a rule read only at `Outer`'s own variants would let a `null` reach them and match none. The
+golden spec's single-result envelope declares `result` as `anyOf: [{type: object, nullable: true},
+{type: string, nullable: true}]`: an object, a string or `null`, the last held by the reference.
 
-Under a tag or a key, `null` is a variant's payload rather than the union's value, as in an
-envelope `{kind, value}` whose `value` is `null`: the tag names that variant, which keeps it.
+In an envelope or under a key, `null` is a variant's payload rather than the union's value, as in
+`{kind, value}` whose `value` is `null`: the tag names that variant, which keeps it.
 
 ## A value several variants admit
 

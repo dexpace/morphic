@@ -429,7 +429,7 @@ that requires nothing gives, bound by the counts the model states:
 
 A model that composes one decides for itself, by what it holds once flattened, and so does an entry
 of `Composed`, whose own `FreeForm` is set where it is laid out over a free-form variant and holds
-nothing beside it, a catch-all among what it may hold. Names the model requires and declares nowhere
+nothing beside it, neither a property nor a catch-all. Names the model requires and declares nowhere
 (`UndeclaredRequired`) make it no less a map, and are documented at each use. On the golden spec
 1,171 models state nothing else, the `filter` of a vector query among them, and 29 examples declared
 on one hold members (spec @490dda2e). The rules proving two variants apart read one as the model it

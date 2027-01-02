@@ -102,16 +102,18 @@ types, and a value typed `unknown` holds anything. **What is sent is always the 
 Removing undeclared members at run time would need a table per type.
 
 One member a shape leaves out has no such line, a tag that routes to the model in any union or base
-holding it as a variant, directly or through a union nested there ([the tag](unions.md#the-tag)):
-beside the tag the outer union intersects it with, `never` would leave no value of it. On the golden
-spec the rule writes 871 such members, and every type compiled.
+holding it as a variant, directly or through a union nested there, or the tag of a union the model
+itself narrows ([the tag](unions.md#the-tag)): beside the tag the union intersects it with, or
+beside its `UnlistedVariant`, `never` would leave no value of it. On the golden spec the rule writes
+871 such members, and every type compiled.
 
 ## Catch-alls
 
 A catch-all is an index signature. TypeScript requires each declared member to fit it (`TS2411`), so
-its type is the catch-all's, each of its `Patterns`' and each declared member's together, and
-`undefined` where a member is optional or left out of the shape, without which a caller whose
-`exactOptionalPropertyTypes` is off fails on a declaration that compiles here:
+its type is the catch-all's, each of its `Patterns`', each declared member's and each
+[tag's](unions.md#the-tag) a union around it adds together, and `undefined` where a member is
+optional or left out of the shape, without which a caller whose `exactOptionalPropertyTypes` is off
+fails on a declaration that compiles here:
 
 ```ts
 export type Labels = {

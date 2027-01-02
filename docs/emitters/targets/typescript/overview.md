@@ -234,7 +234,7 @@ declaration files `tsc` writes ([surface verification](../../surface-verificatio
 extractor's library is open. The two versions export different interfaces to the compiler, and which
 one it uses is settled when the extractor is built (M4).
 
-Types are structural, so severity follows the side a type is on. Four changes break a caller's
+Types are structural, so severity follows the side a type is on. Five changes break a caller's
 program, and the verdict departs from Go's for two, a widened member that is only sent and an enum's
 second member. Each was compiled against a caller's program with 7.1.2:
 
@@ -249,6 +249,9 @@ second member. Each was compiled against a caller's program with 7.1.2:
   needs a `default`. **An enum's second member breaks**, and is reported so: an enum of one is its
   literal ([enums](types.md#enums)), so a caller's `switch` with no `default` stops compiling
   (`TS2366`), and so does its value given to the literal's type (`TS2322`).
+- **A variant added to an open tagged union** breaks a caller whose `default` reads a member of the
+  unlisted variant, `value["note"]`, which the new one lacks (`TS7053`). It is additive, as an
+  enum's member is.
 - **A method added to a client** breaks a caller's object that must hold them all, through a mapped
   type over the class. It is additive, as it is on Go.
 

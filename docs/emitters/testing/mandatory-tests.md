@@ -552,10 +552,10 @@ them.
     waiting the wait drawn and not the schedule's, and one that is no count of seconds and no date
     is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429,
     429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A stream held open with no
-    byte for `Timeout.Idle` fails its reader with a timeout in Go one `errors.Is` matches to neither
-    `context.Canceled` nor `context.DeadlineExceeded`, and one sent a comment line within it reads
-    on, a writer whose bytes the server stops taking fails the same way, and neither is ended by
-    `Timeout.Request`; a walk refuses the fetch past `Pagination.MaxPages` and a poller the poll
+    byte for `Timeout.Idle` fails its reader with a timeout, which in Go `errors.Is` matches to
+    neither `context.Canceled` nor `context.DeadlineExceeded`, and one sent a comment line within it
+    reads on, a writer whose bytes the server stops taking fails the same way, and neither is ended
+    by `Timeout.Request`; a walk refuses the fetch past `Pagination.MaxPages` and a poller the poll
     past `Polling.MaxPolls`, each failing by naming its member, the poller pollable again. A 307 and
     a 308 each send the method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a
     302 to a `DELETE` the `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`,
@@ -573,26 +573,26 @@ them.
     caller's own ends, each ends at once as the language has it, `context.Canceled` or
     `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
     `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
-    runtime's, is sent again by nothing, and, where a request was open, closes its connection, but
-    on Java 11 to a server that has sent no byte of an answer; under `RetryOnUncertain` `always` a
-    `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a `Retry-After` written as an
-    HTTP date is waited for as the seconds it names would be, and with `RetryAfter` false the
-    backoff's wait alone is; a response whose headers arrive past `Timeout.Request`, after a
-    redirect or not, fails with a timeout at that bound; a client whose `Timeout.RequestEnvVar`
-    variable holds a duration in range gives it to each operation whose own entry sets no `Request`,
-    and one holding none is refused, naming the variable and not its value; a pager waits
-    `AutoPageDelay` before each page after the first, and a poller each wait of `Polling.Backoff`
-    before each poll, or a poll's `Retry-After` where it is longer; a key the runtime generates goes
-    on each attempt of one call and differs between calls, a caller's own goes as given, under
-    `unsafe` a `POST` declaring no token gets one in `Header`, while one declaring a header
-    parameter of that name sends what its caller gave it, once, and no key where the caller gave
-    none, and under `never` none goes; the `User-Agent` is the template's expansion with the
-    caller's application as one more product and then the product of each `AgentEnvVars` variable
-    set, in their names' byte order whichever the list names first, an application name that is no
-    token refusing the client, a client under `AppInfo` false having no setting for an application
-    and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the
-    kinds `Logging.Events` lists, and an empty list leaves the client no hook to take; an event
-    carries the value of the `Telemetry.RequestIDHeader` header; a
+    runtime's, is sent again by nothing, reads no more of the source of a body it was writing, and,
+    where a request was open, closes its connection, but on Java 11 to a server that has sent no
+    byte of an answer; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under
+    `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds
+    it names would be, and with `RetryAfter` false the backoff's wait alone is; a response whose
+    headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that
+    bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to
+    each operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
+    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1079,30 +1079,34 @@ them.
     another binding writes, a query map under the empty `Prefix` as a parameter per entry named by
     its key alone, a string under `ContentType` `application/json` with its quotes, a `text/plain`
     body as its UTF-8 octets with no byte-order mark, and an `enum class` entry as its wire form,
-    never its `toString()`. An optional query input holding null or an empty list is sent as an
-    absent one, a null member of a list is left out, and a path parameter or a `host` label holding
-    null or an empty string, a path parameter holding `..`, or `/` alone under `AllowReserved`, an
-    `event_t` of `1.5` in `{event_t}.{event_n}`, a required query list holding no member, a header
-    holding a CR LF, a `\u0001`, an `é` or a trailing space, a header list holding an empty string,
-    a header `Prefix` map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie
-    parameter named `a[b]`, a `form`-exploded cookie object's member and a cookie map's key named
-    `a[b]`, a header `Prefix` map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`,
-    `a\b`, `a b` or `é`, or a list holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`,
-    or by a catch-all's key `a"b`, a `text/plain` request whose media type names
-    `charset=iso-8859-1`, a NaN, a year past 9999, an offset with seconds and a `decimal`
-    `1E+999999999` each fail before anything is sent, as a NaN, a year past 9999 and an offset with
-    seconds in a body do. The mock server reads each such request back to the values sent, a header
-    `Prefix` map's keys in lower case, as an SDK reads an inbound request's parameters, and either
-    reads a query's `a+b` as `a b`, a scalar's `page=1&page=2` as a text that does not parse, a
-    `page=` as no `page` where `AllowEmptyValue` is set, and an `any` path parameter's `abc` as the
-    JSON string `"abc"`. A response header of each primitive reads `+00:00`, a fraction of each
-    length, one finer than its type's precision cut to it, an upper-case `uuid`, a list sent on two
-    lines and one holding an empty element without it, a `Set-Cookie` list of two lines whose values
-    hold commas as two elements, a header whose `Prefix` is set holding a field another header reads
-    too, keyed in lower case, a `string` header sent as `no-cache, no-store` keeps its space, a
-    `text/plain` body reads `42` after a byte-order mark and does not decode under
-    `charset=iso-8859-1`, and a leap second leaves its field unset with `RawHeader` holding the text
-    (T-26) ([the type table](../contract/type-table.md#what-a-built-in-row-writes)).
+    never its `toString()`. A header parameter named `Host`, `Content-Length`, `Transfer-Encoding`,
+    `Trailer`, `Expect`, `Upgrade`, `Keep-Alive` or `Connection` arrives as its caller gave it, or
+    its operation draws `emitters/<target>/unsupported-header` and its method takes none, and none
+    is dropped with nothing said; an upload stating its length arrives with that `Content-Length`.
+    An optional query input holding null or an empty list is sent as an absent one, a null member of
+    a list is left out, and a path parameter or a `host` label holding null or an empty string, a
+    path parameter holding `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in
+    `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR LF, a
+    `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header `Prefix`
+    map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`,
+    a `form`-exploded cookie object's member and a cookie map's key named `a[b]`, a header `Prefix`
+    map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list
+    holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`,
+    a `text/plain` request whose media type names `charset=iso-8859-1`, a NaN, a year past 9999, an
+    offset with seconds and a `decimal` `1E+999999999` each fail before anything is sent, as a NaN,
+    a year past 9999 and an offset with seconds in a body do. The mock server reads each such
+    request back to the values sent, a header `Prefix` map's keys in lower case, as an SDK reads an
+    inbound request's parameters, and either reads a query's `a+b` as `a b`, a scalar's
+    `page=1&page=2` as a text that does not parse, a `page=` as no `page` where `AllowEmptyValue` is
+    set, and an `any` path parameter's `abc` as the JSON string `"abc"`. A response header of each
+    primitive reads `+00:00`, a fraction of each length, one finer than its type's precision cut to
+    it, an upper-case `uuid`, a list sent on two lines and one holding an empty element without it,
+    a `Set-Cookie` list of two lines whose values hold commas as two elements, a header whose
+    `Prefix` is set holding a field another header reads too, keyed in lower case, a `string` header
+    sent as `no-cache, no-store` keeps its space, a `text/plain` body reads `42` after a byte-order
+    mark and does not decode under `charset=iso-8859-1`, and a leap second leaves its field unset
+    with `RawHeader` holding the text (T-26) ([the type
+    table](../contract/type-table.md#what-a-built-in-row-writes)).
 48. **T-48 · A value no style arranges** — on every target, under T-12's interception, a query
     parameter whose list holds objects, one whose list holds lists, one whose list holds a union of
     objects, a `form` object holding an object, exploded and not, a `deepObject` parameter with a
@@ -1350,11 +1354,13 @@ them.
     subtype's `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base
     that reads the same member and does not route it decodes as that base's own shape and goes back
     out as it came, one of that base's subtypes held there refusing to encode, while under a tag
-    routed to a base that reads another member it decodes as the subtype that member's tag names.
-    Every example the plan synthesizes for a variant, and every member `plan.ProjectExample` fills,
-    carries one of that variant's own tags and decodes as the variant it was made from, one whose
-    member's set lists another variant's tag first among them, and a declared example that the
-    variant its tag routes to does not admit is `emitters/plan/example-refused`
+    routed to a base that reads another member it decodes as the subtype that member's tag names;
+    and a `null` for a union tagged in its own object, one of whose variants admits null, is read at
+    the reference and sent back. Every example the plan synthesizes for a variant, and every member
+    `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
+    it was made from, one whose member's set lists another variant's tag first among them, and a
+    declared example that the variant its tag routes to does not admit is
+    `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1905,6 +1911,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-23, T-27, T-32, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault; a failure's `body` is `unknown`, read by no typed accessor; and a parameter in a credential's slot, or of a type a scheme names, is a member of a plain object, which prints what it holds, while the URL as shown, an event and a failure show the marker |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
 | T-30 | a member a shape a caller writes leaves out, but a tag that routes to it in any union and a name `Object.prototype` has, is declared `?: never`, so a value holding it does not compile |
+| T-37 | as written, with `Timeout.Request` and `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered; an integer a `number` cannot hold is a `bigint` literal, so no member is reported |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
 | T-46 | a payload of each variant, and a literal a caller writes in each shape, fits the model's type and narrows to the entry composed over that variant, the model's own members beside; no codec encodes or decodes one ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |

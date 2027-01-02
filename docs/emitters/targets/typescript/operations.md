@@ -51,7 +51,8 @@ accountsUpdateAccount(
   `transport` are handed. It is there on every method from the first generation, so a member added
   to it breaks no caller.
 - A form or multipart body gives its fields to `params` in `body`'s place, a file being a
-  `runtime.File`, the web's `Blob`.
+  `runtime.File`, the web's `Blob`. A body that is bytes whole, a file or a stream the caller
+  writes, is a `runtime.File` or a `runtime.Source<Uint8Array>`, whichever the caller has.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -74,11 +75,20 @@ record names and no other.
 ## Cancellation and timeouts
 
 `options.signal` ends a call at any point, a wait between attempts included. The method then rejects
-with the signal's own `reason`, which is the caller's value and no failure of the runtime's.
+with the signal's own `reason`, which is the caller's value and no failure of the runtime's. The
+runtime ends a body the caller was writing itself, erroring the request's stream and calling the
+source's `return()`, whenever the call ends: left to `fetch`, an endless source was still being read
+300 ms after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
-attempt ends. It rejects with a `TimeoutError`. Joining the two signals with `AbortSignal.any` would
-raise the browser floor and leave the runtime to guess which one fired.
+attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has two bounds of its own, 300 s
+without a response's head and 300 s without a body's next byte, each ending a call as a transport's
+failure (`UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_BODY_TIMEOUT`, 22.24.0), which is sent again where the
+operation is idempotent. So `Timeout.Request` and `Timeout.Idle` hold to 5m at most here: a
+configured one past it is reported as [a setting that cannot
+apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option past it
+is refused, but for a client given a `transport` of its own. Joining the two signals with
+`AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
 
 ## Redirects
 
@@ -99,13 +109,22 @@ which headers go to the next origin, and a key in a header of the API's own coul
 - **A base URL holding a user and a password.** `fetch` refuses it, and its message quotes the URL
   whole. The runtime takes both out of the URL and sends them as `Authorization: Basic`, unless the
   auth step writes that header.
+- **Methods and headers `fetch` does not send.** It refuses a `GET` or a `HEAD` holding a body, and
+  a `TRACE`, so an operation of one gets no method and is reported as
+  `emitters/typescript/unsupported-binding`. Of a header parameter, Node.js's refuses `Expect`,
+  `Transfer-Encoding`, `Upgrade` and `Keep-Alive`, and sends its own `Host` with nothing said, so an
+  operation declaring one is reported as `emitters/typescript/unsupported-header`, and its method
+  takes no such input. A `Content-Length` is held to the length of the body, a stream's too, one
+  that disagrees failing the call. A browser refuses more, `Connection` and `Content-Length` among
+  them, and says nothing.
+- **An empty `User-Agent`.** Node.js sends `node` where no such header is set, so
+  `UserAgent.Template` set to `""` is [a setting that cannot
+  apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply).
 - **Environment variables.** A browser has none, so there `Timeout.RequestEnvVar` and
   `UserAgent.AgentEnvVars` read as unset.
 
-One generation serves every platform, and Node.js honors each of these, so the target reports none
-of them as [a setting that cannot
-apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and the client's documentation
-says what a browser does.
+One generation serves every platform, so the target reports what Node.js cannot honor and no more,
+and the client's documentation says what a browser does.
 
 ## Pagination
 
@@ -131,11 +150,12 @@ A stream's method returns `Promise<runtime.Stream<T, H>>`, resolved once the res
 arrived. `Stream` is an `AsyncIterable<T>` with `headers: H`, the response's declared headers, and
 `close()`, which a loop calls when it ends or breaks. It declares no `Symbol.asyncDispose` ([the
 language floor](overview.md#the-language-floor)). The runtime reads the body through its
-`getReader()`, since Safari iterates a `ReadableStream` only from 27. `Timeout.Idle` is a timer
-restarted by each read. A client stream takes a `runtime.Source<T>`, an `AsyncIterable<T>`, in
-`params.body`, which needs `fetch`'s streaming request body and was not measured. No compiler marks
-a variant's event terminal, and a stream that has one ends with its body, reported as
-`emitters/typescript/unsupported-terminal-variant`, since no variant is chosen. T-24 holds the rest.
+`getReader()`, since Safari iterates a `ReadableStream` only from 27. `Timeout.Idle` is a timer that
+runs while a read waits for bytes, and not while the caller works on the last. A client stream takes
+a `runtime.Source<T>`, an `AsyncIterable<T>`, in `params.body`, which needs `fetch`'s streaming
+request body and was not measured. No compiler marks a variant's event terminal, and a stream that
+has one ends with its body, reported as `emitters/typescript/unsupported-terminal-variant`, since no
+variant is chosen. T-24 holds the rest.
 
 ## Auth
 
@@ -168,11 +188,16 @@ An `alpha` or `beta` operation's documentation gives its tier a paragraph after 
 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is a class
 `Receiver`, built from `{ auth, verify, unauthenticated }`, with `parseZoneCreated(request:
-runtime.InboundRequest): Promise<ZoneCreatedRequest>` for each. It takes the web's `Request`, which
-Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body once, as bytes,
-through `getReader()` and no further than the chunk that passes the bound, since a stream gives a
-chunk whole. The check is handed those bytes, since a signature covers them and decoding first drops
-a byte-order mark and replaces what is not UTF-8, and they are decoded for `JSON.parse` after it. A
+runtime.InboundRequest, peer?: { certificates: Uint8Array[] }): Promise<ZoneCreatedRequest>` for
+each. `verify` is the caller's check, `(request: runtime.InboundRequest, body: Uint8Array, check:
+runtime.InboundCheck) => boolean | Promise<boolean>`, and an `InboundCheck` holds the `operation`,
+the `alternative`'s place, the `scheme` and its `scopes`, as
+[Go's](../go/operations.md#operations-the-api-sends) does, and the `certificates` of `peer`, the
+client's first, in DER, since a `Request` holds none. It takes the web's `Request`, which Deno, Bun,
+Workers and the frameworks over them hand a handler, and reads its body once, as bytes, through
+`getReader()` and no further than the chunk that passes the bound, since a stream gives a chunk
+whole. The check is handed those bytes, since a signature covers them and decoding first drops a
+byte-order mark and replaces what is not UTF-8, and they are decoded for `JSON.parse` after it. A
 response type has `toResponse(): runtime.OutboundResponse`, the web's `Response`. A caller on
 Node.js's own `http` server builds the `Request` first. The golden spec sends no operation, and none
 of this was measured. T-71 holds it.

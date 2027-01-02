@@ -64,7 +64,9 @@ narrows the union and declares the tag `string`, so the unlisted variant was gon
 
 It makes the compiler ask for the `default` a new variant needs. A `switch` over the listed tags
 alone leaves its function without a return on every path (`TS2366`). The value may be sent back as
-it came, and no literal satisfies the type, so a caller builds only what the document lists.
+it came, and no literal satisfies the type, so a caller builds only what the document lists, but for
+a tag typed `number`, a variable's or a sum's, which TypeScript takes for a member of a numeric
+enum.
 
 The cost is that a member every variant shares reads as `unknown` on a tagged union before it is
 narrowed, and not at all on an untagged one. Typing the tag `string` in place of the runtime's type
@@ -91,19 +93,19 @@ export type Service =
 
 Each tag is written in its member's kind, `true` or `10016`. A variant with no tag of its own keeps
 its type where its member is a plain string or a number. Where the member lists values, a boolean's
-two among them, the variant is intersected with that member typed as `Unlisted` and the values no
-route gives another variant, optional where it was. Where a shape of it declares no such member, it
-is intersected with `{ type?: runtime.Unlisted<string> | runtime.Unlisted<number> }`: TypeScript
-reads no member that a variant of the union lacks, so without it no `case` compiled for any of them
-(`TS2339`, 5.0.4 to 7.1.2), and from 5.9.3 on `{ iban: "x", type: "card" }` was a value of the
-union. Of the 648 variants the golden spec's tags route to, 541 serve as they stand (spec
-@490dda2e). The others need the intersection: 2 are unions themselves, 58 state the one tag and
-leave it optional, where a value with none would compile, 37 list several, and 10 declare a plain
-string. One declaring no such member needs it as well, and so does one whose shape leaves a
-`readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a shape per
-lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a caller
-could send. Where such a variant has a typed catch-all, the tag's literal is among the types of its
-index signature.
+two among them, the variant is intersected with that member typed as `Unlisted`, the values no route
+gives another variant and `null` where the member admits it, optional where it was. Where a shape of
+it declares no such member, it is intersected with `{ type?: runtime.Unlisted<string> |
+runtime.Unlisted<number> }`: TypeScript reads no member that a variant of the union lacks, so
+without it no `case` compiled for any of them (`TS2339`, 5.0.4 to 7.1.2), and from 5.9.3 on `{ iban:
+"x", type: "card" }` was a value of the union. Of the 648 variants the golden spec's tags route to,
+541 serve as they stand (spec @490dda2e). The others need the intersection: 2 are unions themselves,
+58 state the one tag and leave it optional, where a value with none would compile, 37 list several,
+and 10 declare a plain string. One declaring no such member needs it as well, and so does one whose
+shape leaves a `readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a
+shape per lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value
+a caller could send. Where such a variant, or one of a union it is, has a typed catch-all, the tag's
+literal is among the types of its index signature.
 
 **The caller writes the tag.** The [shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
@@ -184,4 +186,6 @@ golden spec has no polymorphic base.
 ## A null a variant admits
 
 `null` is a member of the union type at the reference that admits it, as [the shared
-rule](../../refine/unions.md#a-null-a-variant-admits) holds it, and never inside a variant.
+rule](../../refine/unions.md#a-null-a-variant-admits) holds it, on an untagged union and on one
+tagged in its own object alike, and never inside a variant but for an enveloped or a key-tagged
+one's payload.

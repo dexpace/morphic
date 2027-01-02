@@ -15,6 +15,16 @@ parameter of that name yields to it.
 A choice among parameters adds no field and no type, and is checked as a constraint is ([request
 shaping](../../refine/requests.md)).
 
+**Four headers are `net/http`'s own.** It writes no `Host`, `Content-Length`, `Transfer-Encoding` or
+`Trailer` from a request's header map, and says nothing. So a `Host` parameter is the request's
+`Host`, and a `Content-Length` one its `ContentLength`, a body of another length failing the call
+and a length of 0 sent as no body, since `net/http` reads 0 beside a body as unstated. The golden
+spec declares one, on the upload of an object (spec @490dda2e). An operation declaring either of the
+others is reported as `emitters/go/unsupported-header`, and its method takes no such input. So is
+one declaring `Connection`, `Keep-Alive`, `Proxy-Connection` or `Upgrade`, which HTTP/2 has no place
+for (RFC 9113 §8.2.2): over it `net/http` dropped the second and the third and refused the others
+(Go 1.27.5).
+
 ## Pagination
 
 The IR, the plan and what every target generates are in
