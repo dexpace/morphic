@@ -32,9 +32,10 @@ type DecodeTagged struct { // read the tag at Key, and decode the variant it rou
     Key        string            // the wire name, never an identifier
     Routes     []Route           // wire tag → wrapper, in tag order; those an encoder may write
     DecodeOnly []Route           // read, never written
-    Recognize  []SymbolRef       // the variants that own no tag, tried in order after the routes
+    Recognize  []SymbolRef       // the variants that own no tag, which recognition chooses among
+                                 // after the routes
     Untagged   []SymbolRef       // every variant a value holding no tag may be: the one that takes
-                                 // it alone, or else the first taking it that owns no tag
+                                 // it alone, or else recognition's choice of those owning no tag
     Default    SymbolRef         // the variant Discriminator.Default names, tried next, and for no
                                  // tag before any that owns one; zero = none
     Fallback   SymbolRef         // the declaration an unknown tag decodes to; zero = refuse

@@ -399,15 +399,15 @@ them.
     goes out changed, and a union with neither set refuses to encode. Each change an API makes at
     any place of a value a variant holds, a member no variant declares, one another variant does, a
     value not listed of an enum of several or of a nested union, a required member missing or `null`
-    in a model the variant holds, and a `null` at an optional member, leaves the value in its
-    variant, in one that drops nothing another names, or whole and unrecognized: made so in turn to
-    one full value of each variant, of an open union, a `oneOf` and an `anyOf`, over open and closed
-    models, in a list and under a variant that is a union. A member another variant declares leaves
-    the value in its variant where the other requires a member it lacks, or where a `type` one of
-    the two lists a single value for tells them apart, and two closed variants only their
-    constraints tell apart leave it in the one whose constraints it meets, while a free-form variant
-    listed first takes no value of a model beside it; in Go, a struct of a caller's holding an
-    inclusive union, a closed one of a number, a string and a model with a list, and a tagged one
+    in the variant or in a model it holds, and a `null` at an optional member, leaves the value in
+    its variant, in one that drops nothing another names, or whole and unrecognized: made so in turn
+    to one full value of each variant, of an open union, a `oneOf` and an `anyOf`, over open and
+    closed models, in a list and under a variant that is a union. A member another variant declares
+    leaves the value in its variant where the other names fewer of the value's own members, and two
+    closed variants only their constraints tell apart leave it in the one whose constraints it
+    meets, while a free-form variant listed first takes no value of a model beside it, nor one whose
+    member is free-form that of a variant typing the member; in Go, a struct of a caller's holding
+    an inclusive union, a closed one of a number, a string and a model with a list, and a tagged one
     that leaves the tag optional reads back equal to what it wrote, through `encoding/json` too,
     with one text however often it is written, under `json.StringifyNumbers`,
     `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a time and one that
@@ -1870,24 +1870,25 @@ them.
     only where the enum is closed and declares no fallback member; a response member added is
     behaviorally breaking for a model whose typed catch-all its value does not fit and for one
     `plan.Type.Closed` marks; and these, a union gaining a variant and a required member removed or
-    made optional or nullable are each breaking too, whatever the row says, where a deployed
-    variant, one of a tagged union whose tag its shape leaves optional among them, or a model it
-    holds at any depth, then refuses a value it took, or takes one of a variant its union gains; a
-    run naming no prior revision of the spec, and one whose prior revision does not compile, each
-    report no behavioral record under `engine/no-prior-revision`; for each fixture pair of generated
-    Go packages differing by one change, Go's structural verdict is breaking exactly where apidiff
-    reports an incompatible change, a model and a `Params` struct gaining a list member each
-    additive among them, the one divergence Go's overview lists aside, a method added to a client's
-    interface; a parameter renamed is breaking on Kotlin and none on Go; on Kotlin an operation's
-    return of another type or made nullable, a member made nullable and a list's element changed are
-    each breaking, and a shape's alias is in what the extractor reads, an operation turned `alpha`
-    is breaking, and so is a model whose codec moves from the plugin's to a generated one; and a
-    regeneration's level follows the rule: major, minor, a deprecation on Go and on Kotlin among the
-    minors, a patch where a file was written, pruned or its digest moved with no record, none where
-    no file changed, `level-unknown` for a target with no extractor, a behavioral record raising
-    none of them, and none on a first generation; and no generated file but one written once states
-    an SDK's version, a Kotlin build whose `version` is set publishing every module and its platform
-    at it ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    made optional or nullable are each breaking too, whatever the row says, where a deployed union,
+    a tagged one read without its tag among them, reads what the API now sends of one of its
+    variants as another, beside another or as none, or what it sends of a variant the union gains as
+    one it has; a run naming no prior revision of the spec, and one whose prior revision does not
+    compile, each report no behavioral record under `engine/no-prior-revision`; for each fixture
+    pair of generated Go packages differing by one change, Go's structural verdict is breaking
+    exactly where apidiff reports an incompatible change, a model and a `Params` struct gaining a
+    list member each additive among them, the one divergence Go's overview lists aside, a method
+    added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go; on
+    Kotlin an operation's return of another type or made nullable, a member made nullable and a
+    list's element changed are each breaking, and a shape's alias is in what the extractor reads, an
+    operation turned `alpha` is breaking, and so is a model whose codec moves from the plugin's to a
+    generated one; and a regeneration's level follows the rule: major, minor, a deprecation on Go
+    and on Kotlin among the minors, a patch where a file was written, pruned or its digest moved
+    with no record, none where no file changed, `level-unknown` for a target with no extractor, a
+    behavioral record raising none of them, and none on a first generation; and no generated file
+    but one written once states an SDK's version, a Kotlin build whose `version` is set publishing
+    every module and its platform at it ([surface
+    verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required, each where the target checks a constraint ([choices
