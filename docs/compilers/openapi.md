@@ -43,7 +43,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | Term | Meaning | Still written |
 |---|---|---|
 | position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own location is its *reference site*. `ir.Position` (source line and column) keeps its own sense. | |
-| allOf entry | One element of an `allOf`. An *entry* alone is always an `allOf` element; the other sense is always an *Unmodeled entry*. | |
+| allOf entry | One element of an `allOf`. Of the two senses of *entry*, one alone is this one, and the other is written *Unmodeled entry*; an entry of a map, such as a component's, is plain English. | |
 | adjacent | Of a keyword, written in the same Schema Object as another. | beside |
 | conjunct | One constituent of a schema position's conjunction: its adjacent keywords, an inline `allOf` entry, a `$ref`, or a union alongside them. | |
 | conjunction | The conjuncts of one schema position together. | |
@@ -52,7 +52,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). | |
 | preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). | keep, kept |
 | pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep |
-| prevailing, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrevailing`. | chosen, passed over |
+| prevailing, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrevailing`. | chosen, passed over; wins, loses |
 | unconsumed | Read by no lowering. | unread |
 | unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
 | unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under the reason its rule states ([`shape-applicator`](#shape-applicator), [`content-vocabulary`](#content-vocabulary)). | unhomed, no home |
@@ -66,7 +66,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | reachable | Graph reachability: one node reaches another along references between them. | reaches |
 | keyword scope | The conjuncts a keyword's meaning depends on (for example, `additionalProperties` depends on adjacent `properties`). | |
 | branch, variant | A `oneOf` or `anyOf` element in the source schema, and the corresponding `Union` variant in the IR. | |
-| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata; of a vendor extension, any node that keeps its key, an operation among them. | carrier |
+| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata; of a vendor extension, any node that keeps its key, an operation among them. | carrier, use site |
 | declaration | One place a schema or property is written. A property declared in several `allOf` entries has multiple declarations reconciled by a fold. | |
 | redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). | restates |
 | overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | |
@@ -1763,18 +1763,19 @@ component, so a pair meeting elsewhere is the names pass's to report (`pass/name
 comparing would resolve every sibling's chain for each branch. A hint composed from a position is
 mechanical, while one read from an annotation is a reading, so policy (invariant 6): JSON Schema
 declares `title` a label for display, a request body titled with a sentence under
-`operationId: createThing` is named by its dozen words where its position gives
-`create_thing_request`, and editing a title renames the node. The title-names policy, on by default,
+`operationId: createThing` is hinted by its dozen words where its position gives
+`create_thing_request`, and editing a title moves the hint. The title-names policy, on by default,
 is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema by its
 position, and the text option `title-names`, which `false` turns off; the title is the node's
 `Docs.Summary` either way. A hint read under it is marked no `Inferred`, since a `Hint` with no
 `Source` is a suggestion already. A hint changes no ID. A const branch's title is its member's
 summary alone ([`string-const-union`](#string-const-union)).
 
-These names are what an emitter renders, so a change to how one is derived moves `IRVersion`
-([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml` writes the
-positions within one document that a hint is composed from, one for each way the naming composes
-one.
+An emitter renders identifiers from these names, an anonymous type's by its [owner
+path](../ir/derived-facts.md#owner-paths), so a change to how a name here is derived moves
+`IRVersion` ([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml`
+writes the positions within one document that a hint is composed from, one for each way the naming
+composes one.
 
 - Cases: `neutral-naming`, `empty-names`, `title-hints`
 - Tests: `ids.TestComponentSchema_ClassifiesEveryPointer`,

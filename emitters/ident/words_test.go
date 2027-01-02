@@ -143,6 +143,55 @@ func TestFromIR_Refuses(t *testing.T) {
 	assert.ErrorIs(t, err, ident.ErrInvalidTables, "the zero tables")
 }
 
+func TestFromOwnerPath_MultipleNames(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		path []ir.Naming
+		want ident.Name
+	}{
+		"declared names and a hint": {
+			path: []ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("planTier"), {Hint: "item"}},
+			want: ident.Name{
+				Words: []ident.Word{spelled("dns", "DNS"), spelled("zone", "Zone"), spelled("plan", "plan"), spelled("tier", "Tier"),
+					{Canonical: "item"}},
+				Neutral: "dns_zone_plan_tier_item", FromHint: true,
+			},
+		},
+		"a name given by its characters, first": {
+			path: []ir.Naming{{Source: "<"}, {Source: ">"}, ir.NamingFor("Filter")},
+			want: ident.Name{
+				Words:   []ident.Word{{Canonical: "less"}, {Canonical: "than"}, {Canonical: "greater"}, {Canonical: "than"}, spelled("filter", "Filter")},
+				Neutral: "<_>_filter", FromHint: true, Inferred: ident.InferredCharacterNames,
+			},
+		},
+		"a name given by its characters, last": {
+			path: []ir.Naming{{Hint: "item"}, {Source: "<"}},
+			want: ident.Name{
+				Words:   []ident.Word{{Canonical: "item"}, {Canonical: "less"}, {Canonical: "than"}},
+				Neutral: "item_<", FromHint: true, Inferred: ident.InferredCharacterNames,
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ident.FromOwnerPath(tc.path, tablesOf(t))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestFromOwnerPath_InvalidPath(t *testing.T) {
+	t.Parallel()
+	_, err := ident.FromOwnerPath(nil, tablesOf(t))
+	assert.ErrorIs(t, err, ident.ErrUnrenderableName, "an empty path")
+	_, err = ident.FromOwnerPath([]ir.Naming{ir.NamingFor("Zone"), {}}, tablesOf(t))
+	assert.ErrorIs(t, err, ident.ErrUnrenderableName, "a step of no name")
+	assert.ErrorContains(t, err, "name 1 of an owner path")
+	_, err = ident.FromOwnerPath([]ir.Naming{ir.NamingFor("Zone")}, ident.Tables{})
+	assert.ErrorIs(t, err, ident.ErrInvalidTables)
+}
+
 func TestName_Extended(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)

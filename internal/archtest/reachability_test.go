@@ -88,6 +88,7 @@ var uncalledLibraryRoots = map[string]string{
 	"emitters/ident.NewTables":              namingAPI,
 	"emitters/ident.CharacterNamesVersion1": namingAPI,
 	"emitters/ident.FromIR":                 namingAPI,
+	"emitters/ident.FromOwnerPath":          namingAPI,
 	"emitters/ident.Name.Extended":          namingAPI,
 	"emitters/ident.NewByteLimit":           namingAPI,
 	"emitters/ident.Role.Validate":          namingAPI,

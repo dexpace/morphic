@@ -179,7 +179,7 @@ var unimportedCallBaseline = map[string]map[string]int{
 		"engine/report":                              1,
 		"internal/census":                            1,
 		"internal/harness":                           1,
-		"ir/irfacts":                                 4,
+		"ir/irfacts":                                 5,
 		"ir/irverify":                                3,
 		"passes":                                     20,
 	},

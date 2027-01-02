@@ -466,7 +466,7 @@ type EnumMember struct {
 	ID EnumMemberID `json:"id"`
 	// Name is the member's naming.
 	Name Naming `json:"name"`
-	// Value is the member's typed value, matching Enum.ValueType.
+	// Value is the member's typed value, of a kind Enum.ValueType takes.
 	Value Value `json:"value"`
 	// WireName is the serialized form when it differs from Value (rare).
 	WireName string `json:"wireName,omitempty"`

@@ -75,7 +75,7 @@ or with that work where nothing else calls it, as the step runner does.
 |---|---|---|
 | what a construct lowers to on every target, and which choice a target makes for itself | the shared documents | each target's documents |
 | the primary response and how it is read, the request content, the errors, and each shape of a type | `emitters/plan` ([plan.Operation](plan/operations.md), [plan.Type](plan/types.md)) | each target's types and client |
-| what an anonymous type is named by, and which of two names yields | `emitters/ident` ([naming](refine/naming.md)) | each target's types |
+| what an anonymous type is named by, and which of two names yields | `ir/irfacts` and `emitters/ident` ([naming](refine/naming.md)) | each target's types |
 | the step runner, and the lowering helpers targets share | `emitters/refine` ([the refine layer](refine/pipeline.md)) | the first target with a pipeline |
 | the operation group each first client covers | [the first client's group](#the-first-clients-group), one for all three | each client |
 | the requests a client must send and the responses it must read | the behavior server and its workflows ([behavior server](testing/behavior-server.md)) | each client |

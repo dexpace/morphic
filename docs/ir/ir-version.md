@@ -22,7 +22,10 @@ symbol it touches in every SDK generated after it, with no key of the document m
 breaking change to the IR's contract, versioned like a change of shape, whichever of these it comes
 from: the [word grammar](./naming.md#the-word-grammar), the Unicode tables the grammar reads, which a
 Go release can move, or how a compiler composes a hint from a position. Such a bump keeps the shape,
-so its row states the meaning that changed.
+so its row states the meaning that changed. An anonymous type's [owner
+path](./derived-facts.md#owner-paths) joins such names and is in no document, so a change to how one
+is derived is not this version's to state ([anonymous type
+names](../emitters/refine/naming.md#anonymous-type-names)).
 
 **So does a change to a key a compiler spells.** A consumer reads an `Unmodeled` entry by its key,
 so renaming one the compiler chose, retiring it, moving it to another scope or reason, or changing

@@ -25,16 +25,16 @@ type Word struct {
 // Name is what a target renders an entity's identifiers from. No function
 // changes one, so it is safe for concurrent use.
 type Name struct {
-	// Neutral is Canonical, else Hint, else Source: what tells two names apart
-	// where they render alike.
+	// Neutral is Canonical, else Hint, else Source, an owner path's joined with
+	// "_": what tells two names apart where they render alike.
 	Neutral string
 	// Inferred is InferredCharacterNames where the words are the characters'
 	// names of a name with none, and empty otherwise.
 	Inferred ir.Inferred
 	// Words are the name's words, each beside its spelling where it has one.
 	Words []Word
-	// FromHint is whether the words are the IR's hint, a name no source
-	// declared.
+	// FromHint is whether the words are the IR's hint or an owner path's, a
+	// name no source declared.
 	FromHint bool
 }
 
@@ -65,6 +65,30 @@ func FromIR(name ir.Naming, tables Tables) (Name, error) {
 	default:
 		return Name{}, fmt.Errorf("naming holds no name: %w", ErrUnrenderableName)
 	}
+}
+
+// FromOwnerPath is the name of an anonymous type, given by its owner path
+// (docs/emitters/refine/naming.md#anonymous-type-names): the words of each
+// Naming along it as FromIR reads them, in turn. It is no name the source
+// declares, so it is marked as a hint's. It refuses, with
+// [ErrUnrenderableName], an empty path and one holding a Naming FromIR refuses.
+func FromOwnerPath(path []ir.Naming, tables Tables) (Name, error) {
+	if len(path) == 0 {
+		return Name{}, fmt.Errorf("an owner path holds no naming: %w", ErrUnrenderableName)
+	}
+	joined := Name{FromHint: true}
+	neutral := make([]string, len(path))
+	for i, naming := range path {
+		name, err := FromIR(naming, tables)
+		if err != nil {
+			return Name{}, fmt.Errorf("name %d of an owner path: %w", i, err)
+		}
+		joined.Words = append(joined.Words, name.Words...)
+		joined.Inferred = ir.JoinInferred(joined.Inferred, name.Inferred)
+		neutral[i] = name.Neutral
+	}
+	joined.Neutral = strings.Join(neutral, "_")
+	return joined, nil
 }
 
 // Extended returns name with words added, the words a declaration adds to its

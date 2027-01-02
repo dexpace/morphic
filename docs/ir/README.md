@@ -38,7 +38,7 @@ spec — field names and shapes in them are normative, receiver methods and help
 | [properties](./properties.md) | `Property` and `Visibility` |
 | [constraints](./constraints.md) | `Constraints`, `Encoding`, `XMLHints` |
 | [values](./values.md) | `Value`, `DecimalLiteral`, the typed-data channel and value matching (`ir.MatchResult`) |
-| [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, composition reach, usage, recursion, correlation keys |
+| [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, composition reach, usage, recursion, correlation keys, owner paths |
 
 **The service layer**
 
@@ -90,9 +90,10 @@ or Go terminology.
 | type node | A `TypeDef` entry stored in `Document.Types`, of any `TypeKind`. A node in a parsed YAML/JSON AST is always a *YAML node*. | node |
 | matches | Of a type and a value: the type accepts a `Value` that satisfies its kind and constraints (`ir.ValueChecker`). | admits |
 | match result | The tri-state `ir.MatchResult` returned by `ir.ValueChecker`: valid, invalid, or unknown where a fact the checker does not read might decide ([values](./values.md#admission-answers)). | answer |
+| owner path | The names that together name an anonymous type: its owner's first, such as a declared type or an operation, and its own position last, each one *step* ([derived facts](./derived-facts.md#owner-paths)). | |
 | alias chain | The sequence of `Scalar` nodes traversed from a `Scalar` by following `Base` while each node is a `Scalar` with a non-empty `Base` ([scalars](./scalars.md#aliases)). | |
 | chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. | chain's end |
-| Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). Always written in full so it stays distinct from an `allOf` entry. | |
+| Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). In a compiler's rules it is written in full, since an *entry* alone is an `allOf` element there. | entry |
 | typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). | home, holds |
 | prevailing, affected node | When declarations conflict, a diagnostic's `Related` entries tag the prevailing declaration with `ir.RelatedPrevailing` (`"prevailing"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). | chosen, decided |
 | intersection | Conjoined constraints, as in JSON Schema's `allOf`. The IR has no intersection type node ([boundaries](./boundaries.md#deliberate-exclusions)). | |
