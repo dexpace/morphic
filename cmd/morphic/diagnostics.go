@@ -10,7 +10,6 @@ import (
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/engine/report"
 	"github.com/dexpace/morphic/engine/triage"
-	"github.com/dexpace/morphic/ir"
 )
 
 // defaultDiagLimit is how many findings of one code and severity the text
@@ -42,7 +41,7 @@ func writeDiagnostics(stderr io.Writer, opts specOptions, res *engine.Result, he
 		}
 		return report.WriteJSON(stderr, summary)
 	}
-	textOpts := report.TextOptions{MinSeverity: ir.Severity(opts.minSeverity), MaxPerCode: int(opts.limit)}
+	textOpts := report.TextOptions{MinSeverity: opts.minSeverity, MaxPerCode: opts.limit}
 	if err := report.WriteText(stderr, summary, textOpts); err != nil {
 		return err
 	}

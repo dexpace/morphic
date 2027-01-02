@@ -66,8 +66,8 @@ const generateExample = `  # every target the project configures
 type generateOptions struct {
 	specOptions
 
-	projectPath fileFlag
-	targets     targetFlag
+	projectPath string
+	targets     []string
 }
 
 // generateRequest is what generate hands the pipeline beside a spec's
@@ -96,10 +96,10 @@ func newGenerateCmd() *cobra.Command {
 
 	flags := generateCommand.Flags()
 	bindSpecFlags(flags, &options.specOptions)
-	flags.Var(&options.projectPath, "project",
+	flags.Var(parsed(&options.projectPath, "file", verbatim[string]), "project",
 		"generate from this project file: each target's output root and options, and the plan's policy")
 	flags.Lookup("project").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
-	flags.Var(&options.targets, "target",
+	flags.Var(repeated(&options.targets, "key"), "target",
 		"generate this target, which the project must configure (repeatable); every target it configures when none is given")
 	// No key is completed until a built-in target gives one to complete, and a
 	// file offered there would name no target. Registering fails only for a
@@ -128,7 +128,7 @@ func generateArgs(options *generateOptions) cobra.PositionalArgs {
 // no changesets, so it writes nothing.
 func generateSpec(subcommand *cobra.Command, specPath string, options generateOptions) error {
 	ctx := subcommand.Context()
-	request := &generateRequest{projectPath: string(options.projectPath), commandPath: subcommand.CommandPath(), targets: options.targets}
+	request := &generateRequest{projectPath: options.projectPath, commandPath: subcommand.CommandPath(), targets: options.targets}
 	result, code, err := runPipeline(ctx, specPath, options.specOptions, request, subcommand.ErrOrStderr())
 	if err != nil {
 		return err
@@ -148,7 +148,7 @@ func generateSpec(subcommand *cobra.Command, specPath string, options generateOp
 // before it stay written and those after it are left unchanged. ctx is asked
 // before each changeset as well, so a stop between two of them is not taken
 // for one in the second, and one before the first is a stop like any other.
-func applyChangesets(ctx context.Context, stderr io.Writer, format formatFlag, changesets []filesync.Changeset) error {
+func applyChangesets(ctx context.Context, stderr io.Writer, format diagnosticsFormat, changesets []filesync.Changeset) error {
 	for index, changeset := range changesets {
 		if err := ctx.Err(); err != nil {
 			if index == 0 {

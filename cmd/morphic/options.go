@@ -4,19 +4,67 @@
 package main
 
 import (
-	"encoding/json/jsontext"
 	"fmt"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/ir"
 )
 
-// settingFlag collects the repeated `--compiler-option key=value` settings that
-// configure whichever compiler the spec turns out to need.
+// flagValue is a flag's value as pflag reads and documents it.
+type flagValue struct {
+	// typeName names the value in flag documentation.
+	typeName string
+	// render writes the value as typed, which help shows as the flag's default,
+	// "" being none.
+	render func() string
+	// set records the text a user gives, or refuses it and records nothing.
+	set func(raw string) error
+}
+
+func (f flagValue) String() string       { return f.render() }
+func (f flagValue) Type() string         { return f.typeName }
+func (f flagValue) Set(raw string) error { return f.set(raw) }
+
+// parsed is the value of a flag held at value, its default until the flag is
+// given. It is parsed as it is set, so text parse refuses is a misuse reported
+// while the flags are read, and the run is handed a value already checked
+// rather than the text it came from.
+func parsed[T any](value *T, typeName string, parse func(raw string) (T, error)) flagValue {
+	return flagValue{
+		typeName: typeName,
+		render:   func() string { return fmt.Sprint(*value) },
+		set: func(raw string) error {
+			read, err := parse(raw)
+			if err != nil {
+				return err
+			}
+			*value = read
+			return nil
+		},
+	}
+}
+
+// verbatim parses a flag's text as itself, refusing none.
+func verbatim[T ~string](raw string) (T, error) { return T(raw), nil }
+
+// repeated is the value of a repeatable flag, collected at values verbatim and
+// in order. Which values exist, and what a repeated or empty one means, is the
+// engine's to say: checking them here as well would keep a second copy of a
+// list the CLI cannot see change.
+func repeated(values *[]string, typeName string) flagValue {
+	return flagValue{
+		typeName: typeName,
+		render:   func() string { return strings.Join(*values, " ") },
+		set: func(raw string) error {
+			*values = append(*values, raw)
+			return nil
+		},
+	}
+}
+
+// compilerSettings collects the repeated `--compiler-option key=value` settings
+// that configure whichever compiler the spec turns out to need.
 //
 // It carries the pairs verbatim rather than parsing them, because the CLI does
 // not know which compiler will read them: the names, the accepted values and
@@ -24,29 +72,12 @@ import (
 // any of them would be holding a second copy of a vocabulary it cannot see
 // change. What is checked here is the shape every compiler's settings share —
 // that a pair has both halves, and that no key was given twice.
-type settingFlag map[string]string
+type compilerSettings map[string]string
 
-// String renders the settings as they were typed, sorted so the rendering does
-// not depend on map order. pflag calls it on a zero value to decide
-// whether to print a default, so a nil map must render as the empty string.
-func (s settingFlag) String() string {
-	pairs := make([]string, 0, len(s))
-	for _, key := range slices.Sorted(maps.Keys(s)) {
-		pairs = append(pairs, key+"="+s[key])
-	}
-	return strings.Join(pairs, " ")
-}
-
-// Type names the value in flag documentation.
-func (s settingFlag) Type() string { return "key=value" }
-
-// Set records one key=value pair. A repeated key is refused rather than
+// set records one key=value pair. A repeated key is refused rather than
 // overwritten: one of the two values would take effect with nothing to say
 // which, and a user who typed both meant something by each.
-func (s settingFlag) Set(raw string) error {
-	if s == nil {
-		return fmt.Errorf("no option set to write %q into", raw)
-	}
+func (s compilerSettings) set(raw string) error {
 	key, value, ok := strings.Cut(raw, "=")
 	if !ok {
 		return fmt.Errorf("invalid compiler option %q: expected key=value", raw)
@@ -54,173 +85,48 @@ func (s settingFlag) Set(raw string) error {
 	if key == "" {
 		return fmt.Errorf("empty option name in %q", raw)
 	}
-	if _, repeated := s[key]; repeated {
+	if _, given := s[key]; given {
 		return fmt.Errorf("option %q set more than once", key)
 	}
 	s[key] = value
 	return nil
 }
 
-// pointerFlag is --explain's value: a JSON Pointer, and whether the flag was
-// given at all. The empty pointer names the whole document, so an empty value is
-// a coordinate like any other and cannot double as the flag being absent.
-type pointerFlag struct {
-	pointer jsontext.Pointer
-	set     bool
-}
-
-// String renders the pointer as given. pflag calls it on a zero value
-// to decide whether to print a default, and the empty string prints none.
-func (f *pointerFlag) String() string { return string(f.pointer) }
-
-// Type names the value in flag documentation.
-func (f *pointerFlag) Type() string { return "pointer" }
-
-// Set records the pointer and that the flag was given.
-func (f *pointerFlag) Set(raw string) error {
-	f.pointer, f.set = jsontext.Pointer(raw), true
-	return nil
-}
-
-// passFlag collects the repeated `--disable-pass name` values, verbatim and in
-// order. Which names exist, and what a repeated or empty one means, is the
-// engine's to say: checking them here as well would keep a second copy of a
-// list the CLI cannot see change.
-type passFlag []string
-
-// String renders the names as typed. A flag never given renders as the empty
-// string, which pflag reads as having no default.
-func (p *passFlag) String() string { return strings.Join(*p, " ") }
-
-// Type names the value in flag documentation.
-func (p *passFlag) Type() string { return "name" }
-
-// Set records one pass name.
-func (p *passFlag) Set(raw string) error {
-	*p = append(*p, raw)
-	return nil
-}
-
-// targetFlag collects the repeated `--target key` values, verbatim and in
-// order: which keys a project configures, and what a repeated one means, is the
-// engine's to say.
-type targetFlag []string
-
-// String renders the keys as typed. A flag never given renders as the empty
-// string, which pflag reads as having no default.
-func (t *targetFlag) String() string { return strings.Join(*t, " ") }
-
-// Type names the value in flag documentation.
-func (t *targetFlag) Type() string { return "key" }
-
-// Set records one target key.
-func (t *targetFlag) Set(raw string) error {
-	*t = append(*t, raw)
-	return nil
-}
-
-// fileFlag is a flag naming a file, --project's.
-type fileFlag string
-
-// String renders the path as typed.
-func (f *fileFlag) String() string { return string(*f) }
-
-// Type names the value in flag documentation.
-func (f *fileFlag) Type() string { return "file" }
-
-// Set records the path.
-func (f *fileFlag) Set(raw string) error {
-	*f = fileFlag(raw)
-	return nil
-}
-
-// failOnFlag is --fail-on's value. Unlike a pass name, a threshold does not
-// depend on which engine runs, so it is parsed as it is set: one the engine
-// does not know is a misuse reported while the flags are read, and the run is
-// handed a value already checked rather than the text it came from.
-type failOnFlag engine.FailThreshold
-
-// String renders the threshold as typed.
-func (f *failOnFlag) String() string { return string(*f) }
-
-// Type names the value in flag documentation.
-func (f *failOnFlag) Type() string { return "threshold" }
-
-// Set records the threshold raw names, refusing one the engine does not know.
-func (f *failOnFlag) Set(raw string) error {
-	failOn, err := engine.ParseFailThreshold(raw)
-	if err != nil {
-		return err
-	}
-	*f = failOnFlag(failOn)
-	return nil
-}
-
-// formatFlag is --diagnostics-format's value: how the findings are written to
-// stderr.
-type formatFlag string
+// diagnosticsFormat is how the findings are written to stderr.
+type diagnosticsFormat string
 
 // The formats --diagnostics-format takes: text for a person, json for a
 // program.
 const (
-	formatText formatFlag = "text"
-	formatJSON formatFlag = "json"
+	formatText diagnosticsFormat = "text"
+	formatJSON diagnosticsFormat = "json"
 )
 
-// String renders the format as typed.
-func (f *formatFlag) String() string { return string(*f) }
-
-// Type names the value in flag documentation.
-func (f *formatFlag) Type() string { return "format" }
-
-// Set records the format raw names, refusing one there is no writer for.
-func (f *formatFlag) Set(raw string) error {
-	switch formatFlag(raw) {
+// parseFormat reads the format raw names, refusing one there is no writer for.
+func parseFormat(raw string) (diagnosticsFormat, error) {
+	switch format := diagnosticsFormat(raw); format {
 	case formatText, formatJSON:
-		*f = formatFlag(raw)
-		return nil
+		return format, nil
 	default:
-		return fmt.Errorf("%q is no diagnostics format (known: %s, %s)", raw, formatText, formatJSON)
+		return "", fmt.Errorf("%q is no diagnostics format (known: %s, %s)", raw, formatText, formatJSON)
 	}
 }
 
-// minSeverityFlag is --min-severity's value: the least severity a finding is
-// written one per line at, the rest counted. It is parsed as it is set, as --fail-on
-// is.
-type minSeverityFlag ir.Severity
-
-// String renders the severity as typed.
-func (f *minSeverityFlag) String() string { return string(*f) }
-
-// Type names the value in flag documentation.
-func (f *minSeverityFlag) Type() string { return "severity" }
-
-// Set records the severity raw names, refusing one the IR does not declare.
-func (f *minSeverityFlag) Set(raw string) error {
+// parseSeverity reads the severity raw names, refusing one the IR does not
+// declare.
+func parseSeverity(raw string) (ir.Severity, error) {
 	if !ir.Severity(raw).Valid() {
-		return fmt.Errorf("invalid severity %q (known: %s)", raw, strings.Join(ir.SeverityNames(), ", "))
+		return "", fmt.Errorf("invalid severity %q (known: %s)", raw, strings.Join(ir.SeverityNames(), ", "))
 	}
-	*f = minSeverityFlag(raw)
-	return nil
+	return ir.Severity(raw), nil
 }
 
-// perCodeLimitFlag is --diagnostics-limit's value: how many findings of one
-// code and severity the text format writes one per line, 0 for every one.
-type perCodeLimitFlag int
-
-// String renders the count.
-func (f *perCodeLimitFlag) String() string { return strconv.Itoa(int(*f)) }
-
-// Type names the value in flag documentation.
-func (f *perCodeLimitFlag) Type() string { return "count" }
-
-// Set records the count raw spells, refusing one that is not a whole number
-// of 0 or more.
-func (f *perCodeLimitFlag) Set(raw string) error {
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return fmt.Errorf("want a count of 0 or more, got %q", raw)
+// parseCount reads the count raw spells, refusing one that is not a whole
+// number of 0 or more.
+func parseCount(raw string) (int, error) {
+	count, err := strconv.Atoi(raw)
+	if err != nil || count < 0 {
+		return 0, fmt.Errorf("want a count of 0 or more, got %q", raw)
 	}
-	*f = perCodeLimitFlag(n)
-	return nil
+	return count, nil
 }

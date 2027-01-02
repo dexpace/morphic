@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"fmt"
 	"io"
 
@@ -126,7 +127,7 @@ func newCompileCmd() *cobra.Command {
 	bindSpecFlags(flags, &opts.specOptions)
 	flags.StringVarP(&opts.outPath, "output", "o", "", "write IR JSON to this file instead of stdout")
 	flags.Lookup("output").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
-	flags.Var(&opts.explain, "explain",
+	flags.Var(parsed(&opts.explain, "pointer", verbatim[jsontext.Pointer]), "explain",
 		"report what compiling produced at this pointer instead of the IR; '' is the whole document")
 	flags.BoolVar(&opts.pretty, "pretty", false,
 		"indent the IR JSON --output writes; stdout is indented either way")
@@ -139,22 +140,27 @@ func newCompileCmd() *cobra.Command {
 // pipeline the same way: a spec that needs an option to compile needs it to be
 // validated or generated as it will be compiled.
 type specOptions struct {
-	failOn      failOnFlag
-	verify      bool
-	disable     passFlag
-	settings    settingFlag
-	cacheDir    string
-	triagePath  string
-	format      formatFlag
-	minSeverity minSeverityFlag
-	limit       perCodeLimitFlag
+	failOn     engine.FailThreshold
+	verify     bool
+	disable    []string
+	settings   compilerSettings
+	cacheDir   string
+	triagePath string
+	format     diagnosticsFormat
+	// minSeverity is the least severity a finding is written one per line at,
+	// and limit how many of one code and severity are, 0 for every one, in the
+	// text format; the rest are counted.
+	minSeverity ir.Severity
+	limit       int
 }
 
 // compileOptions holds the values compile's flags parse into.
 type compileOptions struct {
 	specOptions
 	outPath string
-	explain pointerFlag
+	// explain is --explain's value. The empty pointer names the whole document,
+	// so whether the flag was given is read off the flag set.
+	explain jsontext.Pointer
 	pretty  bool
 }
 
@@ -162,17 +168,16 @@ type compileOptions struct {
 // Sharing the registration is what keeps their spellings, defaults and help
 // text identical across commands rather than identical-looking.
 func bindSpecFlags(fs *pflag.FlagSet, opts *specOptions) {
-	opts.settings = settingFlag{}
-	opts.failOn = failOnFlag(engine.FailOnError)
-	opts.format, opts.minSeverity, opts.limit = formatText, minSeverityFlag(ir.SeverityInfo), defaultDiagLimit
+	opts.settings, opts.failOn = compilerSettings{}, engine.FailOnError
+	opts.format, opts.minSeverity, opts.limit = formatText, ir.SeverityInfo, defaultDiagLimit
 
-	fs.Var(&opts.failOn, "fail-on",
+	fs.Var(parsed(&opts.failOn, "threshold", engine.ParseFailThreshold), "fail-on",
 		"exit 1 on a finding at or above this severity that no --triage rule suppressed: error, warning or info; none exits 1 only when the spec lowered to no document")
-	fs.Var(&opts.disable, "disable-pass",
+	fs.Var(repeated(&opts.disable, "name"), "disable-pass",
 		"turn off the IR pass with this name (repeatable)")
 	fs.BoolVar(&opts.verify, "verify", false,
 		"check the IR each stage returns against the IR's invariants, and that no pass changes its input; for developing a stage, and slow")
-	fs.Var(opts.settings, "compiler-option",
+	fs.Var(flagValue{typeName: "key=value", render: func() string { return "" }, set: opts.settings.set}, "compiler-option",
 		"set one key=value option on the compiler the spec selects (repeatable)")
 	fs.StringVar(&opts.cacheDir, "cache-dir", "",
 		"keep compiled documents in this directory, and reuse one while nothing it depends on has changed")
@@ -180,11 +185,11 @@ func bindSpecFlags(fs *pflag.FlagSet, opts *specOptions) {
 	fs.StringVar(&opts.triagePath, "triage", "",
 		"override severity or suppress diagnostics by code and place, as the rules this JSON file lists say")
 	fs.Lookup("triage").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
-	fs.Var(&opts.format, "diagnostics-format",
+	fs.Var(parsed(&opts.format, "format", parseFormat), "diagnostics-format",
 		"write the findings to stderr as text, for a person, or as one JSON report, for a program")
-	fs.Var(&opts.minSeverity, "min-severity",
+	fs.Var(parsed(&opts.minSeverity, "severity", parseSeverity), "min-severity",
 		"in text, write each finding at or above this severity, error, warning or info, and count the rest")
-	fs.Var(&opts.limit, "diagnostics-limit",
+	fs.Var(parsed(&opts.limit, "count", parseCount), "diagnostics-limit",
 		"in text, write this many findings of one code and severity, and count the rest; 0 writes every one")
 }
 
@@ -206,7 +211,7 @@ func compileArgs(opts *compileOptions) cobra.PositionalArgs {
 		if err := specArgs(cmd, args); err != nil {
 			return err
 		}
-		if opts.explain.set && opts.outPath != "" {
+		if cmd.Flags().Changed("explain") && opts.outPath != "" {
 			return misuse(cmd, "--explain writes no document, so --output has nothing to write")
 		}
 		return nil
@@ -270,7 +275,7 @@ func runPipeline(
 	runOptions, err := withProjectTargets(ctx, request, engine.RunOptions{
 		TextCompilerOptions: opts.settings,
 		DisablePasses:       opts.disable,
-		FailOn:              engine.FailThreshold(opts.failOn),
+		FailOn:              opts.failOn,
 		Verify:              opts.verify,
 		Triage:              rules,
 	})
@@ -314,8 +319,8 @@ func compileSpec(cmd *cobra.Command, specPath string, opts compileOptions) error
 		return exitWith(code)
 	}
 
-	if opts.explain.set {
-		explanation := report.Explain(res.Document, res.Diagnostics, opts.explain.pointer)
+	if cmd.Flags().Changed("explain") {
+		explanation := report.Explain(res.Document, res.Diagnostics, opts.explain)
 		// The writers check ctx before the document's first byte, and this is
 		// the same check for the report: a stop that came while the
 		// diagnostics were being written, or since, leaves none of it written.
