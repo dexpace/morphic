@@ -90,7 +90,7 @@ func componentMemberOf(t *testing.T, doc *ir.Document, name, wire string) ir.Pro
 func fieldComparisonReports(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrecedent })
+		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrevailing })
 		if aboutTwo || strings.Contains(diagnostic.Message, "the type its declarations merge to refuses the ") {
 			out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 		}

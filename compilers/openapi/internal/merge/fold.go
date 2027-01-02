@@ -1210,12 +1210,12 @@ func (reports *foldReports) keepPassedOver(merged *ir.Property, index declaratio
 
 // appendNoteDiagnostics appends to diags what notes say, each where it sits
 // (note.at), naming where the declaration it chose is written where it is
-// about a pair (ir.RelatedPrecedent).
+// about a pair (ir.RelatedPrevailing).
 func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
 	for _, current := range notes {
 		diagnostic := diag.Newf(current.severity, current.code, current.at, "%s", current.message)
 		if current.chosenAt != nil {
-			diagnostic.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: *current.chosenAt}}
+			diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: *current.chosenAt}}
 		}
 		diags = append(diags, diagnostic)
 	}

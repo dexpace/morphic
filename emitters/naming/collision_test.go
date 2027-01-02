@@ -25,7 +25,7 @@ func TestCollision_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
 	assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
 	assert.Equal(t, naming.CodeCollision, diagnostic.Code)
 	assert.Equal(t, at, diagnostic.Provenance)
-	assert.Equal(t, []ir.Related{{Role: ir.RelatedPrecedent, Provenance: met}}, diagnostic.Related)
+	assert.Equal(t, []ir.Related{{Role: ir.RelatedPrevailing, Provenance: met}}, diagnostic.Related)
 	assert.Equal(t, `two names collide in one scope: "type/b" renders "Strasse_" and is given "Strasse_2", `+
 		`beside "type/a", which renders "Straße" and is given "Straße_"`, diagnostic.Message,
 		"the other member's symbol, an escape, is not what it rendered")

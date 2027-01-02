@@ -24,6 +24,6 @@ func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic {
 		meeting.Member.ID, meeting.Member.Rendered.Identifier, meeting.MemberSymbol,
 		meeting.Met.ID, meeting.Met.Rendered.Identifier, meeting.MetSymbol)
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, CodeCollision, message, at)
-	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: met}}
+	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: met}}
 	return diagnostic
 }

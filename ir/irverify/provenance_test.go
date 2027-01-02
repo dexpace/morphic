@@ -281,9 +281,9 @@ func TestVerify_ARelatedEntryIsHeldAsAProvenanceIs(t *testing.T) {
 	doc.Sources = oneSource()
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, "openapi/x", "m", ir.Provenance{})
 	diagnostic.Related = []ir.Related{
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: 9}},
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "no-slash"}},
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/a"}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: 9}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: "no-slash"}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: "/a"}},
 	}
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
 
@@ -304,11 +304,11 @@ func TestVerify_ARelatedEntryNamesSomething(t *testing.T) {
 	doc.Sources = oneSource()
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, "openapi/x", "m", ir.Provenance{})
 	diagnostic.Related = []ir.Related{
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: ir.NoSource}},
 		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource}},
 		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Pointer: "/a"}},
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{}},
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
 		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
 	}
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
@@ -337,7 +337,7 @@ func TestVerify_ADecidedEntryNamesItsNode(t *testing.T) {
 	diagnostic.Related = []ir.Related{
 		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/a"}},
 		{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource}},
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/a"}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: "/a"}},
 	}
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
 
@@ -370,7 +370,7 @@ func TestVerify_ADecidedEntryNamesANodeTheDocumentHolds(t *testing.T) {
 	first.Related = []ir.Related{decided("property/x/Model/a"), decided("type/x/Model"), decided("property/x/Gone/a")}
 	second := ir.NewDiagnostic(ir.SeverityInfo, "openapi/x", "m", ir.Provenance{Source: ir.NoSource})
 	second.Related = []ir.Related{
-		{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/Kept/a"}},
+		{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/Kept/a"}},
 		decided("type/x/Gone"), decided(""),
 	}
 	doc.Diagnostics = []ir.Diagnostic{first, second}

@@ -1560,8 +1560,8 @@ it sees. Changes made together in one bump are listed together under it.
   - **Wire enum values**: `AuthKindAPIKey` `"apiKey"` → `"api_key"`,
     `ValueNegativeInfinity` `"negative-infinity"` → `"negative_infinity"`,
     `UnmodeledReason` `"no_ir_home"` → `"unimplemented"` (`ReasonUnimplemented`), and
-    `RelatedRole` `"chosen"` / `"decided"` → `"precedent"` / `"affected_node"`
-    (`RelatedPrecedent` / `RelatedAffectedNode`).
+    `RelatedRole` `"chosen"` / `"decided"` → `"prevailing"` / `"affected_node"`
+    (`RelatedPrevailing` / `RelatedAffectedNode`).
   - **Go IR type names** (recorded in `shape.golden.txt`, unchanged JSON structure):
     `MapT` → `Map`, `BigVal` → `DecimalLiteral`, `Field` → `ObjectField`, `Link` → `ExternalDoc`,
     `VersionedBool` → `VersionedRequired`, and `PatternProperties` → `PatternProperty`.

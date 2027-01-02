@@ -179,7 +179,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 func concerns(t *testing.T, diagnostic ir.Diagnostic) (kept ir.Provenance, decided []string) {
 	t.Helper()
 	require.NotEmpty(t, diagnostic.Related)
-	require.Equal(t, ir.RelatedPrecedent, diagnostic.Related[0].Role)
+	require.Equal(t, ir.RelatedPrevailing, diagnostic.Related[0].Role)
 	for _, related := range diagnostic.Related[1:] {
 		require.Equal(t, ir.RelatedAffectedNode, related.Role)
 		require.Equal(t, ir.Provenance{Pointer: related.Provenance.Pointer, Node: related.Provenance.Node}, related.Provenance)
