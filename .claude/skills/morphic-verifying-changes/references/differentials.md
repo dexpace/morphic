@@ -107,8 +107,8 @@ says nothing. These rules decide whether the answer means anything.
 
 - **Rule.** Where two computations of positions must agree, assert the agreement for every object
   over the corpora, and keep the probe as a test.
-- **Why.** A corpus differential was identical on 2,460 runs while a join probe found a reference
-  end the binder could not place (#1016; `TestBindAll_BindsEveryRefInTheCorpus`
+- **Why.** A corpus differential was identical on 2,460 runs while an agreement probe found a
+  reference end the binder could not place (#1016; `TestBindAll_BindsEveryRefInTheCorpus`
   is the kept probe).
 
 ## Mutate every field a replaced whole-value comparison read
@@ -301,9 +301,9 @@ says nothing. These rules decide whether the answer means anything.
 `corpus-is-a-guard`
 
 - **Rule.** Sweep every corpus you have (or settle no-code changes by
-  `references/differentials.md#identical-builds-for-no-production-change` and check joins by
-  `references/differentials.md#invariant-probe`), but show that a fix works with inputs that spell
-  the case.
+  `references/differentials.md#identical-builds-for-no-production-change` and check computations
+  that must agree by `references/differentials.md#invariant-probe`), but show that a fix works with
+  inputs that spell the case.
 - **Why.** About two thousand real specs were identical on `main` and a fixing branch, because a few
   dozen wrote the construct at all (#781).
 

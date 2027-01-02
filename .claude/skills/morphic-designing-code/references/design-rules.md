@@ -118,8 +118,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Terms defined in `docs/ir/README.md#words`, the Words table opening
   `docs/compilers/openapi.md`, and `docs/emitters/README.md#words` hold their fixed sense across
-  code, comments, and documents. A new term joins the matching table, chosen by
-  `references/design-rules.md#term-an-engineer-would-use`. Retired words are held by `references/design-rules.md#retired-words-in-their-scope`.
+  code, comments, and documents. A new term, chosen by
+  `references/design-rules.md#term-an-engineer-would-use`, joins the matching table. Retired words
+  are held by `references/design-rules.md#retired-words-in-their-scope`.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.

@@ -43,7 +43,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | Term | Meaning | Still written |
 |---|---|---|
 | position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own location is its *reference site*. `ir.Position` (source line and column) keeps its own sense. | |
-| allOf entry | One element of an `allOf`. Of the two senses of *entry*, one alone is this one, and the other is written *Unmodeled entry*; an entry of a map, such as a component's, is plain English. | |
+| allOf entry | One element of an `allOf`. An *entry* alone is this one. A change writes the other sense in full, as an *Unmodeled entry*; an entry of a map, such as a component's, is plain English. | |
 | adjacent | Of a keyword, written in the same Schema Object as another. | beside |
 | conjunct | One constituent of a schema position's conjunction: its adjacent keywords, an inline `allOf` entry, a `$ref`, or a union alongside them. | |
 | conjunction | The conjuncts of one schema position together. | |
@@ -59,9 +59,9 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | no-op | Adds no constraint beyond what the rest of the conjunction already expresses. | says nothing |
 | fixup | A decision taken in a step run once the type registry is whole, most often a `compilerkit.Fixup`, as the fold of a model's members is. | settle, settlement |
 | interpretation | How a spec minor version or compiler policy interprets a keyword (for example, `nullable-inference` interpreting `nullable: true`). | reading |
-| fold | Reconcile multiple declarations of one property into a single property definition ([`allof-redeclared-property`](#allof-redeclared-property)), or several conjuncts' values of one keyword into one. | |
+| fold | Reconcile multiple declarations of one property into a single property definition ([`allof-redeclared-property`](#allof-redeclared-property)), or several conjuncts' values of one keyword into one. | merge |
 | equivalent | Matching the exact same set of JSON values. | alike |
-| reference chain, hop, end, reference cycle | The `$ref` edges followed from a position, one hop each, to the resolved target schema at the chain's end. A chain returning to an earlier node is a reference cycle ([`reference-cycles`](#reference-cycles)). | |
+| reference chain, hop, end, reference cycle | The `$ref` edges followed from a position, one hop each, to the resolved target schema at the chain's end. A chain returning to an earlier node is a reference cycle ([`reference-cycles`](#reference-cycles)). | loop |
 | link | A hyperlink or an OpenAPI Link Object ([`links`](#links)), and nothing else. | |
 | reachable | Graph reachability: one node reaches another along references between them. | reaches |
 | keyword scope | The conjuncts a keyword's meaning depends on (for example, `additionalProperties` depends on adjacent `properties`). | |

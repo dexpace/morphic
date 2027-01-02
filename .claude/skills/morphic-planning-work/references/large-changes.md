@@ -193,8 +193,8 @@ ones.
 - **Rule.** Where parts are built in parallel, the design names one owner for each name, diagnostic
   code, option and file two parts touch, and each integration diffs the parts at the points they
   share before merging them.
-- **Why.** Two side branches of #1937 each added the same diagnostic code, and #1938's join met a
-  test both sides had rewritten (#1937, #1938).
+- **Why.** Two side branches of #1937 each added the same diagnostic code, and #1938's integration
+  met a test both sides had rewritten (#1937, #1938).
 - **Probe.** `git diff --name-only <base>...<part>` for two parts shares only files the design names
   with an owner, and a grep of each part's added lines for the other's new codes and names prints
   only the owner's.
@@ -205,7 +205,7 @@ ones.
 - **Rule.** Parts built in parallel toward one pull request share the one `IRVersion` after their
   base's, and integration keeps one `generations` row and one history entry saying what every part
   changed, by `.claude/skills/morphic-evolving-ir/references/ir-lessons.md#version-collisions`.
-- **Why.** #1937's parts each held a row for 0.68.0, which the join had to make one (#1937).
+- **Why.** #1937's parts each held a row for 0.68.0, which integration had to make one (#1937).
 - **Probe.** After integration, `grep -o 'version: "[0-9.]*"' ir/irversion_test.go | sort | uniq -d`
   prints only the versions repeated by design.
 

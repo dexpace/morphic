@@ -10,8 +10,8 @@ restored and removed, is `references/plant-worktrees.md`.
 - **Rule.** Before reading a mutant's result, check that the tree holds that mutant and nothing
   else: `git -C <dir> status --short` names only its file, and `git -C <dir> diff HEAD` shows its
   one change to a tracked file, since `git diff` alone hides a staged or untracked mutant. A loop
-  mutating several runs the check every round and reads no result past a failed one. A mutant
-  removing a call removes the call: one discarding its result or error still runs it.
+  injecting several mutants runs the check every round and reads no result past a failed one. A
+  mutant removing a call removes the call: one discarding its result or error still runs it.
 - **Why.** A mutation loop restored from a path it never wrote, so six mutants stacked, each reading
   as a kill, and every result after the first was void (#1153). A mutant ignoring a call's error
   left the call running, and read as a hole in a PR's central claim (#1233).
@@ -136,7 +136,7 @@ restored and removed, is `references/plant-worktrees.md`.
 `find-what-only-excluded-callers-reach`
 
 - **Rule.** For `references/mutation.md#mutate-past-the-included-callers`, profile the included set's
-  run over the packages it mutates in and list the blocks it leaves uncovered, as
+  run over the packages it mutates and list the blocks it leaves uncovered, as
   `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` does
   for the end-to-end suite. As each package's own tests cover all of it, each is one only the
   excluded callers reach. A candidate is no result until its mutant is measured both ways.
