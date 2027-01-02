@@ -201,14 +201,14 @@ spelling kept, or a word for a position no source names:
 |---|---|
 | a model's property, a field argument, a parameter, a header, a union's variant | its name |
 | an operation's request body, or an RPC input | `request` |
-| an operation's response of no status, else the one of its lowest status that is not informational | `response` |
+| an operation's response of no status, else the one of its lowest status that is not informational, a range ordered by its first status and then its last | `response` |
 | any other response | the words of its hint, which in OpenAPI are its status, and `response`, such as `202_response`, or `2_xx_response` beside a `200` |
 | an operation's default | `default_response` |
 | an error case for exactly every 4xx | `error` |
 | any other error case | the words of its hint and `error`, such as `404_error` |
 | a response or an error case the source names | that name |
-| a stream whose element its operation holds nowhere else | `event` and `initial`, a request's `request_event` and `request_initial` |
-| a long-running operation's type it holds nowhere else | `polling` and `final` |
+| a stream whose element nothing else holds | `event` and `initial`, a request's `request_event` and `request_initial` |
+| a long-running operation's type nothing else holds | `polling` and `final` |
 | a service's common error, a channel's parameter | the service's or the channel's name, then the step as an operation's |
 | a message, an auth scheme | its name, then `payload`, `headers` or `credentials` |
 | a list; a tuple; a map or a catch-all | `item`; `item_1` and on, and `rest`; `key` and `value` |
@@ -222,10 +222,11 @@ spelling kept, or a word for a position no source names:
   named from one, so no operation names it.
 - **Of several paths the shortest is taken**, and of equal ones the least by the names along it,
   compared by their words, then their spelling, then the rest of what each name holds. A stream or a
-  long-running operation names a type, and what the type holds, only where no other position names
-  it, whatever its length. No declaration order is read but the one a step states: an element's
-  index in a tuple, `item_1`, and a union's inline branch of no title and no base, which its
-  compiler hints by its index, `variant_0`.
+  long-running operation can name again what a body holds, so it names a type, and what the type
+  holds, only where no other position does, whatever its length, and is otherwise no owner of it. No
+  declaration order is read but the one a step states: an element's index in a tuple, `item_1`, and
+  a union's inline branch of no title and no base, which its compiler hints by its index,
+  `variant_0`.
 - **A type two owners reach is named by neither.** A parameter, a header or a body that two
   operations use, or a type that the bodies of two hold at any depth, could be given a lesser path
   by an operation added later. So where no declared type holds it, its path is its own `Hint` alone,
@@ -258,7 +259,7 @@ bounds of `ir.ForEachOperation` is not read, and `Index.OperationsTruncated` say
 enums and unions, whether it writes its bodies inline or uses the spec's shared parameters, where
 naming them by their hints renames thousands. 52 of them render as another type does and take a
 numeric suffix (spec @490dda2e, compiled by morphic @3afbe988, each name its words joined in
-PascalCase and resolved by `naming.Resolve` in one scope). What moves a type's path is an edit to a
+PascalCase and resolved by `ident.Resolve` in one scope). What moves a type's path is an edit to a
 name along it, and one that changes which positions hold it or the shape its holder lowers to, such
 as:
 
@@ -268,7 +269,7 @@ as:
   nothing;
 - a reference from a declared type: the first, whatever its length, and a later one giving a shorter
   path, or an equal one lesser by name;
-- a status lower than the one its response has;
+- a status lower than the one its response has, as a `2XX` is beside a `201`;
 - a schema added between the type and its holder, or a position of it moved: a branch added to a
   union or beside a `null`, which moves an index, a title or the union itself; a `oneOf` beside an
   object's members, which its branches then hold; a second declaration of a member; and an element

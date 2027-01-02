@@ -205,8 +205,13 @@ func TestOwnerPath_SeveralAtOnePosition(t *testing.T) {
 	pair := &ir.Tuple{ID: "pair", Name: ir.NamingFor("Pair"), ElementTypes: irtest.RefsTo("one", "two")}
 	operation := ir.Operation{
 		ID: "op", Name: ir.NamingFor("get"),
-		Params:  []ir.Parameter{{Name: ir.NamingFor("a"), Type: useRef("first")}, {Name: ir.NamingFor("b"), Type: useRef("second")}},
-		Request: &ir.Payload{Contents: []ir.Content{{MediaType: "application/json", Type: useRef("json")}, {MediaType: "application/xml", Type: useRef("xml")}}},
+		Params: []ir.Parameter{{Name: ir.NamingFor("a"), Type: useRef("first")}, {Name: ir.NamingFor("b"), Type: useRef("second")}},
+		Request: &ir.Payload{Contents: []ir.Content{{MediaType: "application/json", Type: useRef("json")}, {MediaType: "multipart/form-data", Type: useRef("form"),
+			Encoding: map[ir.PropertyID]ir.PartEncoding{"p": {Headers: []ir.Header{{Name: ir.NamingFor("X-P"), Type: useRef("part")}}}}}}},
+		Responses: []ir.Response{
+			{Name: ir.Naming{Hint: "200"}, Conditions: statuses(200, 200), Headers: []ir.Header{{Name: ir.NamingFor("X-C"), Type: useRef("okHeader")}}},
+			{Name: ir.Naming{Hint: "202"}, Conditions: statuses(202, 202), Headers: []ir.Header{{Name: ir.NamingFor("X-C"), Type: useRef("laterHeader")}}},
+		},
 		Default: &ir.Response{Headers: []ir.Header{{Name: ir.NamingFor("X-A"), Type: useRef("headerA")}, {Name: ir.NamingFor("X-B"), Type: useRef("headerB")}}},
 		Errors: []ir.ErrorCase{
 			{Name: ir.Naming{Hint: "404"}, Conditions: statuses(404, 404), Payload: jsonBody("missing")},
@@ -214,10 +219,11 @@ func TestOwnerPath_SeveralAtOnePosition(t *testing.T) {
 		},
 	}
 	assert.Equal(t, map[ir.TypeID]string{
-		"one": "pair item_1", "two": "pair item_2", "first": "get a", "second": "get b", "json": "get request", "xml": "get request",
+		"one": "pair item_1", "two": "pair item_2", "first": "get a", "second": "get b", "json": "get request", "form": "get request",
+		"part": "get request x_p", "okHeader": "get response x_c", "laterHeader": "get 202_response x_c",
 		"headerA": "get default_response x_a", "headerB": "get default_response x_b", "missing": "get 404_error", "conflict": "get 409_error",
 	}, ownerPathsOf(operationsDoc([]ir.Operation{operation},
-		withAnonymous([]ir.TypeDef{pair}, "one", "two", "first", "second", "json", "xml", "headerA", "headerB", "missing", "conflict")...)))
+		withAnonymous([]ir.TypeDef{pair}, "one", "two", "first", "second", "json", "form", "part", "okHeader", "laterHeader", "headerA", "headerB", "missing", "conflict")...)))
 }
 
 // TestOwnerPath_ResponseStatuses asks the path of each response's body, its
@@ -373,12 +379,14 @@ func TestOwnerPath_EqualPaths(t *testing.T) {
 			model.Name = ir.NamingFor("Rule")
 			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Value: useRef("one")}, {Value: useRef("two")}, {Value: useRef("three")}}}
 		}),
+		modelNamed("first", "Area", memberOf("lesser", "lesser")),
 		inlineModel("one", "one", memberOf("late", "held")),
 		inlineModel("two", "two", memberOf("early", "held")),
 		inlineModel("three", "three", memberOf("late", "held")),
-	}, "held")...)
+	}, "held", "lesser")...)
 	for range 200 {
-		require.Equal(t, map[ir.TypeID]string{"one": "rule pattern", "two": "rule pattern", "three": "rule pattern", "held": "rule pattern early"}, ownerPathsOf(doc))
+		require.Equal(t, map[ir.TypeID]string{"lesser": "area lesser",
+			"one": "rule pattern", "two": "rule pattern", "three": "rule pattern", "held": "rule pattern early"}, ownerPathsOf(doc))
 	}
 }
 
@@ -525,13 +533,13 @@ func TestOwnerPath_SharedWithinOperation(t *testing.T) {
 	doc := documentHolding()
 	operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{ok} })(doc, "a")
 	operationHolding(func(operation *ir.Operation) { operation.ResponseStream = &ir.StreamDetail{Events: held} })(doc, "b")
-	assert.Equal(t, "limited", ownerPathsOf(doc)["held"], "one operation's body and another's stream")
+	assert.Equal(t, "a response", ownerPathsOf(doc)["held"], "one operation's body and another's stream")
 }
 
 // TestOwnerPath_StreamWithinBody holds a stream's element and a long-running
 // result beneath the operation's body: the body's path names each, as it does
-// where the operation states no such stream, and another operation's stream is
-// a second owner.
+// where the operation states no such stream, whatever another operation's
+// stream names and however many operations and statuses hold the body.
 func TestOwnerPath_StreamWithinBody(t *testing.T) {
 	t.Parallel()
 	held := &ir.TypeRef{Target: "held"}
@@ -551,7 +559,19 @@ func TestOwnerPath_StreamWithinBody(t *testing.T) {
 			group.Operations = []ir.Operation{operation}
 			assert.Equal(t, want, ownerPathsOf(doc))
 			group.Operations = append(group.Operations, ir.Operation{ID: "other", Name: ir.NamingFor("other"), ResponseStream: &ir.StreamDetail{Events: held}})
-			assert.Equal(t, map[ir.TypeID]string{"body": "get response", "held": "limited", "kind": "limited kind"}, ownerPathsOf(doc))
+			assert.Equal(t, want, ownerPathsOf(doc), "beside another operation's stream")
+
+			shared := map[ir.TypeID]string{"body": "response", "held": "response item", "kind": "response item kind"}
+			second := operationAnswering("second", "body")
+			state(&second)
+			group.Operations = []ir.Operation{operation, second}
+			assert.Equal(t, shared, ownerPathsOf(doc), "a body two operations use")
+			operation.Responses = []ir.Response{
+				{Name: ir.Naming{Hint: "200"}, Conditions: statuses(200, 200), Payload: jsonBody("body")},
+				{Name: ir.Naming{Hint: "206"}, Conditions: statuses(206, 206), Payload: jsonBody("body")},
+			}
+			group.Operations = []ir.Operation{operation}
+			assert.Equal(t, shared, ownerPathsOf(doc), "a body one operation uses under two statuses")
 		})
 	}
 }
@@ -708,6 +728,44 @@ func composingModel(id ir.TypeID, conjunct ...ir.TypeID) *ir.Model {
 	model := inlineModel(id, "a_response")
 	model.Mixins = irtest.RefsTo(conjunct...)
 	return model
+}
+
+// TestOwnerPath_OneOwnerAcrossRoles holds one type beneath what each two roles
+// of one owner hold: the owner is one whatever the role, so a path names it.
+func TestOwnerPath_OneOwnerAcrossRoles(t *testing.T) {
+	t.Parallel()
+	payload := jsonBody("left")
+	for name, tc := range map[string]struct {
+		add  func(doc *ir.Document)
+		want string
+	}{
+		"a response and the default": {inOperation(ir.Operation{Responses: []ir.Response{{Payload: payload}}, Default: &ir.Response{Payload: jsonBody("right")}}), "a default_response own"},
+		"a response and an error":    {inOperation(ir.Operation{Responses: []ir.Response{{Payload: payload}}, Errors: []ir.ErrorCase{{Payload: jsonBody("right")}}}), "a error own"},
+		"a request and a parameter":  {inOperation(ir.Operation{Request: payload, Params: []ir.Parameter{{Name: ir.NamingFor("zone"), Type: useRef("right")}}}), "a request own"},
+		"two streams": {inOperation(ir.Operation{RequestStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "left"}},
+			ResponseStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "right"}}}), "a event own"},
+		"a message's payload and headers": {func(doc *ir.Document) {
+			doc.Messages["a"] = ir.Message{Name: ir.NamingFor("a"), Payload: *payload, Headers: &ir.TypeRef{Target: "right"}}
+		}, "a headers own"},
+		"two parameters of a channel": {func(doc *ir.Document) {
+			doc.Channels["a"] = ir.Channel{Name: ir.NamingFor("a"), Params: []ir.Parameter{{Name: ir.NamingFor("x"), Type: useRef("left")}, {Name: ir.NamingFor("y"), Type: useRef("right")}}}
+		}, "a x own"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := documentHolding(inlineModel("left", "left", memberOf("own", "held")), inlineModel("right", "right", memberOf("own", "held")))
+			tc.add(doc)
+			assert.Equal(t, tc.want, ownerPathsOf(doc)["held"])
+		})
+	}
+}
+
+// inOperation adds operation, named a, to a document.
+func inOperation(operation ir.Operation) func(doc *ir.Document) {
+	return func(doc *ir.Document) {
+		operation.ID, operation.Name = "a", ir.NamingFor("a")
+		doc.Services[0].Groups[0].Operations = []ir.Operation{operation}
+	}
 }
 
 // TestOwnerPath_DeclaredTypeAndOperation holds a declared type's path to coming

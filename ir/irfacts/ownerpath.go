@@ -5,6 +5,7 @@ package irfacts
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -115,7 +116,8 @@ func neutralWords(naming ir.Naming) string {
 
 // newOwnerPaths derives the owner path of every anonymous type of doc that a
 // declaration holds. What declared types hold is settled first, so nothing
-// outside them, such as an operation, names it. A nil doc has none.
+// outside them, such as an operation, names it, and what only a stream or a
+// long-running operation names is settled last. A nil doc has none.
 func newOwnerPaths(doc *ir.Document) map[ir.TypeID]*ownerStep {
 	if doc == nil {
 		return nil
@@ -131,8 +133,11 @@ func newOwnerPaths(doc *ir.Document) map[ir.TypeID]*ownerStep {
 	walk.settleAll()
 	roots := ownerRoots{types: doc.Types, positions: map[ir.TypeID]*ownerStep{}, fallbacks: map[ir.TypeID]*ownerStep{}}
 	roots.document(doc)
-	roots.share()
 	for _, positions := range []map[ir.TypeID]*ownerStep{roots.positions, roots.fallbacks} {
+		// A settled type keeps its path. Dropping it here spares reading the
+		// registry again where, as in OpenAPI, a body holds all a stream names.
+		maps.DeleteFunc(positions, func(id ir.TypeID, _ *ownerStep) bool { return walk.settled[id] != nil })
+		share(doc.Types, positions)
 		for id, step := range positions {
 			walk.offer(step, id)
 		}

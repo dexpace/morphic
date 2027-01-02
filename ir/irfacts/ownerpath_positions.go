@@ -36,8 +36,8 @@ func (r ownerRoots) hold(step *ownerStep, id ir.TypeID) {
 
 // holdFallback records step as the position of the type ref names where no
 // other, a body's at any depth among them, gives it a path: a stream or a
-// long-running operation can name again what a body holds. Of two an operation
-// gives, the one of the lesser path is kept.
+// long-running operation can name again what a body holds, and owns none of it
+// then. Of two an operation gives, the one of the lesser path is kept.
 func (r ownerRoots) holdFallback(step *ownerStep, ref *ir.TypeRef) {
 	if ref == nil || !isAnonymous(r.types, ref.Target) {
 		return
@@ -53,27 +53,28 @@ func (r ownerRoots) holdFallback(step *ownerStep, ref *ir.TypeRef) {
 	}
 }
 
-// share names by itself each anonymous type two owners reach, two operations
-// say, at a position or beneath one. What is reached through such a type alone is
-// beneath it and has no other owner.
-func (r ownerRoots) share() {
+// share names by itself each anonymous type that two owners of positions reach,
+// two operations say, at a position or beneath one. What is reached through such
+// a type alone is beneath it and has no other owner.
+func share(types ir.TypeRegistry, positions map[ir.TypeID]*ownerStep) {
+	if len(positions) == 0 {
+		return
+	}
 	index, ids := map[ir.TypeID]int{}, []ir.TypeID{}
-	for id := range r.types {
-		if isAnonymous(r.types, id) {
+	for id := range types {
+		if isAnonymous(types, id) {
 			index[id] = len(ids)
 			ids = append(ids, id)
 		}
 	}
-	reach := newOwnerReach(heldTypes(r.types, ids, index))
-	for _, positions := range []map[ir.TypeID]*ownerStep{r.positions, r.fallbacks} {
-		for id, step := range positions {
-			reach.add(index[id], step.root())
-		}
+	reach := newOwnerReach(heldTypes(types, ids, index))
+	for id, step := range positions {
+		reach.add(index[id], step.root())
 	}
 	reach.settle()
 	for vertex, shared := range reach.shared {
 		if shared {
-			r.positions[ids[vertex]] = newOwnerStep(r.types[ids[vertex]].Common().Name)
+			positions[ids[vertex]] = newOwnerStep(types[ids[vertex]].Common().Name)
 		}
 	}
 }
