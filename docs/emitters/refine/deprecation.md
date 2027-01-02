@@ -6,8 +6,12 @@ declaration the entity lowers to carries it in the mechanism its language's tool
 an operation lowers to, its `WithResponse` method, a pager and each method `AlsoMount` gives it
 among them, every shape a model projects, the field a property or parameter becomes in each shape or
 request type holding it, the setter a builder gives that field, an enum's constant, a variant's
-wrapper. `MarkDeprecation` adds it once the declarations exist ([step list](steps.md)). Nothing
-deprecated changes what is sent or read, so the mock server reads none of it.
+wrapper. An entity that declares nothing of its own, as a scalar, an open enum over `bool` and a
+free-form object do ([scalars](scalars.md), [enums](enums.md), [free-form
+objects](../plan/types.md#a-free-form-object)), hands its mark to each use: the field, parameter or
+method return it types is marked with its text, as a reference to [a decorator](decorators.md) is.
+`MarkDeprecation` adds it once the declarations exist ([step list](steps.md)). Nothing deprecated
+changes what is sent or read, so the mock server reads none of it.
 
 A model's member is deprecated where its flattened member is, any of its declarations stating a
 deprecation, and carries that member's text (`ir.FlatProperty.Deprecation`, [the
@@ -27,14 +31,15 @@ Swift export marks a class on its initializers alone and an enum entry nowhere
 A member is used where a caller builds its holder as well as where one selects it, and there the
 first targets show the mark only in part. Go builds a request type or a model as a keyed literal,
 and gopls v0.24.0 reports `r.Expand` but not the key of `GetOrderRequest{Expand: "x"}`, which
-staticcheck's `SA1019` reports (golangci-lint 2.14.0). Kotlin builds one through its builder, whose
-setter carries the mark and draws the warning from another module, while a required member is a
-parameter of the builder's constructor and of the factory. No target marks a parameter: a Go doc
-comment has no place on one, and Kotlin 2.4.0 refuses `@Deprecated` there, `this annotation is not
-applicable to target 'value parameter'`. So the holder's documentation names, with its text, each
-deprecated member a caller can set unmarked, every deprecated field of a Go struct and each required
-one of a Kotlin class, as a method's documentation does a path parameter passed positionally
-([request shaping](requests.md)), which is no field. T-70 holds it.
+staticcheck's `SA1019` reports (golangci-lint 2.14.0). TypeScript 6.0.3 reports a member read or
+called and not one written in an object literal. Kotlin builds one through its builder, whose setter
+carries the mark and draws the warning from another module, while a required member is a parameter
+of the builder's constructor and of the factory. No target marks a parameter: a Go doc comment has
+no place on one, and Kotlin 2.4.0 refuses `@Deprecated` there, `this annotation is not applicable to
+target 'value parameter'`. So the holder's documentation names, with its text, each deprecated
+member a caller can set unmarked, every deprecated field of a Go struct and each required one of a
+Kotlin class, as a method's documentation does a path parameter passed positionally ([request
+shaping](requests.md)), which is no field. T-70 holds it.
 
 ## The text
 

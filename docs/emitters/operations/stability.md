@@ -13,6 +13,7 @@ What a tier lowers to is each target's, with one floor every target keeps: an `a
 operation's documentation says its tier and what the tier means, in the generated code and in the
 docs, which badge every stated tier, `stable` included. A target that can make a caller acknowledge
 a tier may ([Go](../targets/go/operations.md#stability),
+[TypeScript](../targets/typescript/operations.md#stability),
 [Kotlin](../targets/kotlin/operations.md#stability)). Each method an operation lowers to carries
 its tier's documentation, and the acknowledgement where the target asks one, a `WithResponse`
 method ([return shapes](returns.md)) as much as the one returning the value, since either calls the

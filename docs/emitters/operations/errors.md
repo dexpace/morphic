@@ -1,6 +1,7 @@
 # Failures
 
 How a failure is spelled is each target's ([Go](../targets/go/errors.md),
+[TypeScript](../targets/typescript/errors.md),
 [Kotlin](../targets/kotlin/errors.md)); what follows holds for every target.
 
 ## An error taxonomy
@@ -20,6 +21,7 @@ choice](../plan/responses.md#one-choice)).
 
 `LowerErrors` generates no error type. A failure is one value of a runtime type, `APIError` as Go
 spells it ([Go](../targets/go/errors.md#ratelimited-in-go),
+[TypeScript](../targets/typescript/errors.md#how-a-failure-reaches-its-caller),
 [Kotlin](../targets/kotlin/errors.md#how-a-failure-reaches-its-caller)), which the operation's
 response decoder fills from the entry a response takes. The retry wiring reads
 `Retryable`/`Throttling` **from the IR fact** and falls back to `Policy.Retry` only where the spec
@@ -46,6 +48,7 @@ what the spec declares.
 How a failure reaches its caller is the target's ([target options](../contract/options.md)): a
 setting of its options where it has a choice
 ([Go](../targets/go/errors.md#how-a-failure-reaches-its-caller),
+[TypeScript](../targets/typescript/errors.md#how-a-failure-reaches-its-caller),
 [Kotlin](../targets/kotlin/errors.md#how-a-failure-reaches-its-caller)).
 
 ## Error classes
@@ -62,6 +65,7 @@ answers](../plan/responses.md#which-entry-answers)):
 
 - what a caller matches it by follows from its error class and its `Fault`
   ([Go](../targets/go/errors.md#a-failures-place),
+  [TypeScript](../targets/typescript/errors.md#a-failures-place),
   [Kotlin](../targets/kotlin/errors.md#a-failures-place));
 - `Fault` is the entry's, else what the status class states: 4xx `client`, 5xx `server`, any other
   none, which is what `Policy.Errors` classifies by default

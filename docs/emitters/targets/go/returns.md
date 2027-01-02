@@ -9,10 +9,11 @@ How each [return shape](../../operations/returns.md) lowers in Go.
   closes it.
 - **No body.** The method returns `error` alone.
 - **Declared headers.** `GetZone` returns `*Zone` whatever the response declares, and a response
-  that declares headers adds
-  `func (c *Client) GetZoneWithResponse(ctx) (*runtime.Response[*Zone, GetZoneHeaders], error)`. The
-  `Response`'s `Body` is `struct{}` for `void`, and its `Headers` is `struct{}` where they declare
-  none.
+  that declares headers adds `func (c *Client) GetZoneWithResponse(ctx) (*runtime.Response[*Zone,
+  GetZoneHeaders], error)`. The `Response`'s `Body` is `struct{}` for `void`, and `GetZoneHeaders`
+  is declared even with no field, as where an envelope alone gives the operation the method: typed
+  `struct{}` there, a first header changed what the method returns, which `apidiff` reports as
+  incompatible.
 - **An envelope.** `GetZone` returns `*Zone`, and `GetZoneWithResponse` returns
   `*runtime.EnvelopedResponse[*Zone, GetZoneHeaders, *GetZoneResponse]`. The runtime's
   `EnvelopedResponse[T, H, E]` embeds `Response[T, H]` and adds `Envelope E`, so the envelope's
@@ -46,9 +47,19 @@ a header's value, the body's bytes or the base URL's password in any spelling, w
 for a struct holding the same as plain fields. `encoding/json/v2` refuses the types (`Go struct has
 no exported fields`) and `encoding/json` writes their other members. What a type declares beyond
 that shows only what has a form of its own: `Response` and `EnvelopedResponse` declare `String`,
-`GoString` and `LogValue`, showing the status and `Body` and `Headers` through theirs
-([redaction](../../refine/redaction.md#a-redacted-value)), and `OtherResponse` and `APIError` are Go
-errors, whose `Error` quotes neither.
+`GoString` and `LogValue`, showing the status and `Body` and `Headers`
+[rendered](models.md#rendering), a list of models among them
+([redaction](../../refine/redaction.md#a-redacted-value)). A body that is a redacted value, its type
+sensitive, as the token six of the golden spec's operations answer with is (spec @490dda2e), or the
+envelope's member it is read from `Secret`, is a `runtime.Secret` in each of the four,
+`EnvelopedResponse[runtime.Secret[string], …]`, while the plain method returns the `string`. A
+failure whose body decodes as untyped JSON, no declared failure admitting its envelope's flag, holds
+it as a `runtime.Secret[jsontext.Value]` where the envelope's type reaches a redacted position, as a
+union's [fallback](unions.md#the-fallback) is held. `OtherResponse` and `APIError` are Go errors,
+whose `Error` quotes neither the headers nor the body, and each declares `LogValue` on its value,
+which shows the same text. `log/slog` finds `Error` on a pointer to one alone, so without it the
+JSON handler wrote the decoded `Body` and `Headers` of a failure handed over by value, a secret's
+wire form among them.
 
 Three other holders were built, and each leaks to some reader. Plain fields, with a `Format` method
 on each type beside `GoString`, answer every verb `fmt` is handed the value under, and nothing once

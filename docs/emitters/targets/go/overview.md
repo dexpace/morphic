@@ -17,8 +17,8 @@ lowerings use what that release provides:
   fallback](unions.md#the-fallback)).
 - **`ir.PrimitiveUUID` maps to the standard library's `uuid.UUID`**, new in Go 1.27, so an SDK takes
   no third-party dependency for it. It encodes as the canonical string, through its `MarshalText`.
-- **The auto-pager is an `iter.Seq2[T, error]`** ([pagination](operations.md#pagination)), ranged
-  over with `for item, err := range`.
+- **A pager's items and pages are each an `iter.Seq2`** ([pagination](operations.md#pagination)),
+  ranged over with `for item, err := range`.
 - **Runtime templates are tested with `testing/synctest` and `httptest.NewTestServer`**
   ([T-13](../../testing/mandatory-tests.md)), and the transport template leaves draining unread
   bodies to `net/http` ([runtime templates](emit.md#runtime-templates)).
@@ -31,13 +31,49 @@ exist, so 1.26 leaves support when 1.28 ships; from then on every supported rele
 A Go [unit](../../refine/output-units.md) is a package, a group's is `<root>/<group>`, and the
 [runtime's](../../refine/output-units.md#the-runtimes-unit) is `<root>/runtime`, with what generated
 code alone calls beneath `<root>/internal` ([below](#what-a-caller-reaches-of-the-runtime)). Go's
-default [limit](../../refine/output-units.md#the-size-check) is 10,000 declarations. A synthetic
-package of that many models, each with its codec and a `Validate`, peaked at about 1.6 GB of memory
-to build with Go 1.27.3 on darwin/arm64, and one of 30,000 at about 4.6 GB.
+default [limit](../../refine/output-units.md#the-size-check) is 10,000 declarations. What a
+declaration costs follows what it is. 10,000 models as plain structs built in 0.2 GB of memory and
+30,000 in 0.6, while one package of the golden spec's 29,549 models, enums and unions with its
+operations took 7.4 GB and 40 s (Go 1.27.5, linux/amd64, spec @490dda2e). The limit is about a third
+of that package.
 
 Go has no cap on a method or a class, as the JVM has, but one package of tens of thousands of types
 builds slowly and in gigabytes of memory, which the [size
 check](../../refine/output-units.md#the-size-check) reports and its split by group bounds.
+
+## Options
+
+Version 1 of the target's own options, beside [those every target
+has](../../contract/options.md#common-sdk-target-options):
+
+| Key | Holds | Default |
+|---|---|---|
+| `module` | the root package's import path, `example.com/sdk`, which `go.mod` declares | required |
+| `packageName` | the root package's name | its path's last element, one naming a major version such as `v2` passed over; required where that is no Go identifier, as `go-sdk` is not |
+
+## The files and the build check
+
+The root holds `go.mod`, a package for each unit, and `runtime` and `internal`. `go.mod` is written
+once, from `module` and the type table's rows in use, and is the owner's from then on. A mapped
+type's module brings modules of its own, which `go mod tidy` lists in the file beside the `go.sum`
+it writes, and a file written whole each time would be one its owner had edited. By default it
+requires nothing.
+
+The toolchain is `go` from 1.27, and the checks are `go build ./...` and `go vet ./...`. Where a row
+in use names a dependency, the generation adds to them ([what a generation
+adds](../../verification.md#the-output-builds)), and each case below was run with a mapped module:
+
+- **The module is probed as a toolchain is**, by `go list -m -f {{.Version}} <module>`, its minimum
+  the row's `MinVersion` and its guidance `go get <module>@<version>`. So a row added or raised
+  after the owner's file was written is reported with the command that meets it, where `go mod tidy`
+  would keep the older version or take the newest.
+- **`go mod download all`** comes first and is the `Setup`: with no network it exits 1 and changes
+  nothing.
+- **`go mod tidy -e`** follows, listing the modules the row's own needs. It exits 0 beside an import
+  it cannot find, so `go build` reports a wrong import of the output's at its file and line, where
+  `go mod tidy` would stop first and name the package alone. It runs only once the download passed,
+  since with nothing fetched it drops the requirement. A network lost between the two is the one
+  case a build then reports as its own failure.
 
 ## What a caller reaches of the runtime
 
@@ -47,10 +83,11 @@ import of a package under `internal/` from outside the tree rooted at that direc
 runtime is three packages:
 
 ```
-<root>/runtime           what a caller names: APIError, Stream, Response, the options, …
+<root>/runtime           what a caller names: APIError, Stream, Response, Secret, …
 <root>/internal/runtime  what generated code alone calls: the send loop, the decoders, the
                          checks, the URL expansion, an operation's settings type
-<root>/internal/state    the structs the opaque types of the first are declared over
+<root>/internal/state    the structs the opaque types of the first are declared over, and the
+                         renderer of a log and a print
 ```
 
 `internal/runtime` imports `runtime`, whose failure and stream values it builds, and both import
@@ -58,8 +95,8 @@ runtime is three packages:
 three, and a caller's program only the first: measured with Go 1.27.3, a program in another module
 importing `<root>/internal/runtime` failed to build (`use of internal package … not allowed`).
 
-A type a caller names takes one of two shapes, so that `internal/runtime`, a package other than its
-own, can build it:
+A type a caller names that `internal/runtime`, a package other than its own, has to build takes one
+of two shapes:
 
 - **A struct of exported fields alone**, built by a literal: `APIError`, `OtherResponse`
   ([failures](errors.md), [return shapes](returns.md)).
@@ -76,15 +113,15 @@ A type declared over a struct takes the struct's fields, the methods of what it 
 conversions, so the struct decides what a caller reaches through the type. Three rules keep that to
 nothing, each measured with Go 1.27.3 by breaking it:
 
-- **A field of a state struct is unexported, named, and a function.** With an exported field, a
-  caller's program read it through the sub-client declared over the struct (`c.Users.Core`
-  compiled), and passed a struct literal of its own where an exported function took the type. With
-  an embedded one, the embedded type's methods were the sub-client's, and `c.Users.Send(…)` called a
-  helper of `internal/state`. A field holding its value itself is printed, since `fmt` reads an
-  unexported field, and so is one holding a pointer to it, which `fmt` follows under a verb it has
-  no form for: `%O` of a sub-client showed the base URL its client held, password included. A
-  function prints as an address under every verb, and no encoder reads what one closes over ([what a
-  response prints](returns.md#what-a-response-prints)).
+- **A field of a state struct is unexported, named, and a function**, but for the blank marker of
+  the next rule. With an exported field, a caller's program read it through the sub-client declared
+  over the struct (`c.Users.Core` compiled), and passed a struct literal of its own where an
+  exported function took the type. With an embedded one, the embedded type's methods were the
+  sub-client's, and `c.Users.Send(…)` called a helper of `internal/state`. A field holding its value
+  itself is printed, since `fmt` reads an unexported field, and so is one holding a pointer to it,
+  which `fmt` follows under a verb it has no form for: `%O` of a sub-client showed the base URL its
+  client held, password included. A function prints as an address under every verb, and no encoder
+  reads what one closes over ([what a response prints](returns.md#what-a-response-prints)).
 - **A struct several types are declared over takes the type as a parameter**, `type Sub[T any]
   struct { …; _ [0]*T }`. Go converts between two types of one underlying type, so over a plain
   `state.Sub` a caller's `(*billing.Client)(c.Users)` compiled and called the other group's
@@ -99,6 +136,11 @@ that reads it ([output units](../../refine/output-units.md)). Exported from the 
 two groups' methods would read one row, a caller's program wrote it
 (`shared.GetZoneSettings.MaxAttempts = 100`, and the next call made 100 attempts), `go doc` listed
 it, and `apidiff` would report its removal when the second mount goes.
+
+`Secret`, `Opt` and `OptNil` are neither: a caller builds one as generated code does, through an
+exported function that takes its value, and reads it through its methods, so each holds the value in
+an unexported field, `Secret`'s two pointers away ([a redacted
+member](models.md#a-redacted-member)).
 
 So the SDK's API is what `go doc` prints of its packages outside `internal/`: each caller-facing
 type with its fields and methods, and no helper. `apidiff` compares the same. Measured with
@@ -127,11 +169,12 @@ Four other layouts were built, and each fails a caller's program or the tools re
   type from `users.New`'s own signature returned its zero value, which `users.New` then took.
 
 A caller can still write the zero value of any exported type, `users.Client{}` among them, as Go
-allows of every struct. A sub-client or a stream built so holds no client, and each of its methods
-returns an error saying so rather than dereference one. T-64 holds the three rules by reading the
+allows of every struct. A sub-client or a stream built so holds no client, and each call made
+through it fails with an error saying so rather than dereference one, a pager's at its first page,
+while a nested group's client it gives is a zero one too. T-64 holds the three rules by reading the
 packages' types: the method set of each exported type holds no method an `internal/` package
-declares, no two exported struct types convert to each other, and no exported signature names an
-internal type.
+declares, no two exported types declared over a state struct convert to each other, and no exported
+signature names an internal type.
 
 ## Merging and surface extraction
 

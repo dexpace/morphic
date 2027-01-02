@@ -24,23 +24,33 @@ What each [scope](../../refine/reserved-names.md) reserves in Go:
   A unit so named takes the escape, `main_`, `documentation_`, `type_`, `aux_` or `error_`, which
   each built, a caller's file importing `error_` and `string_` among them.
 - **A unit**: `Client`, its option type and their constructors, `WithOptions` among `Client`'s
-  members, where a group's sub-client field and an operation's method sit ([the
-  client](operations.md#the-client)), a group unit's sub-client, which no function of the unit
-  builds ([the runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and in the unit holding
-  a service's receiver, `Receiver`, `NewReceiver` and `ReceiverConfig`, whose fields `Verify` and
+  members, where a group's sub-client and an operation's method sit ([the
+  client](operations.md#the-client)), and there each method name `go vet` holds to one signature, as
+  `MarshalJSON` and `ReadByte` are, since an operation's method has another, `API` in a group's own
+  unit, a group unit's sub-client, which no function of the unit builds ([the
+  runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and in the unit holding a service's
+  receiver, `Receiver`, `NewReceiver` and `ReceiverConfig`, whose fields `Verify` and
   `Unauthenticated` each scheme's field yields to ([operations the API
-  sends](operations.md#operations-the-api-sends)). The runtime's names, `APIError`, `Body`,
-  `EnvelopedResponse`, `OtherResponse`, `BinaryResponse`, `Response` and `Stream` among them, are its own
-  unit's, which holds no spec name ([the runtime's
+  sends](operations.md#operations-the-api-sends)). The runtime's names, `APIError`, `TimeoutError`,
+  `RefusedError`, `Body`, `EnvelopedResponse`, `OtherResponse`, `BinaryResponse`, `Response` and
+  `Stream` among them, are its own unit's, which holds no spec name ([the runtime's
   unit](../../refine/output-units.md#the-runtimes-unit)), and code elsewhere writes them qualified,
   `runtime.APIError`, so they meet no spec name.
-- **A type**: `MarshalJSONTo`, `UnmarshalJSONFrom`, `Validate`, the redacting `Format`, `String`,
-  `GoString` and `LogValue`, and the field holding the catch-all ([`User`](models.md#user-in-go)).
-  The struct Go gives a closed union declares those codecs and redacting forms, `Validate` and
-  `Value` ([unions](unions.md)), and a wrapper all of them but `Validate`; no spec name lands in
-  either. An inclusive union's struct declares those codecs and forms, `Validate` and, when open,
-  `Unknown` beside a field per variant ([unions](unions.md#an-inclusive-union)), and each field
-  yields to them.
+- **A type**: `MarshalJSONTo`, `UnmarshalJSONFrom`, `String`, `GoString`, `Format`, `LogValue` and
+  `Validate`, and `AdditionalProperties`, the field holding the catch-all
+  ([models](models.md#model-methods)). Each is reserved on every model, those that declare none
+  among them: a document can give a model a secret, a cycle or a catch-all, or mark the whole of it
+  sensitive, later, and a member that then took an escape would be renamed. `Validate` is reserved
+  while what checks a constraint is open ([open questions](../../open-questions.md)). The struct Go
+  gives a closed union declares `Value` beside them ([unions](unions.md)), and no spec name lands in
+  it or in a wrapper. An inclusive union's struct declares, when open, `Unknown` beside a field per
+  variant ([unions](unions.md#an-inclusive-union)), and each field yields to them.
+- **A request type and a headers type**: `LogValue`, whether or not it holds a secret yet, and, on a
+  request type with a whole body, the field `Body`, or with a body's fields in its place
+  `AdditionalProperties`, the catch-all's or a map's entries, to which a parameter of that name
+  yields, and no other, so a parameter `format` is the field `Format`. A receiver's response type
+  adds `WriteTo` and its own `Body` and `Status`, the status a range's or a `Default`'s holds, to
+  which a header's field yields.
 
 ## File names
 
@@ -109,30 +119,35 @@ named from its words like any other, and shares its file with a spec declaration
 ## Package directories
 
 A unit's package name is its directory's, the last element of its import path, so a caller writes
-the name its import ends in. An import path takes ASCII letters, digits and `-._~+` alone: with Go
-1.27.3, a root importing a unit `straße` failed (`malformed import path "example.com/sdk/straße":
-invalid char 'ß'`). So a unit's name is rendered as a declaration's file is ([above](#file-names)),
-with one step between folding and writing by name: its words joined and folded by the path fold, a
-name that would begin with a digit or a mark led by `pkg`
+the name its import ends in. The root's may differ, since its path may end in a major version or in
+what is no identifier ([options](overview.md#options)), and a `packageName` that is a units name
+above or no identifier is an options error, a path's last element standing for it where it is not
+given. An import path takes ASCII letters, digits and `-._~+` alone: with Go 1.27.3, a root
+importing a unit `straße` failed (`malformed import path "example.com/sdk/straße": invalid char
+'ß'`). So a unit's name is rendered as a declaration's file is ([above](#file-names)), with one step
+between folding and writing by name: its words joined and folded by the path fold, a name that would
+begin with a digit or a mark led by `pkg`
 ([naming](../../refine/naming.md#a-name-too-long-for-a-path-is-shortened)), and then each character
 outside `a`–`z` and `0`–`9` written as `u` and its hex code point, so a group `2fa` is the package
 `pkg2fa` and one of U+0301 and `x` is `pkgu0301x`. A group `Straße` is the package `strasse`, `日本`
 the package `u65e5u672c`, and both built where `straße` did not; on the golden spec, whose groups'
-names are
-ASCII, the rule renders each as its words joined in lowercase. A package clause that kept the name
-and a directory that escaped it, `package straße` in `strasse`, would have each caller write a name
-its import does not show. The units' scope compares the names so rendered, so `Straße` and `Strasse`
-collide there as `Webhooks` and `webhooks` do ([output units](../../refine/output-units.md)). A
-package name is the one Go identifier written into a path, so it is the one held to the length cap
+names are ASCII, the rule renders each as its words joined in lowercase. A package clause that kept
+the name and a directory that escaped it, `package straße` in `strasse`, would have each caller
+write a name its import does not show. The units' scope compares the names so rendered, so `Straße`
+and `Strasse` collide there as `Webhooks` and `webhooks` do ([output
+units](../../refine/output-units.md)). A package name is the one Go identifier written into a path,
+so it is the one held to the length cap
 ([naming](../../refine/naming.md#a-name-too-long-for-a-path-is-shortened)), and one past it is
 shortened as a file's name is ([above](#file-names)).
 
 A name the options give, the root's module path or a partition's unit, never yields, so one that
-`golang.org/x/mod/module.CheckPath` refuses, or whose last element is a units name above, is an
-options error, a device name or a character past ASCII in any element among them, and so is a path
-whose first element holds no dot, `corp/sdk` (`missing dot in first path element`), which names no
-module the `go` command can fetch, though `CheckImportPath` takes it. T-19 and T-54 hold this
-section.
+`golang.org/x/mod/module.CheckPath` refuses is an options error, a device name or a character past
+ASCII in any element among them, as is a partition's unit that is a units name above and a root
+whose path ends in `internal`, `vendor` or `testdata`. Any other last element of the root's path is
+the package name's to answer for: `example.com/acme/go` with a `packageName` of `acme` built and was
+imported, as `type`, `main` and `error` did (Go 1.27.5). A path whose first element holds no dot is
+an options error too, `corp/sdk` (`missing dot in first path element`), which names no module the
+`go` command can fetch, though `CheckImportPath` takes it. T-19 and T-54 hold this section.
 
 ## The escape
 

@@ -24,7 +24,17 @@ written the tree the rule exists to prevent.
 - **No re-rendering.** Rendered output is never parsed as a template again, so a value from the
   document that looks like template syntax comes out verbatim. The printer escapes a value for what
   it writes into, since a target's own syntax re-reads text as a template does: a Kotlin `$` in a
-  string would interpolate, and a `*/` in a description would end a KDoc comment.
+  string would interpolate, a `*/` in a description would end a KDoc comment, and a `/*`, as a
+  description of paths may hold, would open one inside it that nothing closes, since Kotlin's
+  comments nest. Kotlin writes the two `&#42;/` and `/&#42;`, which a KDoc renders as the document
+  has them, and TypeScript the first as `*\/` and an `@` after white space as `\@`, since JSDoc
+  opens a tag at one there, within a line too, and at no other, a code span's `user@example.com`
+  among them: from 5.4.5 on, 10 of the golden spec's descriptions and summaries, some 28,000
+  distinct texts, lost what followed one, `(e.g., @cf/google/…` among them (spec @490dda2e).
+  Markdown undoes neither escape in a code span or block, so the printer writes one holding such a
+  character as HTML, `<code>` or `<pre>`, each character Markdown or HTML would read there an
+  entity: the golden spec has a `/*` in such a span where it gives the URIs an application allows,
+  and an `@` in another.
 - **Hermetic functions.** A template function reads its arguments and nothing else: no environment,
   clock, network or filesystem. The function map is a literal list, and the lint refuses `call`,
   which would run any function a value held.
@@ -119,10 +129,10 @@ written the tree the rule exists to prevent.
   the word grammar either, so a name holding one changes its words with the release whatever the
   fold reads. T-52 holds it.
 - **A segment every file system writes.** Each segment of an artifact's path, a snapshot label's
-  directory among them, is one `pathfold.ValidateSegment` admits. It is not empty, is valid UTF-8, which
-  APFS refuses a name without, and is at most 255 bytes, the least any file system takes: ext4
-  documents 255 bytes, and APFS, as NTFS documents, 255 UTF-16 units, which on macOS 26.5.2 took
-  255 `日`, 765 bytes, and refused 256 `a`. No segment is a Windows device name up to its first dot,
+  directory among them, is one `pathfold.ValidateSegment` admits. It is not empty, is valid UTF-8,
+  which APFS refuses a name without, and is at most 255 bytes, the least any file system takes: ext4
+  documents 255 bytes, and APFS, as NTFS documents, 255 UTF-16 units, which on macOS 26.5.2 took 255
+  `日`, 765 bytes, and refused 256 `a`. No segment is a Windows device name up to its first dot,
   trailing spaces dropped, in any letter case: `con`, `prn`, `aux`, `nul`, `conin$`, `conout$`, or
   `com` or `lpt` followed by a digit or by `¹`, `²` or `³`, which covers what Windows documents and
   what Go refuses, so `aux.v1.go` and `nul .txt` are each one. `go build` builds a module holding
@@ -146,7 +156,9 @@ written the tree the rule exists to prevent.
   `engine/snapshot-label-invalid` ([contract
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce),
   [naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened),
-  [Go](../targets/go/naming.md#file-names), [Kotlin](../targets/kotlin/naming.md#reserved-names),
+  [Go](../targets/go/naming.md#file-names),
+  [TypeScript](../targets/typescript/naming.md#files-and-entries),
+  [Kotlin](../targets/kotlin/naming.md#reserved-names),
   [docs](../docs-and-mock.md#routes-and-links)). A file's own name is held to the same 255 bytes as
   a directory's, since the temporary file it is written through takes nothing from its name (above).
   T-25 holds it.
@@ -156,8 +168,9 @@ written the tree the rule exists to prevent.
   timestamp, a VCS stamp, an absolute path — so a build's flags change no byte. What a build can
   change is `go/format`, which is compiled into Morphic and which a Go release may revise, so moving
   the toolchain a release is built with is a change to the output, which T-6's goldens show.
-  Kotlin's formatter runs outside `Generate`, and its printer lays out what it checks ([Kotlin
-  formatting](../targets/kotlin/overview.md#formatting)).
+  Kotlin's formatter and TypeScript's run outside `Generate`, and each target's printer lays out
+  what its formatter checks ([Kotlin](../targets/kotlin/overview.md#formatting),
+  [TypeScript](../targets/typescript/overview.md#formatting)).
 - **Nothing written, something said.** A target that returns no artifact reports why, as an error
   diagnostic where an error prevented emission (such as a formatter failure above) or as a warning
   `emitters/<target>/no-artifacts` naming the cause, such as a `Scope` that matches nothing or a

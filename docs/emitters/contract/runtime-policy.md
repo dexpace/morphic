@@ -64,10 +64,11 @@ type Redirects struct {
 
 type Timeout struct {
     Request       Duration   // one attempt, the redirects it follows included, from its first
-                             // send to the end of the last response's headers and of a body the
-                             // runtime buffers; default 60s; 1ms to 60m
-    Idle          Duration   // the wait for the next bytes of a body the runtime does not buffer,
-                             // read or written (below); default 5m; 1ms to 60m
+                             // send, or the end of a source it uploads, to the end of the last
+                             // response's headers and of a body the runtime buffers; default
+                             // 60s; 1ms to 60m
+    Idle          Duration   // the wait for a byte to move, either way, where Request does not
+                             // count (below); default 5m; 1ms to 60m
     RequestEnvVar string     // an environment variable whose value, a Duration in Request's
                              // range, replaces Request when the client is built; "" (default)
                              // names none
@@ -195,15 +196,16 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   @bc6fad24, morphic @fa253fe19).
 - **What a call can cost** follows from the members, each of which a server's responses push
   against: at most `MaxAttempts` attempts, each following at most `Redirects.Max` redirects and
-  bounded with them by `Timeout.Request`, with no wait between attempts past the longer `Max`, a
-  failure's body read no further than `Errors.MaxBody`, and a body handed over unread waiting no
-  longer than `Timeout.Idle` for its next bytes. A walk fetches at most `Pagination.MaxPages` pages
-  and a poller polls at most `Polling.MaxPolls` times, each a call so bounded. Every one has an
-  upper bound of its own, so no configuration removes a limit by writing a large one. A success body
-  the method decodes has no bound in bytes: it becomes the value the call returns, so what it holds
-  is the caller's answer, which a bound below it would refuse, while `Timeout.Request` bounds its
-  time and `Nesting` its depth and its count of values. No document states any of these limits, so
-  each default is a choice, measured on no input.
+  bounded with them by `Timeout.Request`, which the time an upload's source takes is not counted in,
+  with no wait between attempts past the longer `Max`, a failure's body read no further than
+  `Errors.MaxBody`, and a body handed over unread waiting no longer than `Timeout.Idle` for its next
+  bytes. A walk fetches at most `Pagination.MaxPages` pages and a poller polls at most
+  `Polling.MaxPolls` times, each a call so bounded. Every one has an upper bound of its own, so no
+  configuration removes a limit by writing a large one. A success body the method decodes has no
+  bound in bytes: it becomes the value the call returns, so what it holds is the caller's answer,
+  which a bound below it would refuse, while `Timeout.Request` bounds its time and `Nesting` its
+  depth and its count of values. No document states any of these limits, so each default is a
+  choice, measured on no input.
 - **A redirect** is followed where following it keeps what the request asks, as RFC 9110 §15.4
   allows: 307 and 308 send the method and body again, 303 sends a `GET`, or a `HEAD` for a `HEAD`,
   and 301 and 302 send the request again as it was. A 301 or 302 to a `POST` is returned as the
@@ -212,19 +214,21 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   a body the runtime cannot replay, one from `https` to `http`, which would send the request in the
   clear, and a 3xx the operation declares, which the document says its caller gets. A redirect to
   another origin never carries the client's credentials, which no setting changes, since a server
-  cannot vouch for one it is not.
+  cannot vouch for one it is not. A browser hides where a redirect leads, so there the call fails as
+  a transport's does ([TypeScript](../targets/typescript/operations.md#redirects)).
 - **A URL a response supplies**, a redirect's `Location`, a link to the next page or a place to
   poll, is requested as the target's URL library resolves it against the URL of the request it
   answered, less that URL's user, password, query and fragment. The next request is built from the
-  resolved URL and from nothing else of the response's text. Its origin is the scheme, host and port
-  the library holds for it, hosts compared with ASCII letter case folded and ports as numbers, one
-  left out being the scheme's, 80 or 443. Where that is the origin of the request the operation's
-  bindings built, the next request carries a base URL's user and password and what the auth step
-  writes, as that one did ([auth](../operations/auth.md#where-a-credential-can-be-read)); to any
-  other origin it carries neither. A URL the library does not resolve, one that is not `http` or
-  `https`, and one holding a user or a password, which RFC 9110 §4.2.4 deprecates and only the
-  response can have written, is not followed: the redirect is returned as the response, or fails as
-  a transport's failure does where the library refuses it before the runtime reads it
+  resolved URL and from nothing else of the response's text, whose bytes past ASCII are read as
+  UTF-8 where they are valid. Its origin is the scheme, host and port the library holds for it,
+  hosts compared with ASCII letter case folded and ports as numbers, one left out being the
+  scheme's, 80 or 443. Where that is the origin of the request the operation's bindings built, the
+  next request carries a base URL's user and password and what the auth step writes, as that one did
+  ([auth](../operations/auth.md#where-a-credential-can-be-read)); to any other origin it carries
+  neither. A URL the library does not resolve, one that is not `http` or `https`, and one holding a
+  user or a password, which RFC 9110 §4.2.4 deprecates and only the response can have written, is
+  not followed: the redirect is returned as the response, or fails as a transport's failure does
+  where the library refuses it before the runtime reads it
   ([Go](../targets/go/emit.md#runtime-templates)), and the link or the place fails the walk or the
   wait. A grammar of the runtime's own deciding which URL is followed was written first, and no
   grammar reads a text as two libraries do: it followed no host holding `_`, and it read `
@@ -237,17 +241,13 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   references under three requests, one with a user and one with a variable in its host: no
   credential, user, password or query of the first request arrived at another origin, a reference
   with leading whitespace, `//host`, a megabyte of path and a port written `:0443` among them, and
-  the two libraries resolved 34 of the 119 apart. T-65 holds it.
+  the two libraries resolved 34 of the 119 apart. T-37 and T-65 hold it.
 
 What a response may hold that the document does not list is not runtime policy, because it changes a
 type or a decoder rather than the boilerplate around them, and docs and mocks have to agree with it.
-A union keeps an unknown variant and an enum an unknown value under `plan.Policy`, and a `oneOf` two
-variants admit decodes as `plan.Policy` says ([plan policy](../plan/policy.md)). Unknown members
-follow each model's `AdditionalPropertiesMode`, a declared fact, so no setting widens a model the spec closes or
-closes one it leaves open. An enum and a union differ because an OpenAPI `enum`, `oneOf` or `anyOf`
-can only be closed, so their `Closed` records no choice, where `additionalProperties: false` is one
-its author writes ([unions](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know),
-[enums](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)).
+A union keeps an unknown variant, an enum an unknown value and a decoder reads past an unknown
+member under `plan.Policy`, and a `oneOf` two variants admit decodes as `plan.Policy` says ([plan
+policy](../plan/policy.md)).
 
 ## Delivery
 
@@ -384,6 +384,8 @@ apply](#a-setting-that-cannot-apply)).
   chose. Of an `AgentEnvVars` variable only whether it is set is read: its value is never sent, since an
   environment holds credentials. The products follow the application's in the byte order of their
   variables' names, so the header reads no order of the list.
+- A `User-Agent` header parameter a document declares is sent as its caller gave it, in place of the
+  template's.
 - `UserAgent.Template` is printable ASCII in which `{sdk}` and `{target}` are the placeholders, each
   written any number of times or not at all, so `acme/1.4` is a template. Any other `{` or `}` is
   invalid, there being no escape for one. There is no placeholder for the SDK's version, which is
@@ -402,14 +404,18 @@ apply](#a-setting-that-cannot-apply)).
   given a key reports it as a setting it cannot apply ([below](#a-setting-that-cannot-apply)),
   rather than read none in silence.
 - `Timeout.Idle` bounds what `Request` leaves: a body the runtime hands its caller unread, a
-  stream's frames or a file's bytes ([streaming](../operations/streaming.md)), and a stream the
-  caller writes. A read that gets no byte for `Idle`, or a write of which the transport takes none,
-  fails with a timeout. The count starts again with each byte moved, not each frame, so a server's
-  keep-alive, the comment line of an event stream among them, holds a quiet stream open and a peer
-  that has stopped sending ends it. While its caller writes a stream `Request` does not run: it
-  counts from the stream's close to the response's headers. Each target times both itself and sets
-  no timeout of its HTTP library, whose own would end a stream with its request and whose messages
-  quote the request ([Go](../targets/go/operations.md#streaming),
+  stream's frames or a file's bytes ([streaming](../operations/streaming.md)), and an upload from a
+  source the caller gives, a file's, a file part's or a stream's. **Where the runtime waits and no
+  byte of the exchange moves for `Idle`, of its request or of its response, the call fails with a
+  timeout**, whichever side is quiet: a source that gives nothing, a server that takes or sends
+  nothing, a connection not made. Each byte starts the count again, and not each frame, so a
+  server's keep-alive, the comment line of an event stream among them, holds a quiet stream open.
+  `Request` counts from the source's end, so an upload may outlast it. A body the runtime holds,
+  bytes and a `Blob` among them, is sent within `Request`, which a caller sending a large one
+  raises. Each target times both itself and sets no timeout of its HTTP library on a request or a
+  read, whose own would end a stream with its request and whose messages quote the request
+  ([Go](../targets/go/operations.md#streaming),
+  [TypeScript](../targets/typescript/operations.md#streaming),
   [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
   send nothing, so the default is a choice, and 60m is the longest such stretch a configuration
   admits.
@@ -434,17 +440,19 @@ and the waits, `Retry.MaxAttempts`, `Retry.Backoff`, `Retry.Throttled`, `Redirec
 `Timeout.Request`, `Timeout.Idle`, `Errors.MaxBody`, `Pagination.AutoPageDelay`,
 `Pagination.MaxPages`, `Polling.Backoff` and `Polling.MaxPolls`, each a client option
 ([Go](../targets/go/operations.md#the-client),
+[TypeScript](../targets/typescript/operations.md#the-client),
 [Kotlin](../targets/kotlin/operations.md#the-client)). One set on a client replaces the resolved
-value for every operation, an operation's own and `Timeout.RequestEnvVar`'s included, as the highest layer
-does ([layers](#layers-and-operations)), since a caller who bounds a walk means every walk; a call
-takes its own through a client derived for it, which sends through its parent's transport unless it
-is given one. A value outside its leaf's range refuses the client, naming the option, and so does a
-duration that is no whole number of milliseconds, which the record cannot hold and rounding would
-change, 400µs to the `0ms` that bounds nothing. A backoff is set whole, its ratios in the record's
-thousandths, since a floating-point number does not say whether it was written with three fraction
-digits. The other members state what the API means or what the SDK declares, which statuses say a
-server did not act, which operations may send again, the error classes, the headers it names and sends, the
-key it generates, so they are fixed when the SDK is generated. T-37 holds it.
+value for every operation, an operation's own and `Timeout.RequestEnvVar`'s included, as the highest
+layer does ([layers](#layers-and-operations)), since a caller who bounds a walk means every walk; a
+call takes its own through a client derived for it, which sends through its parent's transport
+unless it is given one. A value outside its leaf's range refuses the client, naming the option, and
+so does a duration that is no whole number of milliseconds, which the record cannot hold and
+rounding would change, 400µs to the `0ms` that bounds nothing. A backoff is set whole, its ratios in
+the record's thousandths, since a floating-point number does not say whether it was written with
+three fraction digits. The other members state what the API means or what the SDK declares, which
+statuses say a server did not act, which operations may send again, the error classes, the headers
+it names and sends, the key it generates, so they are fixed when the SDK is generated. T-37 holds
+it.
 
 A documentation link per failure, which the vocabulary this began from carries, is left out: no rule
 reads one, and a failure's page is the docs emitter's to link ([docs and
@@ -458,9 +466,11 @@ context.Context, e runtime.Event) context.Context)` and the Kotlin builder's `ho
 -> context }`, a `(CoroutineContext, Event) -> CoroutineContext`. Each is handed the context the
 call runs in, the caller's for its first event and for each later one what the hook returned for the
 one before, and returns the context the call goes on in, a Go hook's nil being the one it was
-handed; an attempt's request is sent in what its `attempt` event returned. So a tracer starts the
-call's span under the caller's at the first `attempt`, and a `Transport` wrapper finds it in the
-request's context and writes the header that propagates it
+handed; an attempt's request is sent in what its `attempt` event returned. A hook that throws or
+rejects, in TypeScript and Kotlin, leaves the context as it was and decides nothing of the call, so
+a `POST` the server answered is not a failure because a log line could not be written. So a tracer
+starts the call's span under the caller's at the first `attempt`, and a `Transport` wrapper finds it
+in the request's context and writes the header that propagates it
 ([auth](../operations/auth.md#where-a-credential-can-be-read)). Measured with Go 1.27.3, and with
 Kotlin 2.4.0 over Ktor 3.2.3 in a `suspend` call: each of two overlapping calls sent a header naming
 its own call's span under its caller's, and a call sent again sent it on both attempts. A hook
@@ -468,11 +478,12 @@ handed the caller's context alone was measured first and fails: the span it keep
 of the wrapper's reach, which propagates the caller's span, so the server's span is a sibling of the
 call's; and a Kotlin hook that does not suspend cannot read `coroutineContext`, so it is handed one.
 Whatever a hook returns, the call ends when its caller's context does: Go cancels the request with
-the caller's, and Kotlin drops the `Job` of what the hook returns. The runtime calls the hook where
-the step happens and waits for it, and a hook changes nothing of the request but the context it goes
-in. `Call` pairs a call's events where calls overlap: the count is that of the client its caller
-built, which its sub-clients and every client derived from it share
+the caller's, and Kotlin drops the dispatcher and the `Job` of what the hook returns. The runtime
+calls the hook where the step happens and waits for it, and a hook changes nothing of the request
+but the context it goes in. `Call` pairs a call's events where calls overlap: the count is that of
+the client its caller built, which its sub-clients and every client derived from it share
 ([Go](../targets/go/operations.md#the-client),
+[TypeScript](../targets/typescript/operations.md#the-client),
 [Kotlin](../targets/kotlin/operations.md#the-client)), so no two of their calls draw one number, and
 clients built apart count apart. What a hook is handed is the same on each target:
 
@@ -493,8 +504,9 @@ type Event struct {          // the runtime's: one step of one call
                              // the target names a type; "" = nothing did
 }
 
-type FailureClass string     // "status" | "transport" | "timeout" | "canceled" | "decode" |
-                             // "refused"
+type FailureClass string     // "status" | "transport", an Authenticator's failure among them |
+                             // "timeout", a bound of the runtime's | "canceled", by the caller
+                             // or its own deadline | "decode" | "refused", by the runtime
 ```
 
 `attempt` precedes each send, `response` follows a response's status and headers, `wait` precedes
@@ -502,8 +514,9 @@ the wait before another attempt, `redirect` precedes a redirect's following and 
 leads, and `end` reports what the call returned. A page of a pager, a poll of a poller and the
 opening of a stream are each a call; a stream's elements draw no event. An `end` names the class of
 its cause and never its text: `Cause` is `*net.OpError` or `java.net.ConnectException` under a
-`transport` failure and the decoder's error type under a `decode`, so a metric tells a refused
-connection from a reset one, and a type's name is the program's text, never the request's.
+`transport` failure and the decoder's error type under a `decode`, so a metric tells a transport's
+failure from a decoder's, and on the JVM a refused connection from a reset one, and a type's name is
+the program's text, never the request's.
 
 **An event holds no value it would have to hide.** It has no member for a header, a body, a request,
 a response or an error value, so nothing printing, encoding or copying one can show a credential:
@@ -615,26 +628,40 @@ something the field does not hold. The engine resolves the layers once for each 
 brings its own top layer, and reports a diagnostic the embedded and project layers alone draw once
 for the run, as the plan's are reported.
 
+## HTTP library differences
+
+The rules here and in the documents under `operations/` bind every target, and [T-26, T-37, T-47 and
+T-65](../testing/mandatory-tests.md) hold them against the library each target sends through. A
+target's document says where that library, left alone, breaks one, and a form that kept it when it
+was tried, at the version named. **The rule binds a builder, and the form does not**: another that
+passes the tests is as good, and one that misses a case they hold is corrected there.
+
 ## How deep a value nests
 
 `Nesting.MaxDepth` is the depth to which every target reads a JSON text, a response's body, an
 error's and a stream's frame, and writes a request's
-([models](../refine/models.md#how-deep-a-value-nests)). Its default is what each first target was
-shown to decode, encode, print, hash and compare on a small stack of its platform: a goroutine's,
-which grows, 256 KB on the JVM, on Kotlin/Native the 512 KB an Apple platform gives a thread, the
-runtime moving to a stack it sizes where a value needs more than the thread has left, and on JS and
-Wasm node's own ([Go](../targets/go/models.md#nesting),
-[Kotlin](../targets/kotlin/models.md#nesting)). The range ends at 10,000, which json/v2 fixes.
-`Nesting.MaxValues` is how many values one such text may hold, which bounds the work a value holding
-one child many times can ask for; its default refuses no text under 32 MB, a value and its separator
-taking two bytes at least, and its range ends where a Kotlin `Int` does. An operation's two values
-bound its own request and responses, and what belongs to no operation, a value printed, hashed or
-compared, is bounded by the largest of each any operation resolves to.
+([models](../refine/models.md#how-deep-a-value-nests)). Its default is what each target was shown to
+decode and encode from a small stack of its platform, and to print, hash and compare on it: a
+goroutine's, which grows, 256 KB on the JVM, where the runtime decodes and encodes on threads of its
+own, and 512 KB there to print a model of 200 members or a union of unions
+([Kotlin](../targets/kotlin/models.md#nesting)), on Kotlin/Native the 512 KB an Apple platform gives
+a thread, the runtime moving to a stack it sizes where a value needs more than the thread has left,
+and on JS and Wasm node's own ([Go](../targets/go/models.md#nesting),
+[TypeScript](../targets/typescript/models.md#nesting),
+[Kotlin](../targets/kotlin/models.md#nesting),
+[Multiplatform](../targets/kotlin/multiplatform.md#nesting)). The range ends at 10,000, which
+json/v2 fixes. `Nesting.MaxValues` is how many values one such text may hold, which bounds the work
+a value holding one child many times can ask for; its default refuses no text under 32 MB, a value
+and its separator taking two bytes at least, and its range ends where a Kotlin `Int` does. An
+operation's two values bound its own request and responses, and what belongs to no operation, a
+value printed, hashed or compared, is bounded by the largest of each any operation resolves to.
 
 A target reports a value it cannot hold to as [a setting that cannot
 apply](#a-setting-that-cannot-apply) and generates no reader for another depth in its place. Go and
-Kotlin/JVM hold to every value of the range. Kotlin Multiplatform holds to none above 64:
-Kotlin/Native ends the process on a stack overflow, and Kotlin/Wasm the program, with nothing to
+Kotlin/JVM hold to every value of the range, and TypeScript to none above 2,000, where JavaScript's
+own reader and writer overflow not far past it
+([TypeScript](../targets/typescript/models.md#nesting)). Kotlin Multiplatform holds to none above
+64: Kotlin/Native ends the process on a stack overflow, and Kotlin/Wasm the program, with nothing to
 catch, so a depth is honored there only where a stack was shown to take it. T-63 holds it.
 
 ## Precedence — declared IR facts win (hard rule)
@@ -651,8 +678,9 @@ that status as retryable, at a document-wide setting and at an operation's
 
 A setting the plan or a target cannot honor is reported, never dropped and never quietly replaced by
 a stricter behavior: a `Redirects.Max` a target's transport cannot bound, a per-operation `Timeout`
-on a runtime that keeps one per client, a `Timeout.RequestEnvVar` or a `UserAgent.AgentEnvVars` on a platform with
-no environment, as a browser is, a `UserAgent.Template` where the platform fixes the header, a
-`RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request types, or an error class whose name the
-target's runtime declares already. The report is a coded diagnostic of the target's, naming the
-setting and the operation, and the engine decides whether it is fatal (INV5).
+on a runtime that keeps one per client, a `Timeout.RequestEnvVar` or a `UserAgent.AgentEnvVars` on a
+target no platform of which has an environment, a `UserAgent.Template` where the platform fixes the
+header, a `RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request
+types, or an error class whose name the target's runtime declares already. The report is a coded
+diagnostic of the target's, naming the setting and the operation, and the engine decides whether it
+is fatal (INV5).

@@ -177,10 +177,9 @@ a table changed in place fails a test rather than reaching existing SDKs.
 ## What a target's options hold
 
 Per-target heuristics live here too, beside the target's other choices, rather than in the plan: the
-parameter-passing shape ([request shaping](../refine/requests.md)), the type-table rows that give an
-unbounded number a width ([type table](type-table.md)), and the naming tables
-([naming](../refine/naming.md)) — the acronyms, the character names that give words to a name with
-none, the leading words an identifier takes that would begin with what its role cannot, and the
+type-table rows that give an unbounded number a width ([type table](type-table.md)), and the naming
+tables ([naming](../refine/naming.md)) — the acronyms, the character names that give words to a name
+with none, the leading words an identifier takes that would begin with what its role cannot, and the
 length cap on a name a path holds. Which characters an identifier cannot hold is a table of the
 options version as well, but one the target's toolchain fixes, so no configuration replaces it, and
 so are the letter case and the character categories casing reads, a named Unicode version's and
@@ -189,3 +188,24 @@ is `pathfold`'s and reads the building release's tables, which fold every assign
 ([emit rules](../emit/rules.md)). The target-AST nodes a default shapes carry `Inferred` provenance
 ([target AST](../refine/target-ast.md)), as INV6 requires. How a failure reaches its caller is a
 setting here as well ([failures](../operations/errors.md#how-a-failure-reaches-its-caller)).
+
+## Common SDK target options
+
+Each SDK target decodes these beside its own, under one key and one meaning, so an owner of three
+SDKs writes a choice alike in each. A target's own are in its overview
+([Go](../targets/go/overview.md#options), [TypeScript](../targets/typescript/overview.md#options),
+[Kotlin](../targets/kotlin/overview.md#options)).
+
+| Key | Holds | Default |
+|---|---|---|
+| `version` | the options version ([above](#target-options)) | required |
+| `splitByGroup` | whether each top-level group is a unit ([output units](../refine/output-units.md)) | `false` |
+| `partition` | a source document's path to the unit its types go to ([output units](../refine/output-units.md)) | none |
+| `types` | the user's rows of the [type table](type-table.md) | none |
+| `acronyms` | a word to its spelling, over the version's own ([naming](../refine/naming.md)) | the version's |
+| `characterNames` | a character to the words that name it, over the version's own ([naming](../refine/naming.md)) | the version's |
+| `leadingWords` | a role to the word a name takes that could not begin an identifier of it ([naming](../refine/naming.md)) | the version's |
+| `nameLengthLimit` | the bytes a name a path holds may take ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)) | the version's |
+
+The parameter-passing shape ([request shaping](../refine/requests.md)) is a target's choice as well
+and has no key: each target builds one, and a key comes with a second.

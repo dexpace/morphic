@@ -120,17 +120,29 @@ type Check struct {
 }
 ```
 
-- **The tree as it landed.** The check builds what the user builds: the generation merged with
-  their regions, their own files and the files written once ([write /
-  integrate](write-integrate.md)), where it lies, since an SDK written into a live repository can
-  be a package of a module, or a project of a Gradle build, that only resolves there. Building the
-  bare generation in a directory of its own would pass an SDK a kept region breaks and fail one
-  whose build is its parent's, and a copy of the merged tree resolves no better than the bare one.
-  So a failing check does not undo the write: whatever its finding's severity, the files stay for
-  their owner to read. It runs whenever a run that has not failed asks for it, in the root of each
-  target whose changeset drew no error, one whose changeset held nothing to write among them, since
-  the tree holds its owner's edits too. A root whose changeset drew an error was not written,
-  whatever let the run go on ([write /
+- **A formatter is no check of these.** A target whose printer lays out code by another tool's rules
+  holds its goldens to that tool in the gate
+  ([TypeScript](targets/typescript/overview.md#formatting),
+  [Kotlin](targets/kotlin/overview.md#formatting)). Declared here, it would fail a file its owner
+  edited.
+- **What a generation adds.** `Capabilities` is constant for a target, and some checks are not:
+  which modules a type table's rows in use name, and what fetching them takes, is known once a
+  generation reads its configuration and the document. So `Output.BuildChecks` carries those, a
+  module as a `Toolchain` whose `Probe` asks for its version, and the engine probes both lists and
+  runs the generation's checks ahead of the target's. Every check, the target's too, needs each
+  toolchain the generation adds, since a build without a module a row names fails for the owner's
+  file and not for the output. A generation that needs none leaves it empty
+  ([Go](targets/go/overview.md#the-files-and-the-build-check)).
+- **The tree as it landed.** The check builds what the user builds: the generation merged with their
+  regions, their own files and the files written once ([write / integrate](write-integrate.md)),
+  where it lies, since an SDK written into a live repository can be a package of a module, or a
+  project of a Gradle build, that only resolves there. Building the bare generation in a directory
+  of its own would pass an SDK a kept region breaks and fail one whose build is its parent's, and a
+  copy of the merged tree resolves no better than the bare one. So a failing check does not undo the
+  write: whatever its finding's severity, the files stay for their owner to read. It runs whenever a
+  run that has not failed asks for it, in the root of each target whose changeset drew no error, one
+  whose changeset held nothing to write among them, since the tree holds its owner's edits too. A
+  root whose changeset drew an error was not written, whatever let the run go on ([write /
   integrate](write-integrate.md#every-write-is-planned-before-the-verdict)), and is not built: it
   does not hold this generation.
 - **Asked for, never the default.** The check starts the target's toolchain on code generated from
@@ -145,13 +157,15 @@ type Check struct {
   is not read, a compiler's warnings among it. Checks run in order and the first to fail ends its
   target's, so one compile error is not reported by the build, the lint and the tests in turn.
 - **A check that could not run is not one that passed.** A probe's `Version` is an RE2 pattern over
-  what the probe prints on either stream, its first group compared with `Minimum` and `Maximum`
-  part by part as dotted numbers, a bound with fewer parts admitting any value of the rest. A
-  toolchain missing or outside its range is reported with its install guidance as a warning
-  `emitters/<target>/check-skipped`, and every check needing it is skipped and named there. A
-  `Setup` check that fails, as resolving dependencies does with no network, is reported under the
-  same code, and the checks after it are skipped: what it could not fetch says nothing of the
-  output.
+  what the probe prints on either stream, its first group compared with `Minimum` and `Maximum` part
+  by part as dotted numbers, a leading `v` aside and a bound with fewer parts admitting any value of
+  the rest, and then, where the numbers agree, by what follows a hyphen as Semantic Versioning
+  orders pre-releases, which orders Go's pseudo-versions too, a `+` and what follows it aside, as in
+  `v4.0.0+incompatible`. A toolchain missing or outside its range is reported with its install
+  guidance as a warning `emitters/<target>/check-skipped`, and every check needing it is skipped and
+  named there. A `Setup` check that fails, as resolving dependencies does with no network, is
+  reported under the same code, and the checks after it are skipped: what it could not fetch says
+  nothing of the output.
 - **A failure maps to its entity.** A target declaring checks implements `CheckOutputParser` ([the
   contract](contract/emitter.md)), a pure function from what a failed check printed to its messages,
   since one build prints its compiler's lines and its build tool's and only the target knows either

@@ -106,22 +106,24 @@ in a second channel. The first rule that applies decides:
    list of them, hold none (spec @bc6fad24, morphic @fa253fe19).
 3. **`stream`** — the chosen content streams ([streams](streams.md)): frames are read one at a
    time, as `Stream` describes ([streaming](../operations/streaming.md)).
-4. **`value`** — otherwise: the chosen content's codec decodes the body, and its reader gets
-   `Type`, whatever its kind — a model, a list, a map, a union, an enum, a scalar, `any`. A
-   paginated operation's `Return.Type` is one page, from which `Page` takes the items. A
-   `text/plain` content whose type is no leaf has no text to decode, so its `Type` is `string`, the
-   body as it arrived, and `Text.Content` is set ([values as
-   text](../refine/text.md#a-value-no-style-arranges)).
+4. **`value`** — otherwise: the chosen content's codec decodes the body, and its reader gets `Type`,
+   whatever its kind — a model, a list, a map, a union, an enum, a scalar, `any`. A paginated
+   operation's `Type` is one page, read as it would be were `Page` nil. A `text/plain` content whose
+   type is no leaf has no text to decode, so its `Type` is `string`, the body as it arrived, and
+   `Text.Content` is set ([values as text](../refine/text.md#a-value-no-style-arranges)).
 
 `Type` is the chosen content's type, lowered through `plan.Type.Alias` as any reference is ([the
 plan](overview.md), [decorators](../refine/decorators.md)), so an anonymous `allOf` decorator around
 a model returns the model. Its `Nullable` is the content's, and a nullable return takes the target's
-nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
-An envelope, which `plan.Policy` may name ([plan policy](policy.md#envelopes)), gives the reader a
-value found inside the content instead, as [envelopes](#envelopes) says. Which codec reads a
-media type is the target's, and a media type it has none for is a coded degrade of that target's
-that reads the body as `raw`. Every body of every document takes one of the four, since the rules
-end in a default; [Return shapes](../operations/returns.md) traces each through the first targets.
+nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)). An
+envelope, which `plan.Policy` may name ([plan policy](policy.md#envelopes)), gives the reader a
+value found inside the content instead, as [envelopes](#envelopes) says. Which codec reads a media
+type is the target's: each first target reads JSON, `+json` types among it, a `text/plain` whose
+type is a leaf [as a text](../refine/text.md#reading-a-text), and any other `text/*` whose type is a
+string as that string, as a `text/csv` is, and a media type it has no codec for is a degrade that
+reads the body as `raw`, `emitters/<target>/unsupported-media-type`. Every body of every document
+takes one of the four, since the rules end in a default; [Return shapes](../operations/returns.md)
+traces each through the first targets.
 
 ## Envelopes
 
@@ -139,12 +141,13 @@ read as follows:
   golden spec, 1,418 of the 2,665 enveloped bodies leave `result` optional or nullable, deletions
   among them, and an overlay that requires it is how a caller says the API always sends it. The rest
   of the envelope stays reachable through the response ([return shapes](../operations/returns.md)).
-- **A page or a monitor, whole.** The paths the IR states into a body start at the whole body, so
-  a paginated operation's page is read whole, as any page is: `Value` is nil, `Type` stays the page,
-  and its items are where `Page.ItemPath` says. A poller likewise reads each body whole, its poll's
-  as `LRO.PollType`, and finds the result where its `LongRunningPlan` says. Either still reads the flag. So
-  an envelope records no page information: a pager's own paths reach it in the whole page, and on
-  OpenAPI the compiler's pagination policy reads them off the names a page uses
+- **A page a pager walks, or a monitor, whole.** The paths the IR states into a body start at the
+  whole body, so a pager reads each page as `Envelope.Body`, or as `Type` where there is no
+  envelope, and finds its items where `Page.ItemPath` says. The operation's own method unwraps the
+  envelope as any other's does. A poller likewise reads each body whole, its poll's as
+  `LRO.PollType`, and finds the result where its `LongRunningPlan` says. Either still reads the
+  flag. So an envelope records no page information: a pager's own paths reach it in the whole page,
+  and on OpenAPI the compiler's pagination policy reads them off the names a page uses
   ([`pagination-policy`](../../compilers/openapi.md#pagination-policy)).
 - **A failure in-band.** Where `Flag` is set, the decoder reads that member before decoding the
   body, as a discriminator's tag is read ([unions](../refine/unions.md#discriminators)), and

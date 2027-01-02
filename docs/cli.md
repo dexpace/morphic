@@ -51,7 +51,7 @@ under because of an error, whose effective severity is below the threshold so th
 skipped, and its line says so in place of counts that would read as a root already up to date:
 
 ```
-ts: skipped (error reported), output root unchanged, under "/srv/acme/sdk/ts"
+typescript: skipped (error reported), output root unchanged, under "/srv/acme/sdk/typescript"
 ```
 
 The JSON report is the one thing `--diagnostics-format json` writes to stderr, so it gets no summary
@@ -302,7 +302,7 @@ root it stopped in and, in key order, the targets it did not reach, the first te
 rest counted:
 
 ```
-morphic: stopped: interrupt signal received; "go" may be part-written under "/srv/acme/sdk/go", and the next run that writes it recovers it; not reached: "kotlin", "ts"
+morphic: stopped: interrupt signal received; "go" may be part-written under "/srv/acme/sdk/go", and the next run that writes it recovers it; not reached: "kotlin-jvm", "typescript"
 ```
 
 The root it stopped in recovers on the next run that writes it, since every write records what it is

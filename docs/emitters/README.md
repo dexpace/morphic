@@ -90,12 +90,17 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
   [unions](targets/go/unions.md), [naming](targets/go/naming.md),
   [operations](targets/go/operations.md), [return shapes](targets/go/returns.md),
   [failures](targets/go/errors.md).
+- TypeScript: [overview](targets/typescript/overview.md), [lowering
+  table](targets/typescript/lowering.md), [types](targets/typescript/types.md),
+  [models](targets/typescript/models.md), [unions](targets/typescript/unions.md),
+  [naming](targets/typescript/naming.md), [operations](targets/typescript/operations.md), [return
+  shapes](targets/typescript/returns.md), [failures](targets/typescript/errors.md).
 - Kotlin/JVM and Kotlin Multiplatform: [overview](targets/kotlin/overview.md), [lowering
   table](targets/kotlin/lowering.md), [types](targets/kotlin/types.md),
   [models](targets/kotlin/models.md), [unions](targets/kotlin/unions.md),
   [naming](targets/kotlin/naming.md), [operations](targets/kotlin/operations.md), [return
-  shapes](targets/kotlin/returns.md), [failures](targets/kotlin/errors.md), [Multiplatform common
-  code](targets/kotlin/multiplatform.md), [Swift](targets/kotlin/swift.md),
+  shapes](targets/kotlin/returns.md), [failures](targets/kotlin/errors.md),
+  [Multiplatform](targets/kotlin/multiplatform.md), [Swift](targets/kotlin/swift.md),
   [scale](targets/kotlin/scale.md).
 
 **Other artifacts, and how the work is held**
@@ -118,8 +123,10 @@ new term adds it here, as compilers, SDK generators, OpenAPI or Go already use i
 | refine | Per-language lowering from `Doc + Plan` into a target's typed AST (`emitters/refine` and each target's refine steps) ([the refine layer](refine/pipeline.md)). |
 | emit | Printing a target's AST and its runtime templates into `Artifact`s ([the emit layer](emit/printing.md)). The engine's *emit stage* (`engine/generation`) is wider: it configures every target and runs each one's generation. |
 | target AST | The typed, data-only tree of the code a target emits, each node carrying the IR ID it came from ([the target AST](refine/target-ast.md)). |
+| body record | What a function's node holds in the place of its text: the decisions the printer writes out, of a kind for each sort of body ([the target AST](refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)). |
+| free-form object | A model the IR leaves open that states nothing of its members, as `type: object` alone gives (`plan.Type.FreeForm`), which every reader takes as a map ([plan.Type](plan/types.md#a-free-form-object)). |
 | artifact | One generated file (`emitters.Artifact`) returned by `Generate`, with its root-relative path, bytes, header placement, and optional integration directives ([the contract](contract/emitter.md)). |
-| output unit | What a target divides its declarations across: a package, and in Kotlin also a Gradle module of its own unless it is the root ([output units](refine/output-units.md)). `emitters/layout` says which one a declaration lands in. |
+| output unit | What a target divides its declarations across: a package, in Kotlin also a Gradle module of its own once a rule splits the SDK, and in TypeScript an entry of one package ([output units](refine/output-units.md)). `emitters/layout` says which one a declaration lands in. |
 | projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([plan.Type](plan/types.md#projectedshape--visibility-projection)). |
 | runtime policy | How a generated SDK's runtime behaves, such as its retries, timeouts, error classes and telemetry (`emitters/runtimepolicy`): an emitter input beside the IR, set for the whole document and, for some members, for one operation ([runtime policy](contract/runtime-policy.md)). |
 | shaping hints | Per-entity SDK ergonomics overrides (`emitters/hints`: renames, remounts, client parameters, destructive flags), kept separate from the IR ([shaping hints](contract/shaping-hints.md)). |
@@ -200,13 +207,15 @@ The definitive design is a **strict three-stage pipeline** with these decisions:
    "minimize refiner changes or maintenance explodes" hazard and its HTTP-shaped-core ceiling.
 
 3. **Emit is a pure printer over the typed target AST, canonicalised by the language's native
-   formatter (`go/format`, `black`, `prettier`).** Structure — every declaration, field, method,
-   type reference — is a compiler-checked node, so a malformed struct or a union variant missing
-   its wire tag is a *Go type error inside Morphic*, not a `go build` failure in the customer's
-   repo. String templates are permitted **only** for spec-invariant runtime boilerplate (the retry
-   loop, the transport core, the pagination iterator runtime), parameterised by runtime policy —
-   and even there they are guarded by a template lint and a mandatory format pass (the one idea
-   worth keeping from the template-first stance).
+   formatter (`go/format`), or laid out by the printer where Go can run none.** Structure — every
+   declaration, field, method, type reference — is a typed node, and a body the spec decides is a
+   typed record the printer writes out ([the target AST](refine/target-ast.md)), so a verifier
+   inside Morphic, and not a customer's build, finds a union variant missing its wire tag. String
+   templates are permitted **only** for spec-invariant runtime boilerplate (the retry loop, the
+   transport core, the pagination iterator runtime), parameterised by runtime policy — and even
+   there they are guarded by a template lint and, on a target whose formatter Go runs in process, a
+   mandatory format pass (the one idea worth keeping from the template-first stance), the build
+   check standing for it elsewhere.
 
 4. **Every target-AST node carries its originating IR ID (`Origin`).** The AST therefore does
    triple duty: it is the code model, the source of the ID-keyed generation manifest and import
@@ -247,9 +256,10 @@ targets](milestones.md#parallel-targets)): Go (`"go"`), TypeScript (`"typescript
 (`"kotlin-multiplatform"`: JVM, Native/iOS and JS/Wasm from common code) follows them, on
 Kotlin/JVM's package.
 
-TypeScript has no documents under `targets/` yet. Until it does, a shared document that says what
-*the first targets* do says it of Go and Kotlin, which it was measured of. The change that writes
-TypeScript's reads each such sentence again.
+A TypeScript value is the JSON the API sent, and no code decodes it ([a value is its
+JSON](targets/typescript/overview.md#values-as-json)). So where a shared document has a decoder
+refuse, drop or substitute a value, or an encoder write one, TypeScript's documents say what its
+caller gets.
 
 ## A renderer outside Morphic
 

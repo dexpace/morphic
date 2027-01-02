@@ -3,17 +3,31 @@
 Built as the code lands, extending the testing strategy in `architecture.md §5`. Cited as `T-N`
 throughout these documents.
 
+A test on *every target* is on Go, TypeScript and both Kotlin targets. TypeScript decodes and
+encodes nothing ([a value is its JSON](../targets/typescript/overview.md#values-as-json)), so no
+clause holds of it that says what a decoder picks, refuses, drops, converts or reports of a body's
+value, or what an encoder picks, adds, converts or refuses of one, and [a
+table](#typescripts-form-of-these-tests) says what it is held to in the place of those. Every other
+clause holds as written, one about a value's text in a path, a query, a header or a form field among
+them.
+
 1. **T-1 · TypeKind switch-completeness** — a test over every `ir.TypeKind` and every target-AST
-   `NodeKind`, its kind lists held to what the packages declare; adding a kind fails every dispatch
-   that misses it (`assertNever`).
+   `NodeKind` and `BodyKind`, its kind lists held to what the packages declare; adding a kind fails
+   every dispatch that misses it (`assertNever`).
 2. **T-2 · Union tag-mode coverage** — all four wire shapes emit distinct (de)serializers, and each
    decodes through the client and through a caller's own decoder call, into the union and into a
-   type of the caller's that holds it, and a wrapper alone codes as its variant does
+   type of the caller's that holds it, and on Go a wrapper alone codes as its variant does
    ([unions](../refine/unions.md)).
 3. **T-3 · Four-state field matrix** — required×nullable×presence produce distinguishable
-   declarations, or a diagnosed collapse.
+   declarations, or a diagnosed collapse. Each state a server can send reads back as itself and each
+   a caller can set is sent as itself, an empty string, zero, `false`, an empty list, a zero time
+   and a mapped decimal's zero among the set ones, an optional `any` holding `null` apart from one
+   absent, and a target wraps the one state with three values, an `any` in Go aside, whose text
+   tells them apart, and, on Go, an optional value whose type may declare `IsZero`, alone
+   ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
-   positional models serialize by index; `WireID==0` ≠ absent.
+   positional models and tuples serialize by index, one with a position set past an optional one
+   left unset refused; `WireID==0` ≠ absent.
 5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `DecimalLiteral` with
    no float parsing, including any constraint-merge path.
 6. **T-6 · Determinism / golden IR→artifact** — identical inputs, the prior manifest among them ⇒
@@ -70,7 +84,8 @@ throughout these documents.
 11. **T-11 · Architecture import-graph** — the layering in [package layout](../packages.md).
 12. **T-12 · Wire-conformance (milestone 3)** — expected request shapes derived from `Doc + Plan`
     alone, the chosen media type among them, diffed against the generated SDK under HTTP
-    interception; request-side mismatches block, response-side inform.
+    interception, a header the HTTP library adds by itself left out where the target's document
+    names it; request-side mismatches block, response-side inform.
 13. **T-13 · Runtime determinism** — the retry, backoff and timeout templates run inside a
     `testing/synctest` bubble against `httptest.NewTestServer`, whose in-memory network works within
     the bubble: a backoff schedule is asserted exactly under the fake clock and completes instantly,
@@ -93,15 +108,15 @@ throughout these documents.
     every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.MissingDefaults`
     lists none; a user row replaces the built-in row under its key whole, one stating a type alone
     keeping neither the built-in row's codec nor its imports; a configuration behind the current
-    options version reports each built-in row a later version changed, added or removed and its
-    own table does not replace, and none it does; an encoding with no row is typed as its value
-    travels and reported once (T-51), the lookup saying which of its three ways found the row; a
-    table holding an unknown or repeated member, a `null`, a row's `dependency` written `null`
-    included, a kind `ir` does not declare, an empty type or half a dependency is refused by
-    `typemap.Decode`, and a row naming an import `Imports` does not bind, an `Imports` key it does
-    not use, or a Go `Codec` by its target, each an options error; one golden per options version
-    pins the built-in table; and two rows that spell one name for two packages generate code that
-    compiles in a file using both ([type table](../contract/type-table.md)).
+    options version reports each built-in row a later version changed, added or removed and its own
+    table does not replace, and none it does; an encoding with no row is typed as its value travels
+    and reported once (T-51), the lookup saying which of its three ways found the row; a table
+    holding an unknown or repeated member, a `null`, a row's `dependency` written `null` included, a
+    kind `ir` does not declare, an empty type or half a dependency is refused by `typemap.Decode`,
+    and a row naming an import `Imports` does not bind, an `Imports` key it does not use, or a
+    `Codec` by Go's and TypeScript's, each an options error; one golden per options version pins the
+    built-in table; and two rows that spell one name for two packages generate code that compiles in
+    a file using both ([type table](../contract/type-table.md)).
 18. **T-18 · Placement** — adding a type no operation reaches, an operation that reaches no existing
     type, or declarations past a unit's size limit moves no existing declaration to another unit,
     while an operation in another group moves to the shared unit exactly the types it makes a second
@@ -197,32 +212,39 @@ throughout these documents.
     ([Swift](../targets/kotlin/swift.md)).
 20. **T-20 · Recursive types** — a model that holds itself directly, through a base, through a tuple
     and through another model, and one whose cycle passes through a list or a union, generate code
-    that compiles on every target, and exactly the references on a cycle Go holds by value are held
-    through a pointer ([recursive references](../refine/models.md#recursive-references)).
-21. **T-21 · Declarations keep their root's codec** — a named scalar over every primitive, and over
-    a model, an enum and a union, encodes and decodes each value byte for byte as its root does on
-    every target, and a constraint the scalar declares is still checked, and every entry its
-    chain's intersection holds: a scalar stating a pattern of its own over a base stating another
-    refuses a value either pattern refuses ([scalars](../refine/scalars.md),
-    [a scalar's chain](../plan/types.md#a-scalars-chain)).
+    that compiles on every target, and of the
+    required, non-null references exactly those on a cycle Go holds by value are held through a
+    pointer ([recursive references](../refine/models.md#recursive-references)).
+21. **T-21 · Scalars** — a named scalar over every primitive, and over a model, an enum and a union,
+    declares nothing on any target, and a value of a position it types encodes and decodes byte for
+    byte as one of its root does. Where the target checks a constraint, one the scalar declares is
+    checked at every use, and every entry its chain's intersection holds: a scalar stating a pattern
+    of its own over a base stating another refuses a value either pattern refuses. A value one
+    operation returns under one scalar is passed, unconverted, to another taking it under a second
+    scalar of the same root and encoding ([scalars](../refine/scalars.md), [a scalar's
+    chain](../plan/types.md#a-scalars-chain)).
 22. **T-22 · Unknown variants** — on each wire shape and on a polymorphic base, a value no variant
     recognizes decodes to the fallback on an open union and re-encodes as the same JSON value, its
-    members in order and each number's text intact; `Default` takes it first; a closed union refuses
-    it with a coded error, and a known tag over a body that does not match is an error on both;
-    turning `OpenUnions` off closes every union and removes its `Inferred` mark, and a declared
-    answer, once the IR has one, wins; a closed union only requests carry has `AllowsUnknown` set as
-    one a response carries is, and a union, a polymorphic base and a narrowing model the IR marks
-    `InputOnly` each stay closed ([plan policy](../plan/policy.md), [unions](../refine/unions.md)).
+    members in order and each number's text intact, as an `any`'s, a catch-all's and a nil-base
+    scalar's JSON does, `1234567890.123456789`, `12345678901234567890123` and `1e400` each written
+    as it came, where a literal a caller builds that is no JSON number is refused; `Default` takes
+    it first; a closed union refuses it with a coded error, and a known tag over a body that does
+    not match is an error on both; turning `OpenUnions` off closes every union and removes its
+    `Inferred` mark, and a declared answer, once the IR has one, wins; a closed union only requests
+    carry has `AllowsUnknown` set as one a response carries is, and a union, a polymorphic base and
+    a narrowing model the IR marks `InputOnly` each stay closed ([plan policy](../plan/policy.md),
+    [unions](../refine/unions.md)).
 23. **T-23 · Errors** — a fixture whose failures have as bodies one model across several statuses, a
     model with a member named `error`, a union, a list and a primitive, beside a case with no body,
     a `4XX` range and a `default` beside a success, generates no error type and code that compiles
-    on every target and passes `go vet`. Each response raises the exception or sentinels of its status's
-    error class and fault, a status outside the table its fault's, with its typed `Body` and `Headers`
-    reachable through the accessors; a body that does not decode raises it with the bytes read and
-    the decode error; a body past the bound stops there; an entry whose declared `Fault` contradicts
-    its status raises that fault's exception with its error class still stated; and cases whose contents
-    disagree choose one content on every target, by the entries' classes and the compared media type
-    ([one choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
+    on every target and passes `go vet`. Each response raises the exception or sentinels of its
+    status's error class and fault, a status outside the table its fault's, with its typed `Body`
+    and `Headers` reachable through the accessors; a body that does not decode raises it with the
+    bytes read and the decode error; one sent gzipped decodes but on Multiplatform, its raw body the
+    decoded bytes; a body past the bound stops there; an entry whose declared `Fault` contradicts
+    its status raises that fault's exception with its error class still stated; and cases whose
+    contents disagree choose one content on every target, by the entries' classes and the compared
+    media type ([one choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
 24. **T-24 · Streams** — each framing, under an `Item` and by media type where the framing admits
     both, with an element of each kind, decodes on every target. An operation offering a value and a
     stream gets a method for each, each sending its own `Accept`, and so does one whose stream a
@@ -240,64 +262,67 @@ throughout these documents.
     reads its first frame as an element, sends the initial request's members as the binding places
     them and gives the initial response's members as declared headers; a stream method gives a
     caller in another unit the declared headers of the response it reads, typed, before its first
-    frame, against a server holding that frame back until they are read, those of the `OtherResponses` entry
-    whose content streams where `Return` declares others, each collection of one Kotlin `Flow` given
-    its own response's, a Kotlin caller leaving `onHeaders` out building, and a Swift caller, whom
-    `tailMetricsStream(onHeaders:)` has pass a block, given them, and a response's first declared
-    header adds a field and changes no signature; a stream under a binding other than HTTP draws no
-    `unframed-stream`; a media type only a compiler option names gets the one stream method, as
-    `bytes`, with that warning, and a `text/event-stream` content with no `Content.Stream`, as the
-    compiler's policy turned off leaves one, is read whole; a primary `Default` that streams is
-    `bidi` beside a `Send`; a `bytes` side lowers as a file, and a request's file body is a byte
-    source whatever its `Type`; and each operation of the golden spec that streams gets a
-    `StreamPlan` ([streams](../plan/streams.md), [streaming](../operations/streaming.md), [request
-    shaping](../refine/requests.md)).
+    frame, against a server holding that frame back until they are read, those of the
+    `OtherResponses` entry whose content streams where `Return` declares others, each collection of
+    one Kotlin `Flow` given its own response's, a Kotlin caller leaving `onHeaders` out building,
+    and a Swift caller, whom `tailMetricsStream(onHeaders:)` has pass a block, given them, and a
+    response's first declared header adds a field and changes no signature; a stream under a binding
+    other than HTTP draws no `unframed-stream`; a media type only a compiler option names gets the
+    one stream method, as `bytes`, with that warning, and a `text/event-stream` content with no
+    `Content.Stream`, as the compiler's policy turned off leaves one, is read whole; a primary
+    `Default` that streams is `bidi` beside a `Send`; a `bytes` side lowers as a file, and a
+    request's file body is a byte source whatever its `Type`; an upload whose source gives an empty
+    chunk between two others arrives whole, the next call on its connection answered; and each
+    operation of the golden spec that streams gets a `StreamPlan` ([streams](../plan/streams.md),
+    [streaming](../operations/streaming.md), [request shaping](../refine/requests.md)).
 25. **T-25 · Emit-layer rules** — one check per rule of the [emit rules](../emit/rules.md). A
     template's context type holds no pointer, map, function or method, by reflection. A golden whose
-    enum value, description and example hold `{{ .X }}`, a `$x` and a `*/` keeps each verbatim and
-    compiles. Each function map is held to a literal list, and the lint refuses `call`. One worker
-    and many give identical artifacts, and so do two runs under different `LC_ALL`, over a fixture
-    whose sort order a collation would change. `ConfiguredTarget.Generate` refuses an output
-    breaking a rule over its paths, its headers or its findings as a breach of the contract, an
-    error that is `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold
-    and under any triage rule, with a zero `TargetOutput`. `TestGenerate_RefusesABreachOfAPathRule`
-    refuses artifacts out of path order; two on one path, and two whose paths fold alike; a path
-    that is a directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts
-    first, `A` beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside
-    `models/x.go`; two that spell one directory two ways, `Models/a.go` beside `models/b.go` and
-    beside `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a
-    directory; one that is, in upper case, the manifest's own, the write journal's or the
-    temporary file's both are written through, or lies under any of them; one holding `.morphic.tmp`
-    in a segment, at the root and below it, as a file and as a directory, in any letter case; at a
-    directory, as the rules hold for every segment, a segment of 86 three-byte characters, 258
-    bytes, where one of 85 is admitted, one holding an unassigned code point or a noncharacter,
-    where a private-use one is admitted, and one of 31 marks in a row, where 30 is admitted, and 85
-    conjoining vowels, of class zero, are; each Windows device name the rule lists, `conin$` and
-    `com¹` among them, before a first dot in two letter cases, before the first of two (`aux.v1.go`)
-    and before spaces and a dot (`nul .txt`); each character Windows refuses, U+001F among them; a
-    trailing dot or space, where a space inside a segment is admitted; a file's name of 256 bytes,
-    where one of 255 is admitted, as a directory's is; each path `manifest.ValidatePath` refuses by
-    its spelling, an empty one, `.`, an absolute one, one holding `\`, and one holding an empty, `.`
-    or `..` segment (`a//b`, `a/`, `a/./b`, `..`, `../a`), each of which also holds a segment
-    `pathfold.ValidateSegment` refuses, so its breach names either rule; and a file and a directory
-    not UTF-8 beside one spelled with U+FFFD, which the fold joins them with, as not UTF-8, so the
-    tree folds only what `pathfold.ValidateSegment` admitted.
-    `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
-    `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold `manifest.ValidatePath` itself,
-    `nul` and `C:/a` admitted on every host, and `TestValidatePath_AgreesWithIsLocalOnThisHost`
-    holds it to `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are
-    not `.` and hold neither `\` nor a reserved name. `TestHasMarker_ReadsThePlacementsLine` holds
-    `HeaderPlacement.HasMarker` to its line: `first_line` with the marker on line 2, and
-    `second_line` with it on line 1, on line 3 or on a file of one line, are not marked; a marker
-    ending at byte 1024 is found and one running past it is not; a header near the file's start
-    behind a byte-order mark or ending in `\r\n` is marked; and `none`, the empty placement and
-    `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the
-    marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a byte-order mark and a
-    `\r` a checkout may add take, where `Header` places it, a marker ending at byte 1021 on either
-    line among them, and a placement outside `first_line`, `second_line` and `none`, the empty one
-    and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits `first_line` on a Go file and on
-    a file of one line with no newline, `second_line` after a shebang and after an XML declaration,
-    a marker ending at byte 1020 on either line, and `none` on a JSON file; and
+    enum value, description and example hold `{{ .X }}`, a `$x`, an `@x` within a line, a `*/` and a
+    `/*` with none after it, in prose and in a code span, compiles and gives each back verbatim, a
+    value as the program reads it and a description as the target's documentation renders it. Each
+    function map is held to a literal list, and the lint refuses `call`. One worker and many give
+    identical artifacts, and so do two runs under different `LC_ALL`, over a fixture whose sort
+    order a collation would change. `ConfiguredTarget.Generate` refuses an output breaking a rule
+    over its paths, its headers or its findings as a breach of the contract, an error that is
+    `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold and under any
+    triage rule, with a zero `TargetOutput`. `TestGenerate_RefusesABreachOfAPathRule` refuses
+    artifacts out of path order; two on one path, and two whose paths fold alike; a path that is a
+    directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts first, `A`
+    beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside `models/x.go`; two
+    that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
+    `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
+    that is, in upper case, the manifest's own, the write journal's or the temporary file's both are
+    written through, or lies under any of them; one holding `.morphic.tmp` in a segment, at the root
+    and below it, as a file and as a directory, in any letter case; at a directory, as the rules
+    hold for every segment, a segment of 86 three-byte characters, 258 bytes, where one of 85 is
+    admitted, one holding an unassigned code point or a noncharacter, where a private-use one is
+    admitted, and one of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class
+    zero, are; each Windows device name the rule lists, `conin$` and `com¹` among them, before a
+    first dot in two letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot
+    (`nul .txt`); each character Windows refuses, U+001F among them; a trailing dot or space, where
+    a space inside a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted,
+    as a directory's is; each path `manifest.ValidatePath` refuses by its spelling, an empty one,
+    `.`, an absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`,
+    `a/`, `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.ValidateSegment`
+    refuses, so its breach names either rule; and a file and a directory not UTF-8 beside one
+    spelled with U+FFFD, which the fold joins them with, as not UTF-8, so the tree folds only what
+    `pathfold.ValidateSegment` admitted. `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row
+    above said to be admitted. `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold
+    `manifest.ValidatePath` itself, `nul` and `C:/a` admitted on every host, and
+    `TestValidatePath_AgreesWithIsLocalOnThisHost` holds it to `filepath.IsLocal` on the host the
+    gate runs on, over their rows that are clean, are not `.` and hold neither `\` nor a reserved
+    name. `TestHasMarker_ReadsThePlacementsLine` holds `HeaderPlacement.HasMarker` to its line:
+    `first_line` with the marker on line 2, and `second_line` with it on line 1, on line 3 or on a
+    file of one line, are not marked; a marker ending at byte 1024 is found and one running past it
+    is not; a header near the file's start behind a byte-order mark or ending in `\r\n` is marked;
+    and `none`, the empty placement and `top` are never marked.
+    `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the marker within the first
+    1020 bytes, `MaxHeaderBytes` less the 4 bytes a byte-order mark and a `\r` a checkout may add
+    take, where `Header` places it, a marker ending at byte 1021 on either line among them, and a
+    placement outside `first_line`, `second_line` and `none`, the empty one and `top` among them;
+    `TestGenerate_AdmitsAMarkedHeader` admits `first_line` on a Go file and on a file of one line
+    with no newline, `second_line` after a shebang and after an XML declaration, a marker ending at
+    byte 1020 on either line, and `none` on a JSON file; and
     `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
     `ConfiguredTarget.Generate` admits on each line to `HasMarker` once a byte-order mark is put
     before it and each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code
@@ -317,11 +342,11 @@ throughout these documents.
     since the findings are read against the table as it stood before the target ran.
     `TestGenerate_NamesOneBreachOfMany` holds an output breaking a rule at each of 64 artifacts and
     64 findings to one breach, naming the target once on one line, within the bound a breach's
-    quotes set, and the same on a second run.
-    `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the fold each segment
-    once, exactly the segments' bytes at n, 2n and 4n artifacts three directories deep and at depths
-    d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds
-    joined by `/`, so comparing paths a segment at a time compares them whole.
+    quotes set, and the same on a second run. `TestCheckPaths_FoldsEachSegmentOnce` holds the path
+    checks to handing the fold each segment once, exactly the segments' bytes at n, 2n and 4n
+    artifacts three directories deep and at depths d, 2d and 4d, and
+    `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds joined by `/`, so
+    comparing paths a segment at a time compares them whole.
     `TestGenerate_RefusesItsCallersMistake`, `TestGenerate_ReturnsTheContextsErrorUnjudged`,
     `TestGenerate_RefusesAPanic` and `TestGenerate_ReturnsACopy` hold what [the checked
     calls](../contract/emitter.md#the-checked-calls) say of a caller's mistake, the context, a panic
@@ -332,28 +357,35 @@ throughout these documents.
     the root is refused by the writer.
 26. **T-26 · Response headers** — an operation whose response declares headers of each kind, under
     each shape, gets a `WithResponse` method beside a plain method whose signature the headers do
-    not change, and adding a first header or a further one is additive in the surface differ
+    not change, and adding a first header or a further one, to an operation an envelope or a second
+    response with no body already gives the method among them, is additive in the surface differ
     ([surface verification](../surface-verification.md)). A field is found whatever the case its
     name arrives in; a header that is absent, or whose value does not parse, leaves its field unset
-    and the body returned, with `RawHeader` holding what arrived; and a paginated operation gets no
-    such method ([headers](../plan/responses.md#headers), [return
+    and the body returned, with `RawHeader` holding what arrived, the `Content-Encoding` and
+    `Content-Length` of a response sent gzipped among them, whose body decodes all the same but on
+    Multiplatform; a request asks for `gzip` where its body is decoded whole and for `identity`
+    beside a `Range`, for a `HEAD`, a stream and a file, but in TypeScript where `fetch` asks itself
+    and on Multiplatform, which asks for `identity` alone; and a paginated operation's own method
+    has one, as its pager has not ([headers](../plan/responses.md#headers), [return
     shapes](../operations/returns.md)).
 27. **T-27 · Other responses** — on every target, an operation declaring a second response of the
     primary's type returns it as the primary, in the nullable form where only that response's type
     is nullable; one with no body, and a `304`, give the nullable return and no error, with
-    `WithResponse` stating the status, and a pager and a stream end at one
-    with no error; a header only such a response declares is a field of `WithResponse`'s `Headers`;
-    one of another type, and a body beside a `void` primary, reach the caller as `OtherResponse`
-    with its typed `Body`, `Headers` and raw bytes, a body that does not decode as `BodyErr` and one
-    past the bound stopped there, and neither fault, error class nor retry answers it. An exact `200` is
-    primary over a `2XX` written first; an exact `202` takes precedence over a `default` catch-all;
-    a `4XX` beside a primary `Default` is a failure; a `201` the document does not list reads as
-    `Return`, beside a `default` catch-all too; a `200` whose body does not decode, an unlisted
-    `204` under a `value` and a frame that does not decode reach the caller as `OtherResponse` with
-    `BodyErr`, and nothing retries them; a `HEAD` reads no body; a poller's start reads each
-    response by its `LongRunningPlan`; an RPC operation's one response is its primary, leaving `OtherResponses`
-    empty; and no golden operation's declared status is left to no entry ([which entry
-    answers](../plan/responses.md#which-entry-answers), [return shapes](../operations/returns.md)).
+    `WithResponse` stating the status, and a pager and a stream end at one with no error; a header
+    only such a response declares is a field of `WithResponse`'s `Headers`; one of another type, and
+    a body beside a `void` primary, reach the caller as `OtherResponse` with its typed `Body`,
+    `Headers` and raw bytes, a body that does not decode as `BodyErr` and one past the bound stopped
+    there, and neither fault, error class nor retry answers it. An exact `200` is primary over a
+    `2XX` written first; an exact `202` takes precedence over a `default` catch-all; a `4XX` beside
+    a primary `Default` is a failure; a `201` the document does not list reads as `Return`, beside a
+    `default` catch-all too; a `200` whose body does not decode, an unlisted `204` under a JSON
+    `value` and a frame that does not decode reach the caller as `OtherResponse` with `BodyErr`, and
+    nothing retries them, while a `200` cut short within its body is a transport's failure, sent
+    again where the operation is idempotent, and a `500` so cut is its failure; a `HEAD` reads no
+    body; a poller's start reads each response by its `LongRunningPlan`; an RPC operation's one
+    response is its primary, leaving `OtherResponses` empty; and no golden operation's declared
+    status is left to no entry ([which entry answers](../plan/responses.md#which-entry-answers),
+    [return shapes](../operations/returns.md)).
 28. **T-28 · Unresolved schemes** — on every target, an operation whose only option names a scheme of
     kind `unresolved` sends what the caller's `Authenticator` writes, and with none configured is
     refused unsent, the error naming the scheme, from a call, a pager's first page and a stream's
@@ -362,32 +394,63 @@ throughout these documents.
     ([auth](../operations/auth.md#unresolved-schemes)).
 29. **T-29 · Inclusive unions** — on every target, an `anyOf` over two open models that one value
     fits decodes that value into both and re-encodes it as an equal JSON value; a member the two
-    write at different values is an encode error, as is a member a caller adds to the open variant
-    beside a closed one that cannot hold it, and a union with neither set refuses to encode. A
+    write at different values is an encode error, while one no variant names, held by a free-form
+    object beside them, goes back out as it came, a member changed on a model beside such an object
+    goes out changed, and a union with neither set refuses to encode. Each change an API makes at
+    any place of a value a variant holds, a member no variant declares, one another variant does, a
+    value not listed of an enum of several or of a nested union, a required member missing or `null`
+    in the variant or in a model it holds, and a `null` at an optional member, leaves the value
+    whole and unrecognized, or in variants that drop a member another names only where that other
+    names fewer members of the object it is in, names as many and does not read the value, or
+    refuses the one value they list for a member of their own: made so in turn to one full value of
+    each variant, of an open union, a `oneOf` and an `anyOf`, over open and closed models, in a list
+    and under a variant that is a union. A member another variant declares leaves the value in its
+    variant where the other names fewer members of that object, or refuses the one value the variant
+    lists for its `type`; a value kept from its variant only by one an enum does not list, where no
+    other variant that reads the value with its enums opened lists it there, or by one a union
+    beneath it does not recognize, is held in that variant, where it alone takes an object, where
+    two do and where a free-form one does, set beside it in an `anyOf`; one kept from it by a
+    literal, by an enum of one value at a top-level member or by a value such another variant lists,
+    and one a variant that is a union would keep in its fallback alone, is not; and in a `oneOf` two
+    closed variants only their constraints tell apart leave it in the one whose constraints it
+    meets, while a free-form variant listed first takes no value of a model beside it, and of two
+    variants, one typing a member the other leaves free-form, the typed one takes a value, but none
+    whose object there holds only members it does not name; in Go, a struct of a caller's holding an
+    inclusive union, a closed one of a number, a string and a model with a list, and a tagged one
+    that leaves the tag optional reads back equal to what it wrote, through `encoding/json` too,
+    with one text however often it is written, under `json.StringifyNumbers`,
+    `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a time and one that
+    buffers a model, each element of a list of such unions keeping its own value, two of them their
+    fallbacks; and two closed variants each requiring a member of its own that neither declares are
+    told apart by it, as a free-form object requiring one is from a closed model without it. A
     `string` variant beside a `datetime_offset` one re-encodes a timestamp as the text it arrived
-    as. A value one set variant holds within its bounds validates though another's bound fails, and
-    a member one variant marks `Secret` is redacted in the union's rendering though the other
-    declares it plainly. A union of two models that both hold a list of the union decodes a value
-    nested 64 deep, each position once per type, and does so under a caller's own json/v2 options or
-    `Json`, whose settings keep applying inside the variants. An `anyOf` the plan proves disjoint,
-    by JSON kind, by enum values and by a member one model requires and the other cannot hold,
-    lowers as a closed sum and decodes each value into the one variant admitting it, by trying each
-    where the ladder tells none apart or names one that does not admit it, while a closed model with
-    a catch-all governing that member separates nothing, nor does a `ClientOptional` member, a
-    member compared under any name but its JSON one, or, where the union is read, a `writeOnly`
-    member or one an open model declares at another type only `writeOnly`; an `any` primitive (`{}`)
-    shares a kind with every variant, and `Inclusive` is the same in either order the unions are
-    planned. An `anyOf` of `string` and `integer` that a query parameter carries is inclusive, and a
-    mock reads `since=-10` into both. A union of two models a required member separates, sent in a
-    merge-patch body and read in a response, is inclusive in its patch shape and a closed sum where
-    it is read, and adding the `PATCH` operation changes no other declaration; sent as that body's
-    list, its elements keep the member and it stays closed. A required member no shape holds
-    (`Visibility.None`) is required of no value, and of two tuple variants, one
-    with two required positions and one with one and no `Rest`, each admits only its own length. A
-    `null` that two nullable variants admit, one of them a nullable reference to an enum with no
-    member, or a variant that is such a union does, is held by the reference, as a nullable one's
-    is. A value no variant admits takes the fallback on an open union and is a coded error on a
-    closed one ([unions](../refine/unions.md#a-value-several-variants-admit),
+    as. A value one set variant holds within its bounds validates though another's bound fails,
+    where the target checks a constraint, and a member one variant marks `Secret` is redacted in the
+    union's rendering though the other declares it plainly. A union of two models that both hold a
+    list of the union decodes a value nested 64 deep, each position's admission decided at most
+    twice per type and its value decoded once, and does so under a caller's own json/v2 options,
+    which stop at the union, or a caller's own `Json`, whose settings keep applying inside the
+    variants; two elements of a list, each an inclusive union reached through a closed one at the
+    same place, each decode to their own value. An `anyOf` the plan proves disjoint, by JSON kind,
+    by enum values and by a member one model requires and the other cannot hold, lowers as a closed
+    sum and decodes each value into the one variant admitting it, by trying each where the ladder
+    tells none apart or names one that does not admit it, while a closed model with a catch-all
+    governing that member separates nothing, nor does a `ClientOptional` member, a member compared
+    under any name but its JSON one, or, where the union is read, a `writeOnly` member or one an
+    open model declares at another type only `writeOnly`; an `any` primitive (`{}`) shares a kind
+    with every variant, and `Inclusive` is the same in either order the unions are planned. An
+    `anyOf` of `string` and `integer` that a query parameter carries is inclusive, and a mock reads
+    `since=-10` into both. A union of two models a required member separates, sent in a merge-patch
+    body and read in a response, is inclusive in its patch shape and a closed sum where it is read,
+    and adding the `PATCH` operation changes no other declaration; sent as that body's list, its
+    elements keep the member and it stays closed. A required member no shape holds
+    (`Visibility.None`) is required of no value, and of two tuple variants, one with two required
+    positions and one with one and no `Rest`, each admits only its own length. A `null` that two
+    nullable variants admit, one of them a nullable reference to an enum with no member, or a
+    variant that is such a union does, is held by the reference, as a nullable one's is. A value no
+    variant admits takes the fallback on an open union and is a coded error on a closed one
+    ([variant admission](../refine/unions.md#variant-admission),
+    [unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
     and a map of models with a `readOnly` and a `writeOnly` member each, sent in a `POST`, a `PUT`
@@ -420,11 +483,12 @@ throughout these documents.
     optional is returned as the primary is, in the nullable form, and one of another type reaches an
     `OtherResponse` holding the member at `Value`. A flag of `0.0` succeeds where `Succeeds` lists
     `0`. A success whose flag holds a value `Succeeds` does not list is a failure with no fault or
-    kind, retried by its response alone and holding that response's headers; its body decodes as
-    the first of `Failures` its flag admits, JSend's `error` beside a `fail` among them, as untyped
-    JSON where none does, and into `BodyErr` where it does not decode, and an error entry whose flag
+    kind, retried by its response alone and holding that response's headers; its body decodes as the
+    first of `Failures` its flag admits, JSend's `error` beside a `fail` among them, as untyped JSON
+    where none does, and into `BodyErr` where it does not decode, and an error entry whose flag
     admits only `true` is never tried. A flag absent or null is a success. A paginated operation's
-    page and a poller's monitor are read whole, their flag still read. A body naming only some of
+    own method returns the member at `Value` as any other's does, a page its pager walks and a
+    poller's monitor are read whole, and the flag of each is still read. A body naming only some of
     the members, a failure body and a webhook's response are read as they would be with no envelope,
     an operation one envelope's `Except` lists is read by the next envelope that matches it, and the
     default policy unwraps nothing. An envelope with no `Name`, a shared one or one holding a comma,
@@ -482,68 +546,110 @@ throughout these documents.
     decodes a value it does not list and re-encodes it as it came, its constants naming only the
     listed members, one only requests carry is open the same, turning `OpenEnums` off restores
     strict decoding, one with no members stays closed under either setting and refuses every value,
-    a flags one refusing 0 too, an optional member of it decoding only where it is absent, and
-    refuses to encode every value a target can hand it, so that Go fails to encode a struct
-    requiring one left at its zero value and leaves out an optional one unset, an anonymous one
-    every reference reaches as nullable declares no type and is `Null` on Go and `Nothing?` on
-    Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
-    one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
-    value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open has `AllowsUnknown` set wherever it is used, with no `Inferred` mark. On a
-    non-flags enum carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
-    `ir.ValueChecker.CheckConstraints` are dropped from generated constants while members returning
-    `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is refused keeps
-    `plan.Type.AllowsUnknown` false under `OpenEnums` and lowers as an enum with no members; an open
-    one with every listed member refused stays open and holds unlisted values to `Constraints`;
-    where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
-    effective fallback so `OpenEnums` governs `plan.Type.AllowsUnknown` and refine omits fallback
-    substitution with a warning naming the dropped member; and a `Flags` enum keeps every listed bit
-    constant and validates the combined bitmask against `Enum.Constraints` in `Validate()`. A
-    `oneOf` of two string variants only their `pattern`s tell apart decodes each value into the
-    variant whose pattern it meets, in either declaration order; a value both admit and meet decodes
-    into the first, and under `StrictExclusive` is a coded error, as is one both admit and neither
-    meets ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
+    a flags one refusing 0 too, an optional member of it decoding only where it is absent, or `null`
+    as any optional member reads one, and refuses to encode every value a target can hand it, so
+    that Go fails to encode a struct requiring one left at its zero value and leaves out an optional
+    one unset, an anonymous one every reference reaches as nullable declares no type and is `Null`
+    on Go, `null` in TypeScript and `Nothing?` on Kotlin at each use, a required member of it
+    writing `null` and refusing `"x"` and an optional one decoding where absent and left out unset,
+    one declaring a `FallbackMember` reads an unlisted value as that member, and an open `Flags`
+    enum keeps a bit no member names in its flags form; an enum declared open has `AllowsUnknown`
+    set wherever it is used, with no `Inferred` mark. On a non-flags enum carrying
+    `Enum.Constraints`, members returning `ir.MatchInvalid` under `ir.ValueChecker.CheckConstraints`
+    are dropped from generated constants while members returning `ir.MatchUnknown` are kept; a
+    closed non-flags enum whose every listed member is refused keeps `plan.Type.AllowsUnknown` false
+    under `OpenEnums` and lowers as an enum with no members; an open one with every listed member
+    refused stays open and holds unlisted values to `Constraints`; where `Enum.FallbackMember` names
+    a refused member, `plan` treats the enum as having no effective fallback so `OpenEnums` governs
+    `plan.Type.AllowsUnknown` and refine omits fallback substitution with a warning naming the
+    dropped member; and a `Flags` enum keeps every listed bit constant and validates the combined
+    bitmask against `Enum.Constraints` where the target checks a constraint. An open enum over
+    `bool` declares no type on any target, each use is the target's boolean and reads and writes a
+    value the document does not list, and the documentation of each use names those it does, while a
+    closed one is declared as any closed enum is. A `oneOf` of two string variants only their
+    `pattern`s tell apart decodes each value into the variant whose pattern it meets, whether or not
+    the target checks a constraint a caller asks of it, in either declaration order; a value both
+    admit and meet decodes into the first, and under `StrictExclusive` is a coded error, as is one
+    both admit and neither meets ([plan
+    policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
     [enums](../refine/enums.md#a-member-the-enums-bounds-refuse),
     [unions](../refine/unions.md#variant-identity-and-recognition)).
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
     each wait timed as T-13 times one, under the default policy: a 429 and a 503 are sent again for
     a `POST`; a 500, a 502, a 504 and a request that got no response are sent again for a `PUT` and
-    never for a `POST`; a request whose body was a stream is not sent again after a 503; a
-    `Retry-After` is waited for up to the `Max` of the backoff that applies, `Throttled`'s after a
-    429 no error case marks and `Backoff`'s after a 503, one past it returns the response, one
-    shorter than the wait the backoff drew waits that, a `Retry-After: 0` under a `Jitter` of 1
-    waiting the wait drawn and not the schedule's, and one that is no count of seconds and no date
-    is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429,
-    429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A stream held open with no
-    byte for `Timeout.Idle` fails its reader with a timeout and one sent a comment line within it
-    reads on, a writer whose bytes the server stops taking fails the same way, and neither is ended
-    by `Timeout.Request`; a walk refuses the fetch past `Pagination.MaxPages` and a poller the poll
-    past `Polling.MaxPolls`, each failing by naming its member, the poller pollable again. A 307 and
-    a 308 each send the method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a
-    302 to a `DELETE` the `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`,
-    a 307 whose body was a stream, a redirect from `https` to `http` and the redirect past
-    `Redirects.Max` are returned as the response; a redirect to another origin carries none of the
-    client's credentials ([runtime policy](../contract/runtime-policy.md#the-canonical-vocabulary)).
-    A call failing every attempt is sent `MaxAttempts` times and no more; under `RetryOnUncertain`
-    `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a `Retry-After`
-    written as an HTTP date is waited for as the seconds it names would be, and with `RetryAfter`
-    false the backoff's wait alone is; a response whose headers arrive past `Timeout.Request`, after
-    a redirect or not, fails with a timeout at that bound; a client whose `Timeout.RequestEnvVar` variable
-    holds a duration in range gives it to each operation whose own entry sets no `Request`, and one
-    holding none is refused, naming the variable and not its value; a pager waits `AutoPageDelay`
-    before each page after the first, and a poller each wait of `Polling.Backoff` before each poll,
-    or a poll's `Retry-After` where it is longer; a key the runtime generates goes on each attempt
-    of one call and differs between calls, a caller's own goes as given, under `unsafe` a `POST`
-    declaring no token gets one in `Header`, while one declaring a header parameter of that name
-    sends what its caller gave it, once, and no key where the caller gave none, and under `never`
-    none goes; the `User-Agent` is the template's expansion with the caller's application as one
-    more product and then the product of each `AgentEnvVars` variable set, in their names' byte order
-    whichever the list names first, an application name that is no token refusing the client, a
-    client under `AppInfo` false having no setting for an application and sending none, and
-    `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the kinds `Logging.Events`
-    lists, and an empty list leaves the client no hook to take; an event carries the value of the
-    `Telemetry.RequestIDHeader` header; a `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a
-    setting it cannot apply; and each member a caller sets when it runs ([runtime
+    never for a `POST`; a request whose body was a stream is not sent again after a 503, and in Go a
+    caller that then rewinds its file and sends it again sends it whole, each of 300 times; an
+    upload from a source its caller gives that outlasts `Timeout.Request` completes, and ends by
+    `Timeout.Idle` at the latest where its source gives nothing, its server takes nothing, over
+    HTTP/2 with the response's head sent too, or its host answers no TLS handshake; one answered
+    once its source has given some, and before it ends, returns that answer, but on Kotlin/JVM and
+    on Multiplatform's JS and Wasm, which hand over no response while they send, and no call leaves
+    in TypeScript a rejection unhandled; in Go and Kotlin/JVM a file that grows while it is sent
+    arrives at the length it had and its call succeeds, an empty one arrives with a length of 0, and
+    one of `/proc` with what it holds, and in Go the writer of a pipe a refused upload read from, an
+    `io.Pipe`'s or a command's `StdoutPipe`, is unblocked; a call whose `Authenticator` fails with
+    the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call returns its response, and
+    one to a silent server its timeout at its bound, with each thread of `Dispatchers.Default`, of
+    `Dispatchers.IO`, of the common pool and of kotlinx's own timers held, as do 100 at once from
+    each of those dispatchers and `Dispatchers.Unconfined`, each uploading an `InputStream`, calling
+    `writeTo`, its `Authenticator` blocking on a call of the SDK's, and its caller blocking once it
+    has returned; on both Kotlin targets an `Authenticator`'s own `withTimeout` passing is a
+    `TransportException`; a `Retry-After` is waited for up to the `Max` of the backoff that applies,
+    `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one past it returns
+    the response, one shorter than the wait the backoff drew waits that, a `Retry-After: 0` under a
+    `Jitter` of 1 waiting the wait drawn and not the schedule's, and one that is no count of seconds
+    and no date is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call failing
+    503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A stream
+    held open with no byte for `Timeout.Idle` fails its reader with a timeout, which in Go
+    `errors.Is` matches to neither `context.Canceled` nor `context.DeadlineExceeded`, and one sent a
+    comment line within it reads on, a writer whose bytes the server stops taking fails the same
+    way, and neither is ended by `Timeout.Request`; a walk refuses the fetch past
+    `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each failing by naming its
+    member, the poller pollable again. A 307 and a 308 each send the method and body again, a 303 a
+    `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the `DELETE`, while a 302 the
+    operation declares, a 301 and a 302 to a `POST`, a 307 whose body was a stream, a redirect from
+    `https` to `http` and the redirect past `Redirects.Max` are returned as the response; a redirect
+    to another origin carries none of the client's credentials, and one to `/é` in UTF-8 is
+    requested as `/%C3%A9` ([runtime
+    policy](../contract/runtime-policy.md#the-canonical-vocabulary)). A call failing every attempt
+    is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
+    a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
+    in Kotlin/JVM, and either, an `OPTIONS` or a `TRACE` in Go on a connection an earlier call left
+    open where a `POST` carrying an `Idempotency-Key` is sent once, and any request there over an
+    HTTP/2 stream refused unread; 150 calls made at once to one server over TLS, each answered after
+    150 ms, each return their response, a `POST`'s among them, on a server that allows 100 streams
+    on a connection, as do 3,000 more, 16 at a time over the connections those left open; a call its
+    caller cancels, in Go through its context, in TypeScript through its signal and in Kotlin
+    through its job, before the head, within the body, while a body is being written, its source
+    giving bytes and giving none, and in a wait between attempts, and one a deadline of the caller's
+    own ends, in Go under a context cancelled with a cause that is another call's failure too, each
+    ends at once, in Go within the 100 ms a source's `Read` is waited for, as the language has it,
+    `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
+    `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
+    runtime's, with an upload's source whose `close` blocks too, such as a server request's `Body`
+    in Go, is sent again by nothing, starts no further read of the source of a body it was writing,
+    and, where a request was open, closes its connection, or over HTTP/2 its stream, but on Java 11
+    to a server that has sent no byte of an answer, which a cancelled `GET` or `HEAD` may reach
+    twice there; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a
+    `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds it names
+    would be, and with `RetryAfter` false the backoff's wait alone is; a response whose headers
+    arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a
+    client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to each
+    operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
+    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
+    cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
     operation does, one an operation's own layer sets included, set on a client `WithOptions`
     derives changes that client's calls alone, as a transport given there does, and outside its
@@ -556,17 +662,18 @@ throughout these documents.
     fails.
 38. **T-38 · Enums over every value type** — on every target, an enum of each primitive a
     `ValueType` can name, `bool`, `integer`, `number`, `decimal`, `date`, `uuid` and `bytes` among
-    them, closed and open, encodes each member with no `WireName` as its value type's JSON kind and
-    decodes it back to the constant of the first member holding its value, a number spelled with
-    trailing zeros included and a `string` enum repeating a value among them, and two members
-    holding one value under two `WireName`s write the first's and read either as it, while two
-    `uuid` members differing only in case decode to two, and a member sent in a query parameter and
-    read from a response header travels as its wire form's text. Where the target's constants cannot
-    hold the type, the member's value is reachable as the row's type, and a `datetime_offset` member
-    the row's codec refuses, such as a leap second, fails only where its value is read. An `integer`
-    member past the default row's range draws `emitters/<target>/unrepresentable-enum-member` and
-    leaves the enum's form as it would be without it, and every member is written as a value JSON
-    compares equal to the wire form of the first member holding its value ([a member on the
+    them, closed and open, but an open one over `bool`, which declares no constant (T-36), encodes
+    each member with no `WireName` as its value type's JSON kind and decodes it back to the constant
+    of the first member holding its value, a number spelled with trailing zeros included and a
+    `string` enum repeating a value among them, and two members holding one value under two
+    `WireName`s write the first's and read either as it, while two `uuid` members differing only in
+    case decode to two, and a member sent in a query parameter and read from a response header
+    travels as its wire form's text. Where the target's constants cannot hold the type, the member's
+    value is reachable as the row's type, and a `datetime_offset` member the row's codec refuses,
+    such as a leap second, fails only where its value is read. An `integer` member past the default
+    row's range draws `emitters/<target>/unrepresentable-enum-member` and leaves the enum's form as
+    it would be without it, and every member is written as a value JSON compares equal to the wire
+    form of the first member holding its value ([a member on the
     wire](../refine/enums.md#a-member-on-the-wire)).
 39. **T-39 · Shipped names** — on every target, a generation whose operation collides with nothing,
     then a revision adding one that collides with it and whose ID sorts before it, so that rule 2
@@ -846,32 +953,32 @@ throughout these documents.
     `a,b` of a list under `style: form, explode: false` the list of `a` and `b` where it lists
     strings and refused where it lists integers, and its number example `8` the list of `8` where it
     lists integers and refused under a `minItems` of two; shown through a shape, through
-    `plan.ProjectExample` alone, an example drops the members the shape does not hold and fills each it
-    requires and lacks from that member's set, marked `Inferred`, and fills nothing with `Assemble`
-    off, so a response-form example serves a create shape and a patch body's may leave out a
-    required member, one it cannot complete, or a `StrictOneOf` union's value two variants admit
-    once shown in the shape, giving way to the set's next, a union value several variants admit
-    refused by `Build` where the union's `StrictOneOf` is set and elsewhere shown by
-    `ProjectExample` through all of them, a key the catch-all admits kept, an `UndeclaredRequired`
-    name filled from its catch-all's set and a filled example labelled generated; a property or a
-    parameter declaring none and adding no constraint takes its type's set, an enum member its own
-    value, an operation declaring no success scenario, where every required input's set holds a
-    value, one assembled, each value shown through the shape its operation sends it in, from its
-    required parameters' sets, its optional parameters' declared ones, its body's, required or not,
-    and its return content's, after those it declares, always `Inferred`, its `Input` a
-    `ScenarioInput` keyed by `ParameterID` with the body in `Body`, save on an operation binding a
-    parameter into its body, where those parameters state it and `Body` is nil, and none with
-    `Assemble` off, a position whose type is a decorator its own examples, else the nearest
-    decorator's, else, adding no constraint, its `Alias`'s set, a message's, keyed by its ID, its
-    own declared examples, else those of its payload's contents paired with its headers' set, that
-    pairing `Inferred` and off with `Assemble`, and a content's or a variant's set, read through its
-    one plan function alone, which reports nothing since `Build` reports each refused example once,
-    is its own declared examples, else its type's, which the docs, the samples and the mock read a
-    body's examples from. A model narrowing a union is checked and shown as that union over its
-    `plan.Type.Composed` entries, a value no entry admits refused and one shown through each entry
-    admitting it, filled from what that entry requires in the shape, and a model adding nothing to
-    its union as that union. Where none applies, the value synthesized is valid against its
-    constraints and its type's validation-only constructs, as `browser-rendering`'s body holding
+    `plan.ProjectExample` alone, an example drops the members the shape does not hold, none of a
+    free-form object's, and fills each it requires and lacks from that member's set, marked
+    `Inferred`, and fills nothing with `Assemble` off, so a response-form example serves a create
+    shape and a patch body's may leave out a required member, one it cannot complete, or a
+    `StrictOneOf` union's value two variants admit once shown in the shape, giving way to the set's
+    next, a union value several variants admit refused by `Build` where the union's `StrictOneOf` is
+    set and elsewhere shown by `ProjectExample` through all of them, a key the catch-all admits
+    kept, an `UndeclaredRequired` name filled from its catch-all's set and a filled example labelled
+    generated; a property or a parameter declaring none and adding no constraint takes its type's
+    set, an enum member its own value, an operation declaring no success scenario, where every
+    required input's set holds a value, one assembled, each value shown through the shape its
+    operation sends it in, from its required parameters' sets, its optional parameters' declared
+    ones, its body's, required or not, and its return content's, after those it declares, always
+    `Inferred`, its `Input` a `ScenarioInput` keyed by `ParameterID` with the body in `Body`, save
+    on an operation binding a parameter into its body, where those parameters state it and `Body` is
+    nil, and none with `Assemble` off, a position whose type is a decorator its own examples, else
+    the nearest decorator's, else, adding no constraint, its `Alias`'s set, a message's, keyed by
+    its ID, its own declared examples, else those of its payload's contents paired with its headers'
+    set, that pairing `Inferred` and off with `Assemble`, and a content's or a variant's set, read
+    through its one plan function alone, which reports nothing since `Build` reports each refused
+    example once, is its own declared examples, else its type's, which the docs, the samples and the
+    mock read a body's examples from. A model narrowing a union is checked and shown as that union
+    over its `plan.Type.Composed` entries, a value no entry admits refused and one shown through
+    each entry admitting it, filled from what that entry requires in the shape, and a model adding
+    nothing to its union as that union. Where none applies, the value synthesized is valid against
+    its constraints and its type's validation-only constructs, as `browser-rendering`'s body holding
     `url` or `html` and never both, a value failing them left out and reported and a declared one
     refused, marked `Inferred`, identical across regenerations and in both declaration orders,
     seeded from its ID where no correlation key identifies it, a choice on a recurrence or past
@@ -907,17 +1014,29 @@ throughout these documents.
     under any verb and flag `fmt` takes, `%d`, `%s`, `%w` through `Sprintf`, `Errorf` and
     `log.Printf`, and `%p` of a value among them, of one held directly, by pointer, in an exported
     and an unexported field of the test's own type, in a slice and in a map, and of a failure
-    holding one, which a member held as a plain field or through a pointer fails; and it shows as
-    the marker in a sensitive type's own form where the target declares one, an enum's among them,
-    in every logging event, one a structured logger writes as JSON included, and in every error
-    message, a transport failure's that quotes a redacted path segment or query value included, a
-    collection as the marker alone and a map whose values alone are redacted with its keys shown,
-    and goes out and comes back on the wire byte for byte, an optional one left unset absent from
+    holding one, which a member held as a plain field or through a pointer fails, nor in either
+    `log/slog` handler's output for a failure or an `OtherResponse` holding one, by value and by
+    pointer; and it shows as the marker in a sensitive type's own form where the target declares
+    one, an enum's and a model's among them, in the form of a response whose body's own type is
+    sensitive, of one whose body is the member a property marked `Secret` holds in an envelope and,
+    in Go, of an envelope's failure no declared error admits, its body holding a value at a position
+    the envelope redacts, in that of each wrapper of the runtime's a member is held in, or there, as
+    in Kotlin's `Optional`, nothing of the value at all, in every logging event, one a structured
+    logger writes as JSON included, and in every error message, a transport failure's that quotes a
+    redacted path segment or query value included, a collection as the marker alone and a map whose
+    values alone are redacted with its keys shown, and two models holding equal secrets are equal to
+    a comparison by content, `reflect.DeepEqual` among them, and two holding different ones are not;
+    and it goes out and comes back on the wire byte for byte, an optional one left unset absent from
     the request and one set to its zero value written, and in Go a redacted field of each form an
-    optional position takes, a box, a map, a slice and a pointer left nil, a nil pointer to a type
-    declaring `IsZero` on its value and one declaring it on its pointer among them, and a number
-    under implicit presence, written and left out exactly as a plain field of its type and tag is,
-    never panicking; a raw body holding one is never logged or printed
+    optional position takes, an `Opt`, an `OptNil`, a map, a slice and a pointer left nil, a nil
+    pointer to a type declaring `IsZero` on its value and one declaring it on its pointer among
+    them, and a number under implicit presence, written and left out exactly as a plain field of its
+    type and tag is, never panicking; a member one variant of an inclusive union marks and another
+    does not is the marker in a log of it and shows in no other form of it, in Go under no verb and
+    flag, one a pointer has no form for among them, and held in an unexported field, where the other
+    states the position as a member no `json` tag can name, as a tuple's against a list's element
+    and within an `any`, and the fallback of a union whose variant holds a redacted position shows
+    none of what it holds; a raw body holding one is never logged or printed
     ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
     none when no group states one, each resolved once in `plan.Operation.Stability`; an `alpha` and
@@ -925,33 +1044,37 @@ throughout these documents.
     one names none and no badge reads it as `stable`, and each target's opt-in requirement is held
     where it has one, on each method the operation lowers to, its `WithResponse` method among them
     ([stability](../operations/stability.md)).
-45. **T-45 · Page walks** — on every target, a pager ends at the first page meeting each condition
-    `PagePlan.Stop` lists, alone and together, `short` against the limit the call sent, `total`
-    against both totals and `no_more` at a page whose flag is false, null or absent though it hands
-    back a cursor; a condition the page gives nothing to read for ends nothing; and whatever
-    `Stop` lists, the walk ends at a page giving no continuation under each strategy reading one,
-    `link_header` among them, and at a page holding no items under `offset` or `page`; under an
-    empty `Stop` a repeat on a page holding no items ends it too, a link resolving to its own page's
-    URL, an empty one and one spelt with other letter case in its host or its percent-encoding among
-    them, and a cursor or token page handing back the value its request sent, while a repeat on a
-    page holding items, and every repeat under a listed condition, is followed, the pager reading
-    all 6 items of a server whose constant cursor names state it holds, 3 pages and an empty one,
-    under an empty `Stop` and under `[empty]`, and failing at `Pagination.MaxPages` against one
-    handing back the cursor it was sent beside the same items, under an empty `Stop` and under
-    `[no_next]`, and ending after three pages holding `0 1 0 1 0 1` against one doing so beside the
-    items 0 and 1 and a total of 6 under `[total]`; an empty cursor under a `Stop` without `no_next`
-    is sent back; a string offset and limit are sent as decimal text, a `number` one as a JSON
-    number, a total of `2.5`, of `"ten"` or below 0 ends nothing, one a JSON number spells `1e2` or
-    `100.0` is 100, a total past every target's integer is compared whole, and a next offset past an
-    `int32` input's range fails the walk naming it, unsent; each next request is the last with the
-    cursor or token read at `CursorIn`, the offset plus the items read, or the number plus one, the
-    first counted from a declared default, unmarked, else `plan.Policy.FirstPage`, marked under
-    `Page.FirstPage` in `plan.Operation.Inferred`, a declared minimum of 0 beside a default of 1
-    starting at 1, and a string input sent the number's decimal text, and with that null an
-    operation whose input declares no default has no pager and draws
+45. **T-45 · Page walks** — on every target, a paginated operation's own method is the one it has
+    with its pagination turned off, the same in its signature and in what it returns, one page, its
+    documentation alone naming the pager; its pager sends nothing until it is read and gives the
+    walk's items and its pages, a page's total and continuation readable; and a pager ends at the
+    first page meeting each condition `PagePlan.Stop` lists, alone and together, `short` against the
+    limit the call sent, `total` against both totals and `no_more` at a page whose flag is false,
+    null or absent though it hands back a cursor; a condition the page gives nothing to read for
+    ends nothing; and whatever `Stop` lists, the walk ends at a page giving no continuation under
+    each strategy reading one, `link_header` among them, and at a page holding no items under
+    `offset` or `page`; under an empty `Stop` a repeat on a page holding no items ends it too, a
+    link resolving to its own page's URL, an empty one and one spelt with other letter case in its
+    host or its percent-encoding among them, and a cursor or token page handing back the value its
+    request sent, while a repeat on a page holding items, and every repeat under a listed condition,
+    is followed, the pager reading all 6 items of a server whose constant cursor names state it
+    holds, 3 pages and an empty one, under an empty `Stop` and under `[empty]`, and failing at
+    `Pagination.MaxPages` against one handing back the cursor it was sent beside the same items,
+    under an empty `Stop` and under `[no_next]`, and ending after three pages holding `0 1 0 1 0 1`
+    against one doing so beside the items 0 and 1 and a total of 6 under `[total]`; an empty cursor
+    under a `Stop` without `no_next` is sent back; a string offset and limit are sent as decimal
+    text, a `number` one as a JSON number, a total of `2.5`, of `"ten"` or below 0 ends nothing, one
+    a JSON number spells `1e2` or `100.0` is 100, a total past every target's integer is compared
+    whole, and a next offset past an `int32` input's range fails the walk naming it, unsent; each
+    next request is the last with the cursor or token read at `CursorIn`, the offset plus the items
+    read, or the number plus one, the first counted from a declared default, unmarked, else
+    `plan.Policy.FirstPage`, marked under `Page.FirstPage` in `plan.Operation.Inferred`, a declared
+    minimum of 0 beside a default of 1 starting at 1, and a string input sent the number's decimal
+    text, and with that null an operation whose input declares no default has no pager and draws
     `emitters/plan/first-page-unknown`; and a link is a `GET` of it, on a `POST` operation too,
-    resolved against its page's URL, sending no body and each header input again, carrying
-    credentials to another origin only as a redirect would
+    resolved against its page's URL, `?cursor=2` against `/v1/things?limit=5` being
+    `/v1/things?cursor=2`, sending no body and each header input again, carrying credentials to
+    another origin only as a redirect would
     ([pagination](../operations/pagination.md#what-a-pager-sends-next), [plan
     policy](../plan/policy.md#a-page-walks-first-page)). A pager that ends on a repeat under a
     listed condition or on a page holding items, follows one on a page holding none under an empty
@@ -966,14 +1089,17 @@ throughout these documents.
     base's discriminator, and a union the model reaches through a model it composes. A variant's
     `readOnly` member is in no create or patch shape of the model's, and each variant composed there
     requires what its entry's `RequiredProperties` lists, redacts what its entry's `Redacted` lists
-    and marks deprecated each member its entry's `Deprecated` holds, so each of
+    and marks deprecated each member its entry's `Deprecated` holds, a variant over a free-form
+    object keeping every member where the model adds a required name alone, while a model composing
+    a union of one free-form variant, as `type: object` beside an inline `anyOf: [{type: object},
+    {type: string}]` lowers, declares its own members and no variant, so each of
     `rulesets_ResponseRule`'s variants requires the five members the model requires beside those its
     union's variant does, and a member only one of the union's variants redacts is redacted in the
     variant composed over it alone. Adding a variant to the union renames no variant composed there
     and no union nesting entries, each keyed by the model and its `SelectedVariants`, or the start
     of `SelectedVariants` its entries share. Read by a client under `OpenUnions`, such a model keeps
     a variant its union does not list, and one whose variant holds the model compiles, the union
-    breaking the cycle. Each target declares one variant for each entry of the model's
+    breaking the cycle. Every target declares one variant for each entry of the model's
     `plan.Type.Composed`, each a shape `ir.NarrowedShapes` lists ([the shapes of a model narrowing a
     union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)), and no other, entries
     sharing the start of their `SelectedVariants` nested as a union of them, and a model composing
@@ -998,43 +1124,50 @@ throughout these documents.
 47. **T-47 · Values as text** — on every target, under T-12's interception, a value of each
     primitive sent in a path, a query, a header, a cookie, a form field and a `text/plain` body is
     the text [values as text](../refine/text.md) gives it: a `float64` 1 as `1` and 10²¹ in plain
-    notation, a `float32` `0.1` as `0.1`, a `decimal` `0.10` as `0.1`, a `datetime_offset` at a
-    whole minute with its seconds, at a zero offset with `Z` and at `+02:00` in a query as
-    `%2B02%3A00`, a `uuid` given in upper case as lower case, `bytes` as padded base64
-    percent-encoded in a path and as it is in a header, a space as `%20`, a query parameter named
-    `a<b` as `a%3Cb`, a `,` in a member of an unexploded query list as `%2C`, a `form` list in a
-    cookie whose `Explode` is unset as an exploded one, `p=a; p=b`, an unexploded `cookie`-style
-    list as `p=a,b`, `a/b?c#d` and `a//b` in a path under `AllowReserved` as `a/b%3Fc%23d` and
-    `a//b`, a map's entries and a
-    `Prefix` map's fields in their keys' order, the map's entry, and a `form`-exploded map's, giving
-    way to a field another binding writes, a query map under the empty `Prefix` as a parameter per
-    entry named by its key alone, a string under `ContentType` `application/json` with its
-    quotes, a `text/plain` body as its UTF-8 octets with no byte-order mark, and a scalar's class
-    and an `enum class` entry as their wire forms, never their `toString()`. An optional query input
-    holding null or an empty list is sent as an absent one, a null member of a list is left out, and
-    a path parameter or a `host` label holding null or an empty string, a path parameter holding
-    `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in `{event_t}.{event_n}`, a
-    required query list holding no member, a header holding a CR LF, a `\u0001`, an `é` or a
-    trailing space, a header list holding an empty string, a header `Prefix` map holding keys `A`
-    and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`, a `form`-exploded
-    cookie object's member and a cookie map's key named `a[b]`, a header `Prefix` map's key `a b`, a
-    `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list holding `a,b`, a
-    multipart part named `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`, a `text/plain`
-    request whose media type names `charset=iso-8859-1`, a NaN, a year past 9999, an offset with
-    seconds and a `decimal` `1E+999999999` each fail before anything is sent, as a NaN, a year past
-    9999 and an offset with seconds in a body do. The mock server reads each such request back to
-    the values sent, a header `Prefix` map's keys in lower case, as an SDK reads an inbound
-    request's parameters, and either reads a query's `a+b` as `a b`, a scalar's `page=1&page=2` as a
-    text that does not parse, a `page=` as no `page` where `AllowEmptyValue` is set, and an `any`
-    path parameter's `abc` as the JSON string `"abc"`. A response header of each primitive reads
-    `+00:00`, a fraction of each length, one finer than its type's precision cut to it, an
-    upper-case `uuid`, a list sent on two lines and one holding an empty element without it, a
-    `Set-Cookie` list of two lines whose values hold commas as two elements, a header whose `Prefix`
-    is set holding a field another header reads too, keyed in lower case, a `string` header sent as
-    `no-cache, no-store` keeps its space, a `text/plain` body reads `42` after a byte-order mark and
-    does not decode under `charset=iso-8859-1`, and a leap second leaves its field unset with
-    `RawHeader` holding the text (T-26) ([the type
-    table](../contract/type-table.md#what-a-built-in-row-writes)).
+    notation, a `float32` `0.1` as `0.1`, a `float64` 2⁻⁴⁴ as `0.00000000000005684341886080802` on
+    each JDK the target supports, a `decimal` `0.10` as `0.1`, a `datetime_offset` at a whole minute
+    with its seconds, at a zero offset with `Z` and at `+02:00` in a query as `%2B02%3A00`, a `uuid`
+    given in upper case as lower case, `bytes` as padded base64 percent-encoded in a path and as it
+    is in a header, a space as `%20`, a query parameter named `a<b` as `a%3Cb`, a `,` in a member of
+    an unexploded query list as `%2C`, a `form` list in a cookie whose `Explode` is unset as an
+    exploded one, `p=a; p=b`, an unexploded `cookie`-style list as `p=a,b`, `a/b?c#d` and `a//b` in
+    a path under `AllowReserved` as `a/b%3Fc%23d` and `a//b`, a map's entries and a `Prefix` map's
+    fields in their keys' order, the map's entry, and a `form`-exploded map's, giving way to a field
+    another binding writes, a query map under the empty `Prefix` as a parameter per entry named by
+    its key alone, a string under `ContentType` `application/json` with its quotes, a `text/plain`
+    body as its UTF-8 octets with no byte-order mark, and an `enum class` entry as its wire form,
+    never its `toString()`. A header parameter named `Host`, `Content-Length`, `Transfer-Encoding`,
+    `Trailer`, `Expect`, `Upgrade`, `Keep-Alive`, `Connection`, `User-Agent` or `Accept-Encoding`
+    arrives as its caller gave it, or its operation draws `emitters/<target>/unsupported-header` and
+    its method takes none, and none is dropped with nothing said; an upload stating its length
+    arrives with that `Content-Length`, and one whose source holds more, pausing at that length or
+    not, or fewer, or any where 0 is stated, fails. A file part arrives with the file name and the
+    media type its caller gave it, and with the member's name and the type its encoding lists where
+    it gave none, a name holding a `"`, a `\` or a line break failing the call, and a part that is
+    no file carries its declared type and no file name. An optional query input holding null or an
+    empty list is sent as an absent one, a null member of a list is left out, and a path parameter
+    or a `host` label holding null or an empty string, a path parameter holding `..`, or `/` alone
+    under `AllowReserved`, an `event_t` of `1.5` in `{event_t}.{event_n}`, a required query list
+    holding no member, a header holding a CR LF, a `\u0001`, an `é` or a trailing space, a header
+    list holding an empty string, a header `Prefix` map holding keys `A` and `a`, a header parameter
+    named `X Foo`, a cookie parameter named `a[b]`, a `form`-exploded cookie object's member and a
+    cookie map's key named `a[b]`, a header `Prefix` map's key `a b`, a `cookie`-style cookie
+    holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list holding `a,b`, a multipart part named
+    `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`, a `text/plain` request whose media
+    type names `charset=iso-8859-1`, a NaN, a year past 9999, an offset with seconds and a `decimal`
+    `1E+999999999` each fail before anything is sent, as a NaN, a year past 9999 and an offset with
+    seconds in a body do. The mock server reads each such request back to the values sent, a header
+    `Prefix` map's keys in lower case, as an SDK reads an inbound request's parameters, and either
+    reads a query's `a+b` as `a b`, a scalar's `page=1&page=2` as a text that does not parse, a
+    `page=` as no `page` where `AllowEmptyValue` is set, and an `any` path parameter's `abc` as the
+    JSON string `"abc"`. A response header of each primitive reads `+00:00`, a fraction of each
+    length, one finer than its type's precision cut to it, an upper-case `uuid`, a list sent on two
+    lines and one holding an empty element without it, a `Set-Cookie` list of two lines whose values
+    hold commas as two elements, a header whose `Prefix` is set holding a field another header reads
+    too, keyed in lower case, a `string` header sent as `no-cache, no-store` keeps its space, a
+    `text/plain` body reads `42` after a byte-order mark and does not decode under
+    `charset=iso-8859-1`, and a leap second leaves its field unset with `RawHeader` holding the text
+    (T-26) ([the type table](../contract/type-table.md#what-a-built-in-row-writes)).
 48. **T-48 · A value no style arranges** — on every target, under T-12's interception, a query
     parameter whose list holds objects, one whose list holds lists, one whose list holds a union of
     objects, a `form` object holding an object, exploded and not, a `deepObject` parameter with a
@@ -1192,22 +1325,22 @@ throughout these documents.
 53. **T-53 · Names past the length cap** — a fixture naming a type, a union and its variant, a
     group, an operation and a property at the cap, a byte past it and far past it, in ASCII and in
     characters of two, three and four bytes, the operation in the client of the group at the cap
-    once as each shape a method lowers to, a plain, a paged and a streamed one, with and without its
-    `WithResponse` method, and a type, a union's variant and an operation at the cap that meet a
-    reserved name or each other (`…Kt`, two variants folding alike, two operations folding alike
+    once as each shape a method lowers to, a plain one with and without its `WithResponse` method, a
+    pager's and a streamed one, and a type, a union's variant and an operation at the cap that meet
+    a reserved name or each other (`…Kt`, two variants folding alike, two operations folding alike
     that end in a digit), generates code that compiles on every target: each identifier of a role
     written into a path within the cap but for its escape and its suffix, a shortened one keeping
-    its leading words and its hash word, the hash cased and set off as a word is, a name written
-    as a path segment, a Go package's, a Go file's and a Kotlin unit's, keeping its first 102 bytes
-    and the hash's eight digits, each once any character is written by its name, so 30 Cyrillic
-    letters, 150 bytes so written, are 110, and each drawing one `emitters/<target>/name-shortened`,
-    two that share their first 110 bytes apart, among them two names with no words (twelve and
-    thirteen `_`), two types named from hints and one long type's create and patch declarations, the
-    property's name whole, and no segment of a path the build writes past 255 bytes, every class
-    file kotlinc writes among them, each counted as if every name at the cap it holds had taken the
-    8 bytes the naming steps may add, so a variant's serializer is at most 255 bytes and a class
-    written for a method's body adds at most 12 after the method's name, none of them named for an
-    inline function ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)).
+    its leading words and its hash word, the hash cased and set off as a word is, a name written as
+    a path segment, a Go package's, a Go file's and a Kotlin unit's, keeping its first 102 bytes and
+    the hash's eight digits, each once any character is written by its name, so 30 Cyrillic letters,
+    150 bytes so written, are 110, and each drawing one `emitters/<target>/name-shortened`, two that
+    share their first 110 bytes apart, among them two names with no words (twelve and thirteen `_`),
+    two types named from hints and one long type's create and patch declarations, the property's
+    name whole, and no segment of a path the build writes past 255 bytes, every class file kotlinc
+    writes among them, each counted as if every name at the cap it holds had taken the 8 bytes the
+    naming steps may add, so a variant's serializer is at most 255 bytes and a class written for a
+    method's body adds at most 12 after the method's name, none of them named for an inline function
+    ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)).
 54. **T-54 · Names past ASCII** — a fixture naming a type, a property, a parameter, an operation, an
     enum member and a group with a decomposed `café`, with `नाम`, with a letter Kotlin 2.4.0's lexer
     does not know, U+0870 and past the BMP U+10570, with a digit it does not know, `a𐵀`, with a mark
@@ -1266,22 +1399,33 @@ throughout these documents.
 56. **T-56 · The tag a variant's value carries** — on every target, a discriminated union whose
     variants leave the tag a plain string encodes a variant built with that member unset, or set to
     another variant's tag, with the one tag routing to it, and decodes the result as that variant; a
-    variant two tags route to writes the one its value holds and refuses, with a coded error, a
-    value holding neither; a variant pinning its tag as a number is routed by that number's value, a
-    payload spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one
-    carrying it as the string `"10016"` failing in that variant; of two routes spelling one number,
-    `1` and `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
-    payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a
-    union carries the outer union's tag in the object its value is, added where that object has no
-    such member; and a variant no tag routes to decodes by recognition, before `Default`, in a union
-    declaring a `Default` too, where a value no such variant admits decodes as `Default`, and
-    refuses to encode a value carrying another variant's tag, as `Default`'s variant refuses one
-    another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
-    decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
-    writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
-    subtype's `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every
-    member `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant it
-    was made from, one whose member's set lists another variant's tag first among them, and a
+    variant two tags route to writes the one its value holds, writes a value holding no tag as it is
+    where its shape does not require the member, and refuses with a coded error one holding another
+    tag, or none where the shape requires it; a payload holding no tag decodes as recognition
+    chooses among the variants owning no tag that admit it, a base's own shape among them, which
+    goes back out with none, else as `Default`'s, else as the one variant that alone takes it, else
+    as none; a tag no route names decodes as no base's own shape a decode-only route names; a
+    variant pinning its tag as a number is routed by that number's value, a payload spelling it
+    `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one carrying it as the
+    string `"10016"` failing in that variant; of two routes spelling one number, `1` and `1.0`, a
+    payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a payload's
+    `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a union
+    carries the outer union's tag in the object its value is, added where that object has no such
+    member; and a variant that owns no tag, one whose member pins another value than the name
+    routing to it among them, decodes by recognition, before `Default`, in a union declaring a
+    `Default` too, where a value no such variant admits decodes as `Default`, and refuses to encode
+    a value carrying another variant's tag, as `Default`'s variant refuses one another variant
+    owning no tag admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds decodes as the
+    variant it routes to, after `Mapping` and before recognition, and no encoder writes that tag,
+    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
+    `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base that
+    reads the same member and does not route it decodes as that base's own shape and goes back out
+    as it came, one of that base's subtypes held there refusing to encode, while under a tag routed
+    to a base that reads another member it decodes as the subtype that member's tag names; and a
+    `null` for a union tagged in its own object, one of whose variants admits null, is read at the
+    reference and sent back. Every example the plan synthesizes for a variant, and every member
+    `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
+    it was made from, one whose member's set lists another variant's tag first among them, and a
     declared example that the variant its tag routes to does not admit is
     `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
@@ -1292,39 +1436,39 @@ throughout these documents.
     bounding its length refusing a value past the bound in a model narrowing no union too, or
     carries a tag routing to no entry, the model's own members admitting all of them. It refuses, in
     a request, an enum value and a variant the document does not list whatever
-    `plan.Type.AllowsUnknown` says, and accepts one where the IR declares the type open; and it
-    tries each entry of a body narrowing an untagged union at most once ([what a mock
+    `plan.Type.AllowsUnknown` says, and a member a closed model does not declare whatever
+    `plan.Policy.OpenModels` says, and accepts one where the IR declares the type open; and it tries
+    each entry of a body narrowing an untagged union at most once ([what a mock
     accepts](../docs-and-mock.md#what-a-mock-accepts)).
 58. **T-58 · A declaration no operation moves** — adding to a fixture an operation that returns an
     enum, a union, a polymorphic base and a model narrowing a union until then only sent, and
     removing the one operation returning others, changes no declaration on any target: each has
     `AllowsUnknown` set before and after, marked `Inferred`. On Multiplatform an open enum, a flags
-    enum, a scalar's declaration over a string, over a number and over `bytes`, and the runtime's
-    `Decimal` each reach the Swift export as a class a Swift caller names, constructs and compares
-    with `==`, an enum's with a constant for each member, with which that caller builds a request
-    and reads a value the SDK kept, a sensitive scalar printing `[REDACTED]` there; a Swift call
-    passing a string or a number where one is asked does not compile; and on both Kotlin targets
-    each encodes as its wire form, never as an object holding it, as a map's key too, and decodes
-    back equal ([plan policy](../plan/policy.md#neither-policy-reads-which-way-a-type-travels),
-    [Swift](../targets/kotlin/swift.md#no-value-class)).
+    enum, the runtime's `Bytes` and its `Decimal` each reach the Swift export as a class a Swift
+    caller names, constructs and compares with `==`, an enum's with a constant for each member, with
+    which that caller builds a request and reads a value the SDK kept, a sensitive enum printing
+    `[REDACTED]` there; a Swift call passing a string or a number where one is asked does not
+    compile; and on both Kotlin targets each encodes as its wire form, never as an object holding
+    it, as the key of an SDK model's map too, and decodes back equal ([plan
+    policy](../plan/policy.md#type-direction), [Swift](../targets/kotlin/swift.md#no-value-class)).
 59. **T-59 · What a patch relaxes** — on every target, in the docs and in a mock, a `PATCH` body
-    sent as `application/json` requires each member its schema requires, a builder refusing a
-    request without one and a mock one arriving without it; the same type sent as
-    `application/merge-patch+json`, spelled in any letter case and with a parameter, is a patch
-    shape whose members are optional and whose `Inferred` marks `Patch`, the members of a model it
-    holds relaxed and a list's elements not; a binding whose `PatchImplicitOptionality` points at
-    `true` relaxes an `application/json` body unmarked, and one pointing at `false` relaxes no merge
-    patch; an operation offering both contents sends the merge patch, a request built without the
-    members the `application/json` schema requires going out under that media type and accepted by
-    the mock, with `RequestContent` marked `Inferred`, and sends `application/json`, requiring them,
-    where the ranking names that media type by itself, the policy is off, or the binding's
-    `PatchImplicitOptionality` points at `true` or at `false`, either of which chooses nothing;
-    turning `plan.Policy.MergePatch` off removes the patch shape and its mark; in a merge patch a
-    member whose reference admits null sends `null`, nothing and a value as three requests, a map
-    and a catch-all whose value admits null send `{"k": null}` for an entry and read it back, a null
-    marked `Inferred` as one declared, and a member or a value admitting none has no form that sends
-    `null`, on Go and on both Kotlin targets; and a `POST` sent as a merge patch relaxes nothing
-    ([plan.Type](../plan/types.md#what-a-patch-relaxes), [one
+    sent as `application/json` requires each member its schema requires, a request without one not
+    compiling, or on Go sending the member's zero value, and a mock refusing one arriving without
+    it; the same type sent as `application/merge-patch+json`, spelled in any letter case and with a
+    parameter, is a patch shape whose members are optional and whose `Inferred` marks `Patch`, the
+    members of a model it holds relaxed and a list's elements not; a binding whose
+    `PatchImplicitOptionality` points at `true` relaxes an `application/json` body unmarked, and one
+    pointing at `false` relaxes no merge patch; an operation offering both contents sends the merge
+    patch, a request built without the members the `application/json` schema requires going out
+    under that media type and accepted by the mock, with `RequestContent` marked `Inferred`, and
+    sends `application/json`, requiring them, where the ranking names that media type by itself, the
+    policy is off, or the binding's `PatchImplicitOptionality` points at `true` or at `false`,
+    either of which chooses nothing; turning `plan.Policy.MergePatch` off removes the patch shape
+    and its mark; in a merge patch a member whose reference admits null sends `null`, nothing and a
+    value as three requests, a map and a catch-all whose value admits null send `{"k": null}` for an
+    entry and read it back, a null marked `Inferred` as one declared, and a member or a value
+    admitting none has no form that sends `null`, on Go and on both Kotlin targets; and a `POST`
+    sent as a merge patch relaxes nothing ([plan.Type](../plan/types.md#what-a-patch-relaxes), [one
     choice](../plan/responses.md#one-choice)).
 60. **T-60 · The declaration a shape takes** — a model with a `readOnly` and a `writeOnly` member,
     read by one operation and written by a `POST`, a `PUT`, a `PATCH` and a merge patch, is declared
@@ -1337,57 +1481,62 @@ throughout these documents.
     by its shape's name compiling before and after on Go and on Kotlin, a union and a polymorphic
     base among what it builds, whose variant or subtype it names in Go by the shape's wrapper,
     factory and interface and in Kotlin by the factory an alias reaches, the Swift export showing no
-    alias; a tuple holding the model is declared under the shape's words, and an enum, a scalar, a
-    literal and an external type a shape reaches are declared once, under their own names, and a
-    decorator not at all; a Kotlin unit holding types `UserKt` and `UserCreateKt` beside `User` and
-    its alias declares them `UserKt_` and `UserCreateKt_` and builds on the JVM and as a framework
-    whose header names no class for the alias's file, and two units each holding a literal `Kind`
-    give each constant, in both orders of the units' packages, the Swift name the target chose,
-    `Kind.shared.VALUE` and the other's under its object's suffix, no file holding the spec's
-    declarations declaring a function or a property at its top level; a model only a `PUT` writes,
-    with a `readOnly` member, is `UserCreateUpdate` with no `User` beside it, and adding a `POST`,
-    then an operation returning it, renames no declaration and regenerates the earlier ones byte for
-    byte; a custom lifecycle `<class>:<member>` gives its class's words and then its member's; a
-    filter an operation names for its view is named as a method's is; a component the source calls
-    `UserCreate` keeps that name in either declaration order and the shape takes a suffix, while one
-    added after a generation shipped the shape's `UserCreate` takes the suffix itself; two custom
-    lifecycles whose words join alike, `Foo:BarBaz` and `FooBar:Baz`, give two declarations told
-    apart by a suffix; two lifecycles whose keys would join alike, one holding a `,`, key apart; and
-    the `create` shape of a property `x`'s type keys apart from the type of a property `x#create`
-    beside it ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
+    alias; a tuple holding the model is declared under the shape's words, and an enum, a literal and
+    an external type a shape reaches are declared once where the target declares one, under their
+    own names, and a scalar, a free-form object and a decorator not at all; a Kotlin unit holding
+    types `UserKt` and `UserCreateKt` beside `User` and its alias declares them `UserKt_` and
+    `UserCreateKt_` and builds on the JVM and as a framework whose header names no class for the
+    alias's file, and two units each holding a literal `Kind` give each constant, in both orders of
+    the units' packages, the Swift name the target chose, `Kind.shared.VALUE` and the other's under
+    its object's suffix, no file holding the spec's declarations declaring a function or a property
+    at its top level; a model only a `PUT` writes, with a `readOnly` member, is `UserCreateUpdate`
+    with no `User` beside it, and adding a `POST`, then an operation returning it, renames no
+    declaration and regenerates the earlier ones byte for byte; a custom lifecycle
+    `<class>:<member>` gives its class's words and then its member's; a filter an operation names
+    for its view is named as a method's is; a component the source calls `UserCreate` keeps that
+    name in either declaration order and the shape takes a suffix, while one added after a
+    generation shipped the shape's `UserCreate` takes the suffix itself; two custom lifecycles whose
+    words join alike, `Foo:BarBaz` and `FooBar:Baz`, give two declarations told apart by a suffix;
+    two lifecycles whose keys would join alike, one holding a `,`, key apart; and the `create` shape
+    of a property `x`'s type keys apart from the type of a property `x#create` beside it
+    ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
 61. **T-61 · Integers by value** — on every target, a member of each integer kind, bare, optional,
-    nullable, in a list, as a map's value, in a declaration over the kind and in a union's variant,
-    decoded by the client and by a caller's own decoder call, reads `1`, `1.0`, `1e0`, `10e-1` and
-    `1E+2` as their values and `-0` and `-0.0` as zero, an unsigned kind among them; as a map's key
-    and as a catch-all's beside a declared member alike, reads the names `"1"`, `"1.0"` and `"1e0"`
-    as 1, writes `"1"`, refuses the name `"1.5"` and refuses an object holding two of them, through
-    the client and a caller's own decoder call, a boolean, an enum over a number, one over a string
-    and a date each written and read as a key by their text; refuses `1.5`, `15e-1`, `1e-400`, the
-    string `"1"` where a value is expected, the first value past each kind's range in plain digits
-    and in exponent form, and a negative number into an unsigned kind; reads each kind's least and
-    greatest value and 9007199254740993, in plain digits and in exponent form, to that exact value,
-    which no reader passing through a float does, and `0e99999999999999999999` as zero; refuses
-    `1e1000000000` and reads a literal a megabyte long that names 1, each within a time bound a
-    literal's expansion would pass; writes plain digits; reads a parameter's and a header's text by
-    the same table, in an SDK and in a mock; and leaves a caller's own decoder for an integer type
-    its precedence at any depth ([type
+    nullable, in a list, as a map's value, in an enum over the kind and in a union's variant,
+    decoded by the client and by a caller's own decoder call, handed the client's options where the
+    target reads through options, reads `1`, `1.0`, `1e0`, `10e-1` and `1E+2` as their values and
+    `-0` and `-0.0` as zero, an unsigned kind among them; as a map's key and as a catch-all's beside
+    a declared member alike, reads the names `"1"`, `"1.0"` and `"1e0"` as 1, writes `"1"`, refuses
+    the name `"1.5"` and refuses an object holding two of them, through the client and a caller's
+    own decoder call, a boolean, an enum over a number, one over a string and a date each written
+    and read as a key by their text; refuses `1.5`, `15e-1`, `1e-400`, the string `"1"` where a
+    value is expected, the first value past each kind's range in plain digits and in exponent form,
+    and a negative number into an unsigned kind; reads each kind's least and greatest value and
+    9007199254740993, in plain digits and in exponent form, to that exact value, which no reader
+    passing through a float does, and `0e99999999999999999999` as zero; refuses `1e1000000000` and
+    reads a literal a megabyte long that names 1, each within a time bound a literal's expansion
+    would pass; writes plain digits; reads a parameter's and a header's text by the same table, in
+    an SDK and in a mock; and leaves a caller's own decoder for an integer type its precedence at
+    any depth, but in Go below a union whose variants recognition tells apart ([type
     table](../contract/type-table.md#an-integer-row-reads-a-number-by-its-value)).
 62. **T-62 · Bytes compare by content** — on both Kotlin targets and from a Swift caller, two values
-    decoded from the same `bytes` text are equal and hash alike as themselves, in a scalar's
-    declaration over `bytes`, as a model's member, as a list's element, as a map's value and key and
-    as a union's variant, and a model holding each equals its twin and finds it in a set; changing
-    the array a value was built from, or the one it hands out, changes neither the value nor its
-    hash; and a `bytes` member still writes and reads its row's base64
-    ([Kotlin](../targets/kotlin/types.md#bytes)).
+    decoded from the same `bytes` text are equal and hash alike as themselves, as a model's member,
+    as a list's element, as a map's value and key and as a union's variant, and a model holding each
+    equals its twin and finds it in a set; changing the array a value was built from, or the one it
+    hands out, changes neither the value nor its hash; and a `bytes` member still writes and reads
+    its row's base64 ([Kotlin](../targets/kotlin/types.md#bytes)).
 63. **T-63 · Nesting** — on every target, through the client, a response body, an error's body and a
     stream's frame nested one level past `Nesting.MaxDepth`, at its default and at a value a
     configuration sets for one operation, through a recursive model's member, its list and its map,
     through an `any` position, through a union read as the target's JSON value, a union whose
-    variant is a union, an inclusive union and a model with a catch-all, and through a model of 200
-    members, each reach the caller as a body that does not decode, the status and the bytes kept, on
-    a thread with the smallest stack its target names, 256 KB on the JVM and 512 KB on
-    Kotlin/Native, and never as a crash or a stack overflow; a body at the limit decodes through
-    each, and the value then encodes, prints, hashes, compares and validates on that thread,
+    variant is a union, an inclusive union and a model with a catch-all, and through a model of 199
+    members and one of 200, each reach the caller as a body that does not decode, the status and the
+    bytes kept, on a thread with the smallest stack its target names, 256 KB on the JVM and 512 KB
+    on Kotlin/Native, and never as a crash or a stack overflow, and in a JVM just started, whose
+    first body is nested to the limit over a number, a boolean and a model, each in a process of its
+    own, the next body holding one decodes; a body at the limit decodes through each, and the value
+    then encodes, prints, hashes and compares on that thread, or on one of 512 KB on the JVM for
+    what prints, hashes and compares a model of 199 or 200 members or a union whose variant is a
+    union, a list or a map of itself, and validates there where the target checks a constraint,
     Kotlin/Native working on the calling thread where the depth times its type's cost and 32 KB fit
     in what that thread has left, and on a thread it starts otherwise, from a 64 KB thread, from a
     caller that leaves 60 KB of its own stack at every depth from 1 to the limit, where a runtime
@@ -1401,53 +1550,65 @@ throughout these documents.
     holding that many decodes, a member's name counting none; an opening bracket inside a string
     counts for nothing, a string ending in an escaped backslash among them, the value after it
     nested past the limit still refused; a value a caller builds past the limit is refused by the
-    client's encoder, nothing sent, and prints, hashes, compares and validates without recursing
-    into it, on Kotlin/Native on a 64 KB stack; a value a caller builds that holds one child twice
-    at each of 60 levels is refused by the encoder once it has written `Nesting.MaxValues` values,
-    prints in Go as far as that many values and then `...` and fails Go's `Validate` after as many,
-    and in Kotlin prints its class, depth and count alone, hashes as its depth, equals only itself
-    and fails `validate()`, each within a time bound no walk of 2^60 values meets, which a hash or a
-    check reading the depth alone fails; a value past either limit fails Go's `Validate` with an
-    error answering `errors.Is` for `runtime.ErrNesting` and Kotlin's `validate()` with a failure
-    whose `nesting` is true, read from a Swift caller too, one held in an inclusive union's set
-    field beside a field that passes among them, in either order of the fields, a constraint's
-    failure answering neither, alone or, in Go, beside one that does; a value failing 1,001 checks
-    reports 1,000 and that there were more, and one failing 1,000 beside an inclusive union whose
-    passing field drops the others' failures says nothing more; in Go a value holding itself through
-    a pointer, a slice and a map is refused by the encoder, fails `Validate` at the limit, its type
-    in another package than the one holding it, and is printed by `String`, `GoString`, `LogValue`
-    and every `fmt` verb to the limit and no further, and no generated field carries a `validate`
-    tag, which a reflection validator would follow past it; a Kotlin model built from a list its
-    caller then changes keeps its members and its hash; and a `Nesting.MaxDepth` a target cannot
-    hold to, one above 64 on Multiplatform, is reported and none is read to another depth
+    client's encoder, nothing sent, and prints, hashes and compares without recursing into it, and
+    validates so where the target checks a constraint, on Kotlin/Native on a 64 KB stack; a value a
+    caller builds that holds one child twice at each of 60 levels is refused by the encoder once it
+    has written `Nesting.MaxValues` values, an `any` member's JSON value built so among them, prints
+    in Go to the limits and then `...`, through a model and through an inclusive and a closed union
+    alike, and in Kotlin prints its class, depth and count alone, hashes as its depth, equals only
+    itself and fails `validate()`, each within a time bound no walk of 2^60 values meets, which a
+    hash or a check reading the depth alone fails; a value past either limit fails Kotlin's
+    `validate()` with a failure whose `nesting` is true, read from a Swift caller too, one held in
+    an inclusive union's set field beside a field that passes among them, in either order of the
+    fields, a constraint's failure answering `false`; a value failing 1,001 checks reports 1,000 and
+    that there were more, and one failing 1,000 beside an inclusive union whose passing field drops
+    the others' failures says nothing more; in Go a value holding itself through a slice, a map, a
+    tuple's rest, an inclusive union and a closed one is refused by the encoder, under a caller's
+    plain `json.Marshal` too, and printed to the limit and no further under every `fmt` verb that
+    asks its type a method, its type in another package than the one holding it, one holding itself
+    through a pointer alone being refused alike and printed as an address, a value two variants of
+    an inclusive union each hold a list of encodes at 31 levels in time in proportion to its size,
+    and no generated field carries a `validate` tag, which a reflection validator would follow past
+    it; a Kotlin model built from a list its caller then changes keeps its members and its hash, and
+    one holding members the API names `jsonDepth` and `jsonValues` writes and reads them as any,
+    where neither is written for one that has none under a caller's `Json { encodeDefaults = true }`
+    nor read from a body holding both; and a `Nesting.MaxDepth` a target cannot hold to, one above
+    64 on Multiplatform, is reported and none is read to another depth
     ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
-    another Go module, another Gradle build and a Swift file against the framework, compiles while
-    it uses the client, a sub-client's method, the failure value, a stream and an event, and fails
-    to compile for each declaration generated code alone calls that it names: a helper, an
-    operation's settings type and what a sub-client is built from. In Go the failure is the import
-    of a package under `internal/`; no struct of `internal/state` has an exported field, no package
-    outside `internal/` exports a function that builds a sub-client, and a sub-client or a stream
-    written as its zero value returns an error from each method. Read from the packages' types, the
-    method set of each exported type holds no method a package under `internal/` declares, which a
-    state struct embedding a type breaks; no two exported struct types convert to each other, which
-    two sub-clients declared over one struct break; no exported signature names an internal type;
-    each field of a struct an exported type is declared over is a function; and no package outside
-    `internal/` exports an operation's row of the settings. In Kotlin the failure is the missing
-    opt-in, in a caller's file and in a generated file with its opt-in removed; Java cannot resolve
-    a marked function; and the framework's header holds no marked declaration. No class file of that
-    caller's program, which calls each inline function a caller can name, names a declaration the
-    unfiltered dump lists and the filtered one does not, as it would with an `inline` function or a
-    type alias declared in a file that opts in, and no caller-facing class has a marked supertype;
-    each declaration that program names, a failure's `body` and `headers` among them, is in the
-    filtered dump, which a function `inline` with a `reified` parameter is not. The surface each
-    target's extractor reads, `apidiff`'s over the packages outside `internal/` and the ABI dumps
-    written with the marker excluded, holds none of them, is unchanged when a helper's signature, a
-    settings type or a state struct changes, and changes when a field or a method of a caller-facing
-    type does. A Gradle build asking for two modules of one Kotlin SDK at different versions
-    resolves every module to the newer and runs, as does a Maven build importing the SDK's platform
-    and naming no version, and of two SDKs in one program each failure matches its own SDK's failure
-    value and not the other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
+    another Go module, another npm package, another Gradle build and a Swift file against the
+    framework, compiles while it uses the client, a sub-client's method, the failure value, a stream
+    and an event, and fails to compile for each declaration generated code alone calls that it
+    names: a helper, an operation's settings type and, but in TypeScript, what a sub-client is built
+    from. In Go the failure is the import of a package under `internal/`; no struct of
+    `internal/state` has an exported field, no package outside `internal/` exports a function that
+    builds a sub-client, and each call made through a sub-client or a stream written as its zero
+    value returns an error, a pager's at its first page. Read from the packages' types, the method
+    set of each exported type holds no method a package under `internal/` declares, which a state
+    struct embedding a type breaks; no two exported types declared over a struct of `internal/state`
+    convert to each other, which two sub-clients declared over one struct break; no exported
+    signature names an internal type; each field of such a struct but its blank marker is a
+    function; and no package outside `internal/` exports an operation's row of the settings. In
+    Kotlin the failure is the missing opt-in, in a caller's file and in a generated file with its
+    opt-in removed; Java cannot resolve a marked function; and the framework's header holds no
+    marked declaration. No class file of that caller's program, which calls each inline function a
+    caller can name and holds a model, a union, an open enum, a closed one, `Bytes`, an `Optional`
+    and, its type left to the compiler, a model's list of timestamps and its map of `any` in a
+    `@Serializable` class of its own, names a declaration the unfiltered dump lists and the filtered
+    one does not, as it would with an `inline` function declared in a file that opts in or an alias
+    of a marked declaration, and no caller-facing class has a marked supertype; each declaration
+    that program names, a failure's `body` and `headers` and each codec among them, is in the
+    filtered dump, which a function `inline` with a `reified` parameter and a codec that is
+    `internal` alone are not; and that class, compiled against one generation, writes the same JSON
+    against a next one whose enum lists its members in another order. The surface each target's
+    extractor reads, `apidiff`'s over the packages outside `internal/` and the ABI dumps written
+    with the marker excluded, holds none of them, is unchanged when a helper's signature, a settings
+    type or a state struct changes, and changes when a field or a method of a caller-facing type
+    does. A Gradle build asking for two modules of one Kotlin SDK at different versions resolves
+    every module to the newer and runs, as does a Maven build importing the SDK's platform and
+    naming no version, and of two SDKs in one program, each split on Kotlin, whose distribution
+    Gradle builds, each failure matches its own SDK's failure value and not the other's ([the
+    runtime's unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
@@ -1461,16 +1622,17 @@ throughout these documents.
     header cannot carry, one whose body fails to decode at a member and at a map key holding the
     value, one whose `Authenticator` fails quoting it, one redirected to a `Location` that does not
     parse and a request a receiver refuses, the value is found in no event, no failure, no response
-    a method returned, and no client, sub-client, stream or poller: not in any form the target's
-    printing, logging and encoders read of one held by reference, by value or in a field of the
-    test's own type, exported or not, each `fmt` verb, `%O` and `%p` among them, both `log/slog`
-    handlers, `encoding/json` and `encoding/json/v2` in Go, and `toString`, Gson and Jackson in
-    Kotlin, not in an event encoded as JSON, nor in what a Kotlin event's `copy` and each
-    `componentN` hand on, and not in the messages of a failure's chain, which holds no error or
-    exception of a library's on either target, a call past `Timeout.Request` and a stream past
-    `Timeout.Idle` among the failures, and lists 32 links of a library's chain of 18 nested
-    `errors.Join(e, e)`, `e` one error wrapping another, in Go and of two exceptions each the
-    other's cause in Kotlin, while Go's refused one still matches `syscall.ECONNREFUSED` under
+    a method returned, and no client, sub-client, stream, poller, receiver or, in Go, receiver's
+    configuration, a receiver given the same value for its `api_key`, its basic and its bearer
+    scheme: not in any form the target's printing, logging and encoders read of one held by
+    reference, by value or in a field of the test's own type, exported or not, each `fmt` verb, `%O`
+    and `%p` among them, both `log/slog` handlers, `encoding/json` and `encoding/json/v2` in Go, and
+    `toString`, Gson and Jackson in Kotlin, not in an event encoded as JSON, nor in what a Kotlin
+    event's `copy` and each `componentN` hand on, and not in the messages of a failure's chain,
+    which holds no error or exception of a library's on any target, a call past `Timeout.Request`
+    and a stream past `Timeout.Idle` among the failures, and lists 32 links of a library's chain of
+    18 nested `errors.Join(e, e)`, `e` one error wrapping another, in Go and of two exceptions each
+    the other's cause in Kotlin, while Go's refused one still matches `syscall.ECONNREFUSED` under
     `errors.Is` and Kotlin's chain on the JVM holds a frame of the library's. On Multiplatform a
     Swift caller catches the refused connection, the body that does not decode, the call past
     `Timeout.Request`, a client `build()` refuses and one `withOptions` does, and a receiver's body
@@ -1479,33 +1641,39 @@ throughout these documents.
     and one a response supplied shows what was requested: the behavior server records the host and
     the headers each request arrives with, and a redirect's `URL` is the origin its next request
     arrived at and the marker, for a `Location` to another host written in upper case with `:443`,
-    shown in lower case with no port, to a host holding `_`, to the request's host at port 8443 and
-    at `:0443` under the server whose host holds the variable, showing the request's `{name}`, as a
-    `?`-relative and a `/`-relative one do, and to that host with a final `.` and to another holding
-    the variable's value, shown as they are; one whose host is 256 bytes, a megabyte or an IPv6
-    address with a zone shows the marker alone and is requested still; one whose scheme is `ftp` or
-    that holds a user is returned as the response; no such `URL` is longer than 280 bytes; and no
-    request arriving at another origin holds a credential, the base URL's user or password or the
-    first request's query, after each of those and after a next link of `//host/x` and of `
-    https://host/x`, a space before it, whichever origin the target's library resolves it to, which
-    a target showing a response's text, comparing hosts and not ports, or resolving against the
-    request's whole URL fails; a server variable is `{name}`, a base URL's path the marker, and what
-    a redacted parameter expanded to in the path the marker; an `end` event's `Cause` is a type's
-    name; a hook is handed the context its caller gave the method for a call's first event and what
+    shown in lower case with no port, to a host holding `_`, which Kotlin/JVM's own transport
+    refuses and a caller's sends, to the request's host at port 8443 and at `:0443` under the server
+    whose host holds the variable, showing the request's `{name}`, as a `?`-relative and a
+    `/`-relative one do, and to that host with a final `.`, which Kotlin/JVM's own transport refuses
+    over TLS, and to another holding the variable's value, shown as they are; one whose host is 256
+    bytes, 8 KB or an IPv6 address with a zone shows the marker alone and is requested still, the
+    last but where the target's URL library refuses it, as JavaScript's does, and the redirect is
+    returned as the response; one whose scheme is `ftp` or that holds a user is returned as the
+    response; no such `URL` is longer than 280 bytes; and no request arriving at another origin
+    holds a credential, the base URL's user or password or the first request's query, after each of
+    those and after a next link of `//host/x` and of ` https://host/x`, a space before it, whichever
+    origin the target's library resolves it to, which a target showing a response's text, comparing
+    hosts and not ports, or resolving against the request's whole URL fails; a server variable is
+    `{name}`, a base URL's path the marker, and what a redacted parameter expanded to in the path
+    the marker; an `end` event's `Cause` is the name of the type the library raised, no wrapper of a
+    future or of the call around it, which on Kotlin/JVM tells a refused connection from a reset
+    one; a hook is handed the context its caller gave the method for a call's first event and what
     it returned for each later one, a span it adds at the first `attempt` reaching a `Transport`
     wrapper on every attempt, of two overlapping calls each its own, which a hook handed the
-    caller's context alone fails, a Go hook returning nil leaves the call in the context it was
-    handed, and the events of two overlapping calls are told apart by `Call`, one made through a
-    sub-client and one through a client `WithOptions` derives among them, which a count each derived
-    client keeps fails; an `Authenticator` is handed the method, the query, the headers the builder
-    wrote and the body's bytes, and signs them; a `UserAgent.AgentEnvVars` variable holding the value
-    adds `agent/<name>` and sends the value in no request; a `RequestID` longer than 128 bytes or
-    holding a line break is empty; a parameter in the slot of a scheme its operation's options name
-    is no input of the request type, and the slot goes out once; one in the slot of a scheme they do
-    not name, and a header parameter named `Authorization` under no scheme, print as `[REDACTED]` in
-    their request type; a value of a type a scheme names as its `Credentials` prints as the marker;
-    and the test fails when the event is built after the auth step, which it is run once to show
-    ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
+    caller's context alone fails, a Go hook returning nil, and a TypeScript or Kotlin one that
+    throws, leaves the call in the context it was handed and its result as it was, and the events of
+    two overlapping calls are told apart by `Call`, one made through a sub-client and one through a
+    client `WithOptions` derives among them, which a count each derived client keeps fails; an
+    `Authenticator` writing a query parameter the request already holds sends it once, and is handed
+    the method, the query, the headers the builder wrote, an idempotency key found by its own name
+    among them, and the body's bytes, and signs them; a `UserAgent.AgentEnvVars` variable holding
+    the value adds `agent/<name>` and sends the value in no request; a `RequestID` longer than 128
+    bytes or holding a line break is empty; a parameter in the slot of a scheme its operation's
+    options name is no input of the request type, and the slot goes out once; one in the slot of a
+    scheme they do not name, and a header parameter named `Authorization` under no scheme, print as
+    `[REDACTED]` in their request type; a value of a type a scheme names as its `Credentials` prints
+    as the marker; and the test fails when the event is built after the auth step, which it is run
+    once to show ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
     holds](../contract/runtime-policy.md#what-an-event-holds),
     [redaction](../refine/redaction.md#a-redacted-value),
     [libraries](../refine/redaction.md#nothing-a-library-wrote-is-shown)).
@@ -1529,19 +1697,20 @@ throughout these documents.
     and then answered as `Return` reads; in a `bidi` exchange a caller that writes first, one that
     reads to the end before ending its side and one that alternates each read the mock's side whole,
     the same bytes on 20 runs, with a side of 3 frames and of 8 MiB, and with a frame failing
-    validation, over HTTP/1.1 and over HTTP/2 through the mock's TLS listener, the test asserting
-    the version its transport negotiated, and where the target's transport delivers no response
-    while its request is open the first caller alone runs; an exchange in which no byte moves for
-    `IdleTimeout` is ended, over HTTP/2 beside a walk on its connection, which other requests keep
-    using; a gRPC method with an HTTP transcoding is routed through the transcoding, and an
-    operation with no HTTP binding draws the warning `emitters/mock/unsupported-binding`; a
-    connection holding no request, whole or part, is closed after `IdleTimeout`; and one request
-    gets the same bytes on every run. A mock holding a stream open, writing `data:` with no space,
-    splitting a `json_lines` text at a lone CR, ending a `bidi` response over HTTP/2 only once the
-    client's side ends, returning over HTTP/1.1 before it has, validating a `bidi` frame, answering
-    one in lockstep, or bounding idleness per connection, which leaves a stalled stream open beside
-    a walk, fails it ([what the mock streams](../docs-and-mock.md#what-the-mock-streams), [the
-    mock's options](../docs-and-mock.md#the-mocks-options)).
+    validation, over HTTP/1.1 and, where the target's transport speaks it, over HTTP/2 through the
+    mock's TLS listener, the test asserting the version its transport negotiated, and where the
+    target's transport delivers no response while its request is open the first caller alone runs;
+    an exchange in which no byte moves for `IdleTimeout` is ended, over HTTP/2 beside a walk on its
+    connection, which other requests keep using; a gRPC method with an HTTP transcoding is routed
+    through the transcoding, and an operation with no HTTP binding draws the warning
+    `emitters/mock/unsupported-binding`; a connection holding no request, whole or part, is closed
+    after `IdleTimeout`; and one request gets the same bytes on every run. A mock holding a stream
+    open, writing `data:` with no space, splitting a `json_lines` text at a lone CR, ending a `bidi`
+    response over HTTP/2 only once the client's side ends, returning over HTTP/1.1 before it has,
+    validating a `bidi` frame, answering one in lockstep, or bounding idleness per connection, which
+    leaves a stalled stream open beside a walk, fails it ([what the mock
+    streams](../docs-and-mock.md#what-the-mock-streams), [the mock's
+    options](../docs-and-mock.md#the-mocks-options)).
 67. **T-67 · The mock's page walks** — on every target, under each strategy and each set of `Stop`
     conditions, with no limit and limits of 0, 1, 2 and a billion, a continuation member optional,
     nullable and required, and `FirstPage` 0 and 1, a pager run against the mock reads each item of
@@ -1590,11 +1759,11 @@ throughout these documents.
     outside the vocabulary ([bindings](../plan/bindings.md),
     [capabilities](../contract/registry.md#capabilities)).
 69. **T-69 · One snapshot for a target that is not cross-version** — on a document sliced into three
-    versions, the Go, Kotlin and mock-server targets each write the snapshot `RunOptions.Version`
-    names at the output root, its `Snapshot` that label, the first and the last alike; a run naming
-    none is `engine/target-unversioned` before any run, its message naming the three labels, and
-    writes nothing, while a docs run naming one of them for samples alone is not refused; an SDK and
-    its mock server in one run read one version; a label the document lacks is
+    versions, the Go, TypeScript, Kotlin and mock-server targets each write the snapshot
+    `RunOptions.Version` names at the output root, its `Snapshot` that label, the first and the last
+    alike; a run naming none is `engine/target-unversioned` before any run, its message naming the
+    three labels, and writes nothing, while a docs run naming one of them for samples alone is not
+    refused; an SDK and its mock server in one run read one version; a label the document lacks is
     `engine/snapshot-unknown` before any run; a run naming a version on a document stating none
     writes its one snapshot and reports `engine/version-unused`, and with the setting unchanged
     writes that label's snapshot once the document states it, each entity both hold under its name;
@@ -1609,69 +1778,70 @@ throughout these documents.
     [samples](../docs-and-mock.md#samples-come-from-the-sdk-emitters)).
 70. **T-70 · Deprecations** — on every target, a deprecated operation, type, property, parameter,
     enum member and union variant each carry the target's mark on every declaration they lower to,
-    each method of an operation, each shape of a model and a builder's setter among them, a model's
-    member a later conjunct redeclares without `deprecated` marked as its earlier declaration is, a
-    positional path parameter its text in its method's documentation, a member a caller sets
-    unmarked while building its holder its text in the holder's, and one setting no field the shared
-    sentence; its text holds the message escaped, each replacement as it renders after a collision
-    renamed it, linked within its unit and from another, and the removal; a replacement with no
-    declaration is named as text, never as a link that resolves to nothing, and a deprecated one is
-    named and not followed, two naming each other included; on Go, `go/doc` parses each link and
-    gopls reports each use from another package that selects a declaration, a deprecation stating
-    nothing and one whose message holds a blank line included, while a field keyed in a composite
-    literal there draws no gopls report and a staticcheck `SA1019` one, and its struct's doc comment
-    names it with its text and leaves the struct unmarked; on Kotlin, a file in another module using
-    each deprecated declaration as the samples do, its members included, a request type's and a
-    model's optional member set through the builder among them, compiles with a deprecation warning
-    at each, an enum entry's and a required member's passed to the factory excepted, whose text its
-    enum's and its class's KDoc holds, and with each `ReplaceWith` applied as an IDE applies it, the
-    call replaced by the expression with the arguments for the parameters and the imports added,
-    compiles with none, while a replacement of another signature or result type, a type's, an enum
-    member's, a second replacement and one on another client get none; and a Swift caller of the
-    Multiplatform framework is shown the message at each function, property and initializer, a
-    builder's setter among them, and the header holds a deprecated class's text and, in its enum's
-    documentation, a deprecated entry's ([deprecations](../refine/deprecation.md)).
+    each method of an operation, each shape of a model and a builder's setter among them, and a
+    deprecated scalar, open enum over `bool` and free-form object on each field and parameter it
+    types, a model's member a later conjunct redeclares without `deprecated` marked as its earlier
+    declaration is, a positional path parameter its text in its method's documentation, a member a
+    caller sets unmarked while building its holder its text in the holder's, and one setting no
+    field the shared sentence; its text holds the message escaped, each replacement as it renders
+    after a collision renamed it, linked within its unit and from another, and the removal; a
+    replacement with no declaration is named as text, never as a link that resolves to nothing, and
+    a deprecated one is named and not followed, two naming each other included; on Go, `go/doc`
+    parses each link and gopls reports each use from another package that selects a declaration, a
+    deprecation stating nothing and one whose message holds a blank line included, while a field
+    keyed in a composite literal there draws no gopls report and a staticcheck `SA1019` one, and its
+    struct's doc comment names it with its text and leaves the struct unmarked; on Kotlin, a file in
+    another module using each deprecated declaration as the samples do, its members included, a
+    request type's and a model's optional member set through the builder among them, compiles with a
+    deprecation warning at each, an enum entry's and a required member's passed to the factory
+    excepted, whose text its enum's and its class's KDoc holds, and with each `ReplaceWith` applied
+    as an IDE applies it, the call replaced by the expression with the arguments for the parameters
+    and the imports added, compiles with none, while a replacement of another signature or result
+    type, a type's, an enum member's, a second replacement and one on another client get none; and a
+    Swift caller of the Multiplatform framework is shown the message at each function, property and
+    initializer, a builder's setter among them, and the header holds a deprecated class's text and,
+    in its enum's documentation, a deprecated entry's ([deprecations](../refine/deprecation.md)).
 71. **T-71 · Operations the API sends** — on every target, a webhook and a callback get no client
     method and one receiver for their service, with a parse method each; a request of each content
     the operation declares, carrying a valid API key or basic or bearer credentials, parses into the
     `read` projection, while a wrong method, an undeclared content type, a wrong key, a body past
     the bound, a failing check, and a scheme the receiver cannot compare with no check configured
-    are each refused, a refused check a verification failure apart from a decode failure; of a 64
-    MiB body sent to a bound of 1,024 bytes no more than 1,025 are read or held, by Go's parse
-    method and by a JVM server reading to the Kotlin receiver's `maxBodyBytes`, a body of exactly
-    the bound parses, and a parse method refuses a body past its own operation's bound where another
-    operation's is larger; an `api_key` in a header, a query parameter and a cookie, and basic and
-    bearer credentials, are each refused, a request carrying none among them, by a receiver given no
-    value for that scheme and no check; an operation declaring no security, and an alternative of no
-    scheme, are refused by a receiver given neither a check nor the unauthenticated setting and
-    parse with either; for an operation stating two alternatives, basic credentials and
-    `mutual_tls`, a receiver given the credentials and a check verifying the certificate passes
-    right credentials over a connection presenting no certificate with the check not called, passes
-    wrong ones with a certificate, the check told that operation and `mutual_tls`, and refuses wrong
-    ones with none; of two schemes in one alternative both must hold; for an operation requiring one
-    scheme with two sets of scopes, `[{oauth2: [read], api_key}, {oauth2: [admin]}]`, a check
-    comparing a token's scopes with those it is told passes a `read` token with the key, refuses it
-    without and passes an `admin` token without, asked once for each scheme use it takes the place
-    of and told that use's alternative and scopes, which a check asked once for the scheme fails; a
-    check taking the place of a scheme the receiver was given no value for is told that scheme, and
-    one for an operation declaring no security is told none; a Go check changing the `Scopes` it is
-    handed leaves what the next check is told unchanged; the check reads the body's bytes as they
-    arrived, so an HMAC over them verifies, and the request's target and, over TLS, the client
-    certificate, so a `mutual_tls` check and a query key verify; a query input no style arranges is
-    read as the pairs its binding owns, in the order sent, and no pair another parameter owns; on
-    Go, the receiver's unit also declares a client whose schemes are named for each of the config's
-    fields, `verify` among them, and builds, a caller in another package building both; each
-    declared response writes its status, headers and body with no envelope, a range's refusing a
-    status outside it and a `Default`'s one another response declares, none of them a `CommonErrors`
-    entry; a Swift caller builds a receiver, reads its `maxBodyBytes`, passes a check that is told
-    the scheme, its alternative and its scopes, and catches a refusal; the mock server sends a
-    callback once, after its answer, to the URL its expression resolves to, follows no redirect and
-    gives up past `SendTimeout`, never dials an address outside `SendTo`, a name resolving outside
-    it included, nor sends through a proxy `HTTP_PROXY` names on loopback, and with 200 requests
-    naming one loopback URL has no more than `MaxSends` sends in flight, and sends a webhook only
-    through its control route, which the API's listener does not answer; and the docs give each a
-    page naming its event or its declaring operation and expression, with no sample ([operations the
-    API sends](../operations/inbound.md)).
+    are each refused, a refused check a verification failure apart from a decode failure, and each
+    other refusal naming what it refused; of a 64 MiB body sent to a bound of 1,024 bytes no more
+    than 1,025 are read or held, by Go's parse method and by a JVM server reading to the Kotlin
+    receiver's `maxBodyBytes`, a body of exactly the bound parses, and a parse method refuses a body
+    past its own operation's bound where another operation's is larger; an `api_key` in a header, a
+    query parameter and a cookie, and basic and bearer credentials, are each refused, a request
+    carrying none among them, by a receiver given no value for that scheme and no check; an
+    operation declaring no security, and an alternative of no scheme, are refused by a receiver
+    given neither a check nor the unauthenticated setting and parse with either; for an operation
+    stating two alternatives, basic credentials and `mutual_tls`, a receiver given the credentials
+    and a check verifying the certificate passes right credentials over a connection presenting no
+    certificate with the check not called, passes wrong ones with a certificate, the check told that
+    operation and `mutual_tls`, and refuses wrong ones with none; of two schemes in one alternative
+    both must hold; for an operation requiring one scheme with two sets of scopes, `[{oauth2:
+    [read], api_key}, {oauth2: [admin]}]`, a check comparing a token's scopes with those it is told
+    passes a `read` token with the key, refuses it without and passes an `admin` token without,
+    asked once for each scheme use it takes the place of and told that use's alternative and scopes,
+    which a check asked once for the scheme fails; a check taking the place of a scheme the receiver
+    was given no value for is told that scheme, and one for an operation declaring no security is
+    told none; a Go check changing the `Scopes` it is handed leaves what the next check is told
+    unchanged; the check reads the body's bytes as they arrived, so an HMAC over them verifies, and
+    the request's target and, over TLS, the client certificate, so a `mutual_tls` check and a query
+    key verify; a query input no style arranges is read as the pairs its binding owns, in the order
+    sent, and no pair another parameter owns; on Go, the receiver's unit also declares a client
+    whose schemes are named for each of the config's fields, `verify` among them, and builds, a
+    caller in another package building both; each declared response writes its status, headers and
+    body with no envelope, a range's refusing a status outside it and a `Default`'s one another
+    response declares, none of them a `CommonErrors` entry; a Swift caller builds a receiver, reads
+    its `maxBodyBytes`, passes a check that is told the scheme, its alternative and its scopes, and
+    catches a refusal; the mock server sends a callback once, after its answer, to the URL its
+    expression resolves to, follows no redirect and gives up past `SendTimeout`, never dials an
+    address outside `SendTo`, a name resolving outside it included, nor sends through a proxy
+    `HTTP_PROXY` names on loopback, and with 200 requests naming one loopback URL has no more than
+    `MaxSends` sends in flight, and sends a webhook only through its control route, which the API's
+    listener does not answer; and the docs give each a page naming its event or its declaring
+    operation and expression, with no sample ([operations the API sends](../operations/inbound.md)).
 72. **T-72 · What a target cannot lower** — a document holding a construct a target degrades draws
     that construct's code from `Generate`; a run of two targets that fails on one's code, at a
     threshold or by a triage rule, writes neither's files, in either order the targets finish, and
@@ -1679,20 +1849,22 @@ throughout these documents.
     witnesses with the codes the target draws on each at the `none` threshold, equals its committed
     copy, a witness added or a degrade removed failing until the copy is regenerated
     ([verification](../verification.md#what-a-target-cannot-lower)).
-73. **T-73 · The build check** — every golden output of every target builds, lints and passes its
-    tests under its declared checks on the gate's host, its samples compiled among its test sources
-    and never run; a planted compile error inside a method of a client is reported at the operation
-    whose declaration holds it, through `Artifact.Spans`, with a kept region restored above it or
-    inside it as without, and likewise in a file a second run finds as generated and does not write,
-    one on an import line, in a file its owner edited, kept at a path the generation holds or at one
-    it dropped, or in one a merge adapter wrote at its file, and a message with no position at the
-    target; the same error is reported once, the checks after the failing one not run; a toolchain
-    missing, older than its minimum or newer than its maximum, and a `Setup` check that fails, each
-    skip the checks depending on it under `check-skipped`, never reading as a pass; a check running
-    past its `Timeout` is ended with the processes it started and has failed; a failing check leaves
-    the written files in place, and one reported under `check-failed` fails the run at the default
-    threshold; and a run that does not ask for the check, or that failed before it, starts no
-    process, and a run that goes on starts none in a root whose changeset drew an error
+73. **T-73 · The build check** — every golden output of every target builds and lints under its
+    declared checks on the gate's host, where the tests it generates pass too, its samples compiled
+    among its test sources and never run; a planted compile error inside a method of a client is
+    reported at the operation whose declaration holds it, through `Artifact.Spans`, with a kept
+    region restored above it or inside it as without, and likewise in a file a second run finds as
+    generated and does not write, one on an import line, in a file its owner edited, kept at a path
+    the generation holds or at one it dropped, or in one a merge adapter wrote at its file, and a
+    message with no position at the target; the same error is reported once, the checks after the
+    failing one not run; a toolchain missing, older than its minimum or newer than its maximum, a
+    module a type-table row in use names absent or below the row's `MinVersion`, a pseudo-version
+    earlier than it among them, and a `Setup` check that fails, each skip the checks depending on it
+    under `check-skipped`, never reading as a pass; a check running past its `Timeout` is ended with
+    the processes it started and has failed; a failing check leaves the written files in place, and
+    one reported under `check-failed` fails the run at the default threshold; and a run that does
+    not ask for the check, or that failed before it, starts no process, and a run that goes on
+    starts none in a root whose changeset drew an error
     ([verification](../verification.md#the-output-builds)).
 74. **T-74 · The manifest checked** — an operation with neither an entry nor a diagnostic, an entry
     naming no entity of the document, a declaration written under an `Origin` with no entry, a
@@ -1707,23 +1879,31 @@ throughout these documents.
 75. **T-75 · Severity and levels** — each row of both seeded tables, on every target; an enum
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
     only where the enum is closed and declares no fallback member; a response member added is
-    behaviorally breaking for a closed model, and for one whose typed catch-all its value does not
-    fit, and not for an open one; a run naming no prior revision of the spec, and one whose prior
-    revision does not compile, each report no behavioral record under `engine/no-prior-revision`;
-    for each fixture pair of generated Go packages differing by one change, Go's structural verdict
-    is breaking exactly where apidiff reports an incompatible change, a model and a `Params` struct
-    gaining a list member each additive among them, the one divergence Go's overview lists aside, a
-    method added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go;
-    and a regeneration's level follows the rule: major, minor, a deprecation on Go among the minors,
-    a patch where a file was written, pruned or its digest moved with no record, none where no file
-    changed, `level-unknown` for a target with no extractor, a behavioral record raising none of
-    them, and none on a first generation; and no generated file states an SDK's version, a Kotlin
-    build whose `version` is set publishing every module and its platform at it
-    ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    behaviorally breaking for a model whose typed catch-all its value does not fit and for one
+    `plan.Type.Closed` marks; and these, a union gaining a variant and a required member removed or
+    made optional or nullable are each breaking too, whatever the row says, where a deployed union,
+    a tagged one read without its tag among them, then reads the values of one of its variants into
+    another set of variants than before, or into none, or reads those of a variant the union gains
+    as one it has; a run naming no prior revision of the spec, and one whose prior revision does not
+    compile, each report no behavioral record under `engine/no-prior-revision`; for each fixture
+    pair of generated Go packages differing by one change, Go's structural verdict is breaking
+    exactly where apidiff reports an incompatible change, a model and a `Params` struct gaining a
+    list member each additive among them, the one divergence Go's overview lists aside, a method
+    added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go; on
+    Kotlin an operation's return of another type or made nullable, a member made nullable and a
+    list's element changed are each breaking, and a shape's alias is in what the extractor reads, an
+    operation turned `alpha` is breaking, and so is a model whose codec moves from the plugin's to a
+    generated one; and a regeneration's level follows the rule: major, minor, a deprecation on Go
+    and on Kotlin among the minors, a patch where a file was written, pruned or its digest moved
+    with no record, none where no file changed, `level-unknown` for a target with no extractor, a
+    behavioral record raising none of them, and none on a first generation; and no generated file
+    but one written once states an SDK's version, a Kotlin build whose `version` is set publishing
+    every module and its platform at it ([surface
+    verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
-    fails only where the choice is required ([choices among
-    parameters](../../ir/operations.md#choices-among-parameters)).
+    fails only where the choice is required, each where the target checks a constraint ([choices
+    among parameters](../../ir/operations.md#choices-among-parameters)).
 77. **T-77 · Configuration** — `options.Decode` refuses an unknown member, a repeated one, a missing
     version, a version past the last and a `null` at a string, a map, a list and a nested member,
     and admits one at a pointer; it fills what a configuration leaves unset from its stated
@@ -1765,9 +1945,63 @@ throughout these documents.
     struct or a pointer to one, a slice, array or map of data, or one of the AST's own sum
     interfaces; a planted `func` field, a `chan`, an `any` and a pointer to an `ir` entity each fail
     it, and a walk of the AST each golden is printed from reaches no node twice ([the target
-    AST](../refine/target-ast.md#every-node-is-data)).
+    AST](../refine/target-ast.md#every-node-is-data)). The verifier passes each of those ASTs and
+    refuses a planted route with no tag, an encoder's route only a decoder may take, a wire name the
+    IR does not hold and a reference to no declaration, and a printed body writing a name its kind
+    does not state fails ([the verifier](../refine/target-ast.md#ast-verification)).
 79. **T-79 · The printer reads the AST alone** — each target's printer entry point takes the AST
     and returns what it prints, and the printer's package, apart from the runtime templates', is
     ruled in `internal/archtest` with none of `emitters/plan`, `ir/irfacts`, `emitters/options`,
     `emitters/runtimepolicy` and `emitters/hints` allowed; a planted import of any of them into it fails
     ([printing](../emit/printing.md#the-printer-reads-the-ast-alone)).
+80. **T-80 · Constraint checks a caller runs** — on every target, a request holding a value its
+    schema's bound refuses is sent as built, a response holding one is returned, and the caller's
+    own check of the value it built names the member and the bound; a bounded path parameter's bound
+    is in its method's documentation; and a target that does not check yet reports it once, as
+    `emitters/<target>/unsupported-constraints` ([when a check
+    runs](../refine/constraints.md#check-timing)).
+81. **T-81 · Undeclared members** — on every target, a response holding a member a closed model does
+    not declare decodes, in that model and in one it holds, with the member dropped and every other
+    kept, and a request built from the value carries the declared members alone; with
+    `plan.Policy.OpenModels` off the same response is refused, its failure naming the type and never
+    the member, whose name is the body's
+    ([redaction](../refine/redaction.md#nothing-a-library-wrote-is-shown)), while a closed model in
+    an open one still refuses and an open one in a closed one still drops; the plan marks the
+    opening `Inferred` while the policy is on and not while it is off; a closed model with
+    `Patterns` alone keeps a member none matches under either setting; a free-form object hands back
+    every member it was sent and sends every one it is given, before and after another schema
+    composes it, with a `required` naming members it does not declare, as a form body and as an
+    exploded query parameter; and in Go a caller's struct embedding a model that declares no codec
+    decodes the model's members and its own ([unknown members](../refine/models.md#unknown-members),
+    [plan policy](../plan/policy.md#undeclared-members-of-a-closed-model)).
+
+## TypeScript's form of these tests
+
+In the place of the clauses these tests state of a decoder or an encoder:
+
+| Test | In TypeScript |
+|---|---|
+| T-2 | each wire shape's type admits its values, and `switch`, `in` or `typeof` narrows it as [unions](../targets/typescript/unions.md) says; no serializer exists |
+| T-3 | the four states are four types with no wrapper, and each state a server can send is the value it arrived as |
+| T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed, but for an enum of one member, which is its literal, an open one over `bool`, which is `boolean`, a flags one, which is `number`, and one the document declares open, which any string, or any number over a numeric kind, satisfies; no `Default` and no `FallbackMember` is substituted; of two variants only their `pattern`s tell apart none is chosen, the value being typed by both, and `StrictExclusive` on is reported as `emitters/typescript/setting-not-applied`; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
+| T-23, T-27, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault; a failure's `body` is `unknown`, read by no typed accessor; and a parameter in a credential's slot, or of a type a scheme names, is a member of a plain object, which prints what it holds, while the URL as shown, an event and a failure show the marker |
+| T-32 | as written, the flag read from the body and a success whose flag is not among `Succeeds` a failure, whose `body` is `unknown`; the member at `Value` is taken out as it came |
+| T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
+| T-30 | a member a shape a caller writes leaves out, but the tags and the names [its rule](../targets/typescript/models.md#a-shape-per-lifecycle) leaves out, is declared `?: never`, so a value holding it does not compile |
+| T-37 | as written, and a configured `Timeout.Request` or `Timeout.Idle` past 5m is reported as `emitters/typescript/setting-not-applied`; an upload from a source is read whole and sent as a `Blob` where `navigator.userAgent` is a browser's |
+| T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered; an integer a `number` cannot hold is a `bigint` literal, so no member is reported |
+| T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
+| T-45 | as written, but that an offset past an `int32` input's range is sent, exact, a `number` holding it |
+| T-46 | a payload of each variant, and a literal a caller writes in each shape, fits the model's type and narrows to the entry composed over that variant, the model's own members beside; no codec encodes or decodes one ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |
+| T-47, T-51 | a date, a time, a UUID, bytes and a string under an encoding are strings, each the text its wire form is, sent as the caller wrote it, percent-encoded and quoted as their position asks, a file part's media type as its `Blob` holds it, in lower case, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
+| T-49 | a header's date is the text that arrived |
+| T-55 | the fixture compiles, and a consumer builds each variant, as a literal or by its union intersected with one tag it owns, and each model from the types its properties name; nothing wraps a variant |
+| T-56 | the type asks the caller for the variant's tag, and a literal without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but where a variant with no tag of its own admits it, its member a plain string or number, or optional and the value without one; a variant that is a list takes a list, and each listed tag narrows to its variant in a union, one a variant of which declares no tag among them, in a union nested in it, in a model composing either and in a base one of whose subtypes is a base; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
+| T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
+| T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, `1e-400` reads as 0, a number past a double's range is refused, and two names spelling one key are two members |
+| T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
+| T-75 | as written, but that a structural verdict is additive for each change [its list](../targets/typescript/overview.md#merging-and-surface-extraction) names, none where the shared table gives none, and breaking for every other, with a fixture for each entry and each change the document calls breaking, a caller's program compiled over both; that, nothing being refused, no change is a break for a refusal, while a member added to a variant of an untagged union, or to a type it holds, that another variant names at that position is one; and that, where it is read, an enum's second member where it was its one member's literal, and a member of an enum or a union a configuration closes are each a break, a caller's `switch` meeting a value its type says cannot arrive |
+| T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; a free-form object admits any member |
+
+Each clause here is a test, and a target added later whose values are the JSON itself takes the same
+ones.

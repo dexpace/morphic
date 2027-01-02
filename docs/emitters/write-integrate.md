@@ -46,6 +46,7 @@ blocks and staleness. The contract is designed so it bolts on with **no IR chang
   **language-parameterised** by an adapter the target supplies
   ([capabilities](contract/registry.md#a-capability-an-interface-shows);
   [Go](targets/go/overview.md#merging-and-surface-extraction),
+  [TypeScript](targets/typescript/overview.md#merging-and-surface-extraction),
   [Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)). No adapter ⇒ skip, never
   clobber. A file renamed in letter case alone needs no temporary name: its old path is pruned
   before its new one is written ([below](#every-write-is-planned-before-the-verdict)).

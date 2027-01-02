@@ -305,8 +305,9 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    names](reserved-names.md)), where nothing in the scope holds it and the scope does not reserve
    it, and only then the second gives each other member that name with the lowest numeric suffix,
    `2` up, that nothing holds and the scope does not reserve: a suffix can make a reserved name, as
-   `com2` is a Windows device name the units of Go and Kotlin reserve
+   `com2` is a Windows device name the units of Go and Kotlin and the entries of TypeScript reserve
    ([Go](../targets/go/naming.md#reserved-names),
+   [TypeScript](../targets/typescript/naming.md#reserved-names),
    [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
    source declared before those named from a hint (`Name.FromHint`) and, of each, those whose
    identifier is neither inferred nor suffixed before the others, one a leading word begins, an
@@ -324,22 +325,23 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    heuristic shaped is the source's still, and yields to no hint: with a hint ordered among the
    inferred, adding the acronym `url` renamed the golden spec's component
    `url-normalization_UrlNormalization` to `URLNormalizationURLNormalization2`, the anonymous body
-   of a response of that name taking its own (spec @5b7e5e40, morphic @dafb5a08). The suffix
-   follows `_` after a name ending in a digit or a mark, in every scope, since the grammar reads a
-   digit after either as the same word and `Resolve` reads no role, as a camel or Pascal role sets
-   two digit words apart ([a break letter case cannot
+   of a response of that name taking its own (spec @5b7e5e40, morphic @dafb5a08). The suffix follows
+   `_` after a name ending in a digit or a mark, in every scope, since the grammar reads a digit
+   after either as the same word and `Resolve` reads no role, as a camel or Pascal role sets two
+   digit words apart ([a break letter case cannot
    mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a second `V12` is `V12_2` and a
    second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
    the building release. A member's rank is its target's to give. The declaration a visibility shape
    adds to a type ranks after every type's own in its scope
-   ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
-   gives, one the plan derives never takes one the source gives, though its key sorts first: a
-   rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
-   other, against a source name added since. On a later revision a new member of a rank can still
-   move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is added), and the name of
-   a member the source did not declare or a heuristic shaped (an anonymous type's `RulesetsRule` to
-   `RulesetsRule2` when the component it repeats is added), where one pass would move only the
-   newcomer; keeping a shipped name is rule 1's, which comes first.
+   ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), as does one a target derives, a
+   base's own shape, a variant a model is composed over, a client, a request type or a headers type,
+   so among the names this rule gives, one the plan derives never takes one the source gives, though
+   its key sorts first: a rank's names depend on no member of a later rank. A shape's name rule 1
+   keeps is kept like any other, against a source name added since. On a later revision a new member
+   of a rank can still move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is
+   added), and the name of a member the source did not declare or a heuristic shaped (an anonymous
+   type's `RulesetsRule` to `RulesetsRule2` when the component it repeats is added), where one pass
+   would move only the newcomer; keeping a shipped name is rule 1's, which comes first.
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`
@@ -379,6 +381,7 @@ comparison per scope is the simpler rule and errs toward an escaped name rather 
 target compares each scope one way whatever the spec says, so two symbols rule 1 keeps were apart
 under the comparison they shipped under. The units' scope is one ([output units](output-units.md)),
 and each target names its others ([Go](../targets/go/naming.md#file-names),
+[TypeScript](../targets/typescript/naming.md#files-and-entries),
 [Kotlin](../targets/kotlin/naming.md#reserved-names), [docs](../docs-and-mock.md#routes-and-links)).
 A target that can write two such names to one path, as Go writes two declarations to one file,
 compares that scope's names as they are. The engine's refusal of two paths that fold alike is the
@@ -533,6 +536,9 @@ digits of Unicode 17.0.0:
   COMBINING ACUTE ACCENT fails `go build` (`invalid character U+0301 '́' in identifier`). An import
   path takes no character past ASCII (`malformed import path "goexp/名前": invalid char '名'`), so a
   package, whose name its unit's import path ends in, takes none.
+- **TypeScript** takes a mark after the first character. Its 5.0.4, the oldest its declarations are
+  read by, refuses 20,030 letters, 288 marks and 140 digits, and 6.0.3 fewer of each
+  ([characters](../targets/typescript/naming.md#characters)).
 - **Kotlin** 2.4.0's lexer takes no mark either, and of the letters and digits only those of an
   older Unicode: it refuses 20,029 letters, such as U+0870 ARABIC LETTER ALEF WITH ATTACHED FATHA,
   past the BMP U+10570 VITHKUQI CAPITAL LETTER A, and U+A7CB LATIN CAPITAL LETTER RAMS HORN, the
@@ -662,13 +668,14 @@ any collision, and reported. T-19 holds the digit test and T-54 the mark's and G
 ## A break letter case cannot mark takes an underscore
 
 Camel and Pascal case mark where a word begins by upper-casing its first character, as every role of
-the first targets does but two: a package, whose words join with no separator, and a Kotlin
-constant, which writes `_` between every two (`VALUE_10002`). Upper-casing leaves some characters as
-they are — a digit, a mark, a letter of no case such as `日`, one already upper-case such as `ℤ`, or
-a lower-case one with no upper-case form such as `ß` — so a word beginning with one is not marked.
-`v_1_2` and `v_12` would both be Go's field `V12`, and an enum `Version`'s members `1_0` and `10`
-both its constant `Version10`, though their words differ, and words are what the `names` pass
-compares ([names one scope shares](../../ir/naming.md#names-one-scope-shares)).
+the first targets does but a package's and a TypeScript file's and entry's, whose words join with no
+separator, and a Kotlin constant's, which writes `_` between every two (`VALUE_10002`). Upper-casing
+leaves some characters as they are — a digit, a mark, a letter of no case such as `日`, one already
+upper-case such as `ℤ`, or a lower-case one with no upper-case form such as `ß` — so a word
+beginning with one is not marked. `v_1_2` and `v_12` would both be Go's field `V12`, and an enum
+`Version`'s members `1_0` and `10` both its constant `Version10`, though their words differ, and
+words are what the `names` pass compares ([names one scope
+shares](../../ir/naming.md#names-one-scope-shares)).
 
 Where a word after the first, as its position writes it, an acronym's entry or a spelling included,
 begins with the character its neutral word begins with, the break is unmarked, and `Render` writes
@@ -746,7 +753,9 @@ twelve and thirteen `Underscore`s, would hash nothing and meet, and a long type'
 type's words alone. T-53 holds it.
 
 A name a target writes as a path segment apart from any identifier, as Go names a package's
-directory and a declaration's file and Kotlin a unit ([Go](../targets/go/naming.md#file-names),
+directory and a declaration's file, TypeScript an entry and a group's file, and Kotlin a unit
+([Go](../targets/go/naming.md#file-names),
+[TypeScript](../targets/typescript/naming.md#files-and-entries),
 [Kotlin](../targets/kotlin/naming.md#reserved-names)), is `ident.RenderPathSegment`'s, one rendering
 for every target, under a `PathRole`: the words joined with no separator and folded by the path
 fold; a name that would then begin with a digit or a mark (read from `CaseTables` before any
@@ -769,8 +778,8 @@ million names rendering alike in one scope pass. So two names at the cap, joined
 `Payment$Card$$serializer.class` takes all 12, and a class kotlinc writes for a method's body has
 them after the method's name, as in `<client>$<method>$1.class`. Measured with kotlinc 2.4.0 and the
 kotlinx.coroutines it ships, each name 110 bytes and `_1234567`: the serializer wrote at 255 bytes;
-a plain and a paged method, each with and without `WithResponse`, and a streamed one, each handing
-its lambdas to the runtime, wrote `$1`, `$2` and, for a lambda inside another, `$1$1`, 247 bytes at
+a plain method with and without its `WithResponse`, a paged and a streamed one, each handing its
+lambdas to the runtime, wrote `$1`, `$2` and, for a lambda inside another, `$1$1`, 247 bytes at
 most; and six lambdas nested wrote at 255 where a seventh failed (`error while writing`). Three
 other names kotlinc gives a class failed to write there: one for a local of ten bytes holding a
 lambda (`$requestAnd$1`), one for a `when` over another file's enum inside a lambda

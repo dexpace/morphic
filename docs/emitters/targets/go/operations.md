@@ -7,25 +7,49 @@ input no style arranges ([values as text](../../refine/text.md#a-value-no-style-
 `string` field, or a `[][2]string` of names and values where its position carries pairs, a pair
 whose name the input does not own being the call's `error` return, naming the input, nothing sent. A
 form or multipart body gives the struct a field for each of its members in place of one holding the
-body, a caller writing `UploadParams{File: f, Title: &t}` ([the
-body](../../refine/requests.md#the-body)).
+body, a caller writing `UploadParams{File: runtime.File{Name: "a.js", Body: f}, Title: &t}` ([the
+body](../../refine/requests.md#the-body)). `runtime.File` holds a `Name`, a `ContentType` and a
+`Body`, an `io.Reader`. Any other body is the field `Body`, held by value where the body is required
+and by its [optional form](models.md#optionality) where it is not, and a parameter of that name
+yields to it.
 
-A choice among parameters adds no field and no type; `Validate` checks it ([request
+A choice among parameters adds no field and no type, and is checked as a constraint is ([request
 shaping](../../refine/requests.md)).
+
+**Four headers are `net/http`'s own.** It writes no `Host`, `Content-Length`, `Transfer-Encoding` or
+`Trailer` from a request's header map, and says nothing. So a `Host` parameter is the request's
+`Host`, and a `Content-Length` one its `ContentLength`, [held to the body's
+length](../../refine/requests.md#the-body), and for 0, which `net/http` reads beside a body as
+unstated, the body `http.NoBody`. The golden spec declares one, on the upload of an object (spec
+@490dda2e). An operation declaring either of the others is reported as
+`emitters/go/unsupported-header`, and its method takes no such input. So is one declaring
+`Connection`, `Keep-Alive`, `Proxy-Connection` or `Upgrade`, which HTTP/2 has no place for (RFC 9113
+§8.2.2): over it `net/http` dropped the second, the third and a `Connection` of `close` or
+`keep-alive`, and refused the others (Go 1.27.5).
 
 ## Pagination
 
 The IR, the plan and what every target generates are in
 [pagination](../../operations/pagination.md).
 
-- **refine.** `BuildRequests` builds the request from the query bindings. By the default
-  parameter shape ([request shaping](../../refine/requests.md)), marked `Inferred`, `limit` and
-  `cursor` are fields of `ListUsersParams`.
-  `func (c *Client) ListUsers(ctx, *ListUsersParams) iter.Seq2[User, error]` is a range-over-func
-  auto-pager: it yields one non-nil error when a fetch fails, and fetches no further page once the
-  caller's loop breaks.
-- **emit.** Printer emits `ListUsers` and `ListUsersParams`; the pager needs no named iterator type.
-  The pager *runtime* is `pagination.go.tmpl`.
+```go
+func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams) (*ListUsersResponse, error)
+func (c *Client) ListUsersPager(params *ListUsersParams) *runtime.Pager[User, ListUsersResponse]
+
+func (p *Pager[Item, Page]) Items(ctx context.Context) iter.Seq2[Item, error]
+func (p *Pager[Item, Page]) Pages(ctx context.Context) iter.Seq2[*Page, error]
+```
+
+- **refine.** `BuildRequests` builds the request from the query bindings, one for both methods. By
+  the default parameter shape ([request shaping](../../refine/requests.md)), marked `Inferred`,
+  `limit` and `cursor` are fields of `ListUsersParams`. The pager holds a copy of the struct and of
+  each list, map and pointer it holds, so a caller reusing its struct changes no walk already made.
+  Each sequence starts the walk again, yields one non-nil error when a fetch fails and then ends,
+  and fetches no further page once the caller's loop breaks. An item is yielded by value, and a page
+  through a pointer.
+- **emit.** Printer emits the two methods and `ListUsersParams`. `Pager` is the runtime's, declared
+  over functions as `Stream` is ([what a caller reaches of the
+  runtime](overview.md#what-a-caller-reaches-of-the-runtime)), so the output holds no iterator type.
 
 ## Streaming
 
@@ -42,25 +66,33 @@ method and declared even with no field. A server stream's method returns once th
 has arrived, so `Header` returns at once; on a stream the client writes it waits for the head, and
 fails as `Recv` would where the response is a failure. Measured with Go 1.27.3, a caller in another
 module, through the method of a group's unit, read both headers of a server holding its first frame
-back until they were read. A `Recv` that gets no byte for `Timeout.Idle` fails with a timeout
-([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)): `net/http` gives a
-response's body no read deadline, so the stream and a `BinaryResponse` read through a wrapper that cancels
-the request when one read waits past the bound, and a stream the caller writes times each write the
-same way. Measured with Go 1.27.3 and a bound of 300ms, a reader of a stream held open after one
-frame returned at 300ms, and without the wrapper only when the server closed the stream; one whose
-server wrote a comment line every 100ms read on; and a `Send` to a server that had stopped reading
-returned at 300ms, and without the bound had not after 1.5s. What `T` is follows from `Recv`:
+back until they were read. A `Recv` that gets no byte for `Timeout.Idle` fails with a
+[`TimeoutError`](errors.md#a-transports-failure) ([runtime
+policy](../../contract/runtime-policy.md#what-a-layer-writes)): `net/http` gives a response's body
+no read deadline, so the stream and a `BinaryResponse` read through a wrapper that ends the call
+when one read waits past the bound, and the reader of an upload's source starts the same count again
+with each byte it passes on. Measured with Go 1.27.3 and a bound of 300ms, a reader of a stream held
+open after one frame returned at 300ms, and without the wrapper only when the server closed the
+stream; one whose server wrote a comment line every 100ms read on; and a `Send` to a server that had
+stopped reading returned at 300ms, and without the bound had not after 1.5s. What `T` is follows
+from `Recv`:
 
 - an `Element` is what its type lowers to. A union's is its struct
   ([`Payment`](unions.md#payment-in-go)), and `Recv` returns `io.EOF` after an element holding a
   variant whose `Variant.Event.Terminal` is true, so an event union needs nothing of its own beyond
   that.
 - no `Element` is `Stream[string, H]`, each frame's text, unread.
-- a `bytes` side has no frames and no `Stream`: `Recv` lowers as a file does, to `*BinaryResponse` ([return
-  shapes](returns.md)), and `Send` to an `io.Reader` field of the request type.
+- a `bytes` side has no frames and no `Stream`: `Recv` lowers as a file does, to `*BinaryResponse`
+  ([return shapes](returns.md)), and `Send` to an `io.Reader` field of the request type, a whole
+  body that is a file among them.
 
-A client stream gives `Send(T)` and a `CloseAndRecv` that returns what `Return` reads. T-24 holds
-this section.
+A client stream is a `ClientStream[S, R]`, with `Send(S) error` and `CloseAndRecv() (R, error)`,
+which returns what `Return` reads, and one both sides write a `BidiStream[S, T, H]`, with `Send(S)
+error` and `CloseSend() error` beside what a `Stream[T, H]` has: `CloseSend` ends the caller's side,
+its `Terminator` sent, and leaves `Recv` reading, where `Close` ends both. `Send` fails once a
+client stream's response has arrived, or a failure has on either, which `CloseAndRecv` or `Recv`
+then gives. Ending the call's context gives up a client stream unsent, where `CloseAndRecv` would
+commit what it holds. T-24 holds this section.
 
 Printer emits the methods and the element's declarations. The stream *runtime* is `stream.go.tmpl`,
 and one template per framing the document uses.
@@ -97,22 +129,25 @@ package's API by tag, every test then building twice, so Go gates nothing.
 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is `Receiver`, built
 by `NewReceiver(cfg ReceiverConfig)`. `ReceiverConfig` is a struct holding a field for each scheme
-its operations name that the receiver can compare, named for the scheme, its zero value giving none;
-`Verify func(req *http.Request, body []byte, check runtime.InboundCheck) error` for the caller's
-check; and `Unauthenticated bool`, stating that an operation declaring no security, or an
-alternative naming no scheme, admits any sender. The check reads the method, the target, the headers
-and `req.TLS.PeerCertificates` from `req`, the bytes from `body`, `req.Body` having been read, and
-from `check` what it takes the place of: `Operation`, the parse method as the SDK names it, as an
-event names a call's ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)),
-`Alternative`, the alternative's place in the operation's `Auth`, from 0, `Scheme`, the name the
-document gives the scheme, empty for an alternative naming none, and `Scopes`, the scopes that use
-requires of it, a slice of the check's own. The fields are a scope of the struct's own, where a
-scheme's field meets only `Verify` and `Unauthenticated` and yields to them, so the unit gains
-`Receiver`, `NewReceiver` and `ReceiverConfig` whatever the schemes are called. Options named as the
-client's are, `WithVerify` and one for each scheme, were rejected: the receiver sits in the client's
-unit, which already declares the client's option for a scheme of that name (`WithAPIKey redeclared
-in this block`), and a prefix only moves where they meet, a client's scheme `receiver key` and the
-receiver's `key` both rendering `WithReceiverKey`.
+its operations name that the receiver can compare, named for the scheme, a `runtime.Secret` of what
+the caller gives for it, `WebhookKey: runtime.SecretOf(key)`, its zero value giving none; `Verify
+func(req *http.Request, body []byte, check runtime.InboundCheck) error` for the caller's check; and
+`Unauthenticated bool`, stating that an operation declaring no security, or an alternative naming no
+scheme, admits any sender. `Receiver` is declared over the runtime's state as a sub-client is, so
+neither shows a credential ([redaction](../../refine/redaction.md#what-the-runtime-holds-raw)). The
+check reads the method, the target, the headers and `req.TLS.PeerCertificates` from `req`, the bytes
+from `body`, `req.Body` having been read, and from `check` what it takes the place of: `Operation`,
+the parse method as the SDK names it, as an event names a call's ([what an event
+holds](../../contract/runtime-policy.md#what-an-event-holds)), `Alternative`, the alternative's
+place in the operation's `Auth`, from 0, `Scheme`, the name the document gives the scheme, empty for
+an alternative naming none, and `Scopes`, the scopes that use requires of it, a slice of the check's
+own. The fields are a scope of the struct's own, where a scheme's field meets only `Verify` and
+`Unauthenticated` and yields to them, so the unit gains `Receiver`, `NewReceiver` and
+`ReceiverConfig` whatever the schemes are called. Options named as the client's are, `WithVerify`
+and one for each scheme, were rejected: the receiver sits in the client's unit, which already
+declares the client's option for a scheme of that name (`WithAPIKey redeclared in this block`), and
+a prefix only moves where they meet, a client's scheme `receiver key` and the receiver's `key` both
+rendering `WithReceiverKey`.
 
 A parse method takes the `*http.Request` every Go HTTP server hands a handler, `func (r *Receiver)
 ParseZoneCreated(req *http.Request) (*webhooks.ZoneCreatedRequest, error)`, reading its body no
@@ -136,13 +171,36 @@ named `verify`, its `WithVerify`. T-71 holds this section.
 
 ## The client
 
+```go
+client, err := sdk.NewClient(sdk.WithAPIToken(token))
+account, err := client.Accounts.AccountsAccountDetails(ctx, id)
+```
+
+`NewClient(options ...Option) (*Client, error)` builds the root's `Client`, which has a field for
+each top-level group. A group's client is `<Group>Client` in the root package, `AccountsClient`, a
+type of its own over the runtime's state ([what a caller reaches of the
+runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and `Client` in the group's own package
+under `SplitByGroup`, `accounts.Client`, where the package says the rest. A group holding groups has
+a method for each, `client.Accounts.Members()`, returning its client, which in the root package is
+named by both, `AccountsMembersClient`. A field would need a struct of its own, where a type over
+the runtime's state has that state's fields alone. Beside each group's client the unit declares its
+interface, for a caller's tests, `AccountsAPI`, or `API` in the group's own package, whose names are
+the unit's as the client's are ([naming](naming.md#reserved-names)). Clients rank after the
+document's types, so one named as a type is takes the suffix
+([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)). Each scheme a
+document declares has an option named by the scheme's words, `WithAPIToken(token string)`,
+`WithAPIEmail` and `WithAPIKey` for the golden spec's first three under the acronym `api`, and an
+unconfigured one draws nothing until an operation needs it.
+
 The client's settings ([the client](../../operations/client.md)) are functional options —
-`NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, and `WithHook(h)` for the hook
-its events go to ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)). A
-[client setting](../../operations/client.md#client-settings) is one more, `WithAccountID("…")`, and
-the request type's field for it a pointer, `AccountID *string`, nil taking the client's.
-`WithTransport(t http.RoundTripper)` replaces what sends a request, `net/http`'s by default, so a
-wrapper is a `RoundTripper` over the one it replaces, and a scheme's option that takes the caller's
+`NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, `WithHook(h)` for the hook its
+events go to ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)), and
+`WithApplication(name, version)` for the caller's product in the `User-Agent`. Under an empty
+`UserAgent.Template` the runtime sets the header to `""`, which `net/http` sends as none, where
+unset it sends its own. A [client setting](../../operations/client.md#client-settings) is one more,
+`WithAccountID("…")`, and the request type's field for it a pointer, `AccountID *string`, nil taking
+the client's. `WithTransport(t http.RoundTripper)` replaces what sends a request, by default
+`http.DefaultTransport`, as the program has set it, and a scheme's option that takes the caller's
 code takes an `Authenticator`, `interface{ Authenticate(req *http.Request) error }`
 ([auth](../../operations/auth.md#where-a-credential-can-be-read)). The policy's members a caller
 sets ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)) are options as well,
@@ -154,3 +212,50 @@ each wait. `c.WithOptions(opts ...Option) (*Client, error)` returns a client hol
 with those replaced, sending through `c`'s transport, or the one a `WithTransport` among `opts`
 gives, and counting its calls in `c`'s `Event.Call`, as each sub-client does, for one call or
 several; its name is reserved among the client's members ([naming](naming.md#reserved-names)).
+
+What follows is what `net/http` does otherwise than the shared rules ask, and a form that kept them
+([what binds](../../contract/runtime-policy.md#http-library-differences)).
+
+**`net/http` sends a request again by itself** where a connection an earlier call left open closes
+with no byte of a response: a `GET`, a `HEAD`, an `OPTIONS` and a `TRACE`, and a request of any
+method whose header map holds `Idempotency-Key` or `X-Idempotency-Key`. Over HTTP/2 it also sends
+again a stream the server says it did not read (`REFUSED_STREAM`, `GOAWAY`). Only `http.Transport`'s
+`DisableKeepAlives` turns the first off, at the cost of a connection for each request, so
+`MaxAttempts` and an `attempt` event count what the runtime asked for, which the package's
+documentation says. A key does not make a `POST` safe to send again where the document declares none
+([runtime policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), and a server that had
+acted on one would be asked twice. `net/http` looks for the two names as `http.Header` spells them,
+so the runtime moves such a header to its name in lower case, `req.Header["idempotency-key"]`, as
+the last thing before the transport, which every server reads as the same field, and after the auth
+step, whose `Authenticator` may sign it or write it and finds it by `Get`. The package's
+documentation tells a `Transport` wrapper of it: a `POST` so written arrived once, and under
+`Header.Set` twice (Go 1.27.5). T-37 holds this.
+
+**The runtime reads a body's source on a goroutine of its own.** `net/http` ends a call only once
+the body's `Read` has returned, so over a source that gave nothing, such as a pipe, a call under a
+deadline of 1.5 s had not returned after 4 s. So `net/http` is handed an `io.Pipe`'s reader, which a
+goroutine copies the source into and the end of the call's context closes, since `net/http` may
+return only after that, and `Timeout.Idle` counts the bytes read from it (Go 1.27.5).
+
+**A source that cannot seek is closed once the call has ended**, where it is an `io.Closer`, as
+`net/http` closes one, which ends a pipe's writer; a file is its caller's to rewind or close. A
+`Seek` that moves nothing tells the two apart, since a command's `StdoutPipe` is an `*os.File` too,
+and the call does not wait for the `Close`, which on a server request's `Body` waits for the `Read`
+under way. The call waits up to 100 ms for that `Read` and starts no other, so a caller can rewind a
+file and send it again: with no wait, 103 of 300 files rewound after a 503 arrived with a part
+missing, and with it none. The package's documentation says that a slower source may still be read
+once the call has returned.
+
+**A length is read off a source** as `Len() int`, which a `*bytes.Buffer` has, or as an
+`io.Seeker`'s end less its place ([a stated length](../../refine/requests.md#the-body)). `net/http`
+cannot see it behind the runtime's reader, and given more than it told, sent the told bytes of a log
+still being written, was answered 200 and then failed the call.
+
+**Ending a call closes its response's body too** (`context.AfterFunc`), on a goroutine the call does
+not wait for. Over HTTP/2, once the response's head has arrived, an upload the server takes no more
+of holds the response's reader whatever its context says: a read still waited 3 s after the cancel.
+
+**The runtime writes `Accept-Encoding` itself**, on each request whose caller gave none, and undoes
+the coding of a body it decodes ([a compressed response](../../operations/returns.md)). Left to ask,
+`net/http` undoes one and takes `Content-Encoding` and `Content-Length` out of the response, so a
+header the document declares read as absent.

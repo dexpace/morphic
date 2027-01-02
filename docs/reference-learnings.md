@@ -59,7 +59,7 @@ this via a dependency connector). TypeSpec's `typeDependencyConnector` (yields b
 tuple/param edges) + `scc-set` is the reference design for both import routing *and* topological file
 ordering. Morphic can walk the same edges cheaper because they're already IDs, not live nodes.
 
-## A2. oneOf/anyOf → Go lowering: lift ogen's decision *taxonomy* into refine, make "no strategy" a fallback not a fatal — HIGH
+## A2. oneOf/anyOf → Go lowering: lift ogen's decision *taxonomy* into refine, make "no strategy" never fatal — HIGH
 
 `ogen/gen/schema_gen_sum.go` (1200+ lines) is the richest artifact in any reference. Its union
 discrimination tries, in order: (1) explicit discriminator+mapping → (2) implicit discriminator
@@ -76,7 +76,7 @@ refine layer:** (1) port ogen's ordered strategy taxonomy as the union-strategy 
 Morphic's `Union` node already carries `Variants[].{Name,WireName,WireID}`, `Exclusive`, `WireTagged`,
 and `Discriminator` un-lowered (everything ogen's tree needs as *input*), the Go emitter can **degrade
 gracefully** (e.g. `jsontext.Value` / sealed-interface with a fallback) where ogen aborts the whole
-spec. Make "no strategy found" a `Diagnostic` + fallback, never fatal — this is the concrete payoff of
+spec. Make "no strategy found" ask each variant by the admission rule, never fatal — this is the concrete payoff of
 having the ABI seam ogen lacks. (3) Preserve `Exclusive` in the decoder: oneOf must reject
 multi-match, anyOf must not (datamodel/openapi-python collapse both — the bug to avoid). (4) Generate
 **O(1) tag-dispatch** decoders when a discriminator exists; openapi-python's trial-decode is the
@@ -92,13 +92,15 @@ stack: openapi-python-client's `UNSET` sentinel (four states: `int`, `int|None`,
 `int|None|Unset`); datamodel-code-generator conflated the two and had to bolt on `strict_nullable`
 years later (a documented one-way door); fastapi exposes `--strict-nullable` for the same reason.
 
-**Recommendation:** `Opt`/`Nil`/`OptNil` generics are the **reference Go lowering** — implement in the
-Go refiner, not the IR. Also absorb ogen's `NilSemantic` optimization (`gen/ir/nil_semantic.go`): for
-slices/maps/pointers, encode one of the four states in the type's *native nil* (`NilInvalid`/
-`NilOptional`/`NilNull`) instead of adding a wrapper — a real ergonomic win, and precisely the kind of
-target-specific decision that belongs in refine. Keep `Property.Required` ⊥ `TypeRef.Nullable`
-orthogonal in the IR; never let one imply the other (openapi-generator attaches `isNullable` to the
-type object not the usage-site — Morphic's placement on `TypeRef` is strictly better and must hold).
+**Recommendation:** the lowering belongs in the Go refiner, not the IR. Go keeps a box for what
+`nil` cannot tell apart, and for a type whose own `IsZero` would leave a set value out, and for no
+other state ([optionality](emitters/targets/go/models.md#optionality)). That absorbs ogen's
+`NilSemantic` optimization (`gen/ir/nil_semantic.go`): for slices/maps/pointers, encode one of the
+four states in the type's *native nil* (`NilInvalid`/`NilOptional`/`NilNull`) instead of adding a
+wrapper — a real ergonomic win, and precisely the kind of target-specific decision that belongs in
+refine. Keep `Property.Required` ⊥ `TypeRef.Nullable` orthogonal in the IR; never let one imply the
+other (openapi-generator attaches `isNullable` to the type object not the usage-site — Morphic's
+placement on `TypeRef` is strictly better and must hold).
 
 ## A4. Discriminators: keep typed, generate tag-dispatch, synthesize the implicit tag property — HIGH
 

@@ -20,8 +20,11 @@ it, and, only where the value is not whole, a `.` and as few digits as give back
 type: `1`, `0.1`, `1000000000000000000000`, `0.0000001`, and `0.1` for a `float32` `0.1`, not the
 `0.10000000149011612` its widening to a double holds. It writes no exponent, no `+`, no trailing
 zero and no `-0`, so two numbers JSON compares equal write one text, as an enum's members compare,
-and a whole value is written as an integer is. A target never writes a value through a conversion of
-its own, a Kotlin scalar class's or `enum class` entry's `toString()` or Go's `fmt`, which spell no
+and a whole value is written as an integer is. TypeScript, which holds a date, a UUID and bytes as
+the string the caller gave, writes that string as it is and normalizes none.
+
+A target never writes a value through a conversion of
+its own, a Kotlin `enum class` entry's `toString()` or Go's `fmt`, which spell no
 wire form.
 
 A value its wire form cannot spell has no text, and the call fails before anything is sent, naming
@@ -344,25 +347,25 @@ on what the position carries:
   write, and each name extending one of these, the name followed by `[` or `.`. A name several own
   is the one's that owns it whole, its own name before a member's, else the one's whose name it
   extends is the longest, and where they still tie the one's whose wire name is the smaller by
-  bytes, as [one choice](../plan/responses.md#one-choice) breaks a tie. A map or a catch-all
-  spread over names of its own, by an exploded style or a `Prefix`, arranged or not, owns the rest:
-  each name nothing else there owns, under a `Prefix` only one starting with it, ties going as
-  before. So no input takes a name an arranged binding writes, `deep[a]` staying the `deepObject`
-  `deep`'s beside an input exploding an object whose member is `deep`; none loses its own, the input
-  named `a` owning `a` beside an exploded object declaring a member `a`; and none holds a name it
-  never writes, so an exploded object `a` declaring `k` leaves `a` to one declaring a member `a`.
-  Where two bindings own a name, or two maps or catch-alls share the rest, the document fixes which
-  one it goes to, so the plan reports each such two once, as a warning
-  `emitters/plan/name-owned-twice` at the location naming both and the one each name goes to, and
-  the other writes nothing there, a member's value or a map's entry under them left out as an entry
-  giving way to a header is. A member left out so is required of neither its writer nor its reader:
-  a required input holding nothing else is sent without it, and no receiver refuses a request for
-  its absence. Failing each call that sets such a member was weighed and refused: it fails for a
-  fact fixed at generation, every call where the member is required. A pair whose name its input
-  does not own, an empty one among them, fails the call before anything is sent: a caller's `filter`
-  for the `filters` of `DELETE /accounts/{account_id}/ai-gateway/gateways/{gateway_id}/logs` would
-  send a request the server reads as one with no filter. An input holding no pair is an empty list
-  ([above](#null-and-empty)).
+  bytes, as [one choice](../plan/responses.md#one-choice) breaks a tie. A map, a [free-form
+  object](../plan/types.md#a-free-form-object) or a catch-all spread over names of its own, by an
+  exploded style or a `Prefix`, arranged or not, owns the rest: each name nothing else there owns,
+  under a `Prefix` only one starting with it, ties going as before. So no input takes a name an
+  arranged binding writes, `deep[a]` staying the `deepObject` `deep`'s beside an input exploding an
+  object whose member is `deep`; none loses its own, the input named `a` owning `a` beside an
+  exploded object declaring a member `a`; and none holds a name it never writes, so an exploded
+  object `a` declaring `k` leaves `a` to one declaring a member `a`. Where two bindings own a name,
+  or two maps or catch-alls share the rest, the document fixes which one it goes to, so the plan
+  reports each such two once, as a warning `emitters/plan/name-owned-twice` at the location naming
+  both and the one each name goes to, and the other writes nothing there, a member's value or a
+  map's entry under them left out as an entry giving way to a header is. A member left out so is
+  required of neither its writer nor its reader: a required input holding nothing else is sent
+  without it, and no receiver refuses a request for its absence. Failing each call that sets such a
+  member was weighed and refused: it fails for a fact fixed at generation, every call where the
+  member is required. A pair whose name its input does not own, an empty one among them, fails the
+  call before anything is sent: a caller's `filter` for the `filters` of `DELETE
+  /accounts/{account_id}/ai-gateway/gateways/{gateway_id}/logs` would send a request the server
+  reads as one with no filter. An input holding no pair is an empty list ([above](#null-and-empty)).
 
 Whatever reads one reads what arrived, so a mock checks nothing of what it holds: the string, or, in
 the order they came, every pair whose name the input owns by that test. So each pair reaches one

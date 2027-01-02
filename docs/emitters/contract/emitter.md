@@ -117,6 +117,8 @@ type Output struct {
     Surface     *surface.Surface    // neutral API-surface projection of the generated output (../surface-verification.md)
     Samples     map[ir.OperationID][]Sample // an SDK target's usage samples per operation, one for each
                                      // language its callers write, for the docs
+    BuildChecks BuildChecks         // what this generation's configuration adds to the target's own
+                                    // checks (../verification.md#the-output-builds)
 }
 
 // Sample is one operation's call as an SDK target spells it.
@@ -430,8 +432,8 @@ oracle reads, since a member with neither is held by no test:
 | Struct | At landing | Lands later, with |
 |---|---|---|
 | `Input` | `Doc`, `Facts`, `Plan` | `Policy` and `Hints`: their layers (M3c). `Snapshot`, `Samples`, `Routes`: the docs target. `Scope`: the first scoped run. `Prior`: the manifest's entities (M4) |
-| `Output` | `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
-| `TargetOutput` | `Target`, `Configuration`, `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
+| `Output` | `Artifacts`, `Diagnostics` | `BuildChecks`: the build check. `Samples`: the docs target. `Manifest`, `Surface`: M4 |
+| `TargetOutput` | `Target`, `Configuration`, `Artifacts`, `Diagnostics` | `BuildChecks`: the build check. `Samples`: the docs target. `Manifest`, `Surface`: M4 |
 | `Artifact` | `Path`, `Content`, `Header` | `Kind`: the first reader of a kind. `Spans`: the build check. `SkipIfExists`: the first scaffolding file. `Overwrite`, `Integration`, `Origins`: M4 |
 | `Capabilities` | `Lifecycle`, `Successor` | `Protocols`, `RPCSystems`: the first client. `WritesSamples`: the docs target. `BuildChecks`: the build check |
 

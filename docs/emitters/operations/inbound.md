@@ -38,6 +38,7 @@ it to. A target generates instead, for each service holding an inbound operation
 
 Each target's spelling is in its document
 ([Go](../targets/go/operations.md#operations-the-api-sends),
+[TypeScript](../targets/typescript/operations.md#operations-the-api-sends),
 [Kotlin](../targets/kotlin/operations.md#operations-the-api-sends)). T-71 holds this section.
 
 ## Reading the request
@@ -47,12 +48,13 @@ A parse method reads one request as it arrived, in an order a signature needs:
 1. **The method** is the binding's, or the request is refused.
 2. **The body** is read once, as bytes, to the bound runtime policy gives a buffered body
    (`Policy.Errors`, [failures](errors.md)), and a body past it is refused with no more than one
-   byte past the bound read or held. A receiver handed the request unread, as Go's is, reads that
-   far itself. One handed the bytes, as Kotlin's is by whichever server its caller runs, cannot stop
-   that server reading, so it states the largest of its operations' bounds for the server to read
-   to, and each parse method refuses a body longer than its own operation's. Nothing decodes the
-   body before the checks, which read the bytes as they arrived: a signature covers those, and
-   neither a decoded value nor its encoding again reproduces them.
+   byte past the bound read or held, or the one chunk that passes it where the platform gives a body
+   by chunks. A receiver handed the request unread, as Go's is, reads that far itself. One handed
+   the bytes, as Kotlin's is by whichever server its caller runs, cannot stop that server reading,
+   so it states the largest of its operations' bounds for the server to read to, and each parse
+   method refuses a body longer than its own operation's. Nothing decodes the body before the
+   checks, which read the bytes as they arrived: a signature covers those, and neither a decoded
+   value nor its encoding again reproduces them.
 3. **The checks.** The operation's own `Auth`, as `plan.Operation.Auth` holds it, says how the API
    authenticates to the receiver ([auth](auth.md)), and is read as the IR defines it
    ([auth](../../ir/auth.md)): an alternative is satisfied when each of its schemes is, and the
@@ -92,8 +94,11 @@ A parse method reads one request as it arrived, in an order a signature needs:
 5. **The body** decodes through the content whose media type the request's `Content-Type` names
    among those the operation declares, compared as [one choice](../plan/responses.md#one-choice)
    compares media types, since the API chooses which it sends. One the operation does not declare is
-   refused, never decoded as the chosen one. Unknown members, variants and enum values are read as
-   a client reads a response's ([plan policy](../plan/policy.md)).
+   refused, never decoded as the chosen one. A refusal that is neither a failed verification nor a
+   failed decode is the runtime's own ([failures](errors.md)), naming `method`, `body`,
+   `content-type` or the parameter, so a handler can answer a 405, a 413, a 415 or a 400. Unknown
+   members, variants and enum values are read as a client reads a response's ([plan
+   policy](../plan/policy.md)).
 
 What the request's sender controls is its body, its headers and its query. The body is held to the
 bound above and decodes only past the checks, a form field or a part arriving within it. Of the

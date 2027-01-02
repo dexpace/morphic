@@ -22,7 +22,7 @@ type Field struct {
     Optionality Optionality
 }
 type InterfaceType struct { Common; Methods []MethodSig; Marker string } // union base / abstract model
-type Method struct { Common; Name Ident; Params []*Param; Returns Expr; Kind MethodKind }
+type Method struct { Common; Name Ident; Receiver Ident; Params []*Param; Returns []Expr; Body Body }
 
 type Common struct {
     origin     emitters.EntityID // ← the IR ID this node came from (manifest / surface / prune; INV3)
@@ -31,12 +31,35 @@ type Common struct {
 }
 
 type Expr interface{ isExpr() }
-type Named   struct { Package, Name string } // time.Time, uuid.UUID — both standard library (overview.md)
+type Named   struct { Package, Name string; Arguments []Expr } // time.Time, runtime.OptNil[string]
 type Pointer struct { Elem Expr }
 type Slice   struct { Elem Expr }
 type MapType struct { Key, Value Expr }
 type AnyType struct{}                        // any
+type Array   struct { Length int; Elem Expr }            // [2]string, [0]func()
+type Func    struct { Params, Results []Expr }           // a ReceiverConfig's Verify
+type Empty   struct{}                                    // struct{}
 ```
+
+## Go's body records
+
+A method or function holds its body as a record ([a record for each
+body](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)). The first
+slice needs all of these but `ReturnPager`, which comes with pagination, and each later construct
+adds its own:
+
+| Body | Decisions it holds | What the printer writes |
+|---|---|---|
+| `SendRequest` | HTTP method, URL template, each input's position and style, the credential options in their order, the content, the return and the errors | a call of the runtime's send with the operation's settings |
+| `BuildClient` | the servers and their variables, the schemes, each setting's default | a call of the runtime's client constructor |
+| `SetOption` | the setting or the scheme it sets | the function that sets it |
+| `ReturnPager` | the inputs a page changes, each path and stop rule | a call of the runtime's pager constructor |
+| `RedactedLog` | none | a call of `internal/state`'s, which returns the value [rendered](models.md#rendering) for a log |
+| `BoundedFormat` | none | a call of the one that prints it so |
+
+An enum adds the pair that reads and writes its members where its type's own coding does not, a
+union the pair that reads and writes its tag, and a model the pair each [condition for
+one](models.md#model-methods) asks.
 
 ## Why a domain AST → text → `go/format`, not `go/ast` directly
 

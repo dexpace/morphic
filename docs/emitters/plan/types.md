@@ -32,6 +32,11 @@ type Type struct {
                                     // decided after CheckConstraints filters members and any
                                     // refused FallbackMember (policy.md, ../refine/unions.md,
                                     // ../refine/enums.md)
+    Closed     bool                 // a closed model refuses a member it does not list, which
+                                    // Policy.OpenModels keeps every model from (policy.md,
+                                    // ../refine/models.md#unknown-members)
+    FreeForm   bool                 // an open model stating nothing of its members, which every
+                                    // reader takes as a map (a free-form object, below)
     Inclusive  bool                 // an any_of union two of whose variants can admit one value in
                                     // the declaration no shape projects (below); false otherwise
     StrictOneOf bool                // a one_of union refuses a value two variants admit unless its
@@ -51,12 +56,13 @@ type Type struct {
 // with a variant in the union's place, and in that of each union it narrows in turn (below).
 type ComposedVariant struct {
     SelectedVariants    []ir.TypeID     // the variant taken in each union's place, outermost first
-    FlattenedProperties []ir.PropertyID // these six as Type's own, read over the composition
+    FlattenedProperties []ir.PropertyID // these seven as Type's own, read over the composition
     RequiredProperties  []ir.PropertyID // with SelectedVariants in their unions' places
     UndeclaredRequired  []string
     Redacted            []ir.PropertyID
     Deprecated          map[ir.PropertyID]*ir.Deprecation
-    Unflattened       []ir.TypeID
+    Unflattened         []ir.TypeID
+    FreeForm            bool
     Shapes              []ProjectedShape // one for each of the model's, holding what
                                          // FlattenedProperties shows there
 }
@@ -227,27 +233,35 @@ and the `Props` the entry's `FlattenedProperties` shows there. In each shape the
 and strict where its union is ([inheritance](../refine/models.md#inheritance)), which the union's
 own plan says, so no entry repeats it.
 
-`Composed` is empty for a model adding nothing to its union, which is that union, and for one no
-distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as it
-does a model narrowing two unions, itself or through an entry, one whose union has a variant
+**A union whose one variant, read through decorators and alias scalars, is a free-form object
+requiring nothing narrows nothing**, since every object is an instance of it. A model composing one
+is its own members, as one composing the object itself is: `Composed` is empty, `Unflattened` leaves
+the union out, and no target degrades it. Typed as that union, 42 of the golden spec's models would
+lose their members to a caller, the `result` of 70 operations among them, which `type: object,
+anyOf: [{type: object}, {type: string}]` of a shared envelope leaves so, its string fitting no
+object (spec @490dda2e).
+
+`Composed` is empty as well for a model adding nothing to its union, which is that union, and for
+one no distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as
+it does a model narrowing two unions, itself or through an entry, one whose union has a variant
 composing the model in turn or reaches itself through the unions among its variants, either of which
 no distribution ends, and one over a key-tagged, enveloped or index-tagged union, whose variants are
 not the object values it admits; and one whose entries, counted with what the walks flattening them
 read, would number more than `plan.MaxComposedSize`, a fixed limit the plan package states
 ([overview](overview.md)) and passes as `ir.NarrowedShapes`'s limit, which `Build` reports as a
-warning `emitters/plan/composed-limit` naming the model. `ir.NarrowedShapes` counts what those
-walks read, each step a flattening takes and each variant read in a union's place, which is what
-they cost ([the shapes of a model narrowing a
+warning `emitters/plan/composed-limit` naming the model. `ir.NarrowedShapes` counts what those walks
+read, each step a flattening takes and each variant read in a union's place, which is what they cost
+([the shapes of a model narrowing a
 union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). Nested unions multiply the
 entries and each walk reads the whole composition again, so counting only the members the entries
 hold would leave that cost free: a 124 KB spec composing a chain of 1,000 models, each redeclaring
 one member, beside unions nested 14 deep holds 81,918 entries and members where its walks take 83
-million steps. Counting each variant read keeps the entries' `SelectedVariants` lists within the limit too: a
-193 KB spec nesting unions 1,000 deep, each beside one leaf, gives 1,000 entries whose `SelectedVariants` lists
-hold 500,500 variants, while the entries and the rest of what their walks read count 10,000. On the
-golden spec the most any model counts is `rulesets_ResponseRule`'s 1,220 (spec @86556f6f, compiled
-at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and degrade the others
-([inheritance](../refine/models.md#inheritance)).
+million steps. Counting each variant read keeps the entries' `SelectedVariants` lists within the
+limit too: a 193 KB spec nesting unions 1,000 deep, each beside one leaf, gives 1,000 entries whose
+`SelectedVariants` lists hold 500,500 variants, while the entries and the rest of what their walks
+read count 10,000. On the golden spec the most any model counts is `rulesets_ResponseRule`'s 1,220
+(spec @86556f6f, compiled at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and
+degrade the others ([inheritance](../refine/models.md#inheritance)).
 
 `Composed` leaves out an entry no value takes. An entry admits no value where a member its
 `RequiredProperties` lists has two declarations that each admit finitely many values, as the Values
@@ -306,22 +320,23 @@ mock accepts](../docs-and-mock.md#what-a-mock-accepts)), and the samples and a m
 it, which the example set holds ([one set of examples](../docs-and-mock.md#one-set-of-examples)).
 Two of them reading the shapes apart would show members another lacks, which is the third test of
 [plan or refine](plan-or-refine.md), and the example set is the plan's, which imports no refine
-helper ([packages](../packages.md)), so none can serve it.
-A target with intersection types writes the composition as it is and need not read `Composed`,
-as a class-based one need not read `FlattenedProperties`. On the golden spec (spec @bc6fad24,
-morphic @ea70eba79), 23 models narrow a union beside a member of their own, in 158 entries:
-`rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`, and
+helper ([packages](../packages.md)), so none can serve it. Every SDK target reads `Composed`, one
+with intersection types among them, since an intersection loses values the entries keep
+([TypeScript](../targets/typescript/unions.md#a-model-narrowing-a-union)). On the golden spec (spec
+@bc6fad24, morphic @ea70eba79), 23 models narrow a union beside a member of their own, in 158
+entries: `rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`, and
 `dns-records_dns-record-batch-patch` over a union of two variants that narrow unions of 8 and 13, so
 21 entries. The 26 others add nothing to their union, and none is a case no distribution serves.
 
 ## Variants that can share a value
 
-An `any_of` union is inclusive in a shape when two of its variants can admit one value there, and a
-union of any other wire shape is inclusive nowhere. The plan decides it for each shape the union is
-projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's `ProjectedShape.Inclusive`, and
-for the declaration no shape projects, as `plan.Type.Inclusive`. What admitting a value means is in
-[unions](../refine/unions.md#a-value-several-variants-admit). The plan proves two variants disjoint,
-admitting no value in common, by these rules, and a pair none of them separates can share one:
+An `any_of` union is inclusive in a shape when two of its variants can admit one value the document
+admits there, and a union of any other wire shape is inclusive nowhere. The plan decides it for each
+shape the union is projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's
+`ProjectedShape.Inclusive`, and for the declaration no shape projects, as `plan.Type.Inclusive`.
+What admitting a value means is in [unions](../refine/unions.md#variant-admission). The plan proves
+two variants disjoint, admitting no such value in common, by these rules, and a pair none of them
+separates can share one:
 
 - **Kinds.** Their JSON kinds have none in common. A variant's kinds are its type's: object for a
   model or a map, array for a list, a tuple or a `Positional` model, its surviving members' wire
@@ -401,9 +416,34 @@ inclusive, such as `since: anyOf [string, integer]`, whose `-10` both variants r
 settings stay a closed sum in the `PATCH` body that reaches them, a list of them whose elements keep
 the `id` separating them. Of the 132 left, 72 have two variants that both admit an object, such as
 the 17 identity providers an account's Access listing returns. Each refines one base whose `type`
-enum lists all 17, and each `config` is open with no required member, so nothing separates them: one
-provider's value is admitted by every other whose `config` declares none of its members at another
-type.
+enum lists all 17, and each `config` is open with no required member, so nothing separates the 13
+that do not narrow it to their own: the value of one is read by every other of them whose `config`
+names one of its members and declares none at another type.
+
+## A free-form object
+
+`type: object` alone says its value is an object and no more. Read as a model with no member, it
+would leave a caller nothing to read and no way to send one. So `plan.Type.FreeForm` marks a model
+the IR leaves open (`AdditionalPropertiesMode` unset) that has no property once flattened, no
+catch-all of its own or of a model in its flattening, no entry in `Unflattened` and no
+`Discriminator`, and is neither `Abstract`, `Positional` nor a decorator. **Every reader takes a
+type so marked as a map of strings to the top type**, as `additionalProperties: true` beside one
+that requires nothing gives, bound by the counts the model states:
+
+- it declares nothing, under a shape as elsewhere, and each use is the target's map ([unknown
+  members](../refine/models.md#unknown-members));
+- an example of one keeps every member, under each shape;
+- a form or multipart body of one holds one field for its entries, and an exploded parameter of one
+  owns the names a map's does.
+
+A model that composes one decides for itself, by what it holds once flattened, and so does an entry
+of `Composed`, whose own `FreeForm` is set where it is laid out over a free-form variant and holds
+nothing beside it, neither a property nor a catch-all. A decorator is no free-form object itself,
+and a reference to one is read through its `Alias`, as every reference is. Names the model requires
+and declares nowhere (`UndeclaredRequired`) make it no less a map, and are documented at each use.
+On the golden spec 1,171 models state nothing else, the `filter` of a vector query among them, and
+29 examples declared on one hold members (spec @490dda2e). The rules proving two variants apart read
+one as the model it is ([above](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
 
 ## ProjectedShape — visibility projection
 
@@ -468,7 +508,7 @@ content it arrives as, and accepts either.
 
 A patch shape sends a member or leaves it out, and leaves its nullability the schema's. A merge
 patch removes a member by sending `null` (RFC 7396 §2), which a caller can write only where the
-reference admits null: a member's through the presence box, and a map's or a catch-all's value as
+reference admits null: a member's through its optional form, and a map's or a catch-all's value as
 that value's own null, an entry being in the map or not
 ([optionality](../refine/models.md#optionality--nullability--presence-inv8)). Removing any other is
 outside what the shape offers: the schema typing the body admits no `null` there, and a document
@@ -556,16 +596,18 @@ shape's `NameSuffix` is the words its declaration adds to its type's own:
    class's `<class>:<member>` its class's and then its member's. A `POST` body is `UserCreate`, a
    `PUT`'s `UserCreateUpdate`, a `PATCH`'s `UserUpdate`, and a merge patch's `UserUpdatePatch`.
 
-Only a kind whose declaration spells its members' types takes one for a shape: a model, a union and
-a tuple's positional form. An enum, a scalar, a literal and an external type keep their one
-declaration, under their own name, whatever shape reaches them, since a shape chooses which members
-a model holds and nothing about a value of theirs; a list and a map declare nothing; and a decorator
-takes none, each reference to it being one to its base ([decorators](../refine/decorators.md)).
+Only a kind whose declaration spells its members' types takes one for a shape: a model that is no
+[free-form object](#a-free-form-object), a union and a tuple's positional form. An enum, a literal
+and an external type keep their one declaration, where they have one, under their own name, whatever
+shape reaches them, since a shape chooses which members a model holds and nothing about a value of
+theirs; a list, a map and a scalar declare nothing; and a decorator takes none, each reference to it
+being one to its base ([decorators](../refine/decorators.md)).
 
-Where such a shape's projection of the type coincides with the read projection, `ProjectedShape.IsReadAlias`
-is set and its declaration is an alias of the type's own, `type UserCreate = User` in Go and a
-`typealias` in Kotlin, which declares no second type
+Where such a shape's projection of the type coincides with the read projection,
+`ProjectedShape.IsReadAlias` is set and its declaration is an alias of the type's own, `type
+UserCreate = User` in Go and a `typealias` in Kotlin, which declares no second type
 ([Go](../targets/go/models.md#a-shape-that-is-an-alias),
+[TypeScript](../targets/typescript/models.md#a-shape-per-lifecycle),
 [Kotlin](../targets/kotlin/models.md#a-shape-that-is-an-alias)). A signature names the shape either
 way, so the name a caller writes for a request is the same before and after its projection leaves
 the read one. That holds for each name a caller writes to build the value, a union's variants among
@@ -657,4 +699,5 @@ written and read is the derived-fact index's, `Facts.Usage(User)` = Input|Output
 field copies ([plan or refine](plan-or-refine.md)).
 
 What refine and emit build from it: [Go](../targets/go/models.md#user-in-go),
+[TypeScript](../targets/typescript/models.md),
 [Kotlin](../targets/kotlin/models.md).

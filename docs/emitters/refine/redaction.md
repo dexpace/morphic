@@ -52,28 +52,33 @@ declare, which the OpenAPI compiler's secret policy marks `Secret`
 Redacting changes how a value is shown and nothing else. Every rendering an SDK makes of a value as
 text, other than its wire form, shows a redacted one as `[REDACTED]`: each form the target's
 printing and logging read of every type the SDK or its runtime declares that holds one, a model, a
-request type, a union, each variant's wrapper and a response's headers type among them, and of a
-sensitive type the SDK declares itself, where the target can give it one; the lifecycle events the
-logging hooks emit ([runtime policy](../contract/runtime-policy.md)); a URL's path segment or query
-value from a redacted parameter; a header's value; and every error message, a transport failure's
-included, which holds no text a library wrote ([below](#nothing-a-library-wrote-is-shown)). A
-rendering that asks the value nothing, as Go's `fmt` asks no method under a verb it reports as bad,
-`%w` outside `Errorf` and `%p` of a struct, nor below an unexported field, shows nothing of a
-redacted one either, since a target holds it where such a rendering does not reach
+request type, a union, each variant's wrapper, a response with its headers type, one whose body is
+redacted, by its type or by the envelope's member it is read from, included, and a wrapper an
+optional member is held in among them, one that cannot tell whether its member is redacted, as
+Kotlin's `Optional` cannot, showing nothing of what it holds, and of a sensitive type the SDK
+declares itself, where the target can give it one; the lifecycle events the logging hooks emit
+([runtime policy](../contract/runtime-policy.md)); a URL's path segment or query value from a
+redacted parameter; a header's value; and every error message, a transport failure's included, which
+holds no text a library wrote ([below](#nothing-a-library-wrote-is-shown)). A rendering that asks
+the value nothing, as Go's `fmt` asks no method under a verb it reports as bad, `%w` outside
+`Errorf` and `%p` of a struct, nor below an unexported field, shows nothing of a redacted one
+either, since a target holds it where such a rendering does not reach
 ([Go](../targets/go/models.md#a-redacted-member)). The wire form is written from the value, never
 through those forms. A value a caller takes out of every holder, as a string or a list of its own,
 renders as the target renders it. So does a value a renderer reaches without asking it, which shows
 what the value holds: one encoding it as JSON, as logrus's JSON formatter and zap's `Reflect` do, or
 reading its fields, as Node's `console.log` and `JSON.stringify` do a JavaScript object's, a
-Kotlin/JS one's among them, since no form a type declares reaches either. A credential an auth
-injector writes is no IR fact this reads: it is kept out of every rendering by where the auth step
-runs, not by a mark ([auth](../operations/auth.md#where-a-credential-can-be-read)). A redacted
-collection shows the marker alone, not its length, since how many tokens or keys a value holds can
-be what a reader must not learn. A body kept as it arrived, a failure's `RawBody` or a fallback's
-untyped JSON, holds the wire's bytes, so no rendering above prints a raw body whose declared type
-holds a redacted position, showing its decoded, redacted form instead. The docs emitter marks a
-redacted parameter or property secret and shows a placeholder for its example
-([docs](../docs-and-mock.md#what-the-docs-render)).
+Kotlin/JS one's among them, since no form a type declares reaches either. TypeScript's declared
+types are erased, so a value of one is such an object always: there only what the SDK itself writes
+is redacted, its events, its logging hooks and its failures' text, and the documentation of a
+redacted member says that printing the value shows it. A credential an auth injector writes is no IR
+fact this reads: it is kept out of every rendering by where the auth step runs, not by a mark
+([auth](../operations/auth.md#where-a-credential-can-be-read)). A redacted collection shows the
+marker alone, not its length, since how many tokens or keys a value holds can be what a reader must
+not learn. A body kept as it arrived, a failure's `RawBody` or a fallback's untyped JSON, holds the
+wire's bytes, so no rendering above prints a raw body whose declared type holds a redacted position,
+showing its decoded, redacted form instead. The docs emitter marks a redacted parameter or property
+secret and shows a placeholder for its example ([docs](../docs-and-mock.md#what-the-docs-render)).
 
 ## What the runtime holds raw
 
@@ -86,6 +91,7 @@ on where the value is held, not on a form the type declares, since a form answer
 that asks for it: such a type holds the value where neither the target's formatting nor an encoder
 walking a value's members reaches it, and hands it to a caller through a function the caller calls
 ([Go](../targets/go/returns.md#what-a-response-prints),
+[TypeScript](../targets/typescript/errors.md#what-a-failure-prints),
 [Kotlin](../targets/kotlin/errors.md#what-a-failure-prints)). A form the type does declare shows its
 status and its decoded `Body` and `Headers`, each through its own form, and no raw header, one its
 entry does not redact included, since a response carries headers no document lists. What a caller
@@ -120,6 +126,7 @@ answers `errors.Is` through the library's chain, which it holds behind a functio
 response, and in Kotlin each link of its `cause` is the runtime's exception naming the library's
 class and carrying, on the JVM, that exception's stack frames
 ([Go](../targets/go/errors.md#a-transports-failure),
+[TypeScript](../targets/typescript/errors.md#a-transports-failure),
 [Kotlin](../targets/kotlin/errors.md#a-transports-failure)). A JSON pointer and a byte offset were
 weighed for a decoder's failure and are left out: a pointer's tokens are the body's names, a map's
 keys among them (json/v2 wrote `within "/labels/<key>"`), and an offset or an index counts what the

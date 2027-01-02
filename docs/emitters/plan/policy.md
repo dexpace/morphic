@@ -20,6 +20,8 @@ type Policy struct {
                                        // does not know (below)
     OpenEnums       bool               // default on: a closed enum keeps a value it does
                                        // not list (below)
+    OpenModels      bool               // default on: a decoder drops a member a closed model does
+                                       // not list rather than refusing the value (below)
     StrictExclusive bool               // default off: sets plan.Type.StrictOneOf on every
                                        // one_of union (../refine/unions.md)
     ProtocolEffects bool               // default on: an operation stating no effects takes
@@ -103,14 +105,13 @@ summarizes only the streams an operation's success responses declare, so no `Str
 
 An API that adds a variant must not break every SDK already deployed on the first response carrying
 it, so under `OpenUnions` a closed union, a polymorphic base, or a model narrowing a closed union,
-which the first targets lower as that union ([inheritance](../refine/models.md#inheritance)), has
-`AllowsUnknown` set, marked `Inferred`, whichever way it travels. A value no variant recognizes is
-then kept rather than refused ([unions](../refine/unions.md)). The policy leaves closed only what
-the IR marks `InputOnly`, a union, a base or a narrowing model: its identity is a request's alone,
-so no response carries it, and the mark is the type's own ([open
-unions](../../ir/unions.md#open-unions)). A union the IR declares open, `Closed` false as a Smithy
-union lowers or a promoted key makes one, has `AllowsUnknown` set too, and so has a model narrowing
-one, unmarked since the IR states it, as
+which lowers as that union ([inheritance](../refine/models.md#inheritance)), has `AllowsUnknown`
+set, marked `Inferred`, whichever way it travels. A value no variant recognizes is then kept rather
+than refused ([unions](../refine/unions.md)). The policy leaves closed only what the IR marks
+`InputOnly`, a union, a base or a narrowing model: its identity is a request's alone, so no response
+carries it, and the mark is the type's own ([open unions](../../ir/unions.md#open-unions)). A union
+the IR declares open, `Closed` false as a Smithy union lowers or a promoted key makes one, has
+`AllowsUnknown` set too, and so has a model narrowing one, unmarked since the IR states it, as
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win. Turning the policy off leaves every union as the IR says, and every polymorphic
 base and every model narrowing a closed union closed. Opening a closed union no more overrides
@@ -149,12 +150,11 @@ no policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
 [enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
 `Enum.Constraints` refuses (`ir.MatchInvalid`) on a non-flags enum, the plan treats the enum as
 having no effective fallback, so `OpenEnums` governs `plan.Type.AllowsUnknown` as on any closed enum
-without a fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective
-fallback rather than the refused one. Turning the policy off leaves every enum as the IR says.
-Admission and the rules proving variants disjoint read the declared `Closed`
-([plan.Type](types.md#variants-that-can-share-a-value)), so opening an enum changes no union's
-shape: inside a union, a value an enum variant does not list is not that variant's, and an open
-union keeps it as its own unknown.
+without a fallback, and downstream targets read that effective fallback rather than the refused one.
+Turning the policy off leaves every enum as the IR says. The rules proving variants disjoint read
+the declared `Closed` ([plan.Type](types.md#variants-that-can-share-a-value)), so opening an enum
+changes no union's shape. A union first asks its variants for a value by the declared `Closed` too,
+and where that does not settle it [reads past what is new](../refine/unions.md#variant-admission).
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
 are all it admits. The SDK honours that in what it sends: its constants name the surviving listed
@@ -165,9 +165,30 @@ morphic @fa253fe19) all 7,687 enums are closed, since an OpenAPI `enum` is a clo
 without the policy each one a response carries would fail to decode the first time the API added a
 member. T-36 and T-58 hold this section.
 
-## Neither policy reads which way a type travels
+## Undeclared members of a closed model
 
-Neither policy reads `Facts.Usage`. Whether a type is read is a fact about the operations reaching
+The reason unions and enums are open holds for a model written `additionalProperties: false`: it
+says what this version of the API sends, and a later one that adds a field would fail every response
+an SDK already deployed reads through it. Its author chose to write it, where an OpenAPI `enum` or
+`oneOf` can only be closed, but chose what a validator accepts today, and nothing in the keyword
+says the API will never send more. Dropping the member costs a caller nothing it had: no type it was
+generated with names it.
+
+Under `OpenModels` no model is `plan.Type.Closed`, marked `Inferred` where the IR's is, and a
+decoder drops the member. What a client sends, what a mock accepts, which declared examples are
+refused and the rules proving two union variants apart
+([plan.Type](types.md#variants-that-can-share-a-value)) read the declared
+`Model.AdditionalPropertiesMode` still, so opening a model moves no declaration.
+
+In a union a closed variant reads a value the same way, and [one
+rule](../refine/unions.md#variant-admission) says which variant takes it.
+
+On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
+reaches one (spec @5b7e5e40, morphic @dafb5a08).
+
+## Type direction
+
+No policy above reads `Facts.Usage`. Whether a type is read is a fact about the operations reaching
 it, not about the type, and a declaration shaped by it moves when an operation elsewhere changes. A
 rule opening only what a response carries was weighed and refused on that count. On the golden spec
 (spec @bc6fad24, morphic @fa253fe19) 2,885 of 7,687 enums and 327 of 1,003 unions are only written.
@@ -199,7 +220,7 @@ weighed against:
 - **The open declaration with a strict decoder for a type only written.** A client decodes no type
   it only writes, so this differs from opening it in nothing a caller can observe.
 
-T-22 and T-36 hold what each policy opens, and T-58 that no operation moves a declaration.
+T-22, T-36 and T-81 hold what each policy opens, and T-58 that no operation moves a declaration.
 
 ## A merge patch relaxes what its schema requires
 

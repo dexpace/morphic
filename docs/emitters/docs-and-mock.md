@@ -28,22 +28,23 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   and each response content's [example set](#one-set-of-examples) for canned responses, synthesizing
   none of its own, so with `Synthesize` off its streams and page walks hold only values the document
   declares, bar the links and totals a walk states of itself, sending the whole `Envelope.Body`
-  where a response is enveloped, `OtherResponses` to answer as each declared response does, the error
-  taxonomy to simulate declared failures, the declared `Closed` of a union or an enum to say whether
-  a request may carry a variant or a value the document does not list, `plan.Type.Composed` to read
-  a body narrowing a union ([what a mock accepts](#what-a-mock-accepts)), `plan.Type.StrictOneOf` to
-  refuse a `oneOf` value as the SDK does, the binding it lowers ([bindings](plan/bindings.md)) to
-  route requests, `Stream` to answer each stream as its sides frame it and `Page` to end each page
-  walk a pager makes ([the mock's streams and page walks](#the-mocks-streams-and-page-walks)), and
-  the visibility projections to honor the same wire shapes an SDK sends/receives. Refine lowers into
-  a server-routing AST (routes from `HTTPBinding.URITemplate`, handlers validating against
-  constraints). Because the same plan feeds SDK and mock, the two are **wire-consistent by
-  construction** — the mock can *be* the interception target the SDK's wire-conformance harness
-  ([mandatory tests](testing/mandatory-tests.md)) is diffed against. A response content whose
-  example set is empty, as one can be with `Synthesize` off, is a warning
-  `emitters/mock/example-missing`, never a body it invents. What it logs of a request is what an
-  SDK's event holds of one ([auth](operations/auth.md#where-a-credential-can-be-read)), so no header
-  and no body. It sends a webhook or a callback rather than routing one, as [operations the API
+  where a response is enveloped, `OtherResponses` to answer as each declared response does, the
+  error taxonomy to simulate declared failures, the declared `Closed` of a union or an enum and a
+  model's `AdditionalPropertiesMode` to say whether a request may carry a variant, a value or a
+  member the document does not list, `plan.Type.Composed` to read a body narrowing a union ([what a
+  mock accepts](#what-a-mock-accepts)), `plan.Type.StrictOneOf` to refuse a `oneOf` value as the SDK
+  does, the binding it lowers ([bindings](plan/bindings.md)) to route requests, `Stream` to answer
+  each stream as its sides frame it and `Page` to end each page walk a pager makes ([the mock's
+  streams and page walks](#the-mocks-streams-and-page-walks)), and the visibility projections to
+  honor the same wire shapes an SDK sends/receives. Refine lowers into a server-routing AST (routes
+  from `HTTPBinding.URITemplate`, handlers validating against constraints). Because the same plan
+  feeds SDK and mock, the two are **wire-consistent by construction** — the mock can *be* the
+  interception target the SDK's wire-conformance harness ([mandatory
+  tests](testing/mandatory-tests.md)) is diffed against. A response content whose example set is
+  empty, as one can be with `Synthesize` off, is a warning `emitters/mock/example-missing`, never a
+  body it invents. What it logs of a request is what an SDK's event holds of one
+  ([auth](operations/auth.md#where-a-credential-can-be-read)), so no header and no body. It sends a
+  webhook or a callback rather than routing one, as [operations the API
   sends](operations/inbound.md) says, and the docs give each a page of its own there.
 - **Validation emitter (future).** Additionally consumes the validation-only constructs kept
   verbatim in `Unmodeled` (`not`/`if-then-else`/`dependentSchemas`, …) that SDK/docs emitters
@@ -226,14 +227,14 @@ otherwise break on a generated site.
 A handler reads a request body as the SDK's types decode it in the shape its operation sends it in
 ([a shape reaches what it holds](plan/types.md#a-shape-reaches-what-it-holds)), and holds it to what
 `Build` holds a declared example to ([below](#one-set-of-examples)): admission in that shape
-([unions](refine/unions.md#a-value-several-variants-admit)), then the constraints of every
-declaration of each member the value lands on, the one its flattening takes and those that one
-overrides. A member's type is the taken declaration's, but an instance carries what each declaration
-asks of it ([the flattening](../ir/models.md#the-flattening)): the third variant of the golden
-spec's `realtimekit_StorageConfig` redeclares `access_key` with no bound over a declaration bounding
-it to one character at least, and a handler reading the taken one alone accepts `""` (spec
-@bc6fad24, morphic @fa253fe19). So an example the plan keeps for a request is a body the mock
-accepts, and a body the mock refuses is one the plan would refuse as an example.
+([unions](refine/unions.md#variant-admission)), then the constraints of every declaration of each
+member the value lands on, the one its flattening takes and those that one overrides. A member's
+type is the taken declaration's, but an instance carries what each declaration asks of it ([the
+flattening](../ir/models.md#the-flattening)): the third variant of the golden spec's
+`realtimekit_StorageConfig` redeclares `access_key` with no bound over a declaration bounding it to
+one character at least, and a handler reading the taken one alone accepts `""` (spec @bc6fad24,
+morphic @fa253fe19). So an example the plan keeps for a request is a body the mock accepts, and a
+body the mock refuses is one the plan would refuse as an example.
 
 A request carrying parameters of two variants of a choice, or none of a required one, is answered
 as one failing validation is.
@@ -257,11 +258,11 @@ as one failing validation is.
   own member says (spec @bc6fad24, morphic @fa253fe19). There 15 models a client writes narrow a
   union beside a member of their own, 3 of them over a discriminated one.
 - **What the document lists is all a request carries.** A handler refuses a variant or an enum value
-  the document does not list wherever the IR declares the type closed, whatever
-  `plan.Type.AllowsUnknown` says: `AllowsUnknown` is what a client survives in a response, and the
-  API accepts what `Closed` states ([plan
-  policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). A mock built to accept what the
-  SDK keeps would pass a test sending a member the API has never listed.
+  the document does not list, and a member a closed model does not declare, wherever the IR declares
+  the type closed, whatever `plan.Type.AllowsUnknown` and `plan.Policy.OpenModels` say:
+  `AllowsUnknown` is what a client survives in a response, and the API accepts what `Closed` states
+  ([plan policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). A mock built to accept
+  what the SDK keeps would pass a test sending a member the API has never listed.
 
 A handler reads a body once and tries an entry at most once, so a body narrowing an untagged union
 costs no more than its size times the entries its model composes, which `plan.MaxComposedSize`
@@ -471,9 +472,10 @@ member, operation and message:
   ([values as text](refine/text.md#reading-a-text)), a number as the decimal it holds and a bool as
   `true` or `false`, and the value read is checked, one that reading does not read being refused:
   `8` of a list of integers under `form` is the list of `8`. Shown through a shape, an example drops
-  the members that shape does not hold, keeping a key no member declares that the model's catch-all
-  admits, checked against the catch-all's type, and takes, for each member the shape requires and
-  the example lacks, the value a synthesized model gives that member (below), an
+  the members that shape does not hold, none of a [free-form
+  object](plan/types.md#a-free-form-object)'s, keeping a key no member declares that the model's
+  catch-all admits, checked against the catch-all's type, and takes, for each member the shape
+  requires and the example lacks, the value a synthesized model gives that member (below), an
   `UndeclaredRequired` name's from its catch-all type's set, which marks what is shown `Inferred`
   and labels it generated, its declared members kept as written; with `Assemble` off it fills
   nothing, and an example missing a member the shape requires gives way as one it cannot complete
@@ -698,9 +700,10 @@ the API rightly.
   writing, which stalls a caller that writes only after it reads. A caller reads before its side
   ends only over a transport that delivers a response while its request is still open: Go's
   `net/http` client does on both versions and Ktor's CIO engine on HTTP/1.1, the one it speaks,
-  while the JDK's `HttpClient` 25, under Ktor's Java engine, does on neither, so on it only a caller
-  that writes first can run. A caller's send after the mock's side has ended may fail at its own
-  transport, as Go's does on both versions, which T-66 does not count against the mock.
+  while the JDK's `HttpClient` 25, which Kotlin/JVM sends through by default, does on neither, so on
+  it only a caller that writes first can run. A caller's send after the mock's side has ended may
+  fail at its own transport, as Go's does on both versions, which T-66 does not count against the
+  mock.
 - **What a caller controls.** Nothing in a request lengthens a stream: its frames are the declared
   examples or `MaxItems`, each value within `plan.MaxExampleValues`. A side the client writes is
   read to `MaxRequestBytes` in all and refused past it, and an exchange in which no byte of it moves
