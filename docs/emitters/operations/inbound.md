@@ -48,12 +48,13 @@ A parse method reads one request as it arrived, in an order a signature needs:
 1. **The method** is the binding's, or the request is refused.
 2. **The body** is read once, as bytes, to the bound runtime policy gives a buffered body
    (`Policy.Errors`, [failures](errors.md)), and a body past it is refused with no more than one
-   byte past the bound read or held. A receiver handed the request unread, as Go's is, reads that
-   far itself. One handed the bytes, as Kotlin's is by whichever server its caller runs, cannot stop
-   that server reading, so it states the largest of its operations' bounds for the server to read
-   to, and each parse method refuses a body longer than its own operation's. Nothing decodes the
-   body before the checks, which read the bytes as they arrived: a signature covers those, and
-   neither a decoded value nor its encoding again reproduces them.
+   byte past the bound read or held, or the one chunk that passes it where the platform gives a body
+   by chunks. A receiver handed the request unread, as Go's is, reads that far itself. One handed
+   the bytes, as Kotlin's is by whichever server its caller runs, cannot stop that server reading,
+   so it states the largest of its operations' bounds for the server to read to, and each parse
+   method refuses a body longer than its own operation's. Nothing decodes the body before the
+   checks, which read the bytes as they arrived: a signature covers those, and neither a decoded
+   value nor its encoding again reproduces them.
 3. **The checks.** The operation's own `Auth`, as `plan.Operation.Auth` holds it, says how the API
    authenticates to the receiver ([auth](auth.md)), and is read as the IR defines it
    ([auth](../../ir/auth.md)): an alternative is satisfied when each of its schemes is, and the

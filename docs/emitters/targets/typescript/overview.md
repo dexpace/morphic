@@ -132,8 +132,9 @@ group's `<package>/<group>`. Units may import each other in a cycle, which ES mo
 
 Files are not units. No caller can name one, so a declaration may move between files and break
 nobody. A unit's declarations are divided by the top-level group that alone reaches them, with
-`models.ts` for those several groups reach. One file for each declaration was measured and lost: of
-the golden spec's 26,432 a compile read 20,669 files, in 3.8 s against 2.3 s (6.0.3).
+`models.ts` for those several groups reach or none does, and under `SplitByGroup` `shared.ts` for
+the shared unit's, so no file holds two units' names. One file for each declaration was measured and
+lost: of the golden spec's 26,432 a compile read 20,669 files, in 3.8 s against 2.3 s (6.0.3).
 
 The default [limit](../../refine/output-units.md#the-size-check) is 30,000 declarations. Callers pay
 for a unit's size, since a compile and an editor read the whole of what they import. With the golden
@@ -204,8 +205,11 @@ the golden spec's 620 files, 305,851 lines, and Prettier 3.10.3 changed none.
 
 ## The build check
 
-Two toolchains, `node` and `typescript` from 6.0, and three checks: `npm install`, marked `Setup`;
-`tsc --noEmit`; and in the gate alone `prettier --check` at a pinned version. The generated
+One toolchain, `node`, and three checks. The compiler is the package's own, `typescript` from 6.0 in
+its `devDependencies`, so it is probed there, by `npm pkg get devDependencies.typescript`, as [a
+row's module](#the-package) is: `npx` finds none before the first `npm install` and can fetch a
+package of another author's named `tsc`. The checks are `npm install`, marked `Setup`; `tsc
+--noEmit`; and in the gate alone `prettier --check` at a pinned version. The generated
 `tsconfig.json` turns on `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
 `verbatimModuleSyntax` and `isolatedDeclarations`. The last makes every exported signature state its
 type, so the compiler an owner builds with decides nothing in the declaration files.

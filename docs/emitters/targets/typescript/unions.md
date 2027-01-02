@@ -46,11 +46,11 @@ since `unknown` is TypeScript's own word for any value. Each has two members, a 
 U+0000 and the smallest fractions a double holds, since a number equals a member of its value, and
 one without a value admits every number. So no literal a document lists equals a member, an
 intersection of the two is `never`, and narrowing rests on that: each `case` leaves its variant
-alone, in an intersection with a tag ([below](#the-tag)) and in a [model narrowing a
-union](#a-model-narrowing-a-union) too. Two other spellings were compiled and lost (5.0.4 to 7.1.2).
-A string with a brand meets a literal without becoming `never`, so a variant whose own tag is an
-open enum stayed in every `case`. An object is `never` beside a model that declares the tag
-`string`, so the unlisted variant was gone from its `default`.
+alone, in an intersection with a tag ([below](#the-tag)) too. Two other spellings were compiled and
+lost (5.0.4 to 7.1.2). A string with a brand meets a literal without becoming `never`, so a variant
+whose own tag is an open enum stayed in every `case`. An object is `never` beside a model that
+narrows the union and declares the tag `string`, so the unlisted variant was gone from its
+`default`.
 
 It makes the compiler ask for the `default` a new variant needs. A `switch` over the listed tags
 alone leaves its function without a return on every path (`TS2366`). The value may be sent back as
@@ -68,7 +68,9 @@ variants, and a value that is none arrives all the same.
 
 A variant states its tag as a literal type, so TypeScript narrows by it. A required enum of one
 member is its literal ([enums](types.md#enums)), which serves as it stands. Any other variant is
-intersected with the tags `Discriminator.Mapping` routes to it:
+intersected with its own tags, those `Discriminator.Mapping` routes to it and its tag member admits
+([the shared rule](../../refine/unions.md#the-tag-a-variants-value-carries)), and left as it stands
+where it has none, since a tag its member refuses would leave no value of it:
 
 ```ts
 export type Service =
@@ -77,13 +79,14 @@ export type Service =
   | runtime.UnlistedVariant<"type">;
 ```
 
-Each tag is written in its member's kind, `true` or `10016`. Of the 646 variants the golden spec's
-tags route to, 539 serve as they stand (spec @490dda2e). The others need the intersection: 60 state
-the one tag and leave it optional, where a value with none would compile, 37 list several, and 10
-declare a plain string. One declaring no such member needs it as well, and so does one whose shape
-leaves a `readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a shape
-per lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a
-caller could send.
+Each tag is written in its member's kind, `true` or `10016`. Of the 648 variants the golden spec's
+tags route to, 539 serve as they stand (spec @490dda2e). The others need the intersection: 2 are
+unions themselves, 60 state the one tag and leave it optional, where a value with none would
+compile, 37 list several, and 10 declare a plain string. One declaring no such member needs it as
+well, and so does one whose shape leaves a `readOnly` tag out, which is the one member a shape
+leaves out with no `?: never` ([a shape per lifecycle](models.md#a-shape-per-lifecycle)): `never`
+beside the tag would leave no value a caller could send. Where such a variant has a typed catch-all,
+the tag's literal is among the types of its index signature.
 
 **The caller writes the tag.** The [shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
@@ -101,32 +104,37 @@ A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 
 ## A model narrowing a union
 
-A model composing a union beside members of its own is an intersection, so `plan.Type.Composed` is
-not read ([inheritance](../../refine/models.md#inheritance)):
+A model composing a union beside members of its own is the union of the entries the plan composes it
+into ([inheritance](../../refine/models.md#inheritance)), each an object type over the entry's
+flattened members, intersected with its union's tag as [any variant](#the-tag) is, and for an open
+model its own members beside `UnlistedVariant`:
 
 ```ts
-export type Rule = { id: string; enabled?: boolean } & Payment;
+export type Rule =
+  | { id: string; enabled?: boolean; type: "card"; number: string }
+  | { id: string; enabled?: boolean; type: "bank"; iban: string }
+  | ({ id: string; enabled?: boolean } & runtime.UnlistedVariant<"type">);
 ```
 
-TypeScript distributes the intersection itself, so `switch (rule.type)` narrows as above. A variant
-that cannot meet the model, its `kind` pinned to another value, reduces to `never` and leaves the
-union, as the plan leaves its entry out. A member both sides declare has both types at once, which
-is what `allOf` asks. In a shape the two can disagree on whether the member is there, as where a
-variant's `id` is `readOnly` and the model requires one it may send, and `never` beside `string`
-leaves no value. Such a shape is written from `plan.Type.Composed` instead, a union of its entries,
-each flattened as Go and Kotlin declare it. The golden spec has 83 such intersections, a shape's own
-counted.
+So `switch (rule.type)` narrows as above, a `Rule` fits where a `Payment` is asked for, and each
+shape and each typed catch-all is the entry's, read over every member it holds.
+
+TypeScript can also write the composition as it is, `{ id: string } & Payment`, which is shorter and
+was weighed. It compiles and loses values without a word, each found on 5.0.4 and 7.1.2: a member
+one side leaves out of a shape and the other declares is `never` beside `string`; an index signature
+on one side refuses the other's members; and where every variant pins a member the model pins
+apart, all of them are `never`, and the plan keeps them all.
 
 **A union that lists the model is no part of it.** `Shape: {oneOf: [Circle, Square]}` beside
 `Circle: {allOf: [Shape, …]}` is the usual parent and child, `plan.Type.Unflattened` holds `Shape`
 for `Circle`, and the model narrows nothing ([inheritance](../../refine/models.md#inheritance)):
-`Circle` is its own members alone, with no intersection and no diagnostic.
+`Circle` is its own members alone, with no union and no diagnostic.
 
-Two unions in one composition are two intersections. One case is refused (`TS2456`): a model no such
-union lists that reaches itself through its union's variants with no member between, `M = { id:
-string } & U` where `U = A | V` and `V = { v: string } & M`. There the reference that closes the
-cycle is typed as the model's own members alone, and the target reports the model as
-`emitters/typescript/unsupported-composition-cycle`.
+A model whose `Composed` the plan leaves empty is the degrade it is on every target: its own members
+beside `{ [member: string]: unknown }`, reported as `emitters/typescript/unsupported-composition`.
+An intersection would serve some of them, such as a model narrowing two unions no shape of which
+disagrees with another, but telling those apart takes a rule of its own, and the golden spec has no
+such model.
 
 ## A polymorphic base
 

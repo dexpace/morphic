@@ -174,6 +174,6 @@ An alias may name itself through an object, a list or a map, so the cycles Go mu
 nothing here. A list or a map whose cycle holds nothing else, which would otherwise be written in
 place without end, declares an alias for itself, `type Tree = Tree[]`; what it declares on Go and
 Kotlin is open (#2675). One made of unions and scalars alone is refused (`TS2456`): `A = B | string`
-beside `B = A | number`. The target writes the other variants of the union the closing reference
-names in that reference's place, so each of the two is `string | number`, as the document says:
-leaving the reference out would make `B` a `number` alone and refuse the text it admits.
+beside `B = A | number`. Each admits what the others of its cycle do, so each is written as the
+union of every variant the cycle's unions hold outside it, here `string | number` for both, as it is
+for a cycle of three or more.

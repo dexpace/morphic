@@ -93,8 +93,8 @@ base](../targets/typescript/unions.md#a-polymorphic-base)).
 A union in `plan.Type.Unflattened`, an entry along the model's composition, or one an alias scalar
 there names ([plan.Type](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:
 each instance of the model is an instance of one of the union's variants, with the rest of the
-composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So Go and Kotlin
-lower the model as the union it narrows, distributing the composition over the union's variants as
+composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So every target
+lowers the model as the union it narrows, distributing the composition over the union's variants as
 [models](../../ir/models.md#composition-beside-a-union) distributes a union written beside one: a
 variant for each entry of `plan.Type.Composed`, the model with that variant's type in the union's
 place, flattened as the entry says and lowered as any model is, and entries whose `SelectedVariants`
@@ -102,12 +102,12 @@ starts with the same variants nested as a union of them, as the composition over
 narrows a union in turn ([plan.Type](../plan/types.md#a-model-narrowing-a-union)). A model the union
 lists as a variant, as `Shape: {oneOf: [Circle, Square]}` lists `Circle: {allOf: [Shape, …]}`,
 narrows nothing: each of its instances is that variant, so the union adds no member to it and it
-lowers as a model, one the union's sum holds. TypeScript, which has intersection types, writes the
-composition as it is instead and reads no `Composed` ([a model narrowing a
-union](../targets/typescript/unions.md#a-model-narrowing-a-union)); the plan computes the entries
-because the docs and the example set read the same shapes ([plan or
-refine](../plan/plan-or-refine.md)). `LowerModels` declares the variants before the steps projecting
-shapes and lowering unions and discriminators reach them ([steps](steps.md)).
+lowers as a model, one the union's sum holds. The plan computes the entries because the docs and the
+example set read the same shapes ([plan or refine](../plan/plan-or-refine.md)). An intersection of
+the model and its union, which TypeScript can write, loses values the entries keep ([a model
+narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)). `LowerModels`
+declares the variants before the steps projecting shapes and lowering unions and discriminators
+reach them ([steps](steps.md)).
 
 The model takes the union's wire shape, a discriminator on the union routing each tag, and its
 default, to the variant composed over the one it names. A tag naming a variant whose entry the plan
@@ -134,12 +134,10 @@ output unit ([output units](output-units.md)).
 
 A model adding nothing to its union is that union, which each target's lowering table aliases
 ([Go](../targets/go/lowering.md), [TypeScript](../targets/typescript/lowering.md),
-[Kotlin](../targets/kotlin/lowering.md)). On Go and Kotlin, any other model whose `Composed` the
-plan leaves empty, for a reason [plan.Type](../plan/types.md#a-model-narrowing-a-union) lists, is a
-diagnosed degrade, where TypeScript's intersection serves all but one of them ([a model narrowing a
-union](../targets/typescript/unions.md#a-model-narrowing-a-union)): one narrowing two unions, one no
-distribution ends, one over a union whose variants are not the object values it admits, and one
-whose entries would pass the plan's limit. T-46 holds the rule.
+[Kotlin](../targets/kotlin/lowering.md)). Any other model whose `Composed` the plan leaves empty,
+for a reason [plan.Type](../plan/types.md#a-model-narrowing-a-union) lists, is a diagnosed degrade:
+one narrowing two unions, one no distribution ends, one over a union whose variants are not the
+object values it admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
 
 ## Unknown members
 

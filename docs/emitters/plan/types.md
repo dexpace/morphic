@@ -311,11 +311,11 @@ mock accepts](../docs-and-mock.md#what-a-mock-accepts)), and the samples and a m
 it, which the example set holds ([one set of examples](../docs-and-mock.md#one-set-of-examples)).
 Two of them reading the shapes apart would show members another lacks, which is the third test of
 [plan or refine](plan-or-refine.md), and the example set is the plan's, which imports no refine
-helper ([packages](../packages.md)), so none can serve it.
-A target with intersection types writes the composition as it is and need not read `Composed`,
-as a class-based one need not read `FlattenedProperties`. On the golden spec (spec @bc6fad24,
-morphic @ea70eba79), 23 models narrow a union beside a member of their own, in 158 entries:
-`rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`, and
+helper ([packages](../packages.md)), so none can serve it. Every SDK target reads `Composed`, one
+with intersection types among them, since an intersection loses values the entries keep
+([TypeScript](../targets/typescript/unions.md#a-model-narrowing-a-union)). On the golden spec (spec
+@bc6fad24, morphic @ea70eba79), 23 models narrow a union beside a member of their own, in 158
+entries: `rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`, and
 `dns-records_dns-record-batch-patch` over a union of two variants that narrow unions of 8 and 13, so
 21 entries. The 26 others add nothing to their union, and none is a case no distribution serves.
 

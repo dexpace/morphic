@@ -1016,7 +1016,7 @@ does not name holds as written.
     and no union nesting entries, each keyed by the model and its `SelectedVariants`, or the start
     of `SelectedVariants` its entries share. Read by a client under `OpenUnions`, such a model keeps
     a variant its union does not list, and one whose variant holds the model compiles, the union
-    breaking the cycle. Go and Kotlin each declare one variant for each entry of the model's
+    breaking the cycle. Every target declares one variant for each entry of the model's
     `plan.Type.Composed`, each a shape `ir.NarrowedShapes` lists ([the shapes of a model narrowing a
     union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)), and no other, entries
     sharing the start of their `SelectedVariants` nested as a union of them, and a model composing
@@ -1036,7 +1036,7 @@ does not name holds as written.
     index-tagged union, and one whose entries, with what their walks read, would pass
     `plan.MaxComposedSize`, among them one holding few members over a long composition and one over
     unions nested deep, each beside one leaf, which `Build` reports as
-    `emitters/plan/composed-limit`, each draw a diagnostic and degrade on Go and Kotlin
+    `emitters/plan/composed-limit`, each draw a diagnostic and degrade
     ([inheritance](../refine/models.md#inheritance)).
 47. **T-47 · Values as text** — on every target, under T-12's interception, a value of each
     primitive sent in a path, a query, a header, a cookie, a form field and a `text/plain` body is
@@ -1861,7 +1861,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-30 | a member a shape a caller writes leaves out, but a tag its union routes by, is declared `?: never`, so a value holding it does not compile |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
-| T-46 | the model is an intersection with the union, two unions included; a payload of each variant narrows to it with the model's own members beside; and one reaching itself through its union's variants alone draws a diagnostic and degrades ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |
+| T-46 | a payload of each variant, and a literal a caller writes in each shape, fits the model's type and narrows to the entry composed over that variant, the model's own members beside; no codec encodes or decodes one ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |
 | T-47, T-51 | a date, a time, a UUID and bytes are strings, sent as the caller wrote them, percent-encoded and quoted as their position asks, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
 | T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given |

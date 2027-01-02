@@ -164,8 +164,9 @@ A service's receiver ([operations the API sends](../../operations/inbound.md)) i
 `Receiver`, built from `{ auth, verify, unauthenticated }`, with `parseZoneCreated(request:
 runtime.InboundRequest): Promise<ZoneCreatedRequest>` for each. It takes the web's `Request`, which
 Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body once, as bytes,
-through `getReader()` and no further than a byte past the bound. The check is handed those bytes,
-since a signature covers them and decoding first drops a byte-order mark and replaces what is not
-UTF-8, and they are decoded for `JSON.parse` after it. A response type has `toResponse():
-runtime.OutboundResponse`, the web's `Response`. A caller on Node.js's own `http` server builds the
-`Request` first. The golden spec sends no operation, and none of this was measured. T-71 holds it.
+through `getReader()` and no further than the chunk that passes the bound, since a stream gives a
+chunk whole. The check is handed those bytes, since a signature covers them and decoding first drops
+a byte-order mark and replaces what is not UTF-8, and they are decoded for `JSON.parse` after it. A
+response type has `toResponse(): runtime.OutboundResponse`, the web's `Response`. A caller on
+Node.js's own `http` server builds the `Request` first. The golden spec sends no operation, and none
+of this was measured. T-71 holds it.
