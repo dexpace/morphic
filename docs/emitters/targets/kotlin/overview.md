@@ -169,17 +169,21 @@ compiled into its caller, which then failed against the next generation's runtim
 marked class, and a public class extending one. So a file that opts in declares no `inline` function
 or property a caller can name and no alias of a marked declaration, where an alias of a model's own
 class puts nothing marked in its caller, no caller-facing class has a marked supertype or names a
-marked codec, and no caller-facing signature names a marked declaration. A caller-facing `inline`
-function sits in a file that does not opt in, where the compiler refuses the call itself, and none
-has a `reified` parameter, which [the ABI dump](#merging-and-surface-extraction) does not list. The
-serialization plugin writes a codec's name into a caller's program as well, where a caller's own
-`@Serializable` class holds a type of the SDK's: its compiled class names `Payment$Companion$Codec`,
-or a model's generated `$serializer`, and failed against a next generation that renamed it
-(`NoClassDefFoundError`). So each codec a declaration a caller can name carries, the runtime's
-`Optional`'s and `Bytes`' among them, takes no marker, is `@PublishedApi internal`, which no
-caller's source can name and the ABI dump lists, where it lists no codec that is `internal` alone
-(Kotlin Gradle plugin 2.4.0), and keeps its name, and a model whose codec moves from the plugin's to
-a generated one is reported as a break. T-64 holds this.
+marked codec in its own `@Serializable(with = …)`, and no caller-facing signature names a marked
+declaration. A caller-facing `inline` function sits in a file that does not opt in, where the
+compiler refuses the call itself, and none has a `reified` parameter, which [the ABI
+dump](#merging-and-surface-extraction) does not list. The serialization plugin writes a codec's name
+into a caller's program as well, where a caller's own `@Serializable` class holds a type of the
+SDK's: its compiled class names `Payment$Companion$Codec`, or a model's generated `$serializer`, and
+failed against a next generation that renamed it (`NoClassDefFoundError`). So each codec a
+caller-facing type names in its own `@Serializable(with = …)`, the runtime's `Optional`'s and
+`Bytes`' among them, takes no marker, is `@PublishedApi internal`, which no caller's source can name
+and the ABI dump lists, where it lists no codec that is `internal` alone (Kotlin Gradle plugin
+2.4.0), and keeps its name, and a model whose codec moves from the plugin's to a generated one is
+reported as a break. A type-table row's codec, which a model's member names as `OffsetDateTimeCodec`
+above is, is another matter: the plugin writes it into the model's own serializer and into no
+caller's class, and a split puts it in another module, so it is public and marked, as any helper is.
+T-64 holds this.
 
 `internal` with each module a friend of the runtime's needs `-Xfriend-paths`, which the compiler
 says "may be changed or removed without any notice". `@PublishedApi internal` is refused across
@@ -226,6 +230,8 @@ A function's body is a record. The kinds, and what each decides:
 | `SendRequest` | an operation's method | the method, the URL template, each binding, the body's codec, the return's and each error entry's |
 | `WalkPages` | a pager's method | the strategy, the first page, and the paths of the items, the total and the continuation |
 | `BuildSubClient` | a client's group property | the sub-client |
+| `ApplyBuilder` | a companion's `invoke` | the members the builder's constructor takes |
+| `SetCredential` | the client builder's function for an auth scheme | the scheme |
 
 [Unions](unions.md) and [constraints](../../refine/constraints.md) add theirs at M3b. The printer
 writes each as calls into the runtime.

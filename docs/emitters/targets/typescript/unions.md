@@ -28,8 +28,10 @@ narrows by.
 
 `in` leaves a variant whose type holds any member. A tagged union nested in an untagged one is such
 a variant, through its own `UnlistedVariant`, so a caller asks for its tag first (`"kind" in value`)
-and then switches on it. A map and a model with a catch-all are others, which `in` never tells from
-a variant declaring the member: the caller reads the member as a union of both types.
+and then switches on it. Of two nested so under tags of different names, each holds the other's tag
+as any member, and a caller casts once it has read the tag. A map and a model with a catch-all are
+others, which `in` never tells from a variant declaring the member: the caller reads the member as a
+union of both types.
 
 **An inclusive union is the same type.** A TypeScript union admits a value of several variants, so
 the value stays the one object it is, typed by each `in` in turn. So `plan.Type.Inclusive` decides
@@ -88,16 +90,20 @@ export type Service =
 ```
 
 Each tag is written in its member's kind, `true` or `10016`. A variant with no tag of its own keeps
-its type where its member is a plain string, a number or absent. Where the member lists values, the
-variant is intersected with that member typed as `Unlisted` and the values no route gives another
-variant, optional where it was. Of the 648 variants the golden spec's tags route to, 541 serve as
-they stand (spec @490dda2e). The others need the intersection: 2 are unions themselves, 58 state the
-one tag and leave it optional, where a value with none would compile, 37 list several, and 10
-declare a plain string. One declaring no such member needs it as well, and so does one whose shape
-leaves a `readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a shape
-per lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a
-caller could send. Where such a variant has a typed catch-all, the tag's literal is among the types
-of its index signature.
+its type where its member is a plain string or a number. Where the member lists values, a boolean's
+two among them, the variant is intersected with that member typed as `Unlisted` and the values no
+route gives another variant, optional where it was. Where a shape of it declares no such member, it
+is intersected with `{ type?: runtime.Unlisted<string> | runtime.Unlisted<number> }`: TypeScript
+reads no member that a variant of the union lacks, so without it no `case` compiled for any of them
+(`TS2339`, 5.0.4 to 7.1.2), and from 5.9.3 on `{ iban: "x", type: "card" }` was a value of the
+union. Of the 648 variants the golden spec's tags route to, 541 serve as they stand (spec
+@490dda2e). The others need the intersection: 2 are unions themselves, 58 state the one tag and
+leave it optional, where a value with none would compile, 37 list several, and 10 declare a plain
+string. One declaring no such member needs it as well, and so does one whose shape leaves a
+`readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a shape per
+lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a caller
+could send. Where such a variant has a typed catch-all, the tag's literal is among the types of its
+index signature.
 
 **The caller writes the tag.** The [shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
@@ -117,8 +123,9 @@ A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 
 A model composing a union beside members of its own is the union of the entries the plan composes it
 into ([inheritance](../../refine/models.md#inheritance)), each an object type over the entry's
-flattened members, intersected with its union's tag as [any variant](#the-tag) is, and for an open
-model its own members beside `UnlistedVariant`:
+flattened members, intersected with the tag of each union its `SelectedVariants` passes through as
+[any variant](#the-tag) is, and, for each of those unions that is open, the model's own members
+beside its `UnlistedVariant` and the tags of the unions around it:
 
 ```ts
 export type Rule =
@@ -167,8 +174,11 @@ Each is intersected with its tag as [a union's variant](#the-tag) is, a subtype 
 a plain string. Where `kind` is an enum of the subtypes' tags, `PetBase` has none of its own, its
 name being a tag the enum refuses, and it is `PetBase & { kind: runtime.Unlisted<string> }`: left as
 it stood it stayed in every `case`, so `pet.purr` did not compile, and `{ kind: "cat", id: "1" }`
-was a `Pet` (5.0.4 to 7.1.2). `PetBase` is the alias of the base's own members ([its
-name](../../refine/unions.md#a-polymorphic-base)). The golden spec has no polymorphic base.
+was a `Pet` (5.0.4 to 7.1.2). A subtype that is a base itself is its own shape here, `DogBase & {
+kind: "dog" }`, as [the shared rule](../../refine/unions.md#a-polymorphic-base) has it: `Dog` is a
+union under its own tags, and beside `kind: "dog"` each of them is `never`. `PetBase` is the alias
+of the base's own members ([its name](../../refine/unions.md#a-polymorphic-base)). The golden spec
+has no polymorphic base.
 
 ## A null a variant admits
 

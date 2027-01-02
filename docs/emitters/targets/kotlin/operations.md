@@ -10,7 +10,7 @@ The group `Accounts` as this target declares it, compiled and run (Kotlin 2.4.0,
 local server. Three of its nine operations:
 
 ```kotlin
-class AccountsClient internal constructor(private val core: ClientCore) {
+class AccountsClient internal constructor(@Transient private val core: ClientCore) {
     /** Returns one page. [accountsListAccountsPager] walks them all. */
     suspend fun accountsListAccounts(
         request: AccountsListAccountsRequest = AccountsListAccountsRequest(),
@@ -148,6 +148,8 @@ than the shared rules ask, each seen on Java 21 and, where it names them, 11 and
   does. A head that arrives after that reaches the client's `BodyHandler` and no longer the future,
   so it is the handler that cancels its subscription once the wait is over, which closed four such
   connections at once on Java 11 and 21, where closing the response the future gives left them open.
+  A body still being written is stopped the same way, its publisher failing its subscriber
+  (`onError`): on Java 11 the client otherwise read a cancelled upload's source to its end.
 - **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
   `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
   publisher states, so one that disagrees with a body the runtime holds is refused unsent, and a
@@ -162,9 +164,10 @@ than the shared rules ask, each seen on Java 21 and, where it names them, 11 and
   step writes that header.
 - **A host `java.net.URI` does not read as one is refused**, such as `api_v1.example.com`, whose `_`
   it takes for a registry's name ("unsupported URI"). So on this target a base URL or a redirect
-  naming such a host is a `TransportException`, and a caller who has one gives the client a
-  `Transport`. `getHost` and `getUserInfo` are null for it, so the runtime reads both from the raw
-  authority, and never takes two such hosts for one origin.
+  naming such a host is a `TransportException`, as is one whose host ends in a `.` over `https`
+  ("cannot have the trailing dot"), and a caller who has one gives the client a `Transport`.
+  `getHost` and `getUserInfo` are null for it, so the runtime reads both from the raw authority, and
+  never takes two such hosts for one origin.
 - **A reference with no path keeps the request's.** `java.net.URI` resolves `?cursor=2`, and an
   empty reference, against `/v1/things` as `/v1/`, as RFC 2396 had it, where RFC 3986 and every
   other target keep `/v1/things` (Java 11 and 21). So the runtime puts the path in first, and a `/`
@@ -179,6 +182,10 @@ than the shared rules ask, each seen on Java 21 and, where it names them, 11 and
   `Transport`. Each time it subscribes to the body's publisher anew, so the publisher of a stream
   its caller writes fails a second subscription, and the call with it, and never sends the rest of a
   stream as the whole.
+- **An empty array a source gives is skipped.** The client writes an empty buffer as the chunk that
+  ends the body: of `ab`, an empty array and `c`, a server read `ab`, answered 200, and took the
+  rest for its connection's next request (Java 11 and 17; 21 sends it whole). So the publisher asks
+  the source again, and its `null` alone ends the body.
 - **What it gives back is not all a response.** Where a proxy answers a tunnel with a 407 the
   response's body is null, which the runtime reads as empty; any other refusal, and a chunked
   response with trailers, is a transport's failure on every version. Java 11 hands over a header's
@@ -206,12 +213,16 @@ A caller's `Transport` returns once the response's head has arrived, follows no 
 ## Timeouts
 
 The runtime times each attempt, and each read or write of a body it does not buffer, with
-`withTimeout` under `Dispatchers.Default`, since a caller's own dispatcher may keep a clock of its
-own, as a test's virtual one does, and sets no timeout of the HTTP client ([runtime
-policy](../../contract/runtime-policy.md#what-a-layer-writes)). The JDK's own `HttpRequest.timeout`
-ends with the response's headers: under one of 200 ms a body that never ended was still being read
-two minutes later. A read of an open body under `withTimeout(300)` failed at 303 ms, and the server
-saw the connection close 3 ms after the runtime closed it (Java 21). T-37 holds this section.
+`withTimeoutOrNull`, whose null is its own bound passing and no other, and sets no timeout of the
+HTTP client ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)). It does so
+under `Dispatchers.Default`, since a caller's own dispatcher may keep a clock of its own, as a
+test's virtual one does. Catching `withTimeout`'s `TimeoutCancellationException` would take a
+caller's bound for the runtime's: a caller's own `withTimeoutOrNull(200) { … }` around a call then
+threw the runtime's `TimeoutException` and gave no null (kotlinx.coroutines 1.10.2). The JDK's own
+`HttpRequest.timeout` ends with the response's headers: under one of 200 ms a body that never ended
+was still being read two minutes later. A read of an open body under `withTimeout(300)` failed at
+303 ms, and the server saw the connection close 3 ms after the runtime closed it (Java 21). T-37
+holds this section.
 
 ## The client
 

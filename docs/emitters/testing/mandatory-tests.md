@@ -257,18 +257,19 @@ them.
     reads its first frame as an element, sends the initial request's members as the binding places
     them and gives the initial response's members as declared headers; a stream method gives a
     caller in another unit the declared headers of the response it reads, typed, before its first
-    frame, against a server holding that frame back until they are read, those of the `OtherResponses` entry
-    whose content streams where `Return` declares others, each collection of one Kotlin `Flow` given
-    its own response's, a Kotlin caller leaving `onHeaders` out building, and a Swift caller, whom
-    `tailMetricsStream(onHeaders:)` has pass a block, given them, and a response's first declared
-    header adds a field and changes no signature; a stream under a binding other than HTTP draws no
-    `unframed-stream`; a media type only a compiler option names gets the one stream method, as
-    `bytes`, with that warning, and a `text/event-stream` content with no `Content.Stream`, as the
-    compiler's policy turned off leaves one, is read whole; a primary `Default` that streams is
-    `bidi` beside a `Send`; a `bytes` side lowers as a file, and a request's file body is a byte
-    source whatever its `Type`; and each operation of the golden spec that streams gets a
-    `StreamPlan` ([streams](../plan/streams.md), [streaming](../operations/streaming.md), [request
-    shaping](../refine/requests.md)).
+    frame, against a server holding that frame back until they are read, those of the
+    `OtherResponses` entry whose content streams where `Return` declares others, each collection of
+    one Kotlin `Flow` given its own response's, a Kotlin caller leaving `onHeaders` out building,
+    and a Swift caller, whom `tailMetricsStream(onHeaders:)` has pass a block, given them, and a
+    response's first declared header adds a field and changes no signature; a stream under a binding
+    other than HTTP draws no `unframed-stream`; a media type only a compiler option names gets the
+    one stream method, as `bytes`, with that warning, and a `text/event-stream` content with no
+    `Content.Stream`, as the compiler's policy turned off leaves one, is read whole; a primary
+    `Default` that streams is `bidi` beside a `Send`; a `bytes` side lowers as a file, and a
+    request's file body is a byte source whatever its `Type`; an upload whose source gives an empty
+    chunk between two others arrives whole, the next call on its connection answered; and each
+    operation of the golden spec that streams gets a `StreamPlan` ([streams](../plan/streams.md),
+    [streaming](../operations/streaming.md), [request shaping](../refine/requests.md)).
 25. **T-25 · Emit-layer rules** — one check per rule of the [emit rules](../emit/rules.md). A
     template's context type holds no pointer, map, function or method, by reflection. A golden whose
     enum value, description and example hold `{{ .X }}`, a `$x`, a `*/` and a `/*` with none after
@@ -563,25 +564,31 @@ them.
     A call failing every attempt is sent `MaxAttempts` times and no more, but where Kotlin/JVM's own
     transport sends one again, a `GET` or a `HEAD` whose connection closes unanswered; 150 calls
     made at once to one server over TLS, each answered after 150 ms, each return their response, a
-    `POST`'s among them, on a server that allows 100 streams on a connection; under
-    `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a
-    `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and with
-    `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
-    `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
-    `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
-    entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
-    a pager waits `AutoPageDelay` before each page after the first, and a poller each wait of
-    `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is longer; a key the
-    runtime generates goes on each attempt of one call and differs between calls, a caller's own
-    goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`, while one
-    declaring a header parameter of that name sends what its caller gave it, once, and no key where
-    the caller gave none, and under `never` none goes; the `User-Agent` is the template's expansion
-    with the caller's application as one more product and then the product of each `AgentEnvVars`
-    variable set, in their names' byte order whichever the list names first, an application name
-    that is no token refusing the client, a client under `AppInfo` false having no setting for an
-    application and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is
-    handed only the kinds `Logging.Events` lists, and an empty list leaves the client no hook to
-    take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    `POST`'s among them, on a server that allows 100 streams on a connection; a call its caller
+    cancels, in Go through its context, in TypeScript through its signal and in Kotlin through its
+    job, before the head, within the body, while a body is being written and in a wait between
+    attempts, and one a deadline of the caller's own ends, each ends at once as the language has it,
+    `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
+    `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
+    runtime's, is sent again by nothing, and closes its connection, but on Java 11 to a server that
+    has sent no byte of an answer; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again
+    and under `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the
+    seconds it names would be, and with `RetryAfter` false the backoff's wait alone is; a response
+    whose headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at
+    that bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it
+    to each operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
+    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1333,9 +1340,11 @@ them.
     another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
     decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
     writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
-    subtype's `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every
-    member `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant it
-    was made from, one whose member's set lists another variant's tag first among them, and a
+    subtype's `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base
+    that reads the same member and does not route it decodes as that base's own shape and goes back
+    out as it came. Every example the plan synthesizes for a variant, and every member
+    `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
+    it was made from, one whose member's set lists another variant's tag first among them, and a
     declared example that the variant its tag routes to does not admit is
     `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
@@ -1476,9 +1485,12 @@ them.
     through a pointer alone being refused alike and printed as an address, a value two variants of
     an inclusive union each hold a list of encodes at 31 levels in time in proportion to its size,
     and no generated field carries a `validate` tag, which a reflection validator would follow past
-    it; a Kotlin model built from a list its caller then changes keeps its members and its hash; and
-    a `Nesting.MaxDepth` a target cannot hold to, one above 64 on Multiplatform, is reported and
-    none is read to another depth ([models](../refine/models.md#how-deep-a-value-nests)).
+    it; a Kotlin model built from a list its caller then changes keeps its members and its hash, and
+    one holding members the API names `jsonDepth` and `jsonValues` writes and reads them as any,
+    where neither is written for one that has none under a caller's `Json { encodeDefaults = true }`
+    nor read from a body holding both; and a `Nesting.MaxDepth` a target cannot hold to, one above
+    64 on Multiplatform, is reported and none is read to another depth
+    ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
     another Go module, another Gradle build and a Swift file against the framework, compiles while
     it uses the client, a sub-client's method, the failure value, a stream and an event, and fails
@@ -1545,30 +1557,31 @@ them.
     shown in lower case with no port, to a host holding `_`, which Kotlin/JVM's own transport
     refuses and a caller's sends, to the request's host at port 8443 and at `:0443` under the server
     whose host holds the variable, showing the request's `{name}`, as a `?`-relative and a
-    `/`-relative one do, and to that host with a final `.` and to another holding the variable's
-    value, shown as they are; one whose host is 256 bytes, a megabyte or an IPv6 address with a zone
-    shows the marker alone and is requested still; one whose scheme is `ftp` or that holds a user is
-    returned as the response; no such `URL` is longer than 280 bytes; and no request arriving at
-    another origin holds a credential, the base URL's user or password or the first request's query,
-    after each of those and after a next link of `//host/x` and of ` https://host/x`, a space before
-    it, whichever origin the target's library resolves it to, which a target showing a response's
-    text, comparing hosts and not ports, or resolving against the request's whole URL fails; a
-    server variable is `{name}`, a base URL's path the marker, and what a redacted parameter
-    expanded to in the path the marker; an `end` event's `Cause` is a type's name; a hook is handed
-    the context its caller gave the method for a call's first event and what it returned for each
-    later one, a span it adds at the first `attempt` reaching a `Transport` wrapper on every
-    attempt, of two overlapping calls each its own, which a hook handed the caller's context alone
-    fails, a Go hook returning nil leaves the call in the context it was handed, and the events of
-    two overlapping calls are told apart by `Call`, one made through a sub-client and one through a
-    client `WithOptions` derives among them, which a count each derived client keeps fails; an
-    `Authenticator` is handed the method, the query, the headers the builder wrote and the body's
-    bytes, and signs them; a `UserAgent.AgentEnvVars` variable holding the value adds `agent/<name>`
-    and sends the value in no request; a `RequestID` longer than 128 bytes or holding a line break
-    is empty; a parameter in the slot of a scheme its operation's options name is no input of the
-    request type, and the slot goes out once; one in the slot of a scheme they do not name, and a
-    header parameter named `Authorization` under no scheme, print as `[REDACTED]` in their request
-    type; a value of a type a scheme names as its `Credentials` prints as the marker; and the test
-    fails when the event is built after the auth step, which it is run once to show
+    `/`-relative one do, and to that host with a final `.`, which Kotlin/JVM's own transport refuses
+    over TLS, and to another holding the variable's value, shown as they are; one whose host is 256
+    bytes, a megabyte or an IPv6 address with a zone shows the marker alone and is requested still;
+    one whose scheme is `ftp` or that holds a user is returned as the response; no such `URL` is
+    longer than 280 bytes; and no request arriving at another origin holds a credential, the base
+    URL's user or password or the first request's query, after each of those and after a next link
+    of `//host/x` and of ` https://host/x`, a space before it, whichever origin the target's library
+    resolves it to, which a target showing a response's text, comparing hosts and not ports, or
+    resolving against the request's whole URL fails; a server variable is `{name}`, a base URL's
+    path the marker, and what a redacted parameter expanded to in the path the marker; an `end`
+    event's `Cause` is a type's name; a hook is handed the context its caller gave the method for a
+    call's first event and what it returned for each later one, a span it adds at the first
+    `attempt` reaching a `Transport` wrapper on every attempt, of two overlapping calls each its
+    own, which a hook handed the caller's context alone fails, a Go hook returning nil leaves the
+    call in the context it was handed, and the events of two overlapping calls are told apart by
+    `Call`, one made through a sub-client and one through a client `WithOptions` derives among them,
+    which a count each derived client keeps fails; an `Authenticator` is handed the method, the
+    query, the headers the builder wrote and the body's bytes, and signs them; a
+    `UserAgent.AgentEnvVars` variable holding the value adds `agent/<name>` and sends the value in
+    no request; a `RequestID` longer than 128 bytes or holding a line break is empty; a parameter in
+    the slot of a scheme its operation's options name is no input of the request type, and the slot
+    goes out once; one in the slot of a scheme they do not name, and a header parameter named
+    `Authorization` under no scheme, print as `[REDACTED]` in their request type; a value of a type
+    a scheme names as its `Credentials` prints as the marker; and the test fails when the event is
+    built after the auth step, which it is run once to show
     ([auth](../operations/auth.md#where-a-credential-can-be-read), [what an event
     holds](../contract/runtime-policy.md#what-an-event-holds),
     [redaction](../refine/redaction.md#a-redacted-value),
@@ -1885,7 +1898,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-47, T-51 | a date, a time, a UUID, bytes and a string under an encoding are strings, each the text its wire form is, sent as the caller wrote it, percent-encoded and quoted as their position asks, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
 | T-55 | the fixture compiles, and a consumer builds each variant and each model from the types its properties name; nothing wraps a variant |
-| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but for one whose member is a plain string or number; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
+| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but for one whose member is a plain string or number, and each listed tag narrows to its variant in a union, one a variant of which declares no tag among them, in a union nested in it, in a model composing either and in a base one of whose subtypes is a base; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
 | T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, `1e-400` reads as 0, a number past a double's range is refused, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |

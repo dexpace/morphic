@@ -133,7 +133,9 @@ arrived. `Stream` is an `AsyncIterable<T>` with `headers: H`, the response's dec
 language floor](overview.md#the-language-floor)). The runtime reads the body through its
 `getReader()`, since Safari iterates a `ReadableStream` only from 27. `Timeout.Idle` is a timer
 restarted by each read. A client stream takes a `runtime.Source<T>`, an `AsyncIterable<T>`, in
-`params.body`, which needs `fetch`'s streaming request body and was not measured. T-24 holds it.
+`params.body`, which needs `fetch`'s streaming request body and was not measured. No compiler marks
+a variant's event terminal, and a stream that has one ends with its body, reported as
+`emitters/typescript/unsupported-terminal-variant`, since no variant is chosen. T-24 holds the rest.
 
 ## Auth
 

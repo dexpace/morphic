@@ -28,6 +28,14 @@ them, and `plan.Type.Discriminator` routes it as a union's. The base's own shape
 `Abstract`, is a variant too, a declaration of its flattened properties named by the type's words
 and `base`, `PetBase` beside `Pet`, and keyed as a symbol derived from the type.
 
+**A base inside another union is its own shape under a tag only the outer one routes.** Where `Pet`
+maps `dog` to `Dog`, itself a base mapping `lab` to `Labrador` by the same member, `{"kind": "dog"}`
+is a `Dog` and no subtype of it, and no route of `Dog`'s. So a tag one discriminator routes to a
+base whose own reads the same member and routes no such tag takes `DogBase`, which owns the tag
+there and is written under it. In another base's union a subtype that is a base is that shape alone,
+since each of its own subtypes is a variant of the outer base too. An `Abstract` base has no such
+shape, so the tag selects no variant of it.
+
 ## Variant identity and recognition
 
 Variant identity (`Variant.Name`) survives for named accessors / constructors; `WireName`/`WireID`

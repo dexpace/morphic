@@ -35,7 +35,7 @@ Every exception the runtime throws at a caller is an `SdkException`: the tree of
 for what the runtime refuses unsent, a client when it is built among it, which names the setting,
 the member or the input refused and never a value. So one `catch` holds them, and one the runtime
 gains later. A caller's own cancelling is no failure of the runtime's, and passes through as the
-`CancellationException` it is. T-65 holds it.
+`CancellationException` it is, one its own `withTimeout` raised among them. T-37 holds it.
 
 `SdkException` is a `RuntimeException` and no operation declares `@Throws`, for Java's sake. javac
 refuses to catch a checked exception that nothing in the block declares ("exception Checked is never

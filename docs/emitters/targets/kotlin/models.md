@@ -181,13 +181,15 @@ call and the text are theirs.
 A value a caller builds can nest past the limit too, or hold one child many times over. `equals`,
 `hashCode` and `toString` take no argument to count in, so what bounds them is recorded in the
 value. Each model, union wrapper, inclusive union's class and positional class records two numbers
-when it is constructed, each marked `@InternalSdkApi` and its getter `@JvmSynthetic` ([the
-runtime](overview.md#what-a-caller-reaches-of-the-runtime)): `jsonDepth`, how deep its JSON form
-nests, one more than its deepest member's, a wrapper and an inclusive union's class adding no level
-of their own; and `jsonValues`, how many values that form holds, the sum of its members' and one for
-itself, none for a wrapper or an inclusive union's class, held at the greatest `Int` once past it.
-The records hold because a built value never changes. Nothing recurses into a value past either
-limit:
+when it is constructed, each marked `@InternalSdkApi` and `@kotlinx.serialization.Transient`, and
+its getter `@JvmSynthetic` ([the runtime](overview.md#what-a-caller-reaches-of-the-runtime)):
+`jsonDepth`, how deep its JSON form nests, one more than its deepest member's, a wrapper and an
+inclusive union's class adding no level of their own; and `jsonValues`, how many values that form
+holds, the sum of its members' and one for itself, none for a wrapper or an inclusive union's class,
+held at the greatest `Int` once past it. The records hold because a built value never changes.
+Without the second annotation the plugin takes each for a member: a caller's `Json { encodeDefaults
+= true }` wrote both, a body holding one set it, and a member the API names `jsonDepth` did not
+compile ("duplicate serial name"). Nothing recurses into a value past either limit:
 
 - the client refuses to encode it, with an error and nothing sent;
 - `toString` shows its class, its depth and its count alone;

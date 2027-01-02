@@ -5,8 +5,9 @@ How each [return shape](../../operations/returns.md) lowers in Kotlin.
 - **A scalar, a list, a map or a union.** `suspend fun count(): Long`, `Map<String, String>`, the
   sealed interface `Pet`.
 - **A file.** `suspend fun download(): BinaryResponse`, which holds the media type and gives the
-  bytes as they arrive: `read(): ByteArray?`, null at the end; `bytes()`, all of them; and
-  `writeTo(out: OutputStream)`. It is `AutoCloseable`, and a caller that stops early closes it.
+  bytes as they arrive: `suspend fun read(): ByteArray?`, null at the end; `suspend fun bytes()`,
+  all of them; and `suspend fun writeTo(out: OutputStream)`, which writes on `Dispatchers.IO`. It is
+  `AutoCloseable`, and a caller that stops early closes it.
 - **No body.** `Unit`.
 - **Declared headers.** `suspend fun getZoneWithResponse(): Response<Zone, GetZoneHeaders>`. The
   `Response`'s `body` is `Unit` for `void`, and its `headers` is `Unit` where they declare none.

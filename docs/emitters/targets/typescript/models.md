@@ -138,8 +138,10 @@ apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), which the 
 `emitters/typescript/setting-not-applied`.
 
 A [free-form object](../../plan/types.md#a-free-form-object) is a map, `{ [member: string]: unknown
-}`. A closed one with no member is written the same, its documentation saying it has none, since
+}`. A closed one with no member, and a shape that holds none, as the read shape of a model whose
+every member is `writeOnly`, are written the same, their documentation saying they have none, since
 `{}` admits a number and a string, and would make an untagged union holding it admit any literal.
+Six of the golden spec's models have such a shape.
 
 ## Redacted members
 
