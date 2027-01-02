@@ -11,12 +11,12 @@ Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py [-b 
 BASE is the revision to compare against (default origin/main); when HEAD does not hold it, a warning
 says the differences also count what BASE gained since. COMPILE-FLAGS go to each compile on both
 sides, and a plain compile runs no irverify, so a change under ir/irverify sweeps with -- --verify.
-Each compile also gets --diagnostics-per-code-limit 0, unless COMPILE-FLAGS set a limit or a
+Each compile also gets --diagnostics-limit 0, unless COMPILE-FLAGS set a limit or a
 diagnostics format other than text: the text findings hold a code's first three alone by default,
 so two builds differing past them would compare equal, and the JSON report holds every finding
-and refuses a limit beside it. A side whose compile --help lists that flag by its older name,
---diag-limit, gets that, and one listing neither gets none, as it is older than both and writes
-every finding; stderr says which side runs so. A compile running past SECONDS (default 60) is killed
+and refuses a limit beside it. A side whose compile --help lists that flag by an older name,
+--diagnostics-per-code-limit or --diag-limit, gets that, and one listing none gets none, as it is
+older than all three and writes every finding; stderr says which side runs so. A compile running past SECONDS (default 60) is killed
 and recorded as 137, and one ended by a
 signal, such as the kill that ends a compile out of memory, as minus the signal's number. JOBS
 compiles run at once (default half the CPUs), each holding its output in memory until it is
@@ -71,10 +71,11 @@ KILLED = 137
 STAMP = re.compile(rb'\{\s*"irVersion":\s*"([^"]*)"')
 # What results.tsv says of a spec whose outputs differ in nothing but the stamp.
 STAMP_ALONE = "stamp"
-# The flags that decide which findings a compile writes, the first under its older name too: builds
-# from 87fe1c6e to a22fdf93's parent take it by that, and write a code's first three by default.
-LIMIT_FLAG = "--diagnostics-per-code-limit"
-OLDER_LIMIT_FLAG = "--diag-limit"
+# The flags that decide which findings a compile writes, the first under its older names too, newest
+# first: builds from a22fdf93 until the flag took its present name take the one, and builds from
+# 87fe1c6e to a22fdf93's parent the other. Each writes a code's first three by default.
+LIMIT_FLAG = "--diagnostics-limit"
+OLDER_LIMIT_FLAGS = ("--diagnostics-per-code-limit", "--diag-limit")
 FORMAT_FLAG = "--diagnostics-format"
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
 # The prefix match drops every other variable starting GO or CGO_: each go setting not kept, and
@@ -173,11 +174,11 @@ def every_finding(side: str, binary: Path, spec: Path, flags: list[str], limit: 
     listed = compile_one(binary, spec, ["--help"], limit).ir.decode(errors="replace").split()
     if LIMIT_FLAG in listed:
         return [*flags, LIMIT_FLAG, "0"]
-    older = OLDER_LIMIT_FLAG in listed
-    how = (f"with {OLDER_LIMIT_FLAG}, its older name" if older
-           else "with no limit, and a build older than both names writes every finding")
+    older = next((flag for flag in OLDER_LIMIT_FLAGS if flag in listed), None)
+    how = (f"with {older}, its older name" if older
+           else "with no limit, and a build older than every name writes every finding")
     print(f"sweep: {side}'s compile lists no {LIMIT_FLAG}, so it runs {how}", file=sys.stderr)
-    return [*flags, OLDER_LIMIT_FLAG, "0"] if older else flags
+    return [*flags, older, "0"] if older else flags
 
 
 def split_stamp(ir: bytes) -> tuple[str | None, bytes]:
