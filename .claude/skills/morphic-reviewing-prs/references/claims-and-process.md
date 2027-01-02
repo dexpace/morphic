@@ -44,7 +44,7 @@ for the runs it starts, each stopped by
    out-of-scope items included
    (`.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-read-whole`),
    its title and Direction against the head
-   (`.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-met-at-its-site`),
+   (`.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-verified-at-its-site`),
    its reproduction run on the base and on the head
    (`.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-reproduction-reruns`),
    what in the tree still cites it
@@ -68,7 +68,7 @@ The matrix is each claim class with the members checked, and each closed issue w
   against its `docs/parser-library.md` entry, quoted command run from the root, script run in each
   context (a subdirectory, each platform branch), body sentence on the final tree, normative
   sentence (`references/claims-and-process.md#normative-sentence-probed`), construct a rule settles
-  (`references/claims-and-process.md#tracker-on-what-a-rule-settles`) and edited rule
+  (`references/claims-and-process.md#tracker-on-what-a-rule-decides`) and edited rule
   (`references/claims-and-process.md#edited-rule-against-its-neighbours`). A class sampled is
   reported unreviewed, never clean.
 - **Why.** #1143's review took nine rounds, each sampling a class, as a misattribution sat
@@ -115,7 +115,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Probe.** The report lists each edited rule, its acts and constructs and the rules read against
   it; a rule with none is a round still open.
 
-## Read each cut against main's words, not only beside the rules it cites
+## Read each cut against main's words, not only alongside the rules it cites
 `cut-against-mains-words`
 
 - **Rule.** Where the change shortens or rewords a rule, a `SKILL.md` read-through or `CLAUDE.md`, as
@@ -258,7 +258,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 `probe-output-holds-its-fact`
 
 - **Rule.** For each edited Probe, name the fact its sentence asks for, such as a time, a count, a
-  listed name or a verdict, and quote the line of its command's output, run by
+  listed name or a result, and quote the line of its command's output, run by
   `references/claims-and-process.md#run-prescribed-commands`, holding that fact. A command whose
   output cannot hold the fact leaves the Probe unrunnable as written, an `issue:` whatever its exit
   status.
@@ -286,8 +286,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Probe.** The report lists each edited command beside each neighbour's call of its tool, and each
   flag only one passes, with its reason.
 
-## Search the tracker for each construct a rule settles
-`tracker-on-what-a-rule-settles`
+## Search the tracker for each construct a rule decides
+`tracker-on-what-a-rule-decides`
 
 - **Rule.** For each construct a change's rule decides, run
   `gh issue list --state all --limit 1000 --search "<construct>"`. Each open issue on it is closed
@@ -305,7 +305,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** For each closing issue (keyword or sidebar link) and the PR's own number, run
   `gh issue list --state all --limit 1000 --search "#<N> in:body"`, and settle each open hit as
-  `references/claims-and-process.md#tracker-on-what-a-rule-settles` settles a construct's. Run it
+  `references/claims-and-process.md#tracker-on-what-a-rule-decides` settles a construct's. Run it
   before judging universal body claims or calling a nearby defect unfiled.
 - **Why.** Reviewing #1514 (closing #1086) called a nearby defect unfiled and passed a claim that a
   loop branch "is reported once", while #1566 held the defect and #1570 contradicted the claim, both

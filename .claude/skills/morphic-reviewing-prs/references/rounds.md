@@ -47,7 +47,7 @@ each takes an identity by `references/setup.md#setup-merges-need-an-identity`.
 A conflict the review can resolve mechanically is resolved in that worktree and reported as the
 review's own resolution, so every angle reads `main`'s new commits beside the branch; one whose
 resolution is a design choice is aborted and reported with what could not be checked. Either way
-the conflict is an `issue:`. Read and run only against that tree or a copy of it: a plant, a trial
+the conflict is an `issue:`. Read and run only against that tree or a copy of it: a mutant, a trial
 merge or a sweep takes a worktree or copy of its own, and nothing writes to the checkout you started
 from. Every later read of `main` is `$main`, and of the base `$b`
 (`references/setup.md#pin-main-for-the-round`). A round's report names what it reviewed, the
@@ -136,7 +136,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   (`CLAUDE.md`'s invariants, `docs/architecture.md`, `docs/prior-art.md`, a normative document, the
   tracker's plan) and a run showing it holds in practice (a minimal spec, the corpus, the golden
   spec, a measurement). Measure each premise
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#measure-the-premise`) and check
+  (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#measure-the-premise`) and check
   a fact where it happens, not where it is configured; what lacks either is a `question:`.
 - **Why.** A review ranked a pushed commit body as landing on `main` from the squash setting, while
   the last 25 merges had set their own (#1153), and #1233's rounds checked an archtest rule's
@@ -151,7 +151,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   against the contract it now gets, each callee for the precondition the change relies on, often a
   comment saying "before" or "assumes", each site of the same mechanism, and each consumer of what
   it writes, in files the diff never touches too.
-- **Why.** A new caller of a `nodeview` reader skipped the scan its comment said runs first, so a
+- **Why.** A new caller of a `yamltree` reader skipped the scan its comment said runs first, so a
   self-merging YAML file drew a false error past every corpus (#1038), and a move broke comments in
   files it never touched (#1104).
 - **Probe.** The report lists the callers, callees, sites and consumers read, and what each showed.
@@ -195,7 +195,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Probe.** Each `issue:` and `nit:` in the report gives its command, its input and its quoted rule.
 
 ## Read the reviews already posted and PR comments once the angles are done
-`read-standing-reviews`
+`read-existing-reviews`
 
 - **Rule.** After the angles, not before (a list read first sets the agenda like a PR body), read
   the PR's reviews and comments with each review's commit or comment's time. Check each against the
@@ -225,7 +225,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   (`references/later-rounds.md#question-the-fixed-text-first`): the smallest change and the
   one at the owner of the broken invariant. Check each against every requirement the mechanism must
   meet
-  (`.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`),
+  (`.claude/skills/morphic-evolving-ir/references/designing-emitters.md#prototype-against-every-requirement`),
   and choose by `CLAUDE.md`'s order, correctness first, writing down why the choice wins. Then see
   the test showing the defect fail, the fix make it pass, and the fix reverted make it fail again.
 - **Why.** Three decode mechanisms #1329's rounds proposed in turn each passed a prototype of the
@@ -241,7 +241,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   adds as unreviewed
   (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#reread-prose-after-a-redesign`).
   A fix to a mechanism a design document specifies first takes
-  `.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`
+  `.claude/skills/morphic-evolving-ir/references/designing-emitters.md#prototype-against-every-requirement`
   and its row of `references/design.md#design-review-matrix`. Push a round's fixes once, after
   `references/rounds.md#author-pass-before-hand-off`, by the push checklist from the detached setup,
   then rerun the setup.
@@ -254,8 +254,8 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 ## Recheck what a round's fixes can move before the next hand-off
 `author-pass-before-hand-off`
 
-- **Rule.** Before each hand-off, on the fix commit: rerun each plant whose verdict
-  `.claude/skills/morphic-verifying-changes/references/mutation.md#verdict-outlives-unchanged-files`
+- **Rule.** Before each hand-off, on the fix commit: rerun each mutant whose result
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#mutation-result-outlives-unchanged-files`
   does not carry across the fixes; derive each number the PR body states from a command run there,
   its output kept beside the body draft
   (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#body-states-the-head`); and
@@ -268,7 +268,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   14 open PRs sharing a file, not six. Trial merges rerun after a fix found a conflict it gave an
   open PR (#1532).
 - **Probe.** The round's saved state (`references/rounds.md#compact-at-a-round-boundary`), never the
-  reader's brief, lists each plant rerun with its verdict, each body number with its command, and
+  reader's brief, lists each mutant rerun with its result, each body number with its command, and
   each trial merge's commit.
 
 ## Compact the main session only at a clean round boundary

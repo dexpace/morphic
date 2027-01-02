@@ -21,7 +21,7 @@ sections below.
 - **The design** is written when its change is next, against a recorded base
   (`references/large-changes.md#design-against-its-base`), with every decision made in it
   (`references/large-changes.md#decisions-made-before-the-build`), each order or choice admitting
-  one result (`references/large-changes.md#order-or-choice-admits-one-result`), and the tracker
+  one result (`references/large-changes.md#order-or-choice-yields-one-result`), and the tracker
   searched again before the build
   (`references/large-changes.md#re-search-the-tracker-before-the-build`). It decides each fact
   once and implements each rule once across its spellings
@@ -37,7 +37,7 @@ sections below.
   (`references/large-changes.md#found-issue-goes-to-its-mechanism`); a deferred finding is recorded
   by symbol (`references/large-changes.md#deferred-finding-by-symbol`). Scope settles by the second
   review round
-  (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#scope-settled-by-the-second-round`).
+  (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#scope-fixed-by-the-second-round`).
 - **A tracker** keeps its state in its body
   (`references/large-changes.md#tracker-state-in-its-body`), and each lesson it records goes to the
   skills before its state is updated (`morphic-curating-skills`).
@@ -49,10 +49,10 @@ sections below.
 - Each slice's plan names the `uncalledLibraryRoots` entries it adds and drops, a generic export
   landing with its first caller
   (`references/large-changes.md#slice-plan-roots-and-generic-exports`).
-- Parallel parts settle in the design what they share, and the join diffs it
-  (`references/large-changes.md#parts-settle-what-they-share`).
-- The join takes one `IRVersion` row for every part
-  (`references/large-changes.md#one-version-row-at-the-join`).
+- Parallel parts agree in the design on what they share, and integration diffs it
+  (`references/large-changes.md#parts-agree-on-what-they-share`).
+- Integration takes one `IRVersion` row for every part
+  (`references/large-changes.md#one-version-row-at-integration`).
 
 ## Several pull requests at once
 

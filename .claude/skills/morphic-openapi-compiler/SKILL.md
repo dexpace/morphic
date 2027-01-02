@@ -60,9 +60,9 @@ drew it (`references/lossless-and-diagnostics.md`).
 - A refusal made after a `$ref` has read a document keeps each finding in its source table
   (`references/openapi-lessons.md#refusal-findings-in-its-table`).
 - A new entry in `ids.Namespaces` rewrites every golden document
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#new-id-namespace`).
+  (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#new-id-namespace`).
 - A value an IR field never held goes false in documents no test reads
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#widened-field-values`).
+  (`.claude/skills/morphic-evolving-ir/references/ir-lessons.md#widened-field-values`).
 
 ## References
 

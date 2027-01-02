@@ -59,7 +59,7 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 - **Rule.** Plant Go mutants by
   `python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r <rev>] <mutants.json>`,
   `-r "$(git stash create)"` holding uncommitted work, new files `git add`ed first. It keeps this
-  file's rules, a signal included, `references/mutation.md#one-mutant-per-verdict`,
+  file's rules, a signal included, `references/mutation.md#one-mutant-per-run`,
   `references/mutation.md#mutation-controls`' clean run and
   `references/mutation.md#mutant-run-owns-its-cache`, reruns over `./...` a survivor of a run its
   packages or args narrow unless `./...`'s clean run fails, and prints per mutant a label beside
@@ -91,7 +91,7 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 - **Rule.** Plants run at the same time each take a worktree or unpacked copy of their own, beside
   their own `GOCACHE` (`references/mutation.md#mutant-run-owns-its-cache`), or go through
   `-overlay` where `references/mutation.md#overlay-reaches-the-compiler-alone` lets it reach.
-  `references/mutation.md#one-mutant-per-verdict`'s check holds only in a copy no other worker
+  `references/mutation.md#one-mutant-per-run`'s check holds only in a copy no other worker
   writes: another worker can plant after it passes, and one worker's restore wipes another's plant
   mid-run. A copy's path misses the build cache
   (`references/toolchain.md#cache-reuse-from-one-path`), so each worker keeps one copy for its

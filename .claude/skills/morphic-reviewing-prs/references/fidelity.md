@@ -3,7 +3,7 @@
 The angle that holds Morphic's first claim, that compiling loses nothing: each construct the change
 touches lands in the IR typed, or verbatim in `Unmodeled` with its reason, at every position and in
 every spelling the format allows, and each diagnostic is true for the input that drew it. It loads
-the domain skill, `morphic-openapi-compiler` for that compiler and `morphic-changing-the-ir` for the
+the domain skill, `morphic-openapi-compiler` for that compiler and `morphic-evolving-ir` for the
 IR and the passes.
 
 1. Diff each keyword the change accepts against the same spec without it
@@ -15,8 +15,8 @@ IR and the passes.
    `.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#every-spelling-of-one-concept`);
    measure a dialect's reading on schemas of that dialect
    (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#dialect-reading-on-real-schemas`).
-3. Hold each `Unmodeled` entry to its reason and the typed home it lacks
-   (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#unmodeled-reason-and-typed-home`),
+3. Hold each `Unmodeled` entry to its reason and the typed field it lacks
+   (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#unmodeled-reason-and-typed-field`),
    each inference to its `Inferred` mark and a policy that disables it, each name to its neutral
    words, and presence apart from null (`CLAUDE.md`, invariants 4, 6 and 8).
 4. Read each diagnostic's provenance against the site that fired
@@ -53,7 +53,7 @@ and what is reported.
   plus a near miss from each class of keyword it tells apart: for a schema, one per vocabulary
   (`$id` among identifiers, an applicator, an assertion, `description` among annotations) beside an
   `x-` extension, naming the class each probes. For "A lowers as B", compile both spellings and diff
-  them with IDs and pointers projected away, with `main` and a planted defect as controls.
+  them with IDs and pointers projected away, with `main` and a synthetic defect as controls.
 - **Why.** An all-or-nothing guard falls back to the reported defect on the near miss while the
   surrounding code handles the keyword partly, as a cycle guard skipped for any source that merely
   wrote `$id` did (#763), and a draft 7 predicate probed with annotations and assertions alone
@@ -66,4 +66,4 @@ and what is reported.
   diagnostic reported in place of each record when it fails. Give a table's fallback a value
   distinct from 0 and from every real index.
 - **Why.** A combined entry was credited to its keywords while the error reported in its place kept
-  the old attribution (#552); with a fallback of 0, two planted mutants survived.
+  the old attribution (#552); with a fallback of 0, two injected mutants survived.

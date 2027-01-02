@@ -59,7 +59,7 @@ named. T-36 holds the rule.
 
 On a non-flags `Enum`, `Enum.Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member
 the enum lists, as a `MaxLength` of 3 refuses `"abcd"` of a string enum holding `"a"` and `"abcd"`.
-The IR keeps the member as written, since `Enum.Constraints` homes the bound, and `passes` reports
+The IR keeps the member as written, since `Enum.Constraints` holds the bound, and `passes` reports
 refused members with a warning, `pass/enum-value-out-of-bounds`. Both `plan` ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) and refine judge each member's
 `Value` against `Enum.Constraints` through `ir.ValueChecker.CheckConstraints` alone

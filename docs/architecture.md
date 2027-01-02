@@ -171,7 +171,7 @@ overlay is read the same way. Time is bounded by the caller instead of by a cons
 compile does in proportion to the document honours the `context.Context` it is given, so a deadline
 or a cancellation stops it between items and the error reaches the caller unwrapped. In the load
 that is the parse of the source's bytes and every walk of its YAML tree and of the model built from
-it, and in the lowering the walks over what it lowers and the settling after them. The lowering's
+it, and in the lowering the walks over what it lowers and the fixups after them. The lowering's
 index of `$dynamicAnchor` declarations is the exception: built when a `$dynamicRef` is first
 lowered, it walks the tree reading no context. The load also asks before and after each phase, so no
 phase starts once the context is done and none cut short is built on. Within a phase it asks again
@@ -210,9 +210,9 @@ nothing tells a whole answer from a cut one. `Registry.Detect` treats a `Detect`
 the engine a pass (§2.2).
 
 What a document holds whatever produced it, the namespaces, a service and a well-formed source table
-among them, is `irverify`'s. `compilerkit.TypeInterner.Finish` hands a compiler its registry with the
-diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
-settlement changed, itself or the node its `Base` names, in what a reader of the alias chain takes
+among them, is `irverify`'s. `compilerkit.TypeInterner.Finish` hands a compiler its registry with
+the diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
+fixup changed, itself or the node its `Base` names, in what a reader of the alias chain takes
 from it, and a `compile/registry-refused` error for each entry the registry refused. The engine
 does not run `irverify` by default: it slows a run, and the harness runs every compile of the whole
 corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
@@ -223,7 +223,7 @@ document, the SHA-256 of its canonical JSON, so a pass that changes the document
 caught: the one duty no walk of a single document can check.
 
 **What stays in the OpenAPI compiler.** Some of its pieces read as if any format could use them: the
-YAML view (`internal/yamltree`), the JSON reader (`internal/sourceparse`), version sniffing
+YAML view (`internal/yamltree`), the JSON/YAML reader (`internal/sourceparse`), version sniffing
 (`internal/detect`) and document identity (`docpath.Locate`, `docpath.FileResolver`,
 `docpath.IsURL`). None moves into `compilers/compilerkit`, because what each owes is agreement
 with the OpenAPI parser library, not with YAML, JSON or RFC 3986 alone. The view reads a mapping as
@@ -710,7 +710,7 @@ Dependency rules, enforced by an architecture test as in oagen:
 - `engine` imports everything below it; `cmd` imports `engine`.
 
 The import rules bound what a package names, not where control goes: a package can still call into
-one it does not import, through a function, an interface or a type argument handed to it.
+one it does not import, through a function, an interface or a type argument passed to it.
 `internal/archtest` counts those calls for each pair of packages and holds them to
 `unimportedCallBaseline`, where each pair says what its calls are: a designed seam such as the registry
 calling a compiler, a traversal or immediate callback, or a function #1488 keeps, such as I/O, a
@@ -751,8 +751,8 @@ In `internal/schema` a position is lowered from run-wide memoized readings — a
 schema writes (`schemaast.SchemaCache`), whether it admits null (`nullAnswerReadingsOf`),
 what that admits (`admissionOf`), which union its conjunction lowers (`readConjunction`), and which
 conjunct of its `allOf` decides it (`decisionOf`). The build of its node then says which keywords it
-read, of those whose home the node's kind decides (`keySet`), and the node keeps the rest verbatim
-under `Unmodeled` (`keepUnread`).
+read, of those whose typed field the node's kind decides (`keySet`), and the node keeps the rest
+verbatim under `Unmodeled` (`keepUnread`).
 
 Two caps guard the shape rather than the graph, both in `internal/archtest` and `.golangci.yml`:
 no type under `compilers/` may carry more than 20 methods, and no function may exceed 70 lines or

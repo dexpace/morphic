@@ -57,7 +57,7 @@ What a commit holds, and the local checks a commit or push runs behind before CI
   (`references/commit-and-push-checks.md#one-worktree-for-a-split`). An exported helper
   committed before its first caller needs an `uncalledLibraryRoots` entry in `internal/archtest`, which the
   caller's commit removes. A test-first commit fails only as
-  `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
+  `.claude/skills/morphic-verifying-changes/references/effective-tests.md#test-first-against-a-stub`
   allows.
 - **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
   (#948); a helper split from its caller failed the reachability test on two trees (#1141).
