@@ -47,7 +47,7 @@ func TestDropContained_AsksEachEntryOfItsAncestorsOnly(t *testing.T) {
 				assert.Len(t, unmodeled, n+1, "nothing lies beneath another entry")
 			}
 			assert.Positive(t, asked[0], "no entry was asked against another: the shape reaches no question")
-			costtest.AssertMarginalGrowth(t, sizes, asked, "questions")
+			costtest.AssertLinearScaling(t, sizes, asked, "questions")
 		})
 	}
 }

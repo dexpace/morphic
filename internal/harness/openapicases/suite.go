@@ -143,7 +143,7 @@ func (g suiteGroup) group(name string, n int) (Group, error) {
 		return Group{}, fmt.Errorf("%q writes no schema", g.Description)
 	}
 	if strings.ContainsAny(g.Description, "\t\n\r") {
-		return Group{}, fmt.Errorf("%q holds a tab or a line break, which no record's line holds", g.Description)
+		return Group{}, fmt.Errorf("%q holds a tab or a line break, which no baseline line holds", g.Description)
 	}
 	out := Group{Name: name + "/" + g.Description, Schema: g.Schema, External: g.External}
 	if n > 1 {

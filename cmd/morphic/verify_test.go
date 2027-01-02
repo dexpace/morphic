@@ -60,7 +60,7 @@ func useEngine(t *testing.T, opts ...engine.Option) {
 // through, which is what the flag is for.
 func TestRun_VerifyEndsARunWhoseStageBreaksTheIR(t *testing.T) {
 	useEngine(t, engine.WithCompilers(brokenIRCompiler{count: 4}))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	for _, command := range []string{"compile", "validate"} {
 		t.Run(command, func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestRun_VerifyEndsARunWhoseStageBreaksTheIR(t *testing.T) {
 
 func TestRun_VerifyListsAtMostFiftyViolations(t *testing.T) {
 	useEngine(t, engine.WithCompilers(brokenIRCompiler{count: 120}))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
 	code := run(t.Context(), []string{"validate", spec, "--verify"}, &stdout, &stderr)
@@ -110,7 +110,7 @@ func TestRun_VerifyListsAtMostFiftyViolations(t *testing.T) {
 // nothing about a run that keeps every invariant: same exit, same document.
 func TestRun_VerifyAcceptsWhatTheShippedCompilerLowers(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var plain, verified, stderr bytes.Buffer
 
 	require.Equal(t, 0, run(t.Context(), []string{"compile", spec}, &plain, &stderr), stderr.String())

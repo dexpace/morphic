@@ -29,9 +29,9 @@ import (
 // ir-spec-matrix.md, addressed relative to this test file.
 const conformanceDir = "../../../testdata/conformance/openapi"
 
-// witnessDoc is the file in the corpus directory that names the matrix rows each
-// spec witnesses. It is no spec, and internal/conformance reads it.
-const witnessDoc = "matrix.md"
+// coverageManifest is the file in the corpus directory that names the matrix
+// rows each spec witnesses. It is no spec, and internal/conformance reads it.
+const coverageManifest = "matrix.md"
 
 // TestConformance drives one minimal spec per OpenAPI-expressible capability
 // through the full compiler and asserts lossless capture: a focused
@@ -125,7 +125,7 @@ func corpusSpecNames(t *testing.T) []string {
 
 // requireSpecsHaveGoldens requires the corpus's specs and goldens to name the
 // same cases, and every file to be a .yaml spec, a golden beside one or the
-// witness document.
+// coverage manifest.
 //
 // The census of the corpus that cmd/morphic-census holds to its golden reads all
 // three extensions and would count a .yml or .json spec's facts as witnessed,
@@ -137,7 +137,7 @@ func requireSpecsHaveGoldens(t *testing.T) {
 	for _, e := range corpusEntries(t) {
 		name := e.Name()
 		switch {
-		case name == witnessDoc: // names rows, not a spec
+		case name == coverageManifest: // names rows, not a spec
 		case strings.HasSuffix(name, ".golden.json"):
 			goldens = append(goldens, strings.TrimSuffix(name, ".golden.json"))
 		case strings.HasSuffix(name, ".yaml"):

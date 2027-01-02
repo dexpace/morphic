@@ -23,7 +23,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/decls"
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
+	"github.com/dexpace/morphic/internal/specdoc"
 )
 
 // repoRoot is the repository root, from this package's directory.
@@ -83,26 +84,26 @@ func readRecord(t *testing.T) []entry {
 	return entries
 }
 
-// parseRecord reads the entries of a record through keydoc, and reports each
-// problem with their shape: keydoc's, and an entry whose fields are missing,
+// parseRecord reads the entries of a record through specdoc, and reports each
+// problem with their shape: specdoc's, and an entry whose fields are missing,
 // or whose Code field lists something that is no item naming a declaration.
 func parseRecord(text string) ([]entry, []string) {
-	read, problems := keydoc.Parse(text, verifiedField, pinnedField, codeField)
+	read, problems := specdoc.Parse(text, verifiedField, pinnedField, codeField)
 	entries := make([]entry, 0, len(read))
-	for _, keydocEntry := range read {
-		got := entry{key: keydocEntry.Key, line: keydocEntry.Line}
-		if field, ok := keydocEntry.Field(verifiedField); ok {
+	for _, specdocEntry := range read {
+		got := entry{key: specdocEntry.Key, line: specdocEntry.Line}
+		if field, ok := specdocEntry.Field(verifiedField); ok {
 			got.verified = field.Text()
 		}
-		if field, ok := keydocEntry.Field(pinnedField); ok {
+		if field, ok := specdocEntry.Field(pinnedField); ok {
 			got.pinnedBy = firstSpan(field.Text())
 		}
-		if field, ok := keydocEntry.Field(codeField); ok {
+		if field, ok := specdocEntry.Field(codeField); ok {
 			var bad []string
-			got.code, bad = codeItems(keydocEntry.Key, field)
+			got.code, bad = codeItems(specdocEntry.Key, field)
 			problems = append(problems, bad...)
 		}
-		problems = append(problems, fieldProblems(keydocEntry, got)...)
+		problems = append(problems, fieldProblems(specdocEntry, got)...)
 		entries = append(entries, got)
 	}
 	return entries, problems
@@ -111,7 +112,7 @@ func parseRecord(text string) ([]entry, []string) {
 // codeItems returns the declaration each item of a Code field names, and a
 // problem for each line of the field that neither opens an item naming one
 // nor continues one.
-func codeItems(key string, field keydoc.Field) ([]string, []string) {
+func codeItems(key string, field specdoc.Field) ([]string, []string) {
 	code := []string{}
 	var problems []string
 	if field.Value != "" {
@@ -132,29 +133,29 @@ func codeItems(key string, field keydoc.Field) ([]string, []string) {
 
 // firstSpan returns the text of the first span of code s writes, or "".
 func firstSpan(s string) string {
-	if spans := keydoc.Spans(s); len(spans) > 0 {
+	if spans := specdoc.InlineCodeSpans(s); len(spans) > 0 {
 		return spans[0]
 	}
 	return ""
 }
 
-// fieldProblems reports each field keydocEntry leaves unwritten, a version or
+// fieldProblems reports each field specdocEntry leaves unwritten, a version or
 // pin that is written naming nothing, and a Code field that names no
 // declaration.
-func fieldProblems(keydocEntry keydoc.Entry, got entry) []string {
+func fieldProblems(specdocEntry specdoc.Entry, got entry) []string {
 	var problems []string
 	for _, field := range []string{verifiedField, pinnedField, codeField} {
-		if _, ok := keydocEntry.Field(field); !ok {
-			problems = append(problems, fmt.Sprintf("line %d: %s does not write the field %q", keydocEntry.Line, keydocEntry.Key, field))
+		if _, ok := specdocEntry.Field(field); !ok {
+			problems = append(problems, fmt.Sprintf("line %d: %s does not write the field %q", specdocEntry.Line, specdocEntry.Key, field))
 		}
 	}
 	for _, w := range []struct{ field, value string }{{verifiedField, got.verified}, {pinnedField, got.pinnedBy}} {
-		if field, ok := keydocEntry.Field(w.field); ok && w.value == "" {
-			problems = append(problems, fmt.Sprintf("line %d: %s writes the field %q naming nothing", field.Line, keydocEntry.Key, w.field))
+		if field, ok := specdocEntry.Field(w.field); ok && w.value == "" {
+			problems = append(problems, fmt.Sprintf("line %d: %s writes the field %q naming nothing", field.Line, specdocEntry.Key, w.field))
 		}
 	}
-	if _, ok := keydocEntry.Field(codeField); ok && len(got.code) == 0 {
-		problems = append(problems, fmt.Sprintf("line %d: %s names no declaration under %q", keydocEntry.Line, keydocEntry.Key, codeField))
+	if _, ok := specdocEntry.Field(codeField); ok && len(got.code) == 0 {
+		problems = append(problems, fmt.Sprintf("line %d: %s names no declaration under %q", specdocEntry.Line, specdocEntry.Key, codeField))
 	}
 	return problems
 }
@@ -223,7 +224,7 @@ func TestRecord_CodeCitesItsEntry(t *testing.T) {
 			paths[importPath(strings.Split(symbol, ".")[0])] = true
 		}
 	}
-	pkgs, err := decls.LoadEach(slices.Sorted(maps.Keys(paths))...)
+	pkgs, err := decls.LoadIsolated(slices.Sorted(maps.Keys(paths))...)
 	require.NoError(t, err)
 	byPath := map[string]*decls.Package{}
 	for _, loadedPackage := range pkgs {
@@ -369,7 +370,7 @@ func TestRecord_CitationsNameAnEntry(t *testing.T) {
 // citationProblems reports each citation under root of a key keys lacks, and
 // counts the citations it read.
 func citationProblems(root string, keys map[string]bool) ([]string, int, error) {
-	found, err := keydoc.Citations(root, recordPath, citedAs)
+	found, err := repodoc.Citations(root, recordPath, citedAs)
 	var problems []string
 	for _, citation := range found {
 		if !keys[citation.Key] {
@@ -409,15 +410,15 @@ func TestRecord_NoCommentNamesALibraryVersion(t *testing.T) {
 func versionProblems(root, tree string) ([]string, int, error) {
 	var problems []string
 	read := 0
-	err := keydoc.Walk(root, tree, func(path string) error {
-		comments, err := keydoc.Comments(path)
+	err := repodoc.Walk(root, tree, func(path string) error {
+		comments, err := repodoc.Comments(path)
 		if err != nil {
 			return err
 		}
 		read += len(comments)
 		for _, comment := range comments {
 			if v := version.FindString(comment.Text); v != "" {
-				problems = append(problems, fmt.Sprintf("%s:%d names %s", keydoc.Rel(root, path), comment.Line, v))
+				problems = append(problems, fmt.Sprintf("%s:%d names %s", repodoc.Rel(root, path), comment.Line, v))
 			}
 		}
 		return nil

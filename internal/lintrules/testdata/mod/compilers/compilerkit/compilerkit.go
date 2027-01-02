@@ -16,12 +16,12 @@ const AnyID ir.TypeID = "type/compile/any"
 const Untyped = "type/compile/untyped"
 
 // Framework builds, writes, spells and names, which draws nothing but the
-// fragment reading, which the framework is not excused.
+// fragment decoding, which the framework is not excused.
 func Framework(doc *ir.Document, name string) (ir.Naming, error) {
 	reg := ir.TypeRegistry{}
 	reg[ir.TypeID(name)] = nil
 	reg["type/compile/any"] = nil
 	doc.Types = reg
-	_, err := url.QueryUnescape(name) // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_, err := url.QueryUnescape(name) // want "reffragmentdecode: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
 	return ir.Naming{Source: name, Canonical: name, Hint: name}, err
 }

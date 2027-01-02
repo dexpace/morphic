@@ -3,13 +3,13 @@
 
 package openapicases
 
-// target is a schema a construct is said of: its name, its rest, and two
+// target is a schema a construct applies to: its name, its baseSchema, and two
 // distinct instances it holds valid, which a construct whose value is an
 // instance writes.
 type target struct {
-	name      string
-	rest      object
-	instances [2]raw
+	name       string
+	baseSchema object
+	instances  [2]raw
 }
 
 // The targets' names, which constructs.go's rows name the targets they are

@@ -10,24 +10,24 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// fragmentReadings refuses, outside compilers/openapi/internal/refuri, the
-// two readings of a $ref fragment refuri.Pointer replaces (GitHub #911):
+// refFragmentDecode refuses, outside compilers/openapi/internal/refuri, the
+// two decodings of a $ref fragment refuri.Pointer replaces (GitHub #911):
 // url.QueryUnescape, and the library's references.Reference.GetJSONPointer,
 // which is built on it and reads '+' as a space where RFC 3986 reads a plus. A
-// reader of its own parts company with every other on the first '+'.
+// decoder of its own parts company with every other on the first '+'.
 //
 // A use is whatever an identifier resolves to: a call, a method value, a method
 // expression, or a method promoted through any depth of embedding. A function
 // or method of another package is not one, whatever its name or signature.
-func (l layout) fragmentReadings() *analysis.Analyzer {
+func (l layout) refFragmentDecode() *analysis.Analyzer {
 	return &analysis.Analyzer{
-		Name: "fragmentreadings",
-		Doc:  "refuse reading a $ref fragment otherwise than refuri.Pointer does",
-		Run:  l.runFragmentReadings,
+		Name: "reffragmentdecode",
+		Doc:  "refuse decoding a $ref fragment otherwise than refuri.Pointer does",
+		Run:  l.runRefFragmentDecode,
 	}
 }
 
-func (l layout) runFragmentReadings(pass *analysis.Pass) (any, error) {
+func (l layout) runRefFragmentDecode(pass *analysis.Pass) (any, error) {
 	path := pass.Pkg.Path()
 	if !l.inModule(path) || path == l.root+"/compilers/openapi/internal/refuri" {
 		return nil, nil
@@ -38,7 +38,7 @@ func (l layout) runFragmentReadings(pass *analysis.Pass) (any, error) {
 			if !ok {
 				continue
 			}
-			if what := fragmentReading(pass.TypesInfo.Uses[id]); what != "" {
+			if what := refFragmentDecoder(pass.TypesInfo.Uses[id]); what != "" {
 				pass.Reportf(id.Pos(), "%s reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer", what)
 			}
 		}
@@ -46,11 +46,11 @@ func (l layout) runFragmentReadings(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// fragmentReading names obj when it is one of the two readings, or returns ""
-// for anything else. Each is the one function or method of its name its
+// refFragmentDecoder names obj when it is one of the two decoders, or returns
+// "" for anything else. Each is the one function or method of its name its
 // package declares, so the package and the name tell it. A call through an
 // interface resolves to the interface's method, which is out of sight.
-func fragmentReading(obj types.Object) string {
+func refFragmentDecoder(obj types.Object) string {
 	fn, ok := obj.(*types.Func)
 	if !ok || fn.Pkg() == nil {
 		return "" // not a function, or a method of a universe type such as error

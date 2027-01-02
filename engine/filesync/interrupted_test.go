@@ -36,10 +36,10 @@ var sweepVolumes = []struct {
 	{name: "joins names, takes the new", joins: true, takesNewName: true},
 }
 
-// full asks the sweeps for every sequence, as make interrupted does: two runs
+// full asks the sweeps for every sequence, as make test-crash-recovery does: two runs
 // deep on the modelled volumes, and one deep on the disk. Without it the
 // gate's run sweeps the modelled volumes one run deep alone.
-var full = flag.Bool("full", false, "sweep two runs deep and on the disk, as make interrupted does")
+var full = flag.Bool("full", false, "sweep two runs deep and on the disk, as make test-crash-recovery does")
 
 // sweepDepth returns how many runs deep each sequence goes before it is
 // finished: two with -full, else one.

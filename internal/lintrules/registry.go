@@ -44,10 +44,10 @@ func (l layout) runRegistryWrites(pass *analysis.Pass) (any, error) {
 	if len(regs) == 0 {
 		return nil, nil // the framework, or a package reaching no ir
 	}
-	registryCheckValue := registryCheck{l: l, pass: pass, regs: regs, settled: settlements(pass), ways: l.ways(pass.Pkg.Path())}
+	check := registryCheck{l: l, pass: pass, regs: regs, settled: settlements(pass), ways: l.ways(pass.Pkg.Path())}
 	for _, f := range productionFiles(pass) {
 		for n := range ast.Preorder(f) {
-			registryCheckValue.node(n)
+			check.node(n)
 		}
 	}
 	return nil, nil
@@ -77,11 +77,11 @@ func (l layout) registriesHeld(pkg *types.Package) []registryType {
 	st, _ := doc.Type().Underlying().(*types.Struct) // ir declares Document a struct
 	var regs []registryType
 	for f := range st.Fields() {
-		registryType, isReg := registryOf(f.Type())
-		if !isReg || !registryType.types && l.within(path, "compilers") {
+		registry, isReg := registryOf(f.Type())
+		if !isReg || !registry.types && l.within(path, "compilers") {
 			continue
 		}
-		regs = append(regs, registryType)
+		regs = append(regs, registry)
 	}
 	return regs
 }
@@ -97,13 +97,13 @@ func registryOf(t types.Type) (registryType, bool) {
 	if !named || !isString(key) {
 		return registryType{}, false
 	}
-	registryTypeValue := registryType{core: m, noun: strings.ToLower(strings.TrimSuffix(key.Obj().Name(), "ID"))}
-	registryTypeValue.types = registryTypeValue.noun == "type"
-	registryTypeValue.writers = "ir and the compilers"
-	if registryTypeValue.types {
-		registryTypeValue.writers = "ir and compilers/compilerkit"
+	registry := registryType{core: m, noun: strings.ToLower(strings.TrimSuffix(key.Obj().Name(), "ID"))}
+	registry.types = registry.noun == "type"
+	registry.writers = "ir and the compilers"
+	if registry.types {
+		registry.writers = "ir and compilers/compilerkit"
 	}
-	return registryTypeValue, true
+	return registry, true
 }
 
 // isString reports whether t's underlying type is string.
@@ -146,15 +146,15 @@ func (l layout) ways(path string) ways {
 // qualifier spells a type of package ir as ir spells it to its importers.
 func qualifier(p *types.Package) string { return p.Name() }
 
-// built reports registryTypeValue built at pos.
-func (c registryCheck) built(pos token.Pos, registryTypeValue registryType) {
-	c.pass.Reportf(pos, "builds %s registry (a map from %s to %s) outside %s; %s", registryTypeValue.named(),
-		types.TypeString(registryTypeValue.core.Key(), qualifier), types.TypeString(registryTypeValue.core.Elem(), qualifier), registryTypeValue.writers, c.ways.built)
+// built reports registry built at pos.
+func (c registryCheck) built(pos token.Pos, registry registryType) {
+	c.pass.Reportf(pos, "builds %s registry (a map from %s to %s) outside %s; %s", registry.named(),
+		types.TypeString(registry.core.Key(), qualifier), types.TypeString(registry.core.Elem(), qualifier), registry.writers, c.ways.built)
 }
 
-// written reports registryTypeValue written at pos.
-func (c registryCheck) written(pos token.Pos, registryTypeValue registryType) {
-	c.pass.Reportf(pos, "writes %s registry outside %s; %s", registryTypeValue.named(), registryTypeValue.writers, c.ways.written)
+// written reports registry written at pos.
+func (c registryCheck) written(pos token.Pos, registry registryType) {
+	c.pass.Reportf(pos, "writes %s registry outside %s; %s", registry.named(), registry.writers, c.ways.written)
 }
 
 // named is r's noun with its article.

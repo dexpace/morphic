@@ -19,7 +19,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/internal/decls"
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/specdoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -194,7 +194,7 @@ func commonDocuments(path string) ([]string, error) {
 	if list == nil {
 		return nil, nil
 	}
-	return keydoc.Spans(list[1]), nil
+	return specdoc.InlineCodeSpans(list[1]), nil
 }
 
 // tableConstructs returns the first column of the table opening on head in the

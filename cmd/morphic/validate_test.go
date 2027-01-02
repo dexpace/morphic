@@ -54,7 +54,7 @@ func TestRun_ValidateExitCodes(t *testing.T) {
 		wantCode int
 		wantDiag string
 	}{
-		{"clean spec", testspec.Tiny, nil, 0, ""},
+		{"clean spec", testspec.OpenAPI31Ping, nil, 0, ""},
 		{"info diagnostics below the threshold", warnSpec, nil, 0, "openapi/validation-only-keyword"},
 		{"info diagnostics below a lowered threshold", warnSpec,
 			[]string{"--fail-on", "warning"}, 0, "openapi/validation-only-keyword"},
@@ -99,7 +99,7 @@ func TestRun_ValidateAgreesWithCompile(t *testing.T) {
 		spec string
 		args []string
 	}{
-		{"clean spec", testspec.Tiny, nil},
+		{"clean spec", testspec.OpenAPI31Ping, nil},
 		{"info diagnostics", warnSpec, nil},
 		{"error diagnostics", errSpec, nil},
 		{"--fail-on warning", warnSpec, []string{"--fail-on", "warning"}},
@@ -141,7 +141,7 @@ func TestRun_ValidateWritesNoFile(t *testing.T) {
 
 	dir := t.TempDir()
 	spec := filepath.Join(dir, "spec.yaml")
-	require.NoError(t, os.WriteFile(spec, []byte(testspec.Tiny), 0o644))
+	require.NoError(t, os.WriteFile(spec, []byte(testspec.OpenAPI31Ping), 0o644))
 	var stdout, stderr bytes.Buffer
 
 	require.Equal(t, 0, run(t.Context(), []string{"validate", spec}, &stdout, &stderr),
@@ -156,7 +156,7 @@ func TestRun_ValidateWritesNoFile(t *testing.T) {
 func TestRun_ValidateUsageErrors(t *testing.T) {
 	t.Parallel()
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	tests := []struct {
 		name   string
 		args   []string
@@ -232,7 +232,7 @@ func TestRun_ValidateNilDocumentReturnsOne(t *testing.T) {
 		return engine.New(engine.WithCompilers(nilDocCompiler{}))
 	}
 
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	var stdout, stderr bytes.Buffer
 
 	assert.Equal(t, 1, run(t.Context(), []string{"validate", spec}, &stdout, &stderr))
@@ -250,7 +250,7 @@ func TestRun_ValidateNilDocumentReturnsOne(t *testing.T) {
 // the same spec validates clean without it, which the first assertion holds.
 func TestValidate_CompilerOptionReachesThePipeline(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	overlay := writeFile(t, "overlay.yaml", "overlay: 1.0.0\n"+
 		"info: {title: O, version: \"1\"}\n"+
 		"actions:\n  - target: $.nonexistent\n    update: {x: y}\n")
@@ -325,7 +325,7 @@ x-a: &a [*a]
 // own refusals could.
 func TestRun_ValidateReportsAnOverlayRefusalWithTheOverlaysFile(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	// The same recursive-anchor shape internal/load/overlay_refusals_internal_test.go
 	// pins at the loader's level: an alias inside the update names one of its
 	// own ancestors, which gives the overlay's copy of it no base case.
@@ -350,7 +350,7 @@ func TestRun_ValidateReportsAnOverlayRefusalWithTheOverlaysFile(t *testing.T) {
 // refusal names the passes there are, which it reads from the engine's list.
 func TestRun_UnknownPassIsMisuse(t *testing.T) {
 	t.Parallel()
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	known := make([]string, 0, len(engine.Passes()))
 	for _, pass := range engine.Passes() {
 		known = append(known, pass.Name())

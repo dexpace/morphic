@@ -18,7 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
+	"github.com/dexpace/morphic/internal/specdoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -50,7 +51,7 @@ func TestSkills_DomainTerminologyCitation(t *testing.T) {
 // declare it, each skill citing it by no path that leads there, and a tree with
 // no skill to read.
 func terminologyCitationProblems(root string) ([]string, error) {
-	skills := filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree))
+	skills := filepath.Join(root, filepath.FromSlash(repodoc.SkillsTree))
 	var problems []string
 	ruleFile := filepath.Join(skills, terminologyRuleSkill, filepath.FromSlash(terminologyRuleFile))
 	ruleText, err := os.ReadFile(ruleFile)
@@ -58,7 +59,7 @@ func terminologyCitationProblems(root string) ([]string, error) {
 		return nil, err
 	}
 	if !declaresRule(string(ruleText), terminologyRuleKey) {
-		problems = append(problems, fmt.Sprintf("%s declares no rule %s", keydoc.Rel(root, ruleFile), terminologyRuleKey))
+		problems = append(problems, fmt.Sprintf("%s declares no rule %s", repodoc.Rel(root, ruleFile), terminologyRuleKey))
 	}
 
 	// ReadDir, not Glob: a checkout's path may hold a pattern's characters.
@@ -81,11 +82,11 @@ func terminologyCitationProblems(root string) ([]string, error) {
 		}
 		read++
 		if citation := terminologyRuleCitation(entry.Name()); !citesInProse(string(text), citation) {
-			problems = append(problems, fmt.Sprintf("%s cites no `%s`", keydoc.Rel(root, file), citation))
+			problems = append(problems, fmt.Sprintf("%s cites no `%s`", repodoc.Rel(root, file), citation))
 		}
 	}
 	if read == 0 {
-		problems = append(problems, keydoc.SkillsTree+" holds no skill")
+		problems = append(problems, repodoc.SkillsTree+" holds no skill")
 	}
 	return problems, nil
 }
@@ -96,7 +97,7 @@ func terminologyCitationProblems(root string) ([]string, error) {
 func terminologyRuleCitation(skill string) string {
 	rule := terminologyRuleFile + "#" + terminologyRuleKey
 	if skill != terminologyRuleSkill {
-		rule = path.Join(keydoc.SkillsTree, terminologyRuleSkill, rule)
+		rule = path.Join(repodoc.SkillsTree, terminologyRuleSkill, rule)
 	}
 	return rule
 }
@@ -113,7 +114,7 @@ func declaresRule(text, key string) bool {
 // code, outside its frontmatter and fenced code.
 func citesInProse(text, citation string) bool {
 	return slices.ContainsFunc(proseLines(skillBody(withUnixNewlines(text))), func(line string) bool {
-		return slices.Contains(keydoc.Spans(line), citation)
+		return slices.Contains(specdoc.InlineCodeSpans(line), citation)
 	})
 }
 
@@ -197,11 +198,11 @@ func TestTerminologyCitationProblems_TreeWithNoSkill(t *testing.T) {
 	require.ErrorIs(t, err, fs.ErrNotExist)
 
 	writeSkillTree(t, root, map[string]string{
-		keydoc.SkillsTree + "/" + terminologyRuleSkill + "/" + terminologyRuleFile: "## Domain terminology\n`domain-terminology`\n",
+		repodoc.SkillsTree + "/" + terminologyRuleSkill + "/" + terminologyRuleFile: "## Domain terminology\n`domain-terminology`\n",
 	})
 	problems, err := terminologyCitationProblems(root)
 	require.NoError(t, err)
-	assert.Equal(t, []string{keydoc.SkillsTree + " holds no skill"}, problems)
+	assert.Equal(t, []string{repodoc.SkillsTree + " holds no skill"}, problems)
 }
 
 // writeSkillTree writes each file, named from root, with its text.

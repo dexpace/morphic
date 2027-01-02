@@ -114,15 +114,15 @@ func TestDescribe_SpellsEveryInput(t *testing.T) {
 	assert.Empty(t, cmp.Diff(goodShape, got))
 }
 
-// TestRead_HoldsTheShapeAsData holds the parts Read returns to the
+// TestExtract_PackageGood holds the parts Extract returns to the
 // declarations of package good: each member's field and its index among the
 // struct's fields, its JSON name or its embedding, and its options; a sealed
 // sum's tag type and variants; a type's constants, every name in value order.
 // What Describe spells is the same shape.
-func TestRead_HoldsTheShapeAsData(t *testing.T) {
+func TestExtract_PackageGood(t *testing.T) {
 	t.Parallel()
 	loadedPackage := load(t, "good")
-	shape, err := jsonshape.Read(loadedPackage, "Root")
+	shape, err := jsonshape.Extract(loadedPackage, "Root")
 	require.NoError(t, err)
 	desc, err := jsonshape.Describe(loadedPackage, "Root")
 	require.NoError(t, err)
@@ -160,13 +160,13 @@ func TestRead_HoldsTheShapeAsData(t *testing.T) {
 	}, members), "members in declaration order, the ignored fields left out")
 
 	sum := byName["Sum"]
-	assert.Equal(t, "Color", sum.Tag.(*types.Named).Obj().Name())
+	assert.Equal(t, "Color", sum.DiscriminatorType.(*types.Named).Obj().Name())
 	variants := make([]string, 0, len(sum.Variants))
 	for _, variant := range sum.Variants {
-		variants = append(variants, fmt.Sprintf("%s %s %t", variant.Tag.ExactString(), variant.Named.Obj().Name(), variant.ByPointer))
+		variants = append(variants, fmt.Sprintf("%s %s %t", variant.DiscriminatorValue.ExactString(), variant.Named.Obj().Name(), variant.ByPointer))
 	}
 	assert.Equal(t, []string{`"blue" ByPointer true`, `"red" ByValue false`}, variants)
-	assert.Nil(t, byName["Root"].Tag, "a struct is no sum")
+	assert.Nil(t, byName["Root"].DiscriminatorType, "a struct is no sum")
 	assert.Nil(t, sum.Members, "an interface has no members")
 
 	levels := make([]string, 0, len(byName["Level"].Constants))

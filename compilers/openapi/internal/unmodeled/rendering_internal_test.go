@@ -208,7 +208,7 @@ func TestCanonicalRendering_AllocatesLinearlyInTheDepth(t *testing.T) {
 	for k, depth := range sizes {
 		bytes[k] = renderingBytes(t, depth)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "rendering bytes")
+	costtest.AssertLinearScaling(t, sizes, bytes, "rendering bytes")
 }
 
 // BenchmarkCanonicalRendering_FlatCanonical measures the 1-alloc compact

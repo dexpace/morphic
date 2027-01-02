@@ -50,7 +50,7 @@ func TestOperationWalk_CostGrowsWithTheOperations(t *testing.T) {
 	}
 	sizes := [3]int{n, 2 * n, 4 * n}
 	counts := [3]int{groupsReadAt(sizes[0]), groupsReadAt(sizes[1]), groupsReadAt(sizes[2])}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "groups read")
+	costtest.AssertLinearScaling(t, sizes, counts, "groups read")
 
 	deepest := nestedOperation("operation/deepest", ir.MaxGroupDepth+1)
 	deepestRead := groupsRead(t, &ir.Document{Services: []ir.Service{{Groups: []ir.OperationGroup{deepest}}}})

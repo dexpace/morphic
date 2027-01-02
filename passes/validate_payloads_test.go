@@ -614,7 +614,7 @@ func fieldsCarrying(t *testing.T, node reflect.Type) []string {
 	t.Helper()
 	loadedPackage, err := decls.Load(node.PkgPath())
 	require.NoError(t, err)
-	shape, err := jsonshape.Read(loadedPackage, "Document")
+	shape, err := jsonshape.Extract(loadedPackage, "Document")
 	require.NoError(t, err)
 
 	var found []string

@@ -112,7 +112,7 @@ Adding a position to `hint_positions.yaml` moves that hash as a renamed one does
 whichever change bumps next. A row on `main` is never edited: two branches that claim one version
 append their rows in the same place, which can conflict or merge clean into two rows of one version,
 so whichever merges second checks for a repeated version and takes the next. A change to how
-`jsonshape` spells a shape moves `jsonshape.Format` and appends a row describing the current
+`jsonshape` spells a shape moves `jsonshape.FormatVersion` and appends a row describing the current
 generation anew, with no bump.
 
 **Goldens store no stamp.** `irtest.WriteGolden` and `irtest.CompareGolden` refuse a document not

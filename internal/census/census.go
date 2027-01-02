@@ -32,11 +32,11 @@ type valueKey struct {
 	spelling string
 }
 
-// Census counts the facts of a Universe that the documents added to it set.
-// The zero value is not usable; build one with New. It is not safe for
+// Census counts the facts of an IRCoverageSchema that the documents added to
+// it set. The zero value is not usable; build one with New. It is not safe for
 // concurrent use.
 type Census struct {
-	universe   Universe
+	schema     IRCoverageSchema
 	documents  int
 	truncated  int
 	noDocument int
@@ -51,10 +51,10 @@ type Census struct {
 	checked map[reflect.Type][]member
 }
 
-// New returns an empty census of the universe universe.
-func New(universe Universe) *Census {
+// New returns an empty census of schema.
+func New(schema IRCoverageSchema) *Census {
 	return &Census{
-		universe:   universe,
+		schema:     schema,
 		members:    map[string]tally{},
 		empties:    map[string]tally{},
 		values:     map[valueKey]tally{},
@@ -63,8 +63,9 @@ func New(universe Universe) *Census {
 	}
 }
 
-// NoDocument counts a run that produced no document, which Add never sees.
-func (c *Census) NoDocument() {
+// RecordNoDocument counts a run that produced no document, which Add never
+// sees.
+func (c *Census) RecordNoDocument() {
 	c.noDocument++
 }
 
@@ -82,26 +83,26 @@ func (c *Census) Add(doc *ir.Document) error {
 
 // add counts the facts the value root holds, whatever its type.
 func (c *Census) add(root any) error {
-	docCountValue := &docCount{
+	count := &docCount{
 		census:     c,
 		members:    map[string]int{},
 		empties:    map[string]int{},
 		values:     map[valueKey]int{},
 		undeclared: map[valueKey]constant.Value{},
 	}
-	truncated := ir.WalkDocument(root, ir.DocumentPath, ir.VisitFunc(docCountValue.visit))
-	if docCountValue.err != nil {
-		return docCountValue.err
+	truncated := ir.WalkDocument(root, ir.DocumentPath, ir.VisitFunc(count.visit))
+	if count.err != nil {
+		return count.err
 	}
 
 	c.documents++
 	if truncated {
 		c.truncated++
 	}
-	merge(c.members, docCountValue.members)
-	merge(c.empties, docCountValue.empties)
-	merge(c.values, docCountValue.values)
-	maps.Copy(c.undeclared, docCountValue.undeclared)
+	merge(c.members, count.members)
+	merge(c.empties, count.empties)
+	merge(c.values, count.values)
+	maps.Copy(c.undeclared, count.undeclared)
 	return nil
 }
 
@@ -152,7 +153,7 @@ func (d *docCount) visit(v reflect.Value, _ ir.WalkPath) bool {
 // countMembers counts each member of the struct v that is set, and each
 // emptiable one that is set and empty.
 func (d *docCount) countMembers(v reflect.Value) error {
-	if !d.census.universe.declares(v.Type()) {
+	if !d.census.schema.declares(v.Type()) {
 		return nil
 	}
 	members, err := d.census.membersOf(v.Type())
@@ -179,7 +180,7 @@ func (c *Census) membersOf(t reflect.Type) ([]member, error) {
 	if members, met := c.checked[t]; met {
 		return members, nil
 	}
-	sf, declared := c.universe.structs[t.Name()]
+	sf, declared := c.schema.structs[t.Name()]
 	if !declared || len(sf.fields) != t.NumField() {
 		return nil, fmt.Errorf("%w: struct %s", errNoDeclaration, t)
 	}
@@ -196,7 +197,7 @@ func (c *Census) membersOf(t reflect.Type) ([]member, error) {
 // sum reports through Kind and no field holds. A nil sum, or one holding a nil
 // pointer, holds no variant.
 func (d *docCount) countVariant(v reflect.Value) error {
-	if !d.census.universe.declares(v.Type()) || v.IsNil() {
+	if !d.census.schema.declares(v.Type()) || v.IsNil() {
 		return nil
 	}
 	held := v.Elem()
@@ -208,7 +209,7 @@ func (d *docCount) countVariant(v reflect.Value) error {
 	if byPointer {
 		t = t.Elem()
 	}
-	key, isVariant := d.census.universe.sums[v.Type().Name()][variantKey{name: t.Name(), byPointer: byPointer}]
+	key, isVariant := d.census.schema.sums[v.Type().Name()][variantKey{name: t.Name(), byPointer: byPointer}]
 	if !isVariant {
 		return fmt.Errorf("%w: %s holds %s", errNoDeclaration, v.Type(), held.Type())
 	}
@@ -218,10 +219,10 @@ func (d *docCount) countVariant(v reflect.Value) error {
 
 // countValue counts the value val of the type t when t is an enumeration.
 func (d *docCount) countValue(t reflect.Type, val constant.Value) {
-	if !d.census.universe.declares(t) {
+	if !d.census.schema.declares(t) {
 		return
 	}
-	enumeration, isEnum := d.census.universe.enums[t.Name()]
+	enumeration, isEnum := d.census.schema.enums[t.Name()]
 	if !isEnum {
 		return
 	}

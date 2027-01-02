@@ -800,7 +800,7 @@ func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
 			for index, baseSize := range sizes {
 				bytes[index] = buildBytesAround(t, baseSize, shape.makeDoc, shape.check)
 			}
-			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+			costtest.AssertLinearScaling(t, sizes, bytes, "bytes")
 		})
 	}
 }

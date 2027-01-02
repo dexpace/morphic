@@ -249,7 +249,7 @@ func TestSequence_AppliesNoActionOnceItsContextRefused(t *testing.T) {
 			err       error
 		)
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		ctx.OnRefuse = func() { refusedOn, err = yaml.Marshal(root) }
+		ctx.OnCancel = func() { refusedOn, err = yaml.Marshal(root) }
 
 		_, diags, ok := runSequence(ctx, plan, root, false, limit, budget.AtMost(MaxSteps))
 

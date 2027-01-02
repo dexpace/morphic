@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/decls"
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 )
 
 // goodRecord is a record in the shape parseRecord reads, with what it must not
@@ -209,7 +209,7 @@ func TestCitationProblems_ReportsAKeyNoEntryHas(t *testing.T) {
 		"docs/parser-library.md": "### `known`\n\nAs [`known`](#known) and [`gone`](#gone-link) say.\n",
 		"b/b.md":                 "First line.\nSee parser-library.md#gone-md.\n",
 	})
-	writeTree(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree)), map[string]string{
+	writeTree(t, filepath.Join(root, filepath.FromSlash(repodoc.SkillsTree)), map[string]string{
 		"s/SKILL.md": "See parser-library.md#gone-skill.\n",
 	})
 	problems, cited, err := citationProblems(root, map[string]bool{"known": true})

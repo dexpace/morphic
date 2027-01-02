@@ -62,7 +62,7 @@ func (l layer) String() string {
 // path beneath it, one row each. It holds no import: the import graph says
 // what a package reaches, and TestLayers_NoPackageImportsAboveItsLayer reads
 // that against this table. Packages that exist for tests, and canary, have no
-// row (testSupport, unlayered).
+// row (testHelperPackages, unlayered).
 var layers = map[string]layer{
 	"diag":            layerIR,
 	"jsonpointer":     layerIR,
@@ -121,7 +121,7 @@ var layerLibraries = map[layer][]string{
 }
 
 // unlayered names the production packages under compilerInternal that have no
-// layer although no test-support list names them, each with the reason.
+// layer although no test-helper list names them, each with the reason.
 var unlayered = map[string]string{
 	"canary": "pins the parser library's behaviour from tests; its one production file is the package doc",
 }
@@ -245,7 +245,7 @@ func TestLayerImports_ReadsProductionFilesOfOnePackage(t *testing.T) {
 
 // TestLayerCoverage_NamesAMissingAndAStaleRow plants a tree of two packages
 // against a table of one of them and one that does not exist, beside a
-// test-support package and the unlayered canary, which are no one's omission.
+// test-helper package and the unlayered canary, which are no one's omission.
 func TestLayerCoverage_NamesAMissingAndAStaleRow(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -342,7 +342,7 @@ func crossing(importSiteValue importSite, from layer, table map[string]layer, li
 
 // compilerPackages narrows the production directories of a tree, as
 // productionPackages lists them, to those that belong in layers: the compiler's
-// own packages, keyed beneath compilerInternal, less the test-support packages
+// own packages, keyed beneath compilerInternal, less the test-helper packages
 // and the unlayered ones.
 func compilerPackages(dirs []string) []string {
 	var pkgs []string
@@ -351,7 +351,7 @@ func compilerPackages(dirs []string) []string {
 		if !ok {
 			continue
 		}
-		_, forTests := testSupport[dir]
+		_, forTests := testHelperPackages[dir]
 		_, apart := unlayered[pkg]
 		if !forTests && !apart {
 			pkgs = append(pkgs, pkg)

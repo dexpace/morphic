@@ -57,15 +57,15 @@ func (l layout) runIDDerivations(pass *analysis.Pass) (any, error) {
 	if !l.within(path, "compilers") || l.within(path, "compilers/compilerkit") {
 		return nil, nil
 	}
-	idCheckValue := idCheck{pass: pass, ids: idTypes(imported(pass.Pkg, irPath))}
+	check := idCheck{pass: pass, ids: idTypes(imported(pass.Pkg, irPath))}
 	if space := typeNamed(pass.Pkg, compilerkitPath, "Space"); space != nil {
-		idCheckValue.space = space.Type()
+		check.space = space.Type()
 	}
-	if len(idCheckValue.ids) == 0 && idCheckValue.space == nil {
+	if len(check.ids) == 0 && check.space == nil {
 		return nil, nil // a package that reaches neither builds none of them
 	}
 	for _, f := range productionFiles(pass) {
-		ast.Inspect(f, func(n ast.Node) bool { return !idCheckValue.reported(n) })
+		ast.Inspect(f, func(n ast.Node) bool { return !check.reported(n) })
 	}
 	return nil, nil
 }

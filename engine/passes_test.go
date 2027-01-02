@@ -138,7 +138,7 @@ func runWith(
 	eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(ps...))
 	require.NoError(t, err)
 
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{DisablePasses: disabled})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{DisablePasses: disabled})
 	require.NoError(t, err)
 	require.NotNil(t, res.Document)
 	assert.Empty(t, cmp.Diff(res.Diagnostics, res.Document.Diagnostics),
@@ -224,7 +224,7 @@ func TestEngine_RunLeavesItsPassesForTheNextRun(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{}), engine.WithPasses(notePass("first"), notePass("second")))
 	require.NoError(t, err)
-	path := writeSpec(t, testspec.Tiny)
+	path := writeSpec(t, testspec.OpenAPI31Ping)
 
 	_, err = eng.Run(t.Context(), path, engine.RunOptions{DisablePasses: []string{"first"}})
 	require.NoError(t, err)
@@ -278,7 +278,7 @@ func TestEngine_RunRefusesAPassReturningNoDocument(t *testing.T) {
 	eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{}), engine.WithPasses(notePass("first"), nilPass{}))
 	require.NoError(t, err)
 
-	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 
 	require.ErrorIs(t, err, engine.ErrNoDocument)
 	require.ErrorIs(t, err, passes.ErrContract)
@@ -338,7 +338,7 @@ func TestEngine_RunKeepsOneCopyOfAFindingAPassRepeats(t *testing.T) {
 // that broke the rule, not a later one.
 func TestEngine_RunHoldsPassesToTheSourceTable(t *testing.T) {
 	t.Parallel()
-	path := writeSpec(t, testspec.Tiny)
+	path := writeSpec(t, testspec.OpenAPI31Ping)
 	plain, err := engine.New(engine.WithCompilers(openapi.New()), engine.WithPasses())
 	require.NoError(t, err)
 	compiled, err := plain.Run(t.Context(), path, engine.RunOptions{})
@@ -401,7 +401,7 @@ func TestEngine_RunHoldsPassDiagnosticsToTheSourceTable(t *testing.T) {
 			eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{}), engine.WithPasses(reportPass{[]ir.Diagnostic{finding}}))
 			require.NoError(t, err)
 
-			res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+			res, err := eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 
 			if !tc.refused {
 				require.NoError(t, err)
@@ -452,7 +452,7 @@ func TestEngine_RunStopsAtTheStageTheCancelLandsIn(t *testing.T) {
 			eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(runPasses...))
 			require.NoError(t, err)
 
-			res, err := eng.Run(ctx, writeSpec(t, testspec.Tiny), engine.RunOptions{})
+			res, err := eng.Run(ctx, writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 
 			require.ErrorIs(t, err, context.Canceled)
 			assert.NotErrorIs(t, err, passes.ErrContract, "what a pass returned once cancelled is not judged")
@@ -487,7 +487,7 @@ func TestEngine_HandsEachPassTheRunsContext(t *testing.T) {
 	eng := engineOf(t, splitDiagCompiler{}, contextPass{&seen})
 	ctx := context.WithValue(t.Context(), ctxKey{}, "the run's")
 
-	_, err := eng.Run(ctx, writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	_, err := eng.Run(ctx, writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{})
 	require.NoError(t, err)
 	_, err = eng.RunDocument(ctx, danglingDocument(), engine.RunOptions{})
 	require.NoError(t, err)
@@ -527,7 +527,7 @@ func TestEngine_RunCancelledDuringVerificationFails(t *testing.T) {
 				}
 			})
 
-			res, err := eng.Run(ctx, writeSpec(t, testspec.Tiny), engine.RunOptions{Verify: true})
+			res, err := eng.Run(ctx, writeSpec(t, testspec.OpenAPI31Ping), engine.RunOptions{Verify: true})
 
 			require.ErrorIs(t, err, context.Canceled)
 			assert.Contains(t, err.Error(), tt.names)

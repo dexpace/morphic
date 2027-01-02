@@ -87,7 +87,7 @@ func TestAliasChainMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 			assert.Empty(t, codes[i], "at %d aliases: W%d reports nothing", n, i)
 		}
 	}
-	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the reads")
+	costtest.AssertLinearScaling(t, chainSizes, reads, "the reads")
 }
 
 // TestAliasChainMemos_AViewUpToASharedAliasReadsLinearly pins the range a
@@ -111,7 +111,7 @@ func TestAliasChainMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) {
 				assert.Equal(t, fields[1].Default, fields[i].Default, "%s at %d aliases: W%d's default", name, n, i)
 			}
 		}
-		costtest.AssertMarginalGrowth(t, chainSizes, reads, name+": the reads")
+		costtest.AssertLinearScaling(t, chainSizes, reads, name+": the reads")
 	}
 }
 

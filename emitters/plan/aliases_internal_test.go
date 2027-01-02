@@ -154,7 +154,7 @@ func TestDecoratorAliases_CostGrowsWithTheRegistry(t *testing.T) {
 				}
 				sizes := [3]int{baseSize, 2 * baseSize, 4 * baseSize}
 				counts := [3]int{steps(sizes[0]), steps(sizes[1]), steps(sizes[2])}
-				costtest.AssertMarginalGrowth(t, sizes, counts, "turns")
+				costtest.AssertLinearScaling(t, sizes, counts, "turns")
 			})
 		}
 	}

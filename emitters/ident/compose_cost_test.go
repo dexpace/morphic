@@ -26,5 +26,5 @@ func TestCompose_CostIsLinearInTheWords(t *testing.T) {
 		words := unspelled(slices.Repeat([]string{"word", "1", "2"}, size/3+1)[:size]...)
 		counts[i] = costtest.FewestBytesAllocated(func() { ident.Compose("", words, pascal, tables) })
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }

@@ -322,7 +322,7 @@ and every diagnostic is true, located, and decided from what actually happened.
   #185).
 - **Probe.** For a spelling `internal/harness/openapicases` writes (a named schema's `$ref` beside
   its keywords or in an `allOf`), `go run ./cmd/morphic-harness -cases full` reports no spelling
-  finding the records leave unexplained. For the others, build a table of the spellings and assert
+  finding the baselines leave unexplained. For the others, build a table of the spellings and assert
   identical IR and diagnostic codes.
 
 ## Write a reference chain beside its one-hop twin until the schema cases write it

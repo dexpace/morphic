@@ -112,7 +112,7 @@ func TestAt_NamesANestingInAllocationsLinearInItsDepth(t *testing.T) {
 	const n = 16
 	one, two, four := namingAllocations(t, nestedProperties, n), namingAllocations(t, nestedProperties, 2*n),
 		namingAllocations(t, nestedProperties, 4*n)
-	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
+	costtest.AssertLinearScaling(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
 }
 
 // TestAt_NamesABranchBeneathTitledBranchesInAllocationsLinearInItsDepth holds
@@ -128,7 +128,7 @@ func TestAt_NamesABranchBeneathTitledBranchesInAllocationsLinearInItsDepth(t *te
 	const n = 16
 	one, two, four := deepestLookupAllocations(t, nestedBranches, n), deepestLookupAllocations(t, nestedBranches, 2*n),
 		deepestLookupAllocations(t, nestedBranches, 4*n)
-	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
+	costtest.AssertLinearScaling(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
 }
 
 // TestAt_NamesANestingOfTitledBranchesInAllocationsLinearInItsDepth holds what
@@ -143,5 +143,5 @@ func TestAt_NamesANestingOfTitledBranchesInAllocationsLinearInItsDepth(t *testin
 	const n = 16
 	one, two, four := namingAllocations(t, nestedBranches, n), namingAllocations(t, nestedBranches, 2*n),
 		namingAllocations(t, nestedBranches, 4*n)
-	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
+	costtest.AssertLinearScaling(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
 }

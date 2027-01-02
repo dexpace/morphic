@@ -269,7 +269,7 @@ is not behaviour held.
 - **Rule.** Declare the planned signature first, as a stub that builds and returns zero values
   or an error saying it is not built, so the tests' red is `--- FAIL` naming each, not a build
   failure (`references/mutation.md#read-the-kill-in-the-output`). Until its caller lands, it takes
-  an `apiRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stub and
+  an `uncalledLibraryRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stub and
   its tests may be one commit that builds and vets with only those tests failing, pushed only with
   the commit filling it, never merged unfilled.
 - **Why.** A builder given a plan naming an unbuilt API settled alone where its tests live, what

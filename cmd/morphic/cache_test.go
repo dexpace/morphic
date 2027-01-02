@@ -56,7 +56,7 @@ func runCommand(t *testing.T, args ...string) (code int, stdout, stderr string) 
 func specFile(t *testing.T) string {
 	t.Helper()
 	spec := filepath.Join(t.TempDir(), "spec.yaml")
-	require.NoError(t, os.WriteFile(spec, []byte(testspec.Tiny), 0o600))
+	require.NoError(t, os.WriteFile(spec, []byte(testspec.OpenAPI31Ping), 0o600))
 	return spec
 }
 

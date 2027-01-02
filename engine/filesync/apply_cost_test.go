@@ -57,7 +57,7 @@ func TestApply_CostIsLinearInTheFilesItPrunes(t *testing.T) {
 		})
 		require.Equal(t, len(plans), next, "each run applies a plan of its own")
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // deepRootOnDisk writes count chains of depth directories on disk, a file at
@@ -193,7 +193,7 @@ func TestApply_CostIsLinearInDroppedPathsUnderADeepPrefix(t *testing.T) {
 				}
 				assert.LessOrEqual(t, runs[0].calls["Lstat"], standing+8, "Lstat calls dropping %d paths %d deep", size, depth)
 			}
-			costtest.AssertMarginalGrowth(t, sizes, byteCounts, "bytes allocated")
+			costtest.AssertLinearScaling(t, sizes, byteCounts, "bytes allocated")
 		})
 	}
 }

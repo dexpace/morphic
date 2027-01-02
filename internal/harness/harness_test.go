@@ -19,7 +19,7 @@ import (
 
 func TestCheck_ValidSpecIsOK(t *testing.T) {
 	t.Parallel()
-	result := harness.Check(context.Background(), "minimal", []byte(testspec.Minimal))
+	result := harness.Check(context.Background(), "minimal", []byte(testspec.OpenAPI30Empty))
 	assert.Equal(t, harness.OutcomeOK, result.Outcome, result.Detail)
 }
 
@@ -33,7 +33,7 @@ func TestCheck_GarbageBytesDoNotPanic(t *testing.T) {
 func TestCheck_NilContextIsErrorNotPanic(t *testing.T) {
 	t.Parallel()
 	var noContext context.Context // deliberately nil, to exercise the boundary guard
-	result := harness.Check(noContext, "minimal", []byte(testspec.Minimal))
+	result := harness.Check(noContext, "minimal", []byte(testspec.OpenAPI30Empty))
 	// A caller mistake is a harness error, never a spec-attributed compiler panic.
 	assert.Equal(t, harness.OutcomeError, result.Outcome, result.Detail)
 	assert.Contains(t, result.Detail, "nil context")
@@ -41,7 +41,7 @@ func TestCheck_NilContextIsErrorNotPanic(t *testing.T) {
 
 func TestCheck_EmptySpecIsErrorNotPanic(t *testing.T) {
 	t.Parallel()
-	result := harness.Check(context.Background(), "", []byte(testspec.Minimal))
+	result := harness.Check(context.Background(), "", []byte(testspec.OpenAPI30Empty))
 	assert.Equal(t, harness.OutcomeError, result.Outcome, result.Detail)
 	assert.Contains(t, result.Detail, "empty spec")
 }
@@ -77,7 +77,7 @@ func TestCheck_SpecOfACompilerThatDeclinesItIsAnErrorDiagnostic(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, data string }{
 		{"declined at detection", brokenOpenAPI},
-		{"refused at compile", testspec.BadHeader},
+		{"refused at compile", testspec.OpenAPI31InvalidHeaderRequired},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -153,14 +153,14 @@ func TestReport_ColumnsAreSizedToTheResults(t *testing.T) {
 	// true of nearly every path in testdata.
 	const longSpec = "testdata/conformance/openapi/allof-boolean-branch.yaml"
 	lines := reportLines(t, harness.Report([]harness.Result{
-		{Spec: longSpec, Outcome: harness.OutcomeRoundtrip, Detail: "IR JSON differs"},
+		{Spec: longSpec, Outcome: harness.OutcomeRoundTrip, Detail: "IR JSON differs"},
 		{Spec: "a.yaml", Outcome: harness.OutcomeError, Detail: "boom"},
 	}))
 	require.Len(t, lines, 2, "one line per result")
 
 	short, long := lines[0], lines[1] // sorted by spec: a.yaml, then testdata/...
 	shortOutcome := columnStart(t, short, string(harness.OutcomeError))
-	longOutcome := columnStart(t, long, string(harness.OutcomeRoundtrip))
+	longOutcome := columnStart(t, long, string(harness.OutcomeRoundTrip))
 	assert.Equal(t, shortOutcome, longOutcome,
 		"the outcome column starts at the same offset on both lines")
 	assert.Equal(t, columnStart(t, short, "boom"), columnStart(t, long, "IR JSON differs"),

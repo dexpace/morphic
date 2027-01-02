@@ -16,21 +16,21 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// requireSequenceOrderPasses holds spec to a sequence-order oracle that asked
-// its question and found nothing: every allOf and required reversed, the
+// requireSequenceOrderPasses holds spec to a sequence-order oracle that
+// evaluated it and found nothing: every allOf and required reversed, the
 // document and its findings compare as the oracle compares them.
 func requireSequenceOrderPasses(t *testing.T, spec string) {
 	t.Helper()
 	result := harness.Check(t.Context(), "spec.yaml", []byte(spec))
-	for _, verdict := range result.Verdicts {
-		if verdict.Oracle != harness.OracleSequenceOrder {
+	for _, oracleResult := range result.OracleResults {
+		if oracleResult.Oracle != harness.OracleSequenceOrder {
 			continue
 		}
-		require.True(t, verdict.Asked(), "the oracle asked: %s", verdict.Declined)
-		assert.Equal(t, harness.OutcomeOK, verdict.Outcome, verdict.Detail)
+		require.True(t, oracleResult.Evaluated(), "the oracle evaluated: %s", oracleResult.SkipReason)
+		assert.Equal(t, harness.OutcomeOK, oracleResult.Outcome, oracleResult.Detail)
 		return
 	}
-	require.Fail(t, "the sequence-order oracle gave no verdict")
+	require.Fail(t, "the sequence-order oracle gave no result")
 }
 
 // TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations holds

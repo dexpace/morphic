@@ -267,9 +267,9 @@ func mostAfterRefusal(t *testing.T, load func(ctx context.Context) error) uint64
 	t.Helper()
 	costtest.UseOneProcessor(t)
 
-	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+	most, err := ctxtest.MaxHeapAllocsAfterCancel(t.Context(), func(ctx *ctxtest.Countdown) {
 		loadErr := load(ctx)
-		if ctx.Refused() {
+		if ctx.Canceled() {
 			require.ErrorIs(t, loadErr, context.Canceled)
 			return
 		}

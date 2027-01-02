@@ -36,7 +36,7 @@ type layout struct{ root string }
 
 func (l layout) analyzers() []*analysis.Analyzer {
 	return []*analysis.Analyzer{
-		l.registryWrites(), l.serviceTreeWrites(), l.fragmentReadings(), l.nameChannels(), l.idDerivations(),
+		l.registryWrites(), l.serviceTreeWrites(), l.refFragmentDecode(), l.namingFields(), l.idDerivations(),
 	}
 }
 

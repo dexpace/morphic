@@ -23,7 +23,7 @@ import (
 // unknown command. Each row runs in an empty directory of its own, and files
 // lists every name the run leaves there.
 func TestRun_AFlagBeforeItsCommandIsReadAsTheCommandReadsIt(t *testing.T) {
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	tests := []struct {
 		name   string

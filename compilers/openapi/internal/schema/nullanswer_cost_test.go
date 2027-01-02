@@ -74,7 +74,7 @@ func TestNullAnswer_ReadsGrowLinearlyWithTheSchemasRead(t *testing.T) {
 				assert.True(t, first.Base.Nullable, "n=%d: the first hop admits the null the chain ends on", n)
 				reads[n] = count
 			}
-			costtest.AssertMarginalGrowth(t, [3]int{1000, 2000, 4000}, [3]int{reads[1000], reads[2000], reads[4000]}, "null-answer reads")
+			costtest.AssertLinearScaling(t, [3]int{1000, 2000, 4000}, [3]int{reads[1000], reads[2000], reads[4000]}, "null-answer reads")
 		})
 	}
 }

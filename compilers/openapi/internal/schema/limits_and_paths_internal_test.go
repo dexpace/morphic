@@ -421,7 +421,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 			admissionOf(serviceContext.Context, heldAt(serviceContext.Context, "/components/schemas/R0"))
 			counts[i] = admissionStore(serviceContext.Context).cycleReads
 		}
-		costtest.AssertMarginalGrowth(t, sizes, counts, "cycle member reads")
+		costtest.AssertLinearScaling(t, sizes, counts, "cycle member reads")
 	})
 	t.Run("modelRoutesTagReadings", func(t *testing.T) {
 		t.Parallel()
@@ -439,7 +439,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 			lowerer.Document(t)
 			counts[i] = tagSetMemoOf(lowerer.Ctx).reads
 		}
-		costtest.AssertMarginalGrowth(t, sizes, counts, "discriminator tag readings")
+		costtest.AssertLinearScaling(t, sizes, counts, "discriminator tag readings")
 	})
 	t.Run("fallbackBareRefChain", func(t *testing.T) {
 		t.Parallel()
@@ -466,7 +466,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 			counts[i] = store.hops
 			assert.Equal(t, 1, store.reads, "count=%d: readLent runs once for Leaf across entire bare-ref chain", count)
 		}
-		costtest.AssertMarginalGrowth(t, sizes, counts, "cached bare-ref hops")
+		costtest.AssertLinearScaling(t, sizes, counts, "cached bare-ref hops")
 	})
 	t.Run("componentWalkPoolResetsOversizedEdgeMap", func(t *testing.T) {
 		t.Parallel()
@@ -967,7 +967,7 @@ func TestModelRoutes_ConstrainedTagHierarchyAllocationsGrowLinearly(t *testing.T
 				}
 				bytes[i] = best
 			}
-			costtest.AssertMarginalGrowth(t, sizes, bytes, scenario.name+" settlement bytes")
+			costtest.AssertLinearScaling(t, sizes, bytes, scenario.name+" settlement bytes")
 		})
 	}
 }

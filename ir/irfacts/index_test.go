@@ -453,11 +453,11 @@ func TestIndex_WorkGrowsLinearly(t *testing.T) {
 
 // assertAtMostLinear holds counts across doubling sizes to O(1) when the first
 // doubling does not grow, and otherwise to linear marginal growth via
-// costtest.AssertMarginalGrowth.
+// costtest.AssertLinearScaling.
 func assertAtMostLinear(t *testing.T, sizes [3]int, counts [3]float64, what string) {
 	t.Helper()
 	if counts[0] < counts[1] {
-		costtest.AssertMarginalGrowth(t, sizes, counts, what)
+		costtest.AssertLinearScaling(t, sizes, counts, what)
 		return
 	}
 	assert.LessOrEqual(t, counts[2], counts[1], "%s at %v: %v", what, sizes, counts)

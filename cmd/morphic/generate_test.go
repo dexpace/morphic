@@ -139,7 +139,7 @@ var (
 
 func TestGenerate_WritesEachTargetUnderItsRoot(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 
 	code, stdout, stderr := generate(t.Context(), spec, "--project", project)
@@ -151,7 +151,7 @@ func TestGenerate_WritesEachTargetUnderItsRoot(t *testing.T) {
 
 func TestGenerate_ASecondRunWritesNothing(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
@@ -181,7 +181,7 @@ func TestGenerate_ASecondRunWritesNothing(t *testing.T) {
 
 func TestGenerate_WritesNoTargetsFilesWhenOneFails(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, named := range [][]string{{"go", "ts"}, {"ts", "go"}} {
 		t.Run(strings.Join(named, ","), func(t *testing.T) {
 			project, directory := projectWith(t, "go", "ts")
@@ -241,7 +241,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 
 func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 
 	project, directory := projectWith(t, "go", "ts")
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
@@ -263,7 +263,7 @@ func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	generation := map[string]string{"a.go": "a\n", "b.go": "b\n", "c.go": "c\n", "e.go": "e\n"}
 	registering(t, changingTarget("go", &generation), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	project, directory := projectWith(t, "go", "ts")
 	goRoot, tsRoot := filepath.Join(directory, "sdk", "go"), filepath.Join(directory, "sdk", "ts")
 
@@ -311,7 +311,7 @@ func recordInterruptedWrite(t *testing.T, root, path string) {
 // made, which planning reads as an absent root, and so as a first generation.
 func TestGenerate_ReportsAFailedApply(t *testing.T) {
 	registering(t, writingTarget("a", tsFiles), writingTarget("b", tsFiles), writingTarget("c", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	unwritable := "/proc/morphic-generate-test/b"
@@ -340,7 +340,7 @@ func interruptedAt(t *testing.T, left int) *ctxtest.Countdown {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(t.Context())
 	t.Cleanup(func() { cancel(nil) })
-	return &ctxtest.Countdown{Context: ctx, Left: left, OnRefuse: func() { cancel(errInterrupted) }}
+	return &ctxtest.Countdown{Context: ctx, Left: left, OnCancel: func() { cancel(errInterrupted) }}
 }
 
 // TestGenerate_StopsAtASignalAndTheNextRunRecovers stops a run at every check
@@ -351,7 +351,7 @@ func interruptedAt(t *testing.T, left int) *ctxtest.Countdown {
 // next run leaves every root whole and a third finds nothing to write.
 func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	const before, inGo, between, inTS = "before the writes", "in the first root", "between the roots", "in the last root"
 	for _, format := range []string{"text", "json"} {
 		t.Run(format, func(t *testing.T) {
@@ -412,7 +412,7 @@ func TestGenerate_StopsAtASignalAndTheNextRunRecovers(t *testing.T) {
 // the signal alone, as a stopped compile does, and writes to no root.
 func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 	registering(t, writingTarget("go", goFiles), writingTarget("ts", tsFiles))
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, format := range []string{"text", "json"} {
 		t.Run(format, func(t *testing.T) {
 			project, directory := projectWith(t, "go", "ts")
@@ -436,7 +436,7 @@ func TestGenerate_AStopDuringItsFindingsWritesNothing(t *testing.T) {
 func TestGenerate_AStopDuringTheFindingsOfAFailedRunComesTooLate(t *testing.T) {
 	registering(t, writingTarget("go", goFiles))
 	for _, format := range []string{"text", "json"} {
-		for name, spec := range map[string]string{"the compile's": unresolvedRefSpec, "a write's plan's": testspec.Tiny} {
+		for name, spec := range map[string]string{"the compile's": unresolvedRefSpec, "a write's plan's": testspec.OpenAPI31Ping} {
 			t.Run(name+" findings in "+format, func(t *testing.T) {
 				project, directory := projectWith(t, "go")
 				owned := filepath.Join(directory, "sdk", "go", "client.go")
@@ -477,7 +477,7 @@ func TestGenerate_NamesTheTargetsItDidNotReach(t *testing.T) {
 		targets[index], quoted[index] = writingTarget(keys[index], tsFiles), strconv.Quote(string(keys[index]))
 	}
 	registering(t, targets...)
-	spec := writeFile(t, "spec.yaml", testspec.Tiny)
+	spec := writeFile(t, "spec.yaml", testspec.OpenAPI31Ping)
 	for _, tc := range []struct {
 		name  string
 		after int

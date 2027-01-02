@@ -535,7 +535,7 @@ func TestApply_StopsAtACancelAtEveryCheck(t *testing.T) {
 		plan := plannedOver(t, memory, busyGeneration())
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 		err := applyOn(ctx, memory, plan)
-		if !ctx.Refused() {
+		if !ctx.Canceled() {
 			require.NoError(t, err)
 			require.Positive(t, left)
 			return

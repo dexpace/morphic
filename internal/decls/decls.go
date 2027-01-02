@@ -56,10 +56,10 @@ type Const struct {
 }
 
 // Load type-checks the one package pattern names, resolved from the working
-// directory, without its test files. It refuses what LoadEach refuses, and a
-// pattern matching several packages.
+// directory, without its test files. It refuses what LoadIsolated refuses, and
+// a pattern matching several packages.
 func Load(pattern string) (*Package, error) {
-	pkgs, err := LoadEach(pattern)
+	pkgs, err := LoadIsolated(pattern)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func Load(pattern string) (*Package, error) {
 	return pkgs[0], nil
 }
 
-// LoadEach type-checks every package the patterns name, without their test
+// LoadIsolated type-checks every package the patterns name, without their test
 // files, and returns each once, sorted by import path.
 //
 // Each is loaded alone, in a type universe of its own; Imported reaches the
@@ -79,7 +79,7 @@ func Load(pattern string) (*Package, error) {
 // It refuses to read less than asked: a pattern matching no package, a package
 // that does not type-check or has no production Go file, and a production Go
 // file the build leaves out, since what it declares would go unread.
-func LoadEach(patterns ...string) ([]*Package, error) {
+func LoadIsolated(patterns ...string) ([]*Package, error) {
 	if len(patterns) == 0 {
 		return nil, errors.New("load: no pattern")
 	}

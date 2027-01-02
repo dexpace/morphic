@@ -231,5 +231,5 @@ func TestAttribution_AtSpellsDeepPointersLinearly(t *testing.T) {
 
 	const baseDepth = 128
 	small, mid, large := bytesAt(baseDepth), bytesAt(2*baseDepth), bytesAt(4*baseDepth)
-	costtest.AssertMarginalGrowth(t, [3]int{baseDepth, 2 * baseDepth, 4 * baseDepth}, [3]uint64{small, mid, large}, "bytes at depth")
+	costtest.AssertLinearScaling(t, [3]int{baseDepth, 2 * baseDepth, 4 * baseDepth}, [3]uint64{small, mid, large}, "bytes at depth")
 }

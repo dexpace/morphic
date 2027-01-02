@@ -42,17 +42,17 @@ func (l layout) runServiceTreeWrites(pass *analysis.Pass) (any, error) {
 	if !l.inModule(path) || l.within(path, "ir") || l.within(path, "compilers") {
 		return nil, nil
 	}
-	treeCheckValue := treeCheck{l: l, pass: pass}
+	check := treeCheck{l: l, pass: pass}
 	for _, name := range []string{"Service", "OperationGroup", "Operation"} {
 		tn := typeNamed(pass.Pkg, irPath, name)
 		if tn == nil {
 			return nil, nil // a package that reaches no ir holds none of its trees
 		}
-		treeCheckValue.elements = append(treeCheckValue.elements, tn.Type())
+		check.elements = append(check.elements, tn.Type())
 	}
 	for _, f := range productionFiles(pass) {
 		for n := range ast.Preorder(f) {
-			treeCheckValue.node(n)
+			check.node(n)
 		}
 	}
 	return nil, nil

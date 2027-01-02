@@ -71,7 +71,7 @@ func TestReconcile_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth(t *test
 // assertBytesAnItem holds the bytes allocated for each of 4n items to 1.5 times
 // those for each of n, counts being those of n, 2n and 4n: linear work allocates
 // as many and quadratic work four times. It suits a plan of many maps, where
-// costtest.AssertMarginalGrowth has no room: maps doubling between two of the
+// costtest.AssertLinearScaling has no room: maps doubling between two of the
 // sizes take the second step of linear work to within a hundredth of its limit.
 func assertBytesAnItem(t *testing.T, sizes [3]int, counts [3]uint64) {
 	t.Helper()
@@ -109,7 +109,7 @@ func TestReconcile_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
 	for i, depth := range sizes {
 		counts[i] = planBytes(t, deepRootOnDisk(t, depth, segments/depth), segments/depth)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // maxBytesPerPathByte bounds what planning allocates for one file more under a
@@ -223,7 +223,7 @@ func TestReconcile_CostIsLinearInThePathsItReconciles(t *testing.T) {
 	for i, count := range sizes {
 		counts[i] = planBytes(t, deepRootOnDisk(t, 128, count), count)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestReconcile_CostIsLinearInTrackedPathsFoldingAlike holds the bytes planning a
@@ -250,7 +250,7 @@ func TestReconcile_CostIsLinearInTrackedPathsFoldingAlike(t *testing.T) {
 			require.Len(t, manifestFiles(t, described.Manifest), 1, "every other path is dropped")
 		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+	costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 }
 
 // TestReconcile_GathersAChainOnceForEveryPathBelowIt holds planning 64 files
@@ -416,7 +416,7 @@ func TestReconcile_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
 		counts[i] = memory.calls["Lstat"]
 		assert.LessOrEqual(t, counts[i], count+3, "Lstat calls planning %d names in %d directories", count, count)
 	}
-	costtest.AssertMarginalGrowth(t, sizes, counts, "Lstat calls")
+	costtest.AssertLinearScaling(t, sizes, counts, "Lstat calls")
 }
 
 // TestReconcile_AsksForADirectorysNameOnce holds planning files of a directory
@@ -477,7 +477,7 @@ func TestReconcile_CostIsLinearInCollidingNamesAskedFor(t *testing.T) {
 				volume := volumeAsked(t, names, count)
 				counts[i] = costtest.FewestBytesAllocated(func() { planAsked(t, volume, count) })
 			}
-			costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+			costtest.AssertLinearScaling(t, sizes, counts, "bytes allocated")
 		})
 	}
 }

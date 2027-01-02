@@ -51,7 +51,7 @@ func (c tamperer) Compile(ctx context.Context, sources []compilers.Source, opts 
 var runOverACleanDocument = entry{"RunDocument", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 	t.Helper()
 	plain, err := engineOf(t, openapi.New()).RunMemorySources(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}, engine.RunOptions{})
+		[]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}, engine.RunOptions{})
 	require.NoError(t, err)
 	return eng.RunDocument(t.Context(), plain.Document, opts)
 }}
@@ -420,7 +420,7 @@ func TestEngine_RunDoesNotNoticeAPassChangingItsInputUnlessAsked(t *testing.T) {
 // naming a contract: the caller handed it in.
 func TestEngine_RunDocumentVerifiesTheDocumentItIsHanded(t *testing.T) {
 	t.Parallel()
-	doc := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}}) // no services
+	doc := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}}) // no services
 	eng := engineOf(t, openapi.New(), unreachedPass{t: t, name: "after"})
 
 	res, err := eng.RunDocument(t.Context(), doc, engine.RunOptions{Verify: true})
@@ -436,7 +436,7 @@ func TestEngine_RunDocumentVerifiesTheDocumentItIsHanded(t *testing.T) {
 // other half: without Verify the same document runs through the passes.
 func TestEngine_RunDocumentLeavesTheDocumentItIsHandedUnverifiedByDefault(t *testing.T) {
 	t.Parallel()
-	doc := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.Tiny)}})
+	doc := keptDocument([]compilers.Source{{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}})
 	eng := engineOf(t, openapi.New(), notePass("ran"))
 
 	res, err := eng.RunDocument(t.Context(), doc, engine.RunOptions{})

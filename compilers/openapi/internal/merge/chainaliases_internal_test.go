@@ -202,8 +202,8 @@ func TestSummaryBetween_CombinationsGrowAsTheLogarithmPerQuestion(t *testing.T) 
 		}
 		assert.LessOrEqual(t, summaries[k], 2*n, "each of the %d aliases is summarized once", 2*n)
 	}
-	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the lookups")
-	costtest.AssertMarginalGrowth(t, chainSizes, combinations, "the combinations")
+	costtest.AssertLinearScaling(t, chainSizes, reads, "the lookups")
+	costtest.AssertLinearScaling(t, chainSizes, combinations, "the combinations")
 }
 
 // walkedSharedAlias is the reference sharedAliasBelow: the first alias of a's

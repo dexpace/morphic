@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/keydoc"
+	"github.com/dexpace/morphic/internal/repodoc"
 )
 
 // goodSpec is a specification every check reads as sound against goodEnv: a
@@ -34,7 +34,7 @@ type specEnv struct {
 	declared map[string]bool
 	outside  map[string]string
 	funcs    map[string]map[string]bool
-	cites    []keydoc.Citation
+	cites    []repodoc.Citation
 }
 
 // goodEnv is the code goodSpec describes.
@@ -44,7 +44,7 @@ func goodEnv() specEnv {
 		declared: map[string]bool{"openapi/a-code": true, "openapi/internal": true},
 		outside:  map[string]string{"openapi/internal": "a defect of the compiler"},
 		funcs:    map[string]map[string]bool{"openapi": {"TestA": true}, "load": {"TestB": true}},
-		cites:    []keydoc.Citation{{Path: "a.go", Line: 1, Key: "first-rule"}},
+		cites:    []repodoc.Citation{{Path: "a.go", Line: 1, Key: "first-rule"}},
 	}
 }
 
@@ -90,7 +90,7 @@ func TestSpecChecks_ReportEachPlantedDefect(t *testing.T) {
 		plant func(t *testing.T, text *string, env *specEnv)
 		want  string
 	}{
-		{"a shape keydoc refuses", replace("### `second-rule`", "### Second rule"), "is not a key"},
+		{"a shape specdoc refuses", replace("### `second-rule`", "### Second rule"), "is not a key"},
 		{"a field naming nothing", replace("- Tests: `openapi.TestA`\n- Status", "- Tests:\n- Status"),
 			`second-rule writes "Tests" naming nothing`},
 		{"a Status naming nothing", replace("- Status: not built (#12).", "- Status:"),
@@ -127,7 +127,7 @@ func TestSpecChecks_ReportEachPlantedDefect(t *testing.T) {
 		{"a package with no tests", func(_ *testing.T, _ *string, env *specEnv) { delete(env.funcs, "load") },
 			`names "load.TestB": holds no test file`},
 		{"a citation naming no rule", func(_ *testing.T, _ *string, env *specEnv) {
-			env.cites = append(env.cites, keydoc.Citation{Path: "b.md", Line: 3, Key: "gone"})
+			env.cites = append(env.cites, repodoc.Citation{Path: "b.md", Line: 3, Key: "gone"})
 		}, `b.md:3 cites "gone", which is no rule`},
 	}
 	for _, tc := range tests {

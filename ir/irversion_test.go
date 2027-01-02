@@ -26,7 +26,7 @@ import (
 type generation struct {
 	// version is the IRVersion.
 	version string
-	// format is the jsonshape.Format the shape was described in.
+	// format is the jsonshape.FormatVersion the shape was described in.
 	format int
 	// shape is the hex SHA-256 of the description, shapeGolden.
 	shape string
@@ -40,7 +40,7 @@ type generation struct {
 }
 
 // generations is every IR generation since the shape pin landed, oldest first.
-// A bump appends a row for the new IRVersion, and a change to jsonshape.Format
+// A bump appends a row for the new IRVersion, and a change to jsonshape.FormatVersion
 // appends one describing the current generation anew. A row on main is never
 // edited: two changes claiming one version each append a row in the same
 // place, which can conflict or merge clean into two rows of one version, so
@@ -217,7 +217,7 @@ func TestIRVersion_PinsTheEncodedShape(t *testing.T) {
 	irtest.CompareBytes(t, shapeGolden, []byte(desc))
 
 	sum := sha256.Sum256([]byte(desc))
-	for _, finding := range pinFindings(generations, ir.IRVersion, jsonshape.Format, hex.EncodeToString(sum[:])) {
+	for _, finding := range pinFindings(generations, ir.IRVersion, jsonshape.FormatVersion, hex.EncodeToString(sum[:])) {
 		t.Error(finding)
 	}
 }
@@ -228,7 +228,7 @@ func TestIRVersion_PinsTheEncodedShape(t *testing.T) {
 // begun, on every row after.
 func TestIRVersion_GenerationsAppendInOrder(t *testing.T) {
 	t.Parallel()
-	for _, finding := range rowFindings(generations, jsonshape.Format) {
+	for _, finding := range rowFindings(generations, jsonshape.FormatVersion) {
 		t.Error(finding)
 	}
 }
@@ -272,7 +272,7 @@ func pinFindings(rows []generation, version string, format int, shape string) []
 		return []string{fmt.Sprintf("generations ends at %s, past IRVersion %s: a row is appended "+
 			"by the bump that moves IRVersion to it", last.version, version)}
 	case format != last.format:
-		return []string{fmt.Sprintf("jsonshape.Format is %d, but %s was described in format %d: append %s, "+
+		return []string{fmt.Sprintf("jsonshape.FormatVersion is %d, but %s was described in format %d: append %s, "+
 			"describing it anew. If the shape changed too, the bump is a row after that one",
 			format, version, last.format, row(version))}
 	case shape != last.shape:
@@ -281,7 +281,7 @@ func pinFindings(rows []generation, version string, format int, shape string) []
 			"published with another shape (docs/ir/ir-version.md). Set IRVersion to %s, append %s, "+
 			"and say what changed under %s in docs/ir/version-history.md. "+
 			"If a merge brought in another change that claimed %s, that version is taken: the next is yours. "+
-			"If only jsonshape changed how it spells a shape, move jsonshape.Format instead",
+			"If only jsonshape changed how it spells a shape, move jsonshape.FormatVersion instead",
 			version, next, row(next), next, version)}
 	default:
 		return nil
@@ -300,7 +300,7 @@ func rowFindings(rows []generation, format int) []string {
 			out = append(out, fmt.Sprintf("row %d: version %q is not MAJOR.MINOR.PATCH", i, generation.version))
 		}
 		if generation.format < 1 || generation.format > format {
-			out = append(out, fmt.Sprintf("row %d: format %d is no jsonshape.Format up to %d", i, generation.format, format))
+			out = append(out, fmt.Sprintf("row %d: format %d is no jsonshape.FormatVersion up to %d", i, generation.format, format))
 		}
 		if !isDigest(generation.shape) {
 			out = append(out, fmt.Sprintf("row %d: shape %q is not a lower-case hex SHA-256", i, generation.shape))
@@ -440,7 +440,7 @@ func TestPinFindings(t *testing.T) {
 				`Set IRVersion to 0.4.0, append {version: "0.4.0", format: 1, shape: "` + shapeB + `"}, ` +
 				`and say what changed under 0.4.0 in docs/ir/version-history.md. ` +
 				`If a merge brought in another change that claimed 0.3.0, that version is taken: the next is yours. ` +
-				`If only jsonshape changed how it spells a shape, move jsonshape.Format instead`},
+				`If only jsonshape changed how it spells a shape, move jsonshape.FormatVersion instead`},
 		{"a bump with no row", pinned, "0.4.0", 1, shapeB,
 			`IRVersion is 0.4.0, but generations ends at 0.3.0: append {version: "0.4.0", format: 1, shape: "` + shapeB + `"}`},
 		{"a bump with no row and no shape change", pinned, "0.4.0", 1, shapeA,
@@ -449,7 +449,7 @@ func TestPinFindings(t *testing.T) {
 		{"a row with no bump", pinned, "0.2.0", 1, shapeA,
 			`generations ends at 0.3.0, past IRVersion 0.2.0: a row is appended by the bump that moves IRVersion to it`},
 		{"a new description format", pinned, "0.3.0", 2, shapeB,
-			`jsonshape.Format is 2, but 0.3.0 was described in format 1: append {version: "0.3.0", format: 2, shape: "` +
+			`jsonshape.FormatVersion is 2, but 0.3.0 was described in format 1: append {version: "0.3.0", format: 2, shape: "` +
 				shapeB + `"}, describing it anew. If the shape changed too, the bump is a row after that one`},
 		{"an empty table", nil, "0.3.0", 1, shapeA, "generations is empty: it holds a row for IRVersion 0.3.0"},
 		{"a version that is no version", pinned, "v0.3", 1, shapeA, `IRVersion "v0.3" is not MAJOR.MINOR.PATCH (docs/ir/ir-version.md)`},
@@ -487,9 +487,9 @@ func TestRowFindings(t *testing.T) {
 		{"an empty table", nil, "generations is empty"},
 		{"a version that is no version", []generation{with(a, func(generation *generation) { generation.version = "0.3" })},
 			`row 0: version "0.3" is not MAJOR.MINOR.PATCH`},
-		{"no format", []generation{with(a, func(generation *generation) { generation.format = 0 })}, "row 0: format 0 is no jsonshape.Format up to 2"},
+		{"no format", []generation{with(a, func(generation *generation) { generation.format = 0 })}, "row 0: format 0 is no jsonshape.FormatVersion up to 2"},
 		{"a format jsonshape has not reached", []generation{with(a, func(generation *generation) { generation.format = 3 })},
-			"row 0: format 3 is no jsonshape.Format up to 2"},
+			"row 0: format 3 is no jsonshape.FormatVersion up to 2"},
 		{"a short shape", []generation{with(a, func(generation *generation) { generation.shape = "aa" })},
 			`row 0: shape "aa" is not a lower-case hex SHA-256`},
 		{"a shape that is not hex", []generation{with(a, func(generation *generation) { generation.shape = strings.Repeat("g", 64) })},

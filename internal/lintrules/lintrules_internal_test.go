@@ -57,7 +57,7 @@ func TestAnalyzers_ReadTheModulesLayout(t *testing.T) {
 		names = append(names, a.Name)
 	}
 	assert.Equal(t, []string{
-		"registrywrites", "servicetreewrites", "fragmentreadings", "namechannels", "idderivations",
+		"registrywrites", "servicetreewrites", "reffragmentdecode", "namingfields", "idderivations",
 	}, names)
 
 	got := strings.Join(drawnFindings(t, analyzers, "./"+plantDir+"/compilers/graphql"), "\n")

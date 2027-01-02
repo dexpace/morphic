@@ -12,8 +12,9 @@ import (
 	"strings"
 )
 
-// Shape is the JSON shape of the named types one root reaches, as Read finds
-// it: the parts a description spells, for a reader that needs them as data.
+// Shape is the JSON shape of the named types one root reaches, as Extract
+// finds it: the parts a description spells, for a reader that needs them as
+// data.
 type Shape struct {
 	// Types holds one entry per named type the root reaches, sorted by the
 	// name a description spells for it.
@@ -30,11 +31,11 @@ type Type struct {
 	// Members are the fields of a struct that the encoder reads, in
 	// declaration order; nil for any other type.
 	Members []Member
-	// Tag is the type a sealed sum's Kind method returns, and Variants are the
-	// types the sum holds, sorted by the tag's spelling; both are zero for any
-	// other type.
-	Tag      types.Type
-	Variants []Variant
+	// DiscriminatorType is the type a sealed sum's Kind method returns, and
+	// Variants are the types the sum holds, sorted by the discriminator's
+	// spelling; both are zero for any other type.
+	DiscriminatorType types.Type
+	Variants          []Variant
 	// Constants are the constants of this type that its package declares, in
 	// value order, one per name.
 	Constants []*types.Const
@@ -42,7 +43,7 @@ type Type struct {
 	// name spells the type: bare when the described package declares it,
 	// qualified by import path otherwise. head is what it is defined as:
 	// struct, interface, or a type expression such as string or map[K]V. tag
-	// spells Tag.
+	// spells DiscriminatorType.
 	name, head, tag string
 	// codecs are the lines of the methods the encoder calls.
 	codecs []string
@@ -67,9 +68,9 @@ type Member struct {
 // Variant is one type a sealed sum holds, through a pointer when ByPointer
 // is set, with the constant its Kind method returns.
 type Variant struct {
-	Named     *types.Named
-	ByPointer bool
-	Tag       constant.Value
+	Named              *types.Named
+	ByPointer          bool
+	DiscriminatorValue constant.Value
 
 	// spelled is the variant's type as a description spells it.
 	spelled string
@@ -80,10 +81,10 @@ type Variant struct {
 // no pin; then each type with its lines.
 func (s *Shape) String() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "jsonshape %d: %s.%s\n", Format, s.pkg.Name(), s.root)
-	for _, typeValue := range s.Types {
-		fmt.Fprintf(&b, "\ntype %s %s\n", typeValue.name, typeValue.head)
-		for _, line := range typeValue.lines() {
+	fmt.Fprintf(&b, "jsonshape %d: %s.%s\n", FormatVersion, s.pkg.Name(), s.root)
+	for _, typ := range s.Types {
+		fmt.Fprintf(&b, "\ntype %s %s\n", typ.name, typ.head)
+		for _, line := range typ.lines() {
 			fmt.Fprintf(&b, "\t%s\n", line)
 		}
 	}
@@ -95,7 +96,7 @@ func (s *Shape) String() string {
 // describes the same shape.
 func (t *Type) lines() []string {
 	var out []string
-	if t.Tag != nil {
+	if t.DiscriminatorType != nil {
 		out = append(out, "tag "+t.tag)
 	}
 	for _, variant := range t.Variants {
@@ -131,9 +132,9 @@ func (m Member) line() string {
 	return strings.Join(append([]string{head, m.typ}, m.Options...), " ")
 }
 
-// line spells one variant: its tag, then the type the sum holds.
+// line spells one variant: its discriminator value, then the type the sum holds.
 func (v Variant) line() string {
-	return "variant " + v.Tag.ExactString() + " " + v.spelled
+	return "variant " + v.DiscriminatorValue.ExactString() + " " + v.spelled
 }
 
 // constLine spells one constant. A string or a boolean says in the JSON what

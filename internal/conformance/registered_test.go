@@ -20,7 +20,7 @@ import (
 // TestConformance_EveryRegisteredFormatIsHeldToItsColumn turns the corpus
 // contract of docs/architecture.md, one minimal spec per matrix row per format
 // that can express it, into something that can disagree with the tree. For each
-// format the engine compiles, the witness document beside its corpus must
+// format the engine compiles, the coverage manifest beside its corpus must
 // account for exactly the rows its matrix column marks expressible.
 //
 // A row with no spec needs a reason; a row the format cannot express needs
@@ -41,7 +41,7 @@ func TestConformance_EveryRegisteredFormatIsHeldToItsColumn(t *testing.T) {
 			require.Len(t, at, 1, "engine.New registers a compiler for %q, so ir-spec-matrix.md needs exactly "+
 				"one format column whose header ends in `%s` as its one code span, and has %d", format, format, len(at))
 			text, specs := readCorpus(t, format)
-			for _, p := range witnessProblems(matrix, at[0], format, text, specs) {
+			for _, p := range validateCoverageManifest(matrix, at[0], format, text, specs) {
 				t.Error(p)
 			}
 		})

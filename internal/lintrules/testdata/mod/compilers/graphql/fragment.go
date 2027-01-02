@@ -37,16 +37,16 @@ type deeper struct{ wrapped }
 type aliased = references.Reference
 
 func plantFragment(r references.Reference, p *references.Reference, w wrapped, wp wrappedPtr, d deep, a aliased, e expression.Expression, err error) {
-	_ = r.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	read := r.GetJSONPointer                // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_ = references.Reference.GetJSONPointer // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_ = p.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_ = w.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_ = wp.GetJSONPointer()                 // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_ = d.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_ = a.GetJSONPointer()                  // want "fragmentreadings: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	_, _ = url.QueryUnescape("a+b")         // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
-	unescape := url.QueryUnescape           // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = r.GetJSONPointer()                  // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	read := r.GetJSONPointer                // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = references.Reference.GetJSONPointer // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = p.GetJSONPointer()                  // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = w.GetJSONPointer()                  // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = wp.GetJSONPointer()                 // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = d.GetJSONPointer()                  // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_ = a.GetJSONPointer()                  // want "reffragmentdecode: references.Reference.GetJSONPointer reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	_, _ = url.QueryUnescape("a+b")         // want "reffragmentdecode: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
+	unescape := url.QueryUnescape           // want "reffragmentdecode: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
 	_ = lookalikeReader{}.GetJSONPointer()
 	_ = e.GetJSONPointer()
 	_, _ = url.PathUnescape("a+b")

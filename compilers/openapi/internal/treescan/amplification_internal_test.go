@@ -392,7 +392,7 @@ func TestAliases_AllocatesLinearlyInItsInput(t *testing.T) {
 			require.Equal(t, paths[0], paths[1], "sizes %v must take one path through the scan", sizes)
 			require.Equal(t, paths[0], paths[2], "sizes %v must take one path through the scan", sizes)
 
-			costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
+			costtest.AssertLinearScaling(t, sizes, allocs, "allocations")
 		})
 	}
 }

@@ -433,7 +433,7 @@ func read() int { return Table[0] + Table[0] }`},
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			last := plantedTablePackages(t, tc.sources...)
+			last := syntheticTablePackages(t, tc.sources...)
 			root := last.Func("read")
 			if root == nil {
 				root = last.Func("init")
@@ -443,10 +443,10 @@ func read() int { return Table[0] + Table[0] }`},
 	}
 }
 
-// plantedTablePackages builds sources as one program, each a package at the
+// syntheticTablePackages builds sources as one program, each a package at the
 // path its clause names, importing only those before it, every function with
 // its body, and returns the last.
-func plantedTablePackages(t *testing.T, sources ...string) *ssa.Package {
+func syntheticTablePackages(t *testing.T, sources ...string) *ssa.Package {
 	t.Helper()
 	require.NotEmpty(t, sources, "a plant needs a package")
 	fset := token.NewFileSet()

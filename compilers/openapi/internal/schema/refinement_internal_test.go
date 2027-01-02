@@ -246,7 +246,7 @@ func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 		return least
 	}
 	one, two, four := cost(500), cost(1000), cost(2000)
-	costtest.AssertMarginalGrowth(t, [3]int{500, 1000, 2000}, [3]uint64{one, two, four}, "flattened entry allocations")
+	costtest.AssertLinearScaling(t, [3]int{500, 1000, 2000}, [3]uint64{one, two, four}, "flattened entry allocations")
 }
 
 // TestKindOfValue_NamesEachValuesKind pins each kind of value to the JSON kind an
