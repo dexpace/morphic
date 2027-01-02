@@ -211,7 +211,7 @@ func unresolvedDiag(serviceContext service.Ctx, pointer jsontext.Pointer, key, n
 // reference, whose hop is hop, and reaches no mechanism: an error where the hop
 // names nothing, as for a $ref. It is a warning where the hop lands, as what it
 // lands on draws an error of its own, and where no document was read for a key a
-// component could be named by, which is then a name no entry declares.
+// component could be named by, as for a name no entry declares.
 func referenceSeverity(key string, hop reftable.Hop) ir.Severity {
 	unread := hop.Reason == reftable.ExternalOff || hop.Reason == reftable.Unreadable
 	if hop.Status == reftable.Resolved || unread && specrules.ValidFormat(specrules.ComponentName, key) {

@@ -26,7 +26,7 @@ compiler holds no mechanism for. Where nothing declares the name, the compiler r
 which fails no run by default ([what fails a run](../../architecture.md#4-diagnostics--provenance)),
 so a target meets such a scheme in ordinary runs, the golden spec's among them. Where a declaration
 names no mechanism, or a reference reaches nothing, the compiler reports an error, and the scheme
-reaches a target only where a threshold or a triage rule lets the run go on. The emitter reports
+reaches a target only where a threshold or a triage rule lets the run continue. The emitter reports
 nothing of its own: the document's diagnostics already carry it.
 
 - **plan.** The option stays in `plan.Operation.Auth`, in its place. The requirement is the

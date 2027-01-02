@@ -1198,7 +1198,7 @@ components:
 
 // TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss is the
 // reproduction of issue #694: a name matched exactly and reaching no scheme is
-// often a declared one in another case or with a typo, and the warning names it.
+// often a declared one in another case or with a typo, and the finding names it.
 // Resolution stays exact, so the requirement names the unresolved scheme all the
 // same. An entry that reaches no mechanism is no hint, a name with no near miss
 // draws the plain text, and in a 3.2 document the hint comes before the URI

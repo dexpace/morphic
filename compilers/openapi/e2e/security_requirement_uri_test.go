@@ -203,9 +203,9 @@ paths:
 
 // TestCompile_SecurityRequirementFileNameSeverity pins how a 3.2 key a component
 // could be named by is graded by what reading it as a relative URI finds. A
-// document by that name that is read makes it a URI, an error where no scheme is
-// there, as the same key behind "./" is whatever is found. Where none is read, it
-// is a name no entry declares, a warning.
+// document by that name that is read and holds no scheme is an error, as the same
+// key behind "./" is whatever is found. Where none is read, the key is a warning,
+// as a name no entry declares is.
 func TestCompile_SecurityRequirementFileNameSeverity(t *testing.T) {
 	t.Parallel()
 	const at = " openapi/unresolved-security-scheme /paths/~1a/get/security/0"
