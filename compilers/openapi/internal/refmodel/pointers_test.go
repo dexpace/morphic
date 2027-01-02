@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
-	"github.com/speakeasy-api/openapi/references"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -45,13 +44,11 @@ func TestInternalPointer(t *testing.T) {
 	}
 }
 
-// TestInternalPointer_AgreesWithTheResolverOnWhatItIsHanded pins that the
-// fragment is read the way the resolver reads the spelling it is handed
-// (refuri.EscapePlusForResolver), which is what makes a reference this compiler calls
-// unresolved one the resolver also failed to resolve. A $ref is a URI, so `%2D`
-// in the fragment is a hyphen and '+' is a plus; comparing the raw text against
-// declared names failed every spec-correct escape (GitHub #40).
-func TestInternalPointer_AgreesWithTheResolverOnWhatItIsHanded(t *testing.T) {
+// TestInternalPointer_ReadsTheFragmentPercentDecoded pins that the fragment is
+// read as refuri.Pointer reads one: a $ref is a URI, so `%2D` in the fragment
+// is a hyphen and '+' is a plus; comparing the raw text against declared names
+// failed every spec-correct escape (GitHub #40).
+func TestInternalPointer_ReadsTheFragmentPercentDecoded(t *testing.T) {
 	t.Parallel()
 	sc := refmodel.Scope{SelfPath: "m.yaml"}
 	tests := []struct {
@@ -75,7 +72,7 @@ func TestInternalPointer_AgreesWithTheResolverOnWhatItIsHanded(t *testing.T) {
 		{name: "second hash ends the pointer", ref: "#/a#b", want: "/a", internal: true},
 		{name: "self-document part still internal", ref: "m.yaml#/components/schemas/A%2DB", want: "/components/schemas/A-B", internal: true},
 		// The document half is read as the file it names, decoded, as the load
-		// phase hands it to the resolver (docpath.Locate, refuri.EscapePlusForResolver).
+		// phase locates it (docpath.Locate).
 		{name: "document half is decoded", ref: "m%2Eyaml#/components/schemas/A", want: "/components/schemas/A", internal: true},
 		{name: "a plus in the document half is no escape", ref: "m+x.yaml#/components/schemas/A", internal: false},
 		// No document key can spell a byte that is not UTF-8, so the fragment can
@@ -89,8 +86,7 @@ func TestInternalPointer_AgreesWithTheResolverOnWhatItIsHanded(t *testing.T) {
 			assert.Equal(t, tc.internal, internal)
 			assert.Equal(t, tc.want, got)
 			if internal {
-				assert.Equal(t, jsontext.Pointer(references.Reference(refuri.EscapePlusForResolver(tc.ref)).GetJSONPointer()), got,
-					"the resolver's reading of the spelling it is handed")
+				assert.Equal(t, refuri.Pointer(tc.ref), got)
 			}
 		})
 	}

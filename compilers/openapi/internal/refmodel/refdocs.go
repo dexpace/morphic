@@ -60,9 +60,6 @@ func writtenAs(model any) *yaml.Node {
 // docText returns the text the mapping node writes under key, and false where
 // it writes none: no such key, or a value that is null, empty or no scalar.
 func docText(node *yaml.Node, key string) (string, bool) {
-	child := yamltree.Deref(yamltree.Child(node, key))
-	if child == nil || child.Kind != yaml.ScalarNode || child.Value == "" || child.ShortTag() == "!!null" {
-		return "", false
-	}
-	return child.Value, true
+	text, ok := yamltree.ScalarText(yamltree.Child(node, key))
+	return text, ok && text != ""
 }

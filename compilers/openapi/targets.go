@@ -137,7 +137,7 @@ func (s *sourceLandings) targetsFor(key string, entry ir.UnmodeledEntry) map[jso
 func (s *sourceLandings) matchString(raw []byte, base jsontext.Pointer) map[jsontext.Pointer]ir.TypeID {
 	exact := s.exact[base]
 	var parent []schema.TypeTarget
-	if isRefKeyword(base.LastToken()) {
+	if slices.Contains(refKeywords[:], base.LastToken()) {
 		parent = s.exact[base.Parent()]
 	}
 	collapsed := s.allOfPointers(base)
@@ -261,33 +261,13 @@ func (s *sourceLandings) matchCollapsedDiscriminator(obj map[string]any, base js
 // allOfPointers returns the sorted subslice of s.pointers starting with
 // base+"/allOf/".
 func (s *sourceLandings) allOfPointers(base jsontext.Pointer) []jsontext.Pointer {
-	lo, _ := slices.BinarySearchFunc(s.pointers, base, compareAllOfPrefix)
+	prefix := base + "/allOf/"
+	lo, _ := slices.BinarySearch(s.pointers, prefix)
 	hi := lo
-	for hi < len(s.pointers) && hasAllOfPrefix(s.pointers[hi], base) {
+	for hi < len(s.pointers) && strings.HasPrefix(string(s.pointers[hi]), string(prefix)) {
 		hi++
 	}
 	return s.pointers[lo:hi]
-}
-
-// compareAllOfPrefix compares ptr against base+"/allOf/" without allocating.
-func compareAllOfPrefix(ptr, base jsontext.Pointer) int {
-	if len(ptr) >= len(base) {
-		if order := strings.Compare(string(ptr[:len(base)]), string(base)); order != 0 {
-			return order
-		}
-		return strings.Compare(string(ptr[len(base):]), "/allOf/")
-	}
-	if order := strings.Compare(string(ptr), string(base[:len(ptr)])); order != 0 {
-		return order
-	}
-	return -1
-}
-
-// hasAllOfPrefix reports whether ptr starts with base+"/allOf/".
-func hasAllOfPrefix(ptr, base jsontext.Pointer) bool {
-	return len(ptr) >= len(base)+len("/allOf/") &&
-		strings.HasPrefix(string(ptr), string(base)) &&
-		strings.HasPrefix(string(ptr[len(base):]), "/allOf/")
 }
 
 // landingMatchesObject reports whether obj contains the JSON string member
@@ -346,11 +326,6 @@ func matchingRefID(list []schema.TypeTarget, text string) (ir.TypeID, bool) {
 	return "", false
 }
 
-// isRefKeyword reports whether token is a schema reference keyword.
-func isRefKeyword(token string) bool {
-	return token == "$ref" || token == "$dynamicRef" || token == "$recursiveRef"
-}
-
 // entryKeyword returns the trailing keyword segment of an Unmodeled key (such
 // as "not" from "openapi:not" or "openapi:schema/not").
 func entryKeyword(key string) string {
@@ -400,14 +375,6 @@ func isAllOfPath(rel string) bool {
 	}
 }
 
-// pointerBeneath reports whether ptr sits strictly beneath base.
-func pointerBeneath(ptr, base jsontext.Pointer) bool {
-	if base == "" {
-		return ptr != ""
-	}
-	return len(ptr) > len(base) && ptr[len(base)] == '/' && strings.HasPrefix(string(ptr), string(base))
-}
-
 // seedDiscardedLandings adds to discarded the TypeID of every landing at or
 // beneath a dropped provenance (an unpreservable construct or a discarded
 // Unmodeled container). Landings still reached elsewhere remain live during
@@ -429,7 +396,7 @@ func seedDiscardedLandings(discarded map[ir.TypeID]bool, landings map[schema.Typ
 // siteDropped reports whether site lies at or beneath any provenance in dropped.
 func siteDropped(site schema.TypeTargetSite, dropped []ir.Provenance) bool {
 	for _, prov := range dropped {
-		if site.Source == prov.Source && (site.Pointer == prov.Pointer || pointerBeneath(site.Pointer, prov.Pointer)) {
+		if site.Source == prov.Source && prov.Pointer.Contains(site.Pointer) {
 			return true
 		}
 	}

@@ -118,7 +118,7 @@ func TestPruneUnreferencedTypes_RemovesOnlySeededUnreachableAnonymousNodes(t *te
 
 // TestPruneUnreferencedTypes_FastPathsAndStoppedWalks pins the early returns
 // when no discarded seeds exist, when no seed is an anonymous type, when every
-// seeded type is reachable, and when either walk truncates or stops on
+// seeded type is reachable, and when the walk truncates or stops on
 // cancellation.
 func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 	t.Parallel()
@@ -153,27 +153,10 @@ func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 		assert.Empty(t, diags)
 	})
 
-	t.Run("truncated outer walk removes nothing", func(t *testing.T) {
+	t.Run("truncated walk removes nothing", func(t *testing.T) {
 		t.Parallel()
 		doc := &ir.Document{Types: ir.TypeRegistry{anonID: anonModel(anonID)}}
 		stub := func(context.Context, any, string, ...ir.Visitor) (bool, error) { return true, nil }
-		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, seed, stub)
-		assert.Same(t, doc, got)
-		assert.Empty(t, diags)
-		assert.Contains(t, got.Types, anonID)
-	})
-
-	t.Run("truncated types walk removes nothing", func(t *testing.T) {
-		t.Parallel()
-		doc := &ir.Document{Types: ir.TypeRegistry{anonID: anonModel(anonID)}}
-		calls := 0
-		stub := func(ctx context.Context, root any, path string, visitors ...ir.Visitor) (bool, error) {
-			calls++
-			if calls == 2 {
-				return true, nil
-			}
-			return ir.WalkDocumentContext(ctx, root, path, visitors...)
-		}
 		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, seed, stub)
 		assert.Same(t, doc, got)
 		assert.Empty(t, diags)

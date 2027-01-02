@@ -6,7 +6,6 @@ package reftable
 import (
 	"context"
 	"encoding/json/jsontext"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +36,7 @@ func NamedPointerBytes(ctx context.Context, treeRoot *yaml.Node, maxSteps int) (
 		return 0, true
 	}
 	counter.components, counter.schemes = counter.declared("schemas"), counter.declared("securitySchemes")
-	version, _ := scalarText(counter.view.ChildByToken(counter.root, "openapi"))
+	version, _ := yamltree.ScalarText(counter.view.ChildByToken(counter.root, "openapi"))
 	counter.keysByURI = specrules.Table().SecurityRules(version).NamesByURI()
 	total := counter.shapeOf(ctx, namedKey{node: counter.root, atState: sDocument}).pointers
 	landed := map[namedLanding]bool{}
@@ -49,7 +48,7 @@ func NamedPointerBytes(ctx context.Context, treeRoot *yaml.Node, maxSteps int) (
 		}
 		landed[at] = true
 		got := counter.shapeOf(ctx, namedKey{node: target, atState: at.atState})
-		total = sat(total, sat(got.pointers, satMul(got.nodes, pointerBytes(pointer))))
+		total = budget.SaturatingSum(total, budget.SaturatingSum(got.pointers, budget.SaturatingProduct(got.nodes, pointerBytes(pointer))))
 	}
 	return total, counter.complete && !counter.view.Exhausted()
 }
@@ -58,7 +57,7 @@ func NamedPointerBytes(ctx context.Context, treeRoot *yaml.Node, maxSteps int) (
 func pointerBytes(pointer jsontext.Pointer) int {
 	count := 0
 	for token := range pointer.Tokens() {
-		count = sat(count, len(token)+1)
+		count = budget.SaturatingSum(count, len(token)+1)
 	}
 	return count
 }
@@ -186,14 +185,14 @@ func (w *namedCounter) measured(at namedKey) namedShape {
 		got := w.memo[namedKey{node: child, atState: childState}]
 		if childState == sRaw && at.atState != sRaw {
 			// A raw value's root, which a compile names alone.
-			got.nodes = sat(got.nodes, 1)
+			got.nodes = budget.SaturatingSum(got.nodes, 1)
 		}
 		if member {
 			// The member's key, a node at its value's pointer.
-			got.nodes = sat(got.nodes, 1)
+			got.nodes = budget.SaturatingSum(got.nodes, 1)
 		}
-		out.nodes = sat(out.nodes, got.nodes)
-		out.pointers = sat(out.pointers, sat(got.pointers, satMul(got.nodes, edge)))
+		out.nodes = budget.SaturatingSum(out.nodes, got.nodes)
+		out.pointers = budget.SaturatingSum(out.pointers, budget.SaturatingSum(got.pointers, budget.SaturatingProduct(got.nodes, edge)))
 	})
 	return out
 }
@@ -208,8 +207,8 @@ func rawNamed(node *yaml.Node) namedShape {
 		return out
 	}
 	for _, key := range yamltree.RepeatedKeys(node) {
-		out.nodes = sat(out.nodes, 1)
-		out.pointers = sat(out.pointers, len(key)+1)
+		out.nodes = budget.SaturatingSum(out.nodes, 1)
+		out.pointers = budget.SaturatingSum(out.pointers, len(key)+1)
 	}
 	return out
 }
@@ -253,13 +252,13 @@ func (w *namedCounter) noteRefs(key namedKey) {
 	if key.atState != sSchema && !object {
 		return
 	}
-	if ref, ok := scalarText(w.view.ChildByToken(key.node, "$ref")); ok {
+	if ref, ok := yamltree.ScalarText(w.view.ChildByToken(key.node, "$ref")); ok {
 		w.refs = append(w.refs, namedRef{ref: ref, atState: key.atState})
 	}
 	if key.atState != sSchema {
 		return
 	}
-	if ref, ok := scalarText(w.view.ChildByToken(key.node, "$dynamicRef")); ok {
+	if ref, ok := yamltree.ScalarText(w.view.ChildByToken(key.node, "$dynamicRef")); ok {
 		w.refs = append(w.refs, namedRef{ref: ref, atState: sSchema})
 	}
 	if w.view.ChildByToken(key.node, "$id") != nil {
@@ -313,36 +312,10 @@ func (w *namedCounter) passesReference(path []*yaml.Node, pointer jsontext.Point
 	curState, i := sDocument, 0
 	for token := range pointer.Tokens() {
 		_, object := refKinds[curState]
-		if _, refs := scalarText(w.view.ChildByToken(path[i], "$ref")); object && refs {
+		if _, refs := yamltree.ScalarText(w.view.ChildByToken(path[i], "$ref")); object && refs {
 			return true
 		}
 		curState, i = step(curState, token), i+1
 	}
 	return false
-}
-
-// scalarText is the text of node, its alias followed, when it is a scalar that
-// is no null.
-func scalarText(node *yaml.Node) (string, bool) {
-	node = yamltree.Deref(node)
-	if node == nil || node.Kind != yaml.ScalarNode || node.ShortTag() == "!!null" {
-		return "", false
-	}
-	return node.Value, true
-}
-
-// sat is a+b for counts that are not negative, held at math.MaxInt.
-func sat(a, b int) int {
-	if a > math.MaxInt-b {
-		return math.MaxInt
-	}
-	return a + b
-}
-
-// satMul is a*b for counts that are not negative, held at math.MaxInt.
-func satMul(a, b int) int {
-	if a != 0 && b > math.MaxInt/a {
-		return math.MaxInt
-	}
-	return a * b
 }

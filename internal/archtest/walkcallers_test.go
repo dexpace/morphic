@@ -100,6 +100,9 @@ var boundedWalkCallers = map[string]walkCaller{
 	"compilers/openapi.pruneUnreferencedTypes": {
 		truncationHandling: "a stopped walk removes no type, so no live anonymous type is dropped",
 	},
+	"compilers/openapi.anonymousEdges": {
+		truncationHandling: "ir.TypeEdges stops only inside a value, and no value this compiler lowers refers to a type",
+	},
 	"compilers/openapi/internal/schema.nodePairs": {
 		truncationHandling: "a stopped walk leaves the IDs past it in the encodings compared, so two nodes naming others there read apart and none shows alike falsely",
 	},

@@ -76,22 +76,23 @@ func (t reachedTarget) inSource() bool { return t.at.Doc == reftable.Source }
 
 // judgeReached judges, before anything is built for it, every object a
 // reference reaches that the source's own check did not read as that kind:
-// each object landing of table and each schema landing, raw YAML of the source
+// each object landing of sites' table and each schema landing, raw YAML of the source
 // or a node of another document (GitHub #545, #759, #872, #1928). Each finding
 // is reported once, where it is placed (see locatorFor), and none the source's
-// own check made. It returns the findings and what it judged, the acceptances
-// of the source's check counted, for maskInvalidNodes to read the tree by. A cancel
+// own check, source, made. It returns the findings and what it judged, the
+// acceptances of source counted, for maskInvalidNodes to read the tree by. A cancel
 // before or during the checks returns the context's error, judging nothing.
-func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, opts Options,
-	self sourceDocument, others ExternalDocuments, dialects dialect.Table,
+func judgeReached(ctx context.Context, sites places, doc *soa.OpenAPI, opts Options,
+	tree provenance.NodeLocator, source judgment, dialects dialect.Table,
 ) ([]ir.Diagnostic, judgment, error) {
 	// The checks copy the source's judgments, and a target costs a walk to its
 	// node, so a cancel builds none of them.
 	if err := ctx.Err(); err != nil {
 		return nil, judgment{}, err
 	}
-	checks := newReached(doc, opts, self.tree, self.judged)
-	checks.others, checks.dialects = others, dialects
+	checks := newReached(doc, opts, tree, source)
+	checks.others, checks.dialects = sites.others, dialects
+	table := sites.table
 	view := yamltree.New()
 	written := func(documentPointer reftable.DocumentPointer) *yaml.Node {
 		return writtenIn(view, table, documentPointer)

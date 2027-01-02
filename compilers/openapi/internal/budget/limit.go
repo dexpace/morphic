@@ -54,7 +54,7 @@ func (l Limit) Cap() int {
 
 // ExceedThreshold returns the least count l does not admit, which is as far as a count
 // need go to tell that it crosses l, or math.MaxInt where no int is past l.
-func (l Limit) ExceedThreshold() int { return sum(l.Cap(), 1) }
+func (l Limit) ExceedThreshold() int { return SaturatingSum(l.Cap(), 1) }
 
 // Add returns the Limit on two counts taken together, one within l and one
 // within limit: their sum, held at math.MaxInt, or unbounded where either is.
@@ -62,14 +62,23 @@ func (l Limit) Add(limit Limit) Limit {
 	if !l.bounded || !limit.bounded {
 		return Unbounded()
 	}
-	return AtMost(sum(l.most, limit.most))
+	return AtMost(SaturatingSum(l.most, limit.most))
 }
 
-// sum returns a+b for counts a and b, neither negative, held at math.MaxInt
-// rather than wrapping.
-func sum(a, b int) int {
+// SaturatingSum returns a+b for counts a and b, neither negative, held at
+// math.MaxInt rather than wrapping.
+func SaturatingSum(a, b int) int {
 	if b > math.MaxInt-a {
 		return math.MaxInt
 	}
 	return a + b
+}
+
+// SaturatingProduct returns a*b for counts a and b, neither negative, held at
+// math.MaxInt rather than wrapping.
+func SaturatingProduct(a, b int) int {
+	if a != 0 && b > math.MaxInt/a {
+		return math.MaxInt
+	}
+	return a * b
 }

@@ -74,14 +74,7 @@ func (doc *loadedDocument) stateAt(pointer jsontext.Pointer) grammarState {
 // the mapping, a `<<` merging one in included, and whether it carries a string
 // one: a null $ref is none, as the parser reads it.
 func (doc *loadedDocument) refOf(node *yaml.Node) (string, bool) {
-	if node = yamltree.Deref(node); node == nil || node.Kind != yaml.MappingNode {
-		return "", false
-	}
-	refNode := yamltree.Deref(doc.view.ChildByToken(node, "$ref"))
-	if refNode == nil || refNode.Kind != yaml.ScalarNode || refNode.Tag == "!!null" {
-		return "", false
-	}
-	return refNode.Value, true
+	return yamltree.ScalarText(doc.view.ChildByToken(yamltree.Deref(node), "$ref"))
 }
 
 // writesRef reports whether node, read at a reference object's state, writes a

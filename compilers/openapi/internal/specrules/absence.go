@@ -20,7 +20,7 @@ import (
 // `pattern`, which matches every string. An applicator never is, nor `format`,
 // an annotation whose value is collected.
 func (r SchemaRules) IsNoOpKeywordValue(name string, value *yaml.Node) bool {
-	if slot, _ := r.Slot(name); slot == SlotUnknown || WritesNull(value) {
+	if slot, _ := r.Slot(name); slot == SlotUnknown || yamltree.IsNull(value) {
 		return false
 	}
 	node := yamltree.Deref(value)
@@ -69,7 +69,7 @@ func (r SchemaRules) FormOf(name string, value *yaml.Node) ValueForm {
 	switch {
 	case r.IsNoOpKeywordValue(name, value):
 		return ValueEquatesToAbsence
-	case WritesNull(value):
+	case yamltree.IsNull(value):
 		return ValueNull
 	default:
 		return ValueStated
@@ -90,12 +90,6 @@ func ValueIsRead(name string, defined bool, form ValueForm) bool {
 	default: // ValueStated
 		return true
 	}
-}
-
-// WritesNull reports whether value, its alias followed, is a null.
-func WritesNull(value *yaml.Node) bool {
-	value = yamltree.Deref(value)
-	return value != nil && value.Kind == yaml.ScalarNode && value.ShortTag() == "!!null"
 }
 
 // writesFalse reports whether node is the boolean false.

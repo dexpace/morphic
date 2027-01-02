@@ -31,13 +31,3 @@ func walk[T any](ctx context.Context, start *T) iter.Seq[soa.WalkItem] {
 		}
 	}
 }
-
-// stopped returns ctx's error once ctx is done, and err otherwise: what a step
-// that failed while its context was done reports, since the parser quotes a
-// read that failed in an error of its own, and its context is what stopped it.
-func stopped(ctx context.Context, err error) error {
-	if cerr := ctx.Err(); cerr != nil {
-		return cerr
-	}
-	return err
-}

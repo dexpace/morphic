@@ -444,18 +444,11 @@ type settlement struct {
 // planBuilder constructs the pure ResolutionPlan from a decided settlement
 // (Phase 2 of Resolve).
 type planBuilder struct {
-	entries          map[jsontext.Pointer]KeptAllOfEntry
-	bySite           map[jsontext.Pointer][]int
-	whole            map[jsontext.Pointer]bool
-	collided         map[jsontext.Pointer]bool
-	collidedWithKept map[jsontext.Pointer]bool
-	apartBy          map[jsontext.Pointer][]int
-	pending          map[pendingKeeping][]string
-	written          map[jsontext.Pointer]bool
-	plan             ResolutionPlan
-	pendingKeeps     []PendingUnmodeled
-	order            []jsontext.Pointer
-	settled          []pendingKeepSettlement
+	*settlement
+	apartBy map[jsontext.Pointer][]int
+	pending map[pendingKeeping][]string
+	written map[jsontext.Pointer]bool
+	plan    ResolutionPlan
 }
 
 // pendingKeepSettlement is what one pending keep settled as: its placement,
@@ -907,16 +900,9 @@ func (keepSettlement *settlement) place(part *conjunctPart, where placement) {
 // at position.
 func buildSettlementPlan(keepSettlement *settlement, position ir.Provenance) ResolutionPlan {
 	builder := &planBuilder{
-		entries:          keepSettlement.entries,
-		bySite:           keepSettlement.bySite,
-		whole:            keepSettlement.whole,
-		collided:         keepSettlement.collided,
-		collidedWithKept: keepSettlement.collidedWithKept,
-		pendingKeeps:     keepSettlement.pendingKeeps,
-		order:            keepSettlement.order,
-		settled:          keepSettlement.settled,
-		written:          map[jsontext.Pointer]bool{},
-		plan:             ResolutionPlan{Position: position},
+		settlement: keepSettlement,
+		written:    map[jsontext.Pointer]bool{},
+		plan:       ResolutionPlan{Position: position},
 	}
 	builder.index()
 	for i := range builder.pendingKeeps {

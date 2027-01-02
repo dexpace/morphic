@@ -376,6 +376,17 @@ func IsMergeKey(raw *yaml.Node) bool {
 	return raw != nil && raw.Kind == yaml.ScalarNode && raw.Tag == "!!merge" && raw.Value == "<<"
 }
 
+// WritesMergeKey reports whether the mapping node writes a `<<` merge key
+// itself (IsMergeKey).
+func WritesMergeKey(node *yaml.Node) bool {
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if IsMergeKey(node.Content[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 // KeyOf returns the key the parser gives the mapping pair whose raw key node is
 // raw, and whether the pair is one of the mapping's own: a `<<` merge key names
 // none, and nor does a key that is no scalar once its alias is followed, which

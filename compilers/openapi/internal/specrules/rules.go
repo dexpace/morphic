@@ -52,23 +52,13 @@ func (f frame) test(terms []Term) tri {
 	return answer
 }
 
-// text reads a sibling as a scalar. The field "$key" is the key the parent
-// holds the object under.
+// text reads a sibling as a scalar, a null as unwritten, which the field's own
+// check reports. The field "$key" is the key the parent holds the object under.
 func (f frame) text(name string) (string, bool) {
 	if name == "$key" {
 		return f.at.held, f.at.held != ""
 	}
-	return textOf(f.byKey[name])
-}
-
-// textOf reads a node as a scalar. A null writes no text: a rule reading a
-// sibling reads it as unwritten, and the field's own check reports it.
-func textOf(node *yaml.Node) (string, bool) {
-	dereferenced := yamltree.Deref(node)
-	if dereferenced == nil || dereferenced.Kind != yaml.ScalarNode || isNull(dereferenced) {
-		return "", false
-	}
-	return dereferenced.Value, true
+	return yamltree.ScalarText(f.byKey[name])
 }
 
 // rules applies the object's rules that hold at the declared minor, bar those
@@ -233,7 +223,7 @@ func (r ruler) entryCount(fieldName string) (int, bool) {
 func written(pairs []yamltree.Pair, counted func(yamltree.Pair) bool) int {
 	total := 0
 	for _, pair := range pairs {
-		if counted(pair) && !isNull(yamltree.Deref(pair.Val)) {
+		if counted(pair) && !yamltree.IsNull(pair.Val) {
 			total++
 		}
 	}
@@ -309,9 +299,9 @@ func (r ruler) unique(rule Rule) {
 		return
 	}
 	at := func(index int) jsontext.Pointer { return r.w.path.Child(rule.Field, strconv.Itoa(index)) }
-	text, what := textOf, strconv.Quote
+	text, what := yamltree.ScalarText, strconv.Quote
 	if rule.Key != "" {
-		text = func(node *yaml.Node) (string, bool) { return textOf(r.keysOf(node)[rule.Key]) }
+		text = func(node *yaml.Node) (string, bool) { return yamltree.ScalarText(r.keysOf(node)[rule.Key]) }
 		at = func(index int) jsontext.Pointer { return r.w.path.Child(rule.Field, strconv.Itoa(index), rule.Key) }
 		what = func(itemText string) string { return "the " + rule.Key + " " + strconv.Quote(itemText) }
 	}
@@ -369,7 +359,7 @@ func reservedNames(evaluator ruler, rule Rule) {
 	if node == nil || evaluator.f.test(rule.When) != answerYes {
 		return
 	}
-	if name, ok := textOf(node); ok {
+	if name, ok := yamltree.ScalarText(node); ok {
 		if matched, is := reservedName(name, rule.Names); is {
 			place := newKeyPlacer(evaluator.w, evaluator.f.at.node).place(rule.Field)
 			evaluator.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+

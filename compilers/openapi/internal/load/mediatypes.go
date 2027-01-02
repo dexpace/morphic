@@ -166,7 +166,8 @@ func writtenRef(node *yaml.Node) (*yaml.Node, bool) {
 // $ref, so the entry is left unmodelled rather than reported twice.
 func unreadableRef(node *yaml.Node) bool {
 	ref, writes := writtenRef(node)
-	return writes && (ref == nil || ref.Kind != yaml.ScalarNode || ref.ShortTag() == "!!null")
+	_, scalar := yamltree.ScalarText(ref)
+	return writes && !scalar
 }
 
 // followedByDeclared yields items, then each declared entry's walk, located at

@@ -211,6 +211,20 @@ func TestKeyOf_AnAliasOfAScalarKeyStillNamesIt(t *testing.T) {
 	assert.Equal(t, []string{"x", "name"}, names)
 }
 
+// TestWritesMergeKey_ReadsOnlyAMappingsOwnKeys pins that a mapping writes a
+// merge key only where one of its own keys is one: a quoted `<<` is none, nor
+// is one written in a mapping it holds.
+func TestWritesMergeKey_ReadsOnlyAMappingsOwnKeys(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"a: &a {x: 1}\nb: {y: 2, <<: *a}\n": false,
+		"a: 1\n<<: {x: 1}\n":                true,
+		"a: 1\n\"<<\": {x: 1}\n":            false,
+	} {
+		assert.Equal(t, want, yamltree.WritesMergeKey(readMapping(t, text)), text)
+	}
+}
+
 // TestMergeSources_NamesTheMappingsAMergeKeyNames holds the exported reader of
 // a `<<` value to the mappings it merges: a list of them, in order, aliases
 // followed.

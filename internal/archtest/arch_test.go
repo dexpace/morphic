@@ -145,11 +145,9 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
-	// The one reading of a $ref fragment, and the spelling the resolver is handed
-	// for it (GitHub #911). It reaches the library's reference type for the
-	// resolver's own reading and nothing of the compiler, so the scans, the loader
-	// and the lowering can all reach it.
-	"compilers/openapi/internal/refuri": {"github.com/speakeasy-api/openapi/references"},
+	// The one reading of a $ref fragment (GitHub #911). It imports only the
+	// stdlib, so the scans, the loader and the lowering can all reach it.
+	"compilers/openapi/internal/refuri": {},
 	// The one reading of the raw source: mappings read the way the parser reads
 	// them, through aliases and `<<` merge keys, and the one bounded walk of a
 	// tree. The merge-key predicate is its own, written out and held to the

@@ -58,7 +58,7 @@ func (g *grafter) ownSlot(ctx context.Context, holder *yaml.Node, slot int) (*ya
 // refuses (refusedMerge) stays beside the copies. A node that is no mapping,
 // or one merging nothing, is left as it is.
 func (g *grafter) flatten(ctx context.Context, node *yaml.Node) error {
-	if node.Kind != yaml.MappingNode || !mergesAny(node) {
+	if node.Kind != yaml.MappingNode || !yamltree.WritesMergeKey(node) {
 		return nil
 	}
 	view := yamltree.New()
@@ -126,16 +126,6 @@ func refusedMerge(val *yaml.Node) bool {
 					return true
 				}
 			}
-		}
-	}
-	return false
-}
-
-// mergesAny reports whether the mapping node writes a `<<` merge key.
-func mergesAny(node *yaml.Node) bool {
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		if yamltree.IsMergeKey(node.Content[i]) {
-			return true
 		}
 	}
 	return false

@@ -163,16 +163,10 @@ func TestMeasure_ShapesATreeAsTheIndexWalksIt(t *testing.T) {
 	}
 }
 
-// TestShape_SaturatesItsCounts pins the arithmetic a shape's counts take, which
-// an alias bomb carries past any int: a sum or product past math.MaxInt holds
-// there, and one within it is exact.
+// TestShape_SaturatesItsCounts pins that a shape's counts, which an alias bomb
+// carries past any int, hold at math.MaxInt (budget.SaturatingSum).
 func TestShape_SaturatesItsCounts(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, math.MaxInt, sum(math.MaxInt-1, 2))
-	assert.Equal(t, math.MaxInt, product(math.MaxInt/2, 3))
-	assert.Equal(t, 7, sum(3, 4))
-	assert.Equal(t, 12, product(3, 4))
-	assert.Zero(t, product(0, math.MaxInt))
 	huge := shape{nodes: math.MaxInt, pointers: math.MaxInt}
 	assert.Equal(t, shape{nesting: 1, nodes: math.MaxInt, pointers: math.MaxInt}, shape{nesting: 1, nodes: 1}.holding(huge, 5))
 }

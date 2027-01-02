@@ -53,12 +53,8 @@ type judgment struct {
 // "openapi", or "" when it writes none as a scalar. It reads the tree as the
 // document writes it rather than the model.
 func declaredVersion(root *yaml.Node) string {
-	for _, pair := range yamltree.Pairs(yamltree.DocumentRoot(root)) {
-		if node := yamltree.Deref(pair.Val); pair.Key == "openapi" && node != nil && node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
-			return node.Value
-		}
-	}
-	return ""
+	version, _ := yamltree.ScalarText(yamltree.Child(root, "openapi"))
+	return version
 }
 
 // declaredDialect returns the jsonSchemaDialect the OpenAPI document root
@@ -68,12 +64,8 @@ func declaredDialect(root *yaml.Node) string {
 	if declaredVersion(root) == "" {
 		return ""
 	}
-	for _, pair := range yamltree.Pairs(yamltree.DocumentRoot(root)) {
-		if node := yamltree.Deref(pair.Val); pair.Key == "jsonSchemaDialect" && node != nil && node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
-			return node.Value
-		}
-	}
-	return ""
+	uri, _ := yamltree.ScalarText(yamltree.Child(root, "jsonSchemaDialect"))
+	return uri
 }
 
 // judgeSource holds the source to the table of the version it declares. root is

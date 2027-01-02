@@ -4,6 +4,7 @@
 package load
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -359,7 +360,7 @@ func (e external) prepare(ctx context.Context, id, key string, data []byte) erro
 	case errors.As(err, &past):
 		return refused(id, "it "+pastNodesReason(past))
 	case err != nil:
-		return stopped(ctx, &reftable.ParseError{Err: err})
+		return cmp.Or[error](ctx.Err(), &reftable.ParseError{Err: err})
 	case reftable.IsEmpty(doc.Root):
 		return reftable.ErrEmptyDocument
 	}

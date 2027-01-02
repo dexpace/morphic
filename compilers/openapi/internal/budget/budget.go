@@ -25,7 +25,7 @@ func (b *Counter) Spend(n int) bool {
 		b.cut = true
 		return false
 	}
-	b.spent = sum(b.spent, n)
+	b.spent = SaturatingSum(b.spent, n)
 	return !b.Exhausted()
 }
 

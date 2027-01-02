@@ -5,6 +5,7 @@ package sourceparse
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -103,7 +104,7 @@ func Read(ctx context.Context, data []byte, maxNodes budget.Limit) (ParsedDocume
 	case err == nil:
 		return ParsedDocument{Root: root, Nodes: nodes}, nil
 	case !errors.Is(err, errNotJSON):
-		return ParsedDocument{}, stopped(ctx, err)
+		return ParsedDocument{}, cmp.Or(ctx.Err(), err)
 	default:
 		return readYAML(ctx, data, maxNodes)
 	}
@@ -118,7 +119,7 @@ func readYAML(ctx context.Context, data []byte, maxNodes budget.Limit) (ParsedDo
 	dec := yaml.NewDecoder(contextReader{ctx: ctx, r: bytes.NewReader(text)})
 	root, err := firstWithContent(dec)
 	if err != nil {
-		return ParsedDocument{}, stopped(ctx, err)
+		return ParsedDocument{}, cmp.Or(ctx.Err(), err)
 	}
 	rest := readTail(dec)
 	// A tail cut short reads as one that did not parse, which it is not.

@@ -36,14 +36,7 @@ func newDynamicRefs() *dynamicRefs {
 // dynamicRefValue is the $dynamicRef the schema node writes, read through view
 // as refOf reads a $ref, and whether it writes a string one.
 func dynamicRefValue(view *yamltree.View, node *yaml.Node) (string, bool) {
-	if node = yamltree.Deref(node); node == nil || node.Kind != yaml.MappingNode {
-		return "", false
-	}
-	dynamicRefNode := yamltree.Deref(view.ChildByToken(node, "$dynamicRef"))
-	if dynamicRefNode == nil || dynamicRefNode.Kind != yaml.ScalarNode || dynamicRefNode.Tag == "!!null" {
-		return "", false
-	}
-	return dynamicRefNode.Value, true
+	return yamltree.ScalarText(view.ChildByToken(yamltree.Deref(node), "$dynamicRef"))
 }
 
 // namesDynamic reports whether the $dynamicRef value, written at

@@ -39,5 +39,5 @@ func UnmaskOriginal(node *yaml.Node) *yaml.Node {
 // (docs/compilers/openapi.md#references).
 func IsNullOrCollection(node *yaml.Node) bool {
 	node = Deref(node)
-	return node != nil && (node.Kind != yaml.ScalarNode || node.ShortTag() == "!!null")
+	return node != nil && (node.Kind != yaml.ScalarNode || IsNull(node))
 }

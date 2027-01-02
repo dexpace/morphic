@@ -9,6 +9,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
@@ -178,8 +179,8 @@ func (x *TreeSummary) walk(ctx context.Context, maxNodes int) {
 // node is opened, for leave to close once its children are measured.
 func (w *walker) visit(ctx context.Context, node *yaml.Node, depth int) yamltree.Step {
 	w.x.recordTag(node)
-	w.x.written = sum(w.x.written, len(node.Value)+1)
-	w.x.text = sum(w.x.text, scalarText(node))
+	w.x.written = budget.SaturatingSum(w.x.written, len(node.Value)+1)
+	w.x.text = budget.SaturatingSum(w.x.text, scalarText(node))
 	tracked := depth <= maxTrackedDepth
 	if node.Kind == yaml.AliasNode {
 		if tracked {

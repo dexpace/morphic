@@ -4,6 +4,7 @@
 package specrules
 
 import (
+	"encoding/json/jsontext"
 	"mime"
 	"net/url"
 	"slices"
@@ -251,22 +252,5 @@ func validExpression(text string) bool {
 		return true
 	}
 	pointer, isBody := strings.CutPrefix(rest, "body#")
-	return isBody && validPointer(pointer)
-}
-
-// validPointer reports whether text is a JSON pointer as RFC 6901 writes it: empty,
-// or "/"-led tokens in which "~" is followed by 0 or 1.
-func validPointer(text string) bool {
-	if text == "" {
-		return true
-	}
-	if !strings.HasPrefix(text, "/") {
-		return false
-	}
-	for i := range len(text) {
-		if text[i] == '~' && (i+1 == len(text) || (text[i+1] != '0' && text[i+1] != '1')) {
-			return false
-		}
-	}
-	return true
+	return isBody && jsontext.Pointer(pointer).IsValid()
 }

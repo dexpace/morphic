@@ -91,6 +91,17 @@ func TestLimit_ReadsItsBound(t *testing.T) {
 
 // TestLimit_PlusHoldsTheSum pins the sum of two limits: exact, held at
 // math.MaxInt rather than wrapping, and unbounded where either is.
+func TestSaturatingArithmetic_HoldsAtTheLargestInt(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 5, budget.SaturatingSum(2, 3))
+	assert.Equal(t, math.MaxInt, budget.SaturatingSum(math.MaxInt-1, 2))
+	assert.Equal(t, math.MaxInt, budget.SaturatingSum(1, math.MaxInt))
+	assert.Equal(t, 12, budget.SaturatingProduct(3, 4))
+	assert.Zero(t, budget.SaturatingProduct(0, math.MaxInt))
+	assert.Equal(t, math.MaxInt, budget.SaturatingProduct(math.MaxInt/2, 3))
+	assert.Equal(t, math.MaxInt, budget.SaturatingProduct(2, math.MaxInt))
+}
+
 func TestLimit_PlusHoldsTheSum(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -249,11 +249,11 @@ func TestJudgeReached_BuildsNothingOnceTheContextIsDone(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
+	source := judgment{checker: specrules.NewChecker()}
 
 	var err error
 	allocs := testing.AllocsPerRun(10, func() {
-		_, _, err = judgeReached(cancelled, places{}, table, doc, Options{}, self, ExternalDocuments{}, dialect.Table{})
+		_, _, err = judgeReached(cancelled, places{table: table}, doc, Options{}, provenance.NodeLocator{}, source, dialect.Table{})
 	})
 
 	require.ErrorIs(t, err, context.Canceled)
@@ -267,9 +267,9 @@ func TestJudgeReached_BuildsNothingOnceTheContextIsDone(t *testing.T) {
 func TestJudgeReached_JudgesNothingWhereACancelCutsItShort(t *testing.T) {
 	t.Parallel()
 	doc, table := boundExtensionLandings(t)
-	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
+	source := judgment{checker: specrules.NewChecker()}
 	judge := func(ctx context.Context) (judgment, error) {
-		_, judged, err := judgeReached(ctx, places{}, table, doc, Options{}, self, ExternalDocuments{}, dialect.Table{})
+		_, judged, err := judgeReached(ctx, places{table: table}, doc, Options{}, provenance.NodeLocator{}, source, dialect.Table{})
 		return judged, err
 	}
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}

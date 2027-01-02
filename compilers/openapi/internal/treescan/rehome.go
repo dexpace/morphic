@@ -4,8 +4,6 @@
 package treescan
 
 import (
-	"slices"
-
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
@@ -13,7 +11,8 @@ import (
 
 // rehome places each node aliases mount at the least of its places: where it
 // is written and where each alias of it is, pointers compared token by token
-// (lessTokens), whichever the source writes first (GitHub #1796); what it
+// (jsonpointer.ComparePointers), so `/A/x` comes before `/A-/x` and `/A/9`
+// before `/A/10`, whichever the source writes first (GitHub #1796); what it
 // holds moves with it. Targets are settled outermost first, each once. A tree
 // whose aliases lead back into what holds them settles nothing: it is refused
 // at the cycle. It returns how many targets it settled.
@@ -32,11 +31,10 @@ func rehome(steps map[*yaml.Node]step) int {
 		return 0
 	}
 	for _, target := range order {
-		best := steps[target]
-		bestTokens := tokensOf(steps, target)
+		best, least := steps[target], pointerOf(steps, target)
 		for _, alias := range mounts[target] {
-			if tokens := tokensOf(steps, alias); lessTokens(tokens, bestTokens) {
-				best, bestTokens = steps[alias], tokens
+			if pointer := pointerOf(steps, alias); jsonpointer.ComparePointers(pointer, least) < 0 {
+				best, least = steps[alias], pointer
 			}
 		}
 		steps[target] = best
@@ -89,28 +87,4 @@ func holdingTargets(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Nod
 		}
 	}
 	return holders
-}
-
-// tokensOf returns the tokens of node's pointer in the tree steps indexes, from
-// the top down.
-func tokensOf(steps map[*yaml.Node]step, node *yaml.Node) []string {
-	var tokens []string
-	for at := node; ; {
-		edge, ok := steps[at]
-		if !ok || edge.holder == nil {
-			break
-		}
-		tokens = append(tokens, edge.token)
-		at = edge.holder
-	}
-	slices.Reverse(tokens)
-	return tokens
-}
-
-// lessTokens reports whether the pointer a spells comes before b's as the
-// source writes them (jsonpointer.ComparePointers): token by token, an array
-// index by its number, and a pointer that is a prefix of another first, so
-// `/A/x` comes before `/A-/x` and `/A/9` before `/A/10`.
-func lessTokens(a, b []string) bool {
-	return jsonpointer.ComparePointers(jsonpointer.Append("", a...), jsonpointer.Append("", b...)) < 0
 }

@@ -143,9 +143,10 @@ type shape struct {
 // to each of its nodes from s's root is edge bytes longer than from its own.
 func (s shape) holding(child shape, edge int) shape {
 	s.nesting = max(s.nesting, child.nesting)
-	s.nodes = sum(s.nodes, child.nodes)
-	s.pointers = sum(s.pointers, sum(product(child.nodes, edge), child.pointers))
-	s.text = sum(s.text, child.text)
+	s.nodes = budget.SaturatingSum(s.nodes, child.nodes)
+	s.pointers = budget.SaturatingSum(s.pointers,
+		budget.SaturatingSum(budget.SaturatingProduct(child.nodes, edge), child.pointers))
+	s.text = budget.SaturatingSum(s.text, child.text)
 	return s
 }
 
@@ -173,22 +174,6 @@ func digits(i int) int {
 		n++
 	}
 	return n
-}
-
-// sum is a+b for counts that are not negative, saturating at math.MaxInt.
-func sum(a, b int) int {
-	if a > math.MaxInt-b {
-		return math.MaxInt
-	}
-	return a + b
-}
-
-// product is a*b for counts that are not negative, saturating at math.MaxInt.
-func product(a, b int) int {
-	if a != 0 && b > math.MaxInt/a {
-		return math.MaxInt
-	}
-	return a * b
 }
 
 // Level is how much node itself adds to the nesting it heads: one for a mapping

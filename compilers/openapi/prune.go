@@ -5,16 +5,16 @@ package openapi
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
 )
 
-var (
-	typeIDType       = reflect.TypeFor[ir.TypeID]()
-	typeRegistryType = reflect.TypeFor[ir.TypeRegistry]()
-)
+// typeIDType is the reflect.Type of ir.TypeID, which a walk tells a reference
+// to a type by.
+var typeIDType = reflect.TypeFor[ir.TypeID]()
 
 // walkContextFunc is how pruneUnreferencedTypes walks a value:
 // ir.WalkDocumentContext in production, or a stub in tests that exercises
@@ -43,11 +43,13 @@ func pruneUnreferencedTypesWith(ctx context.Context, doc *ir.Document, discarded
 	if len(seeds) == 0 {
 		return doc, nil
 	}
-	collector := newTypeEdgeCollector(anon)
-	if !collector.walk(ctx, doc, walk) {
+	roots, complete := rootsOutsideTypes(ctx, doc, anon, walk)
+	if !complete {
 		return doc, nil
 	}
-	dead := unreachableSeeded(seeds, collector.roots, collector.edges)
+	named, edges := anonymousEdges(doc.Types, anon)
+	live := reachableFrom(append(roots, named...), edges, nil)
+	dead := slices.Sorted(maps.Keys(reachableFrom(seeds, edges, live)))
 	if len(dead) == 0 {
 		return doc, nil
 	}
@@ -82,181 +84,59 @@ func anonymousTypes(types ir.TypeRegistry) map[ir.TypeID]bool {
 	return anon
 }
 
-var _ ir.Visitor = (*typeEdgeCollector)(nil)
-
-// typeEdgeCollector gathers the anonymous types referenced from outside
-// Document.Types and from non-anonymous types into roots, and edges between
-// anonymous types into edges. It prunes subtrees whose Go types cannot carry
-// an ir.TypeID.
-type typeEdgeCollector struct {
-	anon      map[ir.TypeID]bool
-	roots     []ir.TypeID
-	edges     map[ir.TypeID][]ir.TypeID
-	carries   map[reflect.Type]bool
-	inTypes   bool
-	owner     ir.TypeID
-	ownerAnon bool
-}
-
-// newTypeEdgeCollector returns a collector for anon.
-func newTypeEdgeCollector(anon map[ir.TypeID]bool) *typeEdgeCollector {
-	return &typeEdgeCollector{
-		anon:    anon,
-		edges:   make(map[ir.TypeID][]ir.TypeID),
-		carries: make(map[reflect.Type]bool),
-	}
-}
-
-// walk visits doc outside doc.Types, then each definition in doc.Types in
-// sorted ID order, reporting whether every walk completed without truncation
-// or cancellation.
-func (c *typeEdgeCollector) walk(ctx context.Context, doc *ir.Document, walk walkContextFunc) bool {
-	truncated, err := walk(ctx, doc, ir.DocumentPath, c)
-	if err != nil || truncated {
-		return false
-	}
-	c.inTypes = true
-	for _, td := range sortedTypeDefs(doc.Types) {
-		if ir.IsNilTypeDef(td) {
-			continue
+// rootsOutsideTypes returns each anonymous type of anon that doc references
+// outside doc.Types, through any typed ir.TypeID, reporting false where the
+// walk was truncated or cancelled and may have missed one.
+func rootsOutsideTypes(ctx context.Context, doc *ir.Document, anon map[ir.TypeID]bool, walk walkContextFunc) ([]ir.TypeID, bool) {
+	outside := *doc
+	outside.Types = nil
+	var roots []ir.TypeID
+	visit := ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+		if value.Type() != typeIDType {
+			return true
 		}
-		c.owner = td.Common().ID
-		c.ownerAnon = c.anon[c.owner]
-		truncated, err = walk(ctx, td, ir.DocumentPath+".Types", c)
-		if err != nil || truncated {
-			return false
+		if id, _ := reflect.TypeAssert[ir.TypeID](value); anon[id] {
+			roots = append(roots, id)
 		}
-	}
-	return true
-}
-
-// sortedTypeDefs returns the definitions of types in ascending ID order so a
-// walk sees every type deterministically without ranging map keys as references.
-func sortedTypeDefs(types ir.TypeRegistry) []ir.TypeDef {
-	ids := make([]ir.TypeID, 0, len(types))
-	for id := range types {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	defs := make([]ir.TypeDef, 0, len(ids))
-	for _, id := range ids {
-		defs = append(defs, types[id])
-	}
-	return defs
-}
-
-// Visit records each anonymous TypeID reference v carries, skipping doc.Types
-// during the outer walk.
-func (c *typeEdgeCollector) Visit(v reflect.Value, _ ir.WalkPath) bool {
-	t := v.Type()
-	if !c.inTypes && t == typeRegistryType {
 		return false
-	}
-	if t == typeIDType {
-		id, _ := reflect.TypeAssert[ir.TypeID](v)
-		c.record(id)
-		return false
-	}
-	return c.canCarry(t)
+	})
+	truncated, err := walk(ctx, &outside, ir.DocumentPath, visit)
+	return roots, err == nil && !truncated
 }
 
-// record adds id as a root when reached from outside doc.Types or from a
-// non-anonymous type, or as an edge from owner when both are anonymous.
-func (c *typeEdgeCollector) record(id ir.TypeID) {
-	if !c.anon[id] {
-		return
-	}
-	if !c.inTypes || !c.ownerAnon {
-		c.roots = append(c.roots, id)
-		return
-	}
-	if id != c.owner {
-		c.edges[c.owner] = append(c.edges[c.owner], id)
-	}
-}
-
-// canCarry reports whether a value of type t can hold an ir.TypeID at any
-// depth, cached per type.
-func (c *typeEdgeCollector) canCarry(t reflect.Type) bool {
-	if known, read := c.carries[t]; read {
-		return known
-	}
-	seen := map[reflect.Type]bool{t: true}
-	queue := []reflect.Type{t}
-	var carries bool
-	for len(queue) > 0 && !carries {
-		next := queue[len(queue)-1]
-		queue = queue[:len(queue)-1]
-		var held []reflect.Type
-		carries, held = holdsTypeID(next)
-		for _, h := range held {
-			if !seen[h] {
-				seen[h] = true
-				queue = append(queue, h)
+// anonymousEdges returns each anonymous type of anon a non-anonymous definition
+// of types references, and those each anonymous definition does, by its ID. An
+// ir.EntityRef or an ir.DocRef, which ir.TypeEdges counts as no reference, is
+// filled only after pruning (applyWholeDocumentPolicies).
+func anonymousEdges(types ir.TypeRegistry, anon map[ir.TypeID]bool) (named []ir.TypeID, edges map[ir.TypeID][]ir.TypeID) {
+	edges = make(map[ir.TypeID][]ir.TypeID, len(anon))
+	for id, typeDef := range types {
+		for target := range ir.TypeEdges(typeDef) {
+			switch {
+			case !anon[target]:
+			case anon[id]:
+				edges[id] = append(edges[id], target)
+			default:
+				named = append(named, target)
 			}
 		}
 	}
-	c.carries[t] = carries
-	return carries
+	return named, edges
 }
 
-// holdsTypeID reports whether t is ir.TypeID and otherwise returns the types a
-// value of t directly contains. No IR struct holds an array or an interface
-// outside Document.Types (which walk unboxes per TypeDef).
-func holdsTypeID(t reflect.Type) (bool, []reflect.Type) {
-	switch t.Kind() {
-	case reflect.String:
-		return t == typeIDType, nil
-	case reflect.Pointer, reflect.Slice:
-		return false, []reflect.Type{t.Elem()}
-	case reflect.Map:
-		return false, []reflect.Type{t.Key(), t.Elem()}
-	case reflect.Struct:
-		fields := make([]reflect.Type, t.NumField())
-		for i := range fields {
-			fields[i] = t.Field(i).Type
-		}
-		return false, fields
-	default:
-		return false, nil
-	}
-}
-
-// unreachableSeeded returns, in sorted order, every anonymous ID reachable via
-// edges from seeds that no path in edges from roots reaches.
-func unreachableSeeded(seeds, roots []ir.TypeID, edges map[ir.TypeID][]ir.TypeID) []ir.TypeID {
-	live := make(map[ir.TypeID]bool, len(roots))
-	stack := slices.Clone(roots)
+// reachableFrom returns each ID the edges lead to from starts, the starts
+// among them, entering none of barred.
+func reachableFrom(starts []ir.TypeID, edges map[ir.TypeID][]ir.TypeID, barred map[ir.TypeID]bool) map[ir.TypeID]bool {
+	reached := make(map[ir.TypeID]bool, len(starts))
+	stack := slices.Clone(starts)
 	for len(stack) > 0 {
 		id := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if live[id] {
+		if barred[id] || reached[id] {
 			continue
 		}
-		live[id] = true
-		for _, next := range edges[id] {
-			if !live[next] {
-				stack = append(stack, next)
-			}
-		}
+		reached[id] = true
+		stack = append(stack, edges[id]...)
 	}
-	pruned := make(map[ir.TypeID]bool)
-	var dead []ir.TypeID
-	stack = slices.Clone(seeds)
-	for len(stack) > 0 {
-		id := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if live[id] || pruned[id] {
-			continue
-		}
-		pruned[id] = true
-		dead = append(dead, id)
-		for _, next := range edges[id] {
-			if !live[next] && !pruned[next] {
-				stack = append(stack, next)
-			}
-		}
-	}
-	slices.Sort(dead)
-	return dead
+	return reached
 }

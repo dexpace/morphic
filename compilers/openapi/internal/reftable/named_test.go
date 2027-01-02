@@ -494,17 +494,3 @@ func TestNamedPointerBytes_NamesNothingForANodeThatIsAbsent(t *testing.T) {
 	assert.Less(t, nilMember, empty, "an absent schema names no node, an empty one names one")
 	assert.Equal(t, nilMember, danglingAlias, "an alias naming no node names none either")
 }
-
-// TestSat_HoldsASumAndAProductAtTheLargestInt holds the counts the total adds
-// and multiplies to the largest int, where they would wrap.
-func TestSat_HoldsASumAndAProductAtTheLargestInt(t *testing.T) {
-	t.Parallel()
-	const most = int(^uint(0) >> 1)
-	assert.Equal(t, 5, reftable.Sat(2, 3))
-	assert.Equal(t, most, reftable.Sat(most, 1))
-	assert.Equal(t, most, reftable.Sat(1, most))
-	assert.Equal(t, 6, reftable.SatMul(2, 3))
-	assert.Zero(t, reftable.SatMul(0, most))
-	assert.Equal(t, most, reftable.SatMul(most, 2))
-	assert.Equal(t, most, reftable.SatMul(2, most))
-}

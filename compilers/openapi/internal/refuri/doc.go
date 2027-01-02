@@ -7,7 +7,6 @@
 //
 // A fragment is percent-decoded and nothing else (RFC 3986 section 3.5,
 // RFC 6901 section 6), so '+' names itself. The parser library's reading
-// query-unescapes it, which reads '+' as a space, so Pointer asks the library
-// of EscapePlusForResolver's spelling, and every reader of a fragment as a pointer goes
-// through Pointer.
+// query-unescapes it, which reads '+' as a space, so every reader of a
+// fragment as a pointer goes through Pointer.
 package refuri

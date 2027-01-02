@@ -80,6 +80,22 @@ func childOfSource(val *yaml.Node, key string, path []*yaml.Node) (*yaml.Node, b
 	return nil, false
 }
 
+// ScalarText returns the text of the scalar node names, its alias followed, and
+// false for a null, a mapping, a list or no node, which write no text.
+func ScalarText(node *yaml.Node) (string, bool) {
+	node = Deref(node)
+	if node == nil || node.Kind != yaml.ScalarNode || IsNull(node) {
+		return "", false
+	}
+	return node.Value, true
+}
+
+// IsNull reports whether node, its alias followed, is a null.
+func IsNull(node *yaml.Node) bool {
+	node = Deref(node)
+	return node != nil && node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null"
+}
+
 // Strings returns the text of each item of the sequence node, and whether node
 // is a list of strings as specrules.Checker reads one: scalars, none null,
 // aliases followed. A scalar's tag does not matter, as it does to the model
@@ -91,11 +107,11 @@ func Strings(node *yaml.Node) ([]string, bool) {
 	}
 	out := make([]string, 0, len(node.Content))
 	for _, item := range node.Content {
-		item = Deref(item)
-		if item == nil || item.Kind != yaml.ScalarNode || item.Tag == "!!null" {
+		text, ok := ScalarText(item)
+		if !ok {
 			return nil, false
 		}
-		out = append(out, item.Value)
+		out = append(out, text)
 	}
 	return out, true
 }

@@ -69,21 +69,21 @@ func tagParents(evaluator ruler, rule Rule) {
 	declared := map[string]bool{}
 	for _, item := range list.Content {
 		kv := evaluator.keysOf(item)
-		name, ok := textOf(kv["name"])
+		name, ok := yamltree.ScalarText(kv["name"])
 		if !ok || declared[name] {
 			continue
 		}
 		declared[name] = true
 		names = append(names, name)
-		if up, ok := textOf(kv["parent"]); ok {
+		if up, ok := yamltree.ScalarText(kv["parent"]); ok {
 			parent[name] = up
 		}
 	}
 	onCycle := cycles(names, parent)
 	for i, item := range list.Content {
 		kv := evaluator.keysOf(item)
-		name, named := textOf(kv["name"])
-		up, nested := textOf(kv["parent"])
+		name, named := yamltree.ScalarText(kv["name"])
+		up, nested := yamltree.ScalarText(kv["parent"])
 		switch {
 		case !named || !nested:
 		case !declared[up]:
@@ -272,15 +272,15 @@ func pathParams(evaluator ruler, list *yaml.Node, operation operationAt) paramLi
 	var out paramList
 	for i, entry := range node.Content {
 		kv := evaluator.keysOf(entry)
-		if ref, ok := textOf(kv["$ref"]); ok {
+		if ref, ok := yamltree.ScalarText(kv["$ref"]); ok {
 			kv = evaluator.keysOf(localParameter(evaluator, ref))
 			if _, again := kv["$ref"]; again || len(kv) == 0 {
 				out.unread = true
 				continue
 			}
 		}
-		in, _ := textOf(kv["in"])
-		if name, ok := textOf(kv["name"]); ok && in == "path" {
+		in, _ := yamltree.ScalarText(kv["in"])
+		if name, ok := yamltree.ScalarText(kv["name"]); ok && in == "path" {
 			out.found = append(out.found, pathParam{name: name, operation: operation, index: i})
 		}
 	}
@@ -358,7 +358,7 @@ func reportStrayParams(evaluator ruler, rule Rule, path string, exprs []string, 
 // serverTemplate reports a server URL that is no template: a brace with no
 // partner, an empty variable name, or a variable written twice.
 func serverTemplate(evaluator ruler, rule Rule) {
-	url, ok := textOf(evaluator.f.byKey["url"])
+	url, ok := yamltree.ScalarText(evaluator.f.byKey["url"])
 	if !ok {
 		return
 	}
@@ -371,7 +371,7 @@ func serverTemplate(evaluator ruler, rule Rule) {
 // variables map does not define: the URL has nothing to substitute there. A
 // group naming no usable variable is the template's fault, not a variable's.
 func serverVariables(evaluator ruler, rule Rule) {
-	url, ok := textOf(evaluator.f.byKey["url"])
+	url, ok := yamltree.ScalarText(evaluator.f.byKey["url"])
 	if !ok {
 		return
 	}
@@ -387,7 +387,7 @@ func serverVariables(evaluator ruler, rule Rule) {
 // serverURLParts reports a server URL writing a query or a fragment outside
 // its variables' braces.
 func serverURLParts(evaluator ruler, rule Rule) {
-	url, ok := textOf(evaluator.f.byKey["url"])
+	url, ok := yamltree.ScalarText(evaluator.f.byKey["url"])
 	if !ok {
 		return
 	}
@@ -505,7 +505,7 @@ func dependentRequired(evaluator ruler, rule Rule) {
 		item := func(index int) jsontext.Pointer {
 			return evaluator.w.path.Child("dependentRequired", pair.Key, strconv.Itoa(index))
 		}
-		repeats(list, textOf, func(index, first int, text string) {
+		repeats(list, yamltree.ScalarText, func(index, first int, text string) {
 			evaluator.fail(rule, classDuplicate, item(index), "field \"dependentRequired\" entry "+quote(pair.Key)+
 				" repeats "+quote(text)+" first written at "+string(evaluator.w.placed(item(first))))
 		})
@@ -567,7 +567,7 @@ func propertyDependency(evaluator ruler, rule Rule, key string, list *yaml.Node)
 	item := func(index int) jsontext.Pointer {
 		return evaluator.w.path.Child("dependencies", key, strconv.Itoa(index))
 	}
-	repeats(list, textOf, func(index, first int, text string) {
+	repeats(list, yamltree.ScalarText, func(index, first int, text string) {
 		evaluator.fail(rule, classDuplicate, item(index), what+" repeats "+quote(text)+" first written at "+
 			string(evaluator.w.placed(item(first))))
 	})

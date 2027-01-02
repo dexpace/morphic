@@ -650,28 +650,20 @@ func limitOptions(limits *Limits) map[string]*int {
 	}
 }
 
-// optionNames lists the vocabulary, sorted, for the error that reports a name
-// outside it. Deriving the list from one place is what keeps the error honest
-// as the vocabulary grows.
-func optionNames() []string {
-	names := []string{
-		optGrouping, optGroupingKey, optGroupingLists, optGroupingAliases, optGroupingFallback, optAllowExternalRefs,
-		optRefMap, optOverlay, optOverlayAllowUnmatched, optStreamingMedia, optBinaryMedia, optPromotionTargets, optPromotionPrefixes,
-	}
-	names = slices.AppendSeq(names, maps.Keys(switchOptions(&Options{})))
-	names = slices.AppendSeq(names, maps.Keys(limitOptions(&Limits{})))
-	slices.Sort(names)
-	return names
-}
-
 // DecodeOptions implements compilers.Compiler: it turns textual settings into
 // an Options value. Settings are read in sorted order so that a set with two
 // bad values always reports the same one. An overlay is named, not read: the
 // compile reads it.
 func (*Compiler) DecodeOptions(set compilers.OptionSet) (any, error) {
 	var decode optionDecode
+	settings := decode.settings()
 	for _, key := range slices.Sorted(maps.Keys(set.Settings)) {
-		if err := decode.set(key, set.Settings[key]); err != nil {
+		read, known := settings[key]
+		if !known {
+			return nil, fmt.Errorf("openapi: unknown option %q (known: %s)",
+				key, strings.Join(slices.Sorted(maps.Keys(settings)), ", "))
+		}
+		if err := read(key, set.Settings[key]); err != nil {
 			return nil, err
 		}
 	}
@@ -692,72 +684,60 @@ type optionDecode struct {
 	laxSet      bool
 }
 
-// set reads one setting.
-func (d *optionDecode) set(key, value string) error {
-	switch key {
-	case optGrouping:
-		return decodeGrouping(&d.opts.Grouping, value)
-	case optGroupingKey, optGroupingLists, optGroupingAliases, optGroupingFallback:
-		return d.groupingExtension(key, value)
-	case optAllowExternalRefs:
-		return decodeBool(&d.opts.AllowExternalRefs, key, value)
-	case optRefMap:
-		return decodeURIMappings(&d.opts.URIMappings, value)
-	case optOverlay:
-		// An empty path is refused rather than read as "no overlay". Taking it
-		// would apply none while the caller believes one was applied, and would
-		// then blame optOverlayAllowUnmatched for applying without an overlay
-		// the caller did in fact name.
-		if value == "" {
-			return fmt.Errorf("openapi: option %q: want a file path, got an empty value", optOverlay)
+// settingReader reads value, the text of the setting key names, into what the
+// setting sets.
+type settingReader func(key, value string) error
+
+// settings maps the name of each setting of the vocabulary to what reads its
+// value into d.
+func (d *optionDecode) settings() map[string]settingReader {
+	extension := &d.opts.GroupingExtension
+	settings := map[string]settingReader{
+		optGrouping:              func(_, value string) error { return decodeGrouping(&d.opts.Grouping, value) },
+		optGroupingKey:           readerInto(&extension.Key, decodeText),
+		optGroupingLists:         readerInto(&extension.Lists, decodeText),
+		optGroupingAliases:       readerInto(&extension.Aliases, decodeText),
+		optGroupingFallback:      readerInto(&extension.Fallback, decodeText),
+		optAllowExternalRefs:     readerInto(&d.opts.AllowExternalRefs, decodeBool),
+		optRefMap:                func(_, value string) error { return decodeURIMappings(&d.opts.URIMappings, value) },
+		optOverlay:               d.overlay,
+		optOverlayAllowUnmatched: func(key, value string) error { d.laxSet = true; return decodeBool(&d.lax, key, value) },
+		optStreamingMedia:        readerInto(&d.opts.StreamingInference.MediaTypes, decodeMediaList),
+		optBinaryMedia:           readerInto(&d.opts.BinaryInference.MediaTypes, decodeMediaList),
+		optPromotionTargets:      func(_, value string) error { return decodePromotionTargets(&d.opts.Promotions.Targets, value) },
+		optPromotionPrefixes: func(_, value string) error {
+			d.opts.Promotions.Prefixes = strings.Split(value, ",")
+			return nil
+		},
+	}
+	for name, disabled := range switchOptions(&d.opts) {
+		settings[name] = func(key, value string) error {
+			on := true
+			err := decodeBool(&on, key, value)
+			*disabled = !on
+			return err
 		}
-		d.overlayPath = value
-		return nil
-	case optOverlayAllowUnmatched:
-		d.laxSet = true
-		return decodeBool(&d.lax, key, value)
-	case optStreamingMedia:
-		return decodeMediaList(&d.opts.StreamingInference.MediaTypes, key, value)
-	case optBinaryMedia:
-		return decodeMediaList(&d.opts.BinaryInference.MediaTypes, key, value)
-	case optPromotionTargets:
-		return decodePromotionTargets(&d.opts.Promotions.Targets, value)
-	case optPromotionPrefixes:
-		d.opts.Promotions.Prefixes = strings.Split(value, ",")
-		return nil
 	}
-	if disabled, ok := switchOptions(&d.opts)[key]; ok {
-		on := true
-		err := decodeBool(&on, key, value)
-		*disabled = !on
-		return err
+	for name, limit := range limitOptions(&d.opts.Limits) {
+		settings[name] = readerInto(limit, decodeBudget)
 	}
-	if budget, ok := limitOptions(&d.opts.Limits)[key]; ok {
-		return decodeBudget(budget, key, value)
-	}
-	return fmt.Errorf("openapi: unknown option %q (known: %s)",
-		key, strings.Join(optionNames(), ", "))
+	return settings
 }
 
-// groupingExtension reads one of the settings that fill GroupingExtension. An
-// empty value is refused rather than read as unset, which would take a default
-// the caller did not ask for; what a value must be is checked once the set is
-// whole (checkGrouping), as one field's validity can turn on another's.
-func (d *optionDecode) groupingExtension(key, value string) error {
+// readerInto returns the reader storing in out what decode reads.
+func readerInto[T any](out *T, decode func(out *T, key, value string) error) settingReader {
+	return func(key, value string) error { return decode(out, key, value) }
+}
+
+// overlay reads the path of the overlay document. An empty path is refused
+// rather than read as "no overlay". Taking it would apply none while the caller
+// believes one was applied, and would then blame optOverlayAllowUnmatched for
+// applying without an overlay the caller did in fact name.
+func (d *optionDecode) overlay(key, value string) error {
 	if value == "" {
-		return fmt.Errorf("openapi: option %q: want a value, got an empty one", key)
+		return fmt.Errorf("openapi: option %q: want a file path, got an empty value", key)
 	}
-	ext := &d.opts.GroupingExtension
-	switch key {
-	case optGroupingKey:
-		ext.Key = value
-	case optGroupingLists:
-		ext.Lists = ExtensionLists(value)
-	case optGroupingAliases:
-		ext.Aliases = value
-	default:
-		ext.Fallback = GroupingStrategy(value)
-	}
+	d.overlayPath = value
 	return nil
 }
 
@@ -780,6 +760,18 @@ func (d *optionDecode) finish() (Options, error) {
 	}
 	d.opts.Overlay = &Overlay{Path: d.overlayPath, Lax: d.lax}
 	return d.opts, nil
+}
+
+// decodeText reads one of the settings that fill GroupingExtension. An empty
+// value is refused rather than read as unset, which would take a default the
+// caller did not ask for; what a value must be is checked once the set is whole
+// (checkGrouping), as one field's validity can turn on another's.
+func decodeText[T string | ExtensionLists | GroupingStrategy](out *T, key, value string) error {
+	if value == "" {
+		return fmt.Errorf("openapi: option %q: want a value, got an empty one", key)
+	}
+	*out = T(value)
+	return nil
 }
 
 // decodeGrouping reads a grouping strategy by its own name, which is the same

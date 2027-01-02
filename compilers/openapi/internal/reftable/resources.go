@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -571,23 +572,8 @@ func escaped(text string, offset int) (byte, bool) {
 	if text[offset] != '%' || offset+2 >= len(text) {
 		return 0, false
 	}
-	hi, okHi := hexValue(text[offset+1])
-	lo, okLo := hexValue(text[offset+2])
-	return hi<<4 | lo, okHi && okLo
-}
-
-// hexValue is the value of the hex digit digit, and false for a byte that is none.
-func hexValue(digit byte) (byte, bool) {
-	switch {
-	case digit >= '0' && digit <= '9':
-		return digit - '0', true
-	case digit >= 'a' && digit <= 'f':
-		return digit - 'a' + 10, true
-	case digit >= 'A' && digit <= 'F':
-		return digit - 'A' + 10, true
-	default:
-		return 0, false
-	}
+	spelled, err := strconv.ParseUint(text[offset+1:offset+3], 16, 8)
+	return byte(spelled), err == nil
 }
 
 // unreserved reports whether character is an unreserved character of RFC 3986 §2.3.
@@ -636,11 +622,8 @@ func fragmentName(rule DialectRule, id string, written bool) (string, bool) {
 // scalarOf is the string node holds, and whether it holds a non-empty one that
 // is not null.
 func scalarOf(node *yaml.Node) (string, bool) {
-	dereferenced := yamltree.Deref(node)
-	if dereferenced == nil || dereferenced.Kind != yaml.ScalarNode || dereferenced.Tag == "!!null" || dereferenced.Value == "" {
-		return "", false
-	}
-	return dereferenced.Value, true
+	text, ok := yamltree.ScalarText(node)
+	return text, ok && text != ""
 }
 
 // holding is the resource the position documentPointer, reached along path, is

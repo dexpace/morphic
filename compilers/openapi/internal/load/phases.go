@@ -114,7 +114,8 @@ type loading struct {
 	// named is the rows each schema of the documents is read with.
 	named dialect.Table
 	// sites places a finding at a reference site, or a position of the
-	// bindings, in whichever document writes it.
+	// bindings, in whichever document writes it, and holds the table and the
+	// documents beside the source that binding read.
 	sites places
 	// resolved is what binding and judging what references reach report,
 	// reached what that judging found, and checked what the source checks
@@ -205,8 +206,8 @@ func (l *loading) decode(ctx context.Context) (*soa.OpenAPI, error) {
 // $refs, and the components/mediaTypes entries it declares.
 func (l *loading) findSiblings(ctx context.Context) (bool, error) {
 	l.modelBeside(ctx)
-	l.self = newSourceDocument(l.src, l.places, l.root, l.judged, l.tree)
-	l.self.mappings = l.opts.Mappings
+	l.self = sourceDocument{path: Location(l.src), places: l.places, handed: l.src.Path, root: l.root,
+		mappings: l.opts.Mappings}
 	return false, nil
 }
 
@@ -242,18 +243,14 @@ func (l *loading) bindRefs(ctx context.Context) (bool, error) {
 			return false, err
 		}
 	}
-	l.self.judged = l.judged
 	// A cancel that cut the judging short builds nothing on what it left.
-	if err := l.judgeLandings(ctx, table); err != nil {
+	if err := l.judgeLandings(ctx); err != nil {
 		return false, err
 	}
-	bound, err := bindAll(ctx, table, l.doc, &l.sibs, l.media)
-	if err != nil {
+	if l.bound, err = bindAll(ctx, table, l.doc, &l.sibs, l.media); err != nil {
 		return false, err
 	}
-	bound.others = l.bound.others
-	l.bound = bound
-	l.resolved = slices.Concat(l.bound.others.found, unread, l.bound.faults.diags(l.sites, table), bindingDiags(l.sites, table),
+	l.resolved = slices.Concat(l.sites.others.found, unread, l.bound.faults.diags(l.sites, table), bindingDiags(l.sites, table),
 		buildFailures(l.sites, l.bound.built, l.bound.objects))
 	if l.reader != nil {
 		l.resolved = append(l.resolved, l.reader.read.exhausted(l.place)...)
@@ -284,21 +281,20 @@ func (l *loading) judgeLate(ctx context.Context) bool {
 // cancel ended the list of documents (newOthers).
 func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable, []ir.Diagnostic, error) {
 	table := bindTable(ctx, l.doc, l.self, l.reader, refusedByName(l.opts, l.self.path, l.places), l.dialects)
-	l.bound.others = ExternalDocuments{}
+	var others ExternalDocuments
 	if l.reader != nil {
 		first := l.srcIndex + 1
 		if l.origin.Applied() {
 			first = l.opts.OverlaySrcIndex + 1
 		}
-		others, err := newOthers(ctx, l.reader.read, first, l.dialects, unreachedKeys(table))
-		if err != nil {
+		var err error
+		if others, err = newOthers(ctx, l.reader.read, first, l.dialects, unreachedKeys(table)); err != nil {
 			return nil, nil, err
 		}
-		l.bound.others = others
 	}
-	l.sites = places{source: l.place, others: l.bound.others, table: table}
+	l.sites = places{source: l.place, others: others, table: table}
 	var unread []ir.Diagnostic
-	l.named, unread = readDialects(table, l.bound.others, l.dialects, l.sites)
+	l.named, unread = readDialects(l.dialects, l.sites)
 	return table, unread, nil
 }
 
@@ -324,13 +320,13 @@ func (l *loading) reread(ctx context.Context) error {
 // judgments and the source's left it (maskInvalidNodes): what they refuse and no reading
 // accepts is turned, and the shapes the model faults on are set aside. It
 // returns the context's error where that cut the judging short.
-func (l *loading) judgeLandings(ctx context.Context, table *reftable.ReferenceTargetTable) error {
+func (l *loading) judgeLandings(ctx context.Context) error {
 	var (
 		rulesState judgment
 		cut        error
 	)
 	l.aside.whileWritten(func() {
-		l.reached, rulesState, cut = judgeReached(ctx, l.sites, table, l.doc, l.opts, l.self, l.bound.others, l.named)
+		l.reached, rulesState, cut = judgeReached(ctx, l.sites, l.doc, l.opts, l.tree, l.judged, l.named)
 		turnRefused(rulesState)
 	})
 	setAside(rulesState, &l.aside)
@@ -342,7 +338,7 @@ func (l *loading) judgeLandings(ctx context.Context, table *reftable.ReferenceTa
 // back, so every later reader sees the source as written.
 func (l *loading) reach(context.Context) (bool, error) {
 	l.aside.restore()
-	l.resolved = slices.Concat(l.resolved, l.reached, unreportedRepeats(l.bound.others.repeats, l.reached))
+	l.resolved = slices.Concat(l.resolved, l.reached, unreportedRepeats(l.sites.others.repeats, l.reached))
 	return false, nil
 }
 
@@ -392,7 +388,7 @@ func (l *loading) document(hash string) (*Document, []ir.Diagnostic) {
 		Overlay:           l.origin,
 		PathItemSiblings:  l.sibs,
 		MediaTypes:        l.media,
-		ExternalDocuments: l.bound.others,
+		ExternalDocuments: l.sites.others,
 		Dialects:          l.named,
 		RuleSet:           l.dialects.own(),
 	}, diags

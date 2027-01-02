@@ -13,7 +13,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
@@ -27,7 +26,7 @@ func remoteDoc(ref string) string {
 // what it fetches against the rule table, as a load hands it one.
 func remoteReader(t *testing.T) *external {
 	t.Helper()
-	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
+	self := sourceDocument{}
 	return newExternal(Options{Reader: docloader.Default{}}, newExternalReads(self, budget.Unbounded()), &aside{})
 }
 
@@ -38,7 +37,7 @@ func remoteReader(t *testing.T) *external {
 func TestExternal_ASourceReadOverTheNetworkReadsNoFile(t *testing.T) {
 	t.Parallel()
 	fake := &fakeReader{data: []byte("X: {type: integer}\n")}
-	self := sourceDocument{path: "http://host/v1/root.yaml", judged: judgment{checker: specrules.NewChecker()}}
+	self := sourceDocument{path: "http://host/v1/root.yaml"}
 	external := newExternal(Options{Reader: fake}, newExternalReads(self, budget.Unbounded()), &aside{})
 
 	for _, name := range []string{"/etc/secret.yaml", "file:///etc/secret.yaml"} {

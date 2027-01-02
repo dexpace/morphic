@@ -49,7 +49,7 @@ func setAside(rulesState judgment, a *aside) {
 	for _, ref := range rulesState.referenced {
 		node := yamltree.Child(ref, "$ref")
 		switch {
-		case node == nil || !isNullNode(node):
+		case !yamltree.IsNull(node):
 		case writesRef(ref):
 			a.spoil(node)
 		default:
@@ -72,8 +72,8 @@ func setAside(rulesState judgment, a *aside) {
 func asidePathItem(item *yaml.Node, a *aside) {
 	a.hide(item, func(key, val *yaml.Node) bool {
 		name, own := yamltree.KeyOf(key)
-		node := yamltree.Deref(val)
-		return own && name == "$ref" && (node == nil || node.Kind != yaml.ScalarNode || isNullNode(node))
+		_, scalar := yamltree.ScalarText(val)
+		return own && name == "$ref" && !scalar
 	})
 	operations := yamltree.Child(item, "additionalOperations")
 	if operations == nil || operations.Kind != yaml.MappingNode {
@@ -88,11 +88,6 @@ func asidePathItem(item *yaml.Node, a *aside) {
 			}
 		}
 	}
-}
-
-// isNullNode reports whether node is a null scalar.
-func isNullNode(node *yaml.Node) bool {
-	return node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null"
 }
 
 // writesRef reports whether the mapping node writes the key $ref itself, rather

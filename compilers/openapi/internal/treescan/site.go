@@ -13,7 +13,7 @@ import (
 )
 
 // MinPointerNode returns the node of nodes whose JSON pointer in root's tree, as
-// NewPointerIndex gives it, is least, token by token (lessTokens): the site a refusal with several
+// NewPointerIndex gives it, is least, token by token (jsonpointer.ComparePointers): the site a refusal with several
 // candidates names, which no reordering of the source's declarations moves
 // (GitHub #912). A node with none, under a `<<` merge key or a non-scalar key,
 // ranks after every node with one. Of nodes sharing a pointer, as a repeated
@@ -88,7 +88,7 @@ func pathsTo(steps map[*yaml.Node]step, nodes []*yaml.Node, want map[*yaml.Node]
 // leastSteps returns, of the nodes one step below those of level, which share
 // one pointer, the ones under which the least pointer lies. Their pointers
 // share everything up to the step, so the step's token decides, compared as
-// lessTokens compares one, and of one token a wanted node comes first, its own
+// jsonpointer.ComparePointers compares one, and of one token a wanted node comes first, its own
 // pointer a prefix of every other under it.
 func leastSteps(steps map[*yaml.Node]step, level []*yaml.Node, under map[*yaml.Node][]*yaml.Node,
 	want map[*yaml.Node]int,

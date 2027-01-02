@@ -47,6 +47,42 @@ func TestStrings_ReadsAListOfScalarsByItsText(t *testing.T) {
 	}
 }
 
+// TestScalarText_ReadsNoNullAndNoCollection pins what writes a text: a scalar
+// of any tag but null, an empty one among them, its alias followed. IsNull is
+// true of a null alone, which an absent node is not.
+func TestScalarText_ReadsNoNullAndNoCollection(t *testing.T) {
+	t.Parallel()
+	empty := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Style: yaml.DoubleQuotedStyle}
+	null := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "~"}
+	read := ynode.Scalar("read")
+	tests := []struct {
+		name string
+		node *yaml.Node
+		want string
+		ok   bool
+		null bool
+	}{
+		{name: "no node"},
+		{name: "a scalar", node: read, want: "read", ok: true},
+		{name: "an empty string", node: empty, ok: true},
+		{name: "a null", node: null, null: true},
+		{name: "a mapping", node: ynode.Map(read, read)},
+		{name: "a list", node: ynode.Seq(read)},
+		{name: "an alias of a scalar", node: ynode.Alias(read), want: "read", ok: true},
+		{name: "an alias of a null", node: ynode.Alias(null), null: true},
+		{name: "an alias of nothing", node: ynode.Alias(nil)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := yamltree.ScalarText(tc.node)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.null, yamltree.IsNull(tc.node))
+		})
+	}
+}
+
 // TestChild_ReadsOnlyWhatAMappingHolds pins the inputs Child answers nil for
 // and the shapes its one pass serves without a view: a node that is no
 // mapping, a key nothing writes, a document node or an alias naming the

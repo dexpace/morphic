@@ -75,8 +75,8 @@ func (d *dialects) at(version, uri string) dialectRows {
 	return d.rows[key]
 }
 
-// readDialects returns the rows of each dialect a schema of the documents table
-// read names, and an openapi/unsupported-schema-dialect warning for each absolute URI
+// readDialects returns the rows of each dialect a schema of the documents
+// sites' table read names, and an openapi/unsupported-schema-dialect warning for each absolute URI
 // naming one the table has no rows for, whose schemas read their minor's own:
 // at each such `$schema`, placed by sites, and at each document's
 // jsonSchemaDialect, the source's among them. A value no absolute URI names
@@ -84,7 +84,8 @@ func (d *dialects) at(version, uri string) dialectRows {
 // which in a document a reference reaches is only what the reference reaches.
 // Each document is read under one name (docpath.Locate), so warned of
 // once.
-func readDialects(table *reftable.ReferenceTargetTable, others ExternalDocuments, dialectCache *dialects, sites places) (dialect.Table, []ir.Diagnostic) {
+func readDialects(dialectCache *dialects, sites places) (dialect.Table, []ir.Diagnostic) {
+	table, others := sites.table, sites.others
 	var diags []ir.Diagnostic
 	unread := func(at ir.Provenance, keyword, uri string) {
 		diags = append(diags, diag.Newf(ir.SeverityWarning, diag.UnsupportedSchemaDialect, at,

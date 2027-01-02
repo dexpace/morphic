@@ -15,7 +15,6 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -87,7 +86,7 @@ func spacedReads() *spacedReader {
 
 // spacedExternal reads through docReader beside a source at self.
 func spacedExternal(docReader *spacedReader, self string) *external {
-	src := sourceDocument{path: self, judged: judgment{checker: specrules.NewChecker()}}
+	src := sourceDocument{path: self}
 	return newExternal(Options{Reader: docReader}, newExternalReads(src, budget.Unbounded()), &aside{})
 }
 

@@ -36,12 +36,3 @@ func TestAliases_RefusesTheTextAliasesAddPastTheByteBudget(t *testing.T) {
 	assert.Contains(t, past[0].Message, "add 24 bytes of scalar text to the document, past the 23-byte budget")
 	assert.Empty(t, within)
 }
-
-// TestLessTokens_APrefixComesFirst holds the order of two pointers whose
-// shorter one is a prefix of the longer, token by token: the prefix first.
-func TestLessTokens_APrefixComesFirst(t *testing.T) {
-	t.Parallel()
-	assert.True(t, lessTokens([]string{"A"}, []string{"A", "x"}))
-	assert.False(t, lessTokens([]string{"A", "x"}, []string{"A"}))
-	assert.False(t, lessTokens([]string{"A"}, []string{"A"}), "a pointer is not less than itself")
-}

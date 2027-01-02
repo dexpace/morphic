@@ -36,32 +36,18 @@ func KeptReferenceKey(key string) bool {
 
 // WritesReference reports whether raw, a schema or keyword value rendered as
 // JSON, names a member referenceKeywords lists at any depth whose value is no
-// absolute URI (refuri.HasURIScheme), so that what it says turns on the base it
-// is read against. Text with none says the same under every base. A member
+// absolute URI (ReferenceSites), so that what it says turns on the base it is
+// read against. Text with none says the same under every base. A member
 // written as data, under `default` or `examples`, counts, as does a value that
 // is no string and text that does not decode: each errs towards comparing the
-// bases. Every token read consumes input, so the walk is bounded by raw's length.
+// bases.
 func WritesReference(raw ir.RawValue) bool {
-	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
-	for {
-		token, err := decoder.ReadToken()
-		if err != nil {
-			return !errors.Is(err, io.EOF)
-		}
-		// In an object a name is each odd token, its value each even one.
-		kind, index := decoder.StackIndex(decoder.StackDepth())
-		if token.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, token.String()) {
-			continue
-		}
-		value, err := decoder.ReadToken()
-		if err != nil || !refuri.HasURIScheme(value.String()) {
-			return true
-		}
-	}
+	sites, read := ReferenceSites(raw)
+	return !read || len(sites) > 0
 }
 
 // ReferenceSites returns where raw writes each member referenceKeywords lists
-// whose value is no absolute URI (WritesReference): the pointer, from raw's
+// whose value is no absolute URI (refuri.HasURIScheme): the pointer, from raw's
 // root, of the object writing it, in the order written. It is false where raw
 // does not decode or such a value is no string, which no site names. Every
 // token read consumes input, so the walk is bounded by raw's length.

@@ -18,9 +18,7 @@ import (
 
 // sourceDocument is the source as its references' binding reads it: the path
 // they are relative to (Location), the one ir.Document.Sources
-// records, the bytes and the tree its model was built from, what the table
-// found in it, and where a finding about a node of that tree is placed, at the
-// $ref that reached it where the tree holds no node.
+// records, and the bytes and the tree its model was built from.
 //
 // A $ref from another document back into the source reads this tree, not the
 // file, so it reaches what the compile holds: the tree an overlay patched, and
@@ -30,8 +28,6 @@ type sourceDocument struct {
 	places *docpath.FileResolver
 	handed string
 	root   *yaml.Node
-	judged judgment
-	tree   provenance.NodeLocator
 	// mappings is where the caller put the documents under a URI prefix
 	// (Options.Mappings).
 	mappings []Mapping
@@ -53,16 +49,6 @@ func treeHolds(tree provenance.NodeLocator, node *yaml.Node) bool {
 	}
 	_, held := tree.Pointers(node)
 	return held
-}
-
-// newSourceDocument returns src, built from its data into root, which the
-// table judged as judged, and whose findings tree places, the files the
-// compile names lying in places.
-func newSourceDocument(src compilers.Source, places *docpath.FileResolver, root *yaml.Node, judged judgment,
-	tree provenance.NodeLocator,
-) sourceDocument {
-	return sourceDocument{path: Location(src), places: places, handed: src.Path, root: root,
-		judged: judged, tree: tree}
 }
 
 // fetchedFrom reports whether location is an absolute http(s) URL, naming a

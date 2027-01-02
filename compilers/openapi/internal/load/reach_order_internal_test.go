@@ -13,7 +13,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
 const (
@@ -149,7 +148,7 @@ func TestExternal_AJudgementThatPassesBoundsTheDocumentForLaterAskers(t *testing
 // proxiedExternal reads through docReader beside a source at
 // spec.yaml.
 func proxiedExternal(docReader *proxiedReader) *external {
-	src := sourceDocument{path: "spec.yaml", judged: judgment{checker: specrules.NewChecker()}}
+	src := sourceDocument{path: "spec.yaml"}
 	return newExternal(Options{Reader: docReader}, newExternalReads(src, budget.Unbounded()), &aside{})
 }
 

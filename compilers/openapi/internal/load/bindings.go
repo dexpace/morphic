@@ -24,15 +24,13 @@ import (
 )
 
 // bound is what binding the source's references found: the bindings the
-// lowering reads, the objects built for the table's object landings, the
-// schemas built for its landings, and every document a reference read beside
-// the source.
+// lowering reads, the objects built for the table's object landings, and the
+// schemas built for its landings.
 type bound struct {
 	bindings *refmodel.Bindings
 	objects  []builtObject
 	built    []refmodel.DecodeResult
 	faults   mediaFaults
-	others   ExternalDocuments
 }
 
 // bindTable resolves every $ref of the source in the compiler

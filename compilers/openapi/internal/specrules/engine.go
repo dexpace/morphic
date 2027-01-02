@@ -240,22 +240,11 @@ func sharedNode(node *yaml.Node) bool {
 	return node.Kind == yaml.AliasNode || yamltree.Deref(node).Anchor != ""
 }
 
-// writesMerge reports whether the mapping node writes a `<<` key, whose sources
-// another mapping may merge too.
-func writesMerge(node *yaml.Node) bool {
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		if yamltree.IsMergeKey(node.Content[i]) {
-			return true
-		}
-	}
-	return false
-}
-
 // refuse tells Options.OnValueValidated that node, the value a field holds, is refused
 // as the wrong type where it is written, unless it is a null, which every
 // reader already takes for the field left out.
 func (w *walker) refuse(node *yaml.Node) {
-	if w.judged != nil && node != nil && !isNull(node) {
+	if w.judged != nil && node != nil && !yamltree.IsNull(node) {
 		w.judged(node, true)
 	}
 }
@@ -356,7 +345,7 @@ func (w *walker) object(target objectToCheck, depth int) {
 		return
 	}
 	current = frameOf(current, node, w.view)
-	current.shared = current.shared || writesMerge(node)
+	current.shared = current.shared || yamltree.WritesMergeKey(node)
 	w.accept(current.shared, node)
 	w.repeated(node, obj.Name)
 	if w.reference(current, depth) {
@@ -513,7 +502,7 @@ func (w *walker) reference(current frame, depth int) bool {
 // aside, which is read as left out.
 func (f frame) refers() bool {
 	ref, ok := f.byKey["$ref"]
-	return ok && (f.obj.Kind != Schema || !isNull(yamltree.Deref(ref)))
+	return ok && (f.obj.Kind != Schema || !yamltree.IsNull(ref))
 }
 
 // fields checks each field the object defines, and each a later minor, or for

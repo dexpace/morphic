@@ -58,7 +58,7 @@ func (w *walker) value(current frame, specField Field, raw *yaml.Node, depth int
 // the document's version writes instead.
 func dialectShape(check *walker, current frame, specField Field, node *yaml.Node) bool {
 	switch {
-	case specField.Decimal && !isNull(node) && !outsideRuleset(node) && (matches(specField.Shape, node) || !outOfRange(specField.Shape, node)):
+	case specField.Decimal && !yamltree.IsNull(node) && !outsideRuleset(node) && (matches(specField.Shape, node) || !outOfRange(specField.Shape, node)):
 		decimalBound(check, current, specField, node)
 		return true
 	case specField.Name == "items" && node.Kind == yaml.SequenceNode && !current.rows.Takes("items", List):
@@ -124,7 +124,7 @@ func (w *walker) text(current frame, label string, specField Field, node *yaml.N
 // error unless it is a null read otherwise (frame.nullRead).
 func (w *walker) mismatch(current frame, specField Field, node *yaml.Node) {
 	sev, null := ir.SeverityError, ""
-	if isNull(node) {
+	if yamltree.IsNull(node) {
 		switch current.nullRead(specField, w.minor) {
 		case leftOut:
 			sev, null = ir.SeverityWarning, "; it is null, which is read as the field left out"
@@ -235,7 +235,7 @@ func (f frame) writes(name string, minor Minor) bool {
 	switch {
 	case node == nil:
 		return false
-	case !isNull(node):
+	case !yamltree.IsNull(node):
 		return true
 	}
 	specField := f.fieldAt(name, minor)
@@ -250,11 +250,6 @@ func (f frame) fieldAt(name string, minor Minor) Field {
 		return specField
 	}
 	return f.rows.rows.later[name]
-}
-
-// isNull reports whether the node is a null.
-func isNull(node *yaml.Node) bool {
-	return node != nil && node.Kind == yaml.ScalarNode && node.Tag == "!!null"
 }
 
 // shapeOf finds the shape, among the field's own and the alternatives that hold

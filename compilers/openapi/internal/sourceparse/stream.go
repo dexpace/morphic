@@ -9,6 +9,8 @@ import (
 	"io"
 
 	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // MaxStreamDocuments bounds how many documents a read parses to find the one it
@@ -94,15 +96,15 @@ func holdsContent(doc *yaml.Node) bool {
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
 		return false
 	}
-	root := doc.Content[0]
-	return root.Kind != yaml.ScalarNode || root.ShortTag() != "!!null"
+	return !yamltree.IsNull(doc.Content[0])
 }
 
 // contextReader reads r until ctx is done, then fails with ctx's error, so a
 // parser reading through it stops within one of its reads. The parser reads a
 // stream in small chunks as it parses, where a parse of bytes in hand runs to
-// its end. It holds ctx because io.Reader's Read takes none, for the one
-// decode it is made for.
+// its end, and quotes that error in one of its own, so what reads a failed
+// decode asks ctx first. It holds ctx because io.Reader's Read takes none, for
+// the one decode it is made for.
 type contextReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -114,14 +116,4 @@ func (c contextReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
-}
-
-// stopped returns ctx's error once ctx is done, and err otherwise: what a read
-// that failed while its context was done reports, since the parser quotes a
-// read that failed in an error of its own, and its context is what stopped it.
-func stopped(ctx context.Context, err error) error {
-	if cerr := ctx.Err(); cerr != nil {
-		return cerr
-	}
-	return err
 }

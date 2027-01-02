@@ -4,6 +4,7 @@
 package load
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"errors"
@@ -230,7 +231,7 @@ func Load(ctx context.Context, srcIndex int, src compilers.Source, opts Options)
 	}
 	if err != nil {
 		// A parse its context stopped is no source that will not parse.
-		return nil, nil, stopped(ctx, fmt.Errorf("openapi: decode source %d: %w: %w", srcIndex, err, ErrDecode))
+		return nil, nil, cmp.Or(ctx.Err(), fmt.Errorf("openapi: decode source %d: %w: %w", srcIndex, err, ErrDecode))
 	}
 	doc, diags, err := build(ctx, srcIndex, src, parsed, opts)
 	if err != nil {
@@ -265,7 +266,8 @@ func build(ctx context.Context, srcIndex int, src compilers.Source, parsed *Pars
 		}
 		refused, err := step.run(state, ctx)
 		if err != nil {
-			return nil, nil, stopped(ctx, err)
+			// A step that failed because its context was done says so.
+			return nil, nil, cmp.Or(ctx.Err(), err)
 		}
 		// A phase its context cut short leaves what it found partial, a
 		// refusal among it, so none of it is reported or built on.
