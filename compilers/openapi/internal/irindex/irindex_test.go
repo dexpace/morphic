@@ -24,8 +24,8 @@ import (
 // reads.
 func wholeOf(operation ir.Operation) (*irindex.Index, *ir.Operation) {
 	doc := &ir.Document{Services: []ir.Service{{Groups: []ir.OperationGroup{{Operations: []ir.Operation{operation}}}}}}
-	compiledDocumentView := irindex.New(doc)
-	return compiledDocumentView, &doc.Services[0].Groups[0].Operations[0]
+	documentIndex := irindex.New(doc)
+	return documentIndex, &doc.Services[0].Groups[0].Operations[0]
 }
 
 // property is a member of a model with the ID id, the wire name wire and the
@@ -67,11 +67,11 @@ func TestDocument_ListsEveryOperationOnce(t *testing.T) {
 		}},
 		{Groups: []ir.OperationGroup{{Operations: []ir.Operation{operationWithID("operation/f")}}, {Groups: chain}}},
 	}}
-	compiledDocumentView := irindex.New(doc)
+	documentIndex := irindex.New(doc)
 
-	got := make([]ir.OperationID, 0, len(compiledDocumentView.Operations))
+	got := make([]ir.OperationID, 0, len(documentIndex.Operations))
 	seen := map[ir.OperationID]bool{}
-	for _, operation := range compiledDocumentView.Operations {
+	for _, operation := range documentIndex.Operations {
 		got = append(got, operation.ID)
 		assert.False(t, seen[operation.ID], "%s is listed once", operation.ID)
 		seen[operation.ID] = true
@@ -84,11 +84,11 @@ func TestDocument_ListsEveryOperationOnce(t *testing.T) {
 	for _, id := range above {
 		assert.True(t, seen[id], "%s is listed", id)
 	}
-	assert.Len(t, compiledDocumentView.Operations, len(above)+ir.MaxGroupDepth, "those above, and one per level of the chain to the cap")
+	assert.Len(t, documentIndex.Operations, len(above)+ir.MaxGroupDepth, "those above, and one per level of the chain to the cap")
 	assert.True(t, seen[ir.OperationID(fmt.Sprintf("operation/%d", ir.MaxGroupDepth))], "the group at the cap is read")
 	assert.False(t, seen[ir.OperationID(fmt.Sprintf("operation/%d", ir.MaxGroupDepth+1))], "the group past it is not")
 
-	compiledDocumentView.Operations[0].Pagination = &ir.Pagination{}
+	documentIndex.Operations[0].Pagination = &ir.Pagination{}
 	assert.NotNil(t, doc.Services[0].Groups[0].Operations[0].Pagination, "an operation is read in place")
 }
 
@@ -97,20 +97,20 @@ func TestDocument_ListsEveryOperationOnce(t *testing.T) {
 // binding appended after that are in no answer.
 func TestDocument_IndexesParametersOnce(t *testing.T) {
 	t.Parallel()
-	compiledDocumentView, operation := wholeOf(ir.Operation{
+	documentIndex, operation := wholeOf(ir.Operation{
 		ID:     "operation/x",
 		Params: []ir.Parameter{{ID: "parameter/q", Name: ir.Naming{Source: "q"}}},
 		Bindings: ir.OperationBindings{HTTP: []ir.HTTPBinding{{
 			ParamBindings: []ir.HTTPParamBinding{{Param: "parameter/q", Location: ir.HTTPLocationQuery}},
 		}}},
 	})
-	first := compiledDocumentView.Params(operation)
+	first := documentIndex.Params(operation)
 	require.Equal(t, []ir.ParameterID{"parameter/q"}, first.Bound(ir.HTTPLocationQuery, "q"))
 
 	operation.Params = append(operation.Params, ir.Parameter{ID: "parameter/r", Name: ir.Naming{Source: "r"}})
 	operation.Bindings.HTTP[0].ParamBindings = append(operation.Bindings.HTTP[0].ParamBindings,
 		ir.HTTPParamBinding{Param: "parameter/r", Location: ir.HTTPLocationQuery})
-	second := compiledDocumentView.Params(operation)
+	second := documentIndex.Params(operation)
 	assert.Equal(t, []ir.ParameterID{"parameter/q"}, second.Bound(ir.HTTPLocationQuery, "q"), "what it indexed first")
 	assert.Empty(t, second.Bound(ir.HTTPLocationQuery, "r"), "and not what was added after")
 	assert.Empty(t, first.Bound(ir.HTTPLocationQuery, "r"))
@@ -210,28 +210,28 @@ func TestDocument_MemberAgreesWithMembers(t *testing.T) {
 	for name, shape := range bodyShapes() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			compiledDocumentView := irindex.New(&ir.Document{Types: shape.types})
-			members := compiledDocumentView.Members(shape.root)
+			documentIndex := irindex.New(&ir.Document{Types: shape.types})
+			members := documentIndex.Members(shape.root)
 			if shape.none {
 				assert.Empty(t, members)
 				for _, wire := range []string{"n", "a", "absent"} {
-					_, ok := compiledDocumentView.Member(shape.root, wire)
+					_, ok := documentIndex.Member(shape.root, wire)
 					assert.False(t, ok, "a body naming no model has no member %q", wire)
 				}
 				return
 			}
 			require.NotEmpty(t, members)
 			for _, property := range members {
-				got, ok := compiledDocumentView.Member(shape.root, property.EffectiveWireName())
+				got, ok := documentIndex.Member(shape.root, property.EffectiveWireName())
 				require.True(t, ok, property.EffectiveWireName())
 				assert.Same(t, property, got, "the declaration of %q the flattening takes", property.EffectiveWireName())
 			}
 			for wire, id := range shape.taken {
-				got, ok := compiledDocumentView.Member(shape.root, wire)
+				got, ok := documentIndex.Member(shape.root, wire)
 				require.True(t, ok, wire)
 				assert.Equal(t, id, got.ID, "the declaration of %q the row names", wire)
 			}
-			_, ok := compiledDocumentView.Member(shape.root, "absent")
+			_, ok := documentIndex.Member(shape.root, "absent")
 			assert.False(t, ok, "a name no model declares")
 		})
 	}
@@ -294,18 +294,18 @@ func TestDocument_ChainEndNodeReadsThroughAliasScalarsToTheEnd(t *testing.T) {
 		aliasChain("ok", 64, "m"),
 		aliasChain("long", 200, "m"),
 	)
-	compiledDocumentView := irindex.New(&ir.Document{Types: irtest.DocOf(defs...).Types})
-	compiledDocumentView.Types["nil"] = (*ir.Model)(nil)
+	documentIndex := irindex.New(&ir.Document{Types: irtest.DocOf(defs...).Types})
+	documentIndex.Types["nil"] = (*ir.Model)(nil)
 	// noType is no type at all, which a typed nil is not: assert.Nil accepts both.
 	var noType ir.TypeDef
 
-	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.ChainEndNode("m"), "a model names itself")
-	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.ChainEndNode("ok000"), "the head of 64 alias scalars")
-	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.ChainEndNode("long000"), "the head of 200")
-	assert.Equal(t, noType, compiledDocumentView.ChainEndNode("loop1"), "a cycle of aliases")
-	assert.Equal(t, noType, compiledDocumentView.ChainEndNode("dangling"), "an alias of no type")
-	assert.Equal(t, noType, compiledDocumentView.ChainEndNode("toNil"), "an alias of a typed nil")
-	assert.Equal(t, noType, compiledDocumentView.ChainEndNode("gone"), "a type the registry lacks")
+	assert.Equal(t, documentIndex.Types["m"], documentIndex.ChainEndNode("m"), "a model names itself")
+	assert.Equal(t, documentIndex.Types["m"], documentIndex.ChainEndNode("ok000"), "the head of 64 alias scalars")
+	assert.Equal(t, documentIndex.Types["m"], documentIndex.ChainEndNode("long000"), "the head of 200")
+	assert.Equal(t, noType, documentIndex.ChainEndNode("loop1"), "a cycle of aliases")
+	assert.Equal(t, noType, documentIndex.ChainEndNode("dangling"), "an alias of no type")
+	assert.Equal(t, noType, documentIndex.ChainEndNode("toNil"), "an alias of a typed nil")
+	assert.Equal(t, noType, documentIndex.ChainEndNode("gone"), "a type the registry lacks")
 }
 
 // TestDocument_HeaderMatchesTheNameWithoutCase pins a header to its wire name as
@@ -318,18 +318,18 @@ func TestDocument_HeaderMatchesTheNameWithoutCase(t *testing.T) {
 		{Property: property("h/next", "Link", "type/text")},
 		{Property: property("h/again", "x-rate", "type/text")},
 	}
-	compiledDocumentView := irindex.New(&ir.Document{})
+	documentIndex := irindex.New(&ir.Document{})
 	at := irindex.ResponseKey{Operation: "operation/x"}
-	assert.Equal(t, []ir.PropertyID{"h/rate", "h/again"}, compiledDocumentView.Header(at, headers, "X-RATE"))
-	assert.Equal(t, []ir.PropertyID{"h/next"}, compiledDocumentView.Header(at, headers, "link"))
-	assert.Empty(t, compiledDocumentView.Header(at, headers, "ETag"))
+	assert.Equal(t, []ir.PropertyID{"h/rate", "h/again"}, documentIndex.Header(at, headers, "X-RATE"))
+	assert.Equal(t, []ir.PropertyID{"h/next"}, documentIndex.Header(at, headers, "link"))
+	assert.Empty(t, documentIndex.Header(at, headers, "ETag"))
 
 	other := []ir.Header{{Property: property("h/other", "X-Rate", "type/text")}}
-	assert.Equal(t, []ir.PropertyID{"h/rate", "h/again"}, compiledDocumentView.Header(at, other, "x-rate"), "a key's first read is kept")
+	assert.Equal(t, []ir.PropertyID{"h/rate", "h/again"}, documentIndex.Header(at, other, "x-rate"), "a key's first read is kept")
 	for _, key := range []irindex.ResponseKey{
 		{Operation: "operation/x", List: irindex.ListErrors}, {Operation: "operation/x", Index: 1}, {Operation: "operation/y"},
 	} {
-		assert.Equal(t, []ir.PropertyID{"h/other"}, compiledDocumentView.Header(key, other, "x-rate"), "%+v is a response of its own", key)
+		assert.Equal(t, []ir.PropertyID{"h/other"}, documentIndex.Header(key, other, "x-rate"), "%+v is a response of its own", key)
 	}
 }
 
@@ -339,18 +339,18 @@ func TestDocument_HeaderMatchesTheNameWithoutCase(t *testing.T) {
 // question of them, and a later question of the same builds nothing. It does
 // not run in parallel, since the count is process-wide.
 func TestDocument_ReadsOnceAndAllocatesNothingAfter(t *testing.T) {
-	compiledDocumentView := irindex.New(&ir.Document{
+	documentIndex := irindex.New(&ir.Document{
 		Types:    irtest.DocOf(model("type/page", nil, property("property/info", "info", "type/info"))).Types,
 		Services: []ir.Service{{Groups: []ir.OperationGroup{{Operations: []ir.Operation{{ID: "operation/x"}}}}}},
 	})
-	operation := compiledDocumentView.Operations[0]
+	operation := documentIndex.Operations[0]
 	headers := []ir.Header{{Property: property("h/rate", "X-Rate", "type/text")}}
 	reads := map[string]func(){
-		"a model's member":  func() { compiledDocumentView.Member("type/page", "info") },
-		"a model's members": func() { compiledDocumentView.Members("type/page") },
-		"a parameter index": func() { compiledDocumentView.Params(operation) },
+		"a model's member":  func() { documentIndex.Member("type/page", "info") },
+		"a model's members": func() { documentIndex.Members("type/page") },
+		"a parameter index": func() { documentIndex.Params(operation) },
 		"a response headers": func() {
-			compiledDocumentView.Header(irindex.ResponseKey{Operation: "operation/x"}, headers, "x-rate")
+			documentIndex.Header(irindex.ResponseKey{Operation: "operation/x"}, headers, "x-rate")
 		},
 	}
 	for name, read := range reads {
@@ -377,15 +377,15 @@ func TestDocument_ABodyReadFlattensNoModel(t *testing.T) {
 				payload.Contents = append(payload.Contents,
 					ir.Content{MediaType: fmt.Sprintf("application/x-%02d", i), Type: ir.TypeRef{Target: id}})
 			}
-			compiledDocumentView := irindex.New(&ir.Document{Types: irtest.DocOf(defs...).Types})
-			flattenings := irindex.CountFlattenings(compiledDocumentView)
+			documentIndex := irindex.New(&ir.Document{Types: irtest.DocOf(defs...).Types})
+			flattenings := irindex.CountFlattenings(documentIndex)
 
-			got, why, ok := runtimeexpr.BodyPath(compiledDocumentView, payload, []string{"a"}, "request")
+			got, why, ok := runtimeexpr.BodyPath(documentIndex, payload, []string{"a"}, "request")
 			require.True(t, ok, why)
 			assert.Equal(t, []ir.PropertyID{"a.a"}, got)
 			assert.Zero(t, *flattenings, "no model of the %d contents is flattened", k)
 
-			compiledDocumentView.Members("b00")
+			documentIndex.Members("b00")
 			assert.Equal(t, 1, *flattenings, "the count sees a flattening that is made")
 		})
 	}
@@ -404,7 +404,7 @@ func TestDocument_APromotionNoMemberMarksFlattensNoModel(t *testing.T) {
 			{MediaType: "application/json", Type: ir.TypeRef{Target: "type/page"}},
 		}}}},
 	}
-	compiledDocumentView := irindex.New(&ir.Document{
+	documentIndex := irindex.New(&ir.Document{
 		Types:    irtest.DocOf(page, &ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/text"}}, &ir.Scalar{ID: "type/text"}).Types,
 		Services: []ir.Service{{Groups: []ir.OperationGroup{{Operations: []ir.Operation{operation}}}}},
 	})
@@ -413,9 +413,9 @@ func TestDocument_APromotionNoMemberMarksFlattensNoModel(t *testing.T) {
 			promotion.TargetPaginationItems: {{Key: "x-k", Member: "purpose", Values: []string{"items"}}},
 		},
 	})
-	flattenings := irindex.CountFlattenings(compiledDocumentView)
+	flattenings := irindex.CountFlattenings(documentIndex)
 
-	stated, diags := pagination.Promote(promoter, compiledDocumentView, nil)
+	stated, diags := pagination.Promote(promoter, documentIndex, nil)
 	assert.Empty(t, stated, "no key is written")
 	assert.Empty(t, diags)
 	assert.Zero(t, *flattenings, "no member keeps the key, so no model is flattened")
@@ -426,14 +426,14 @@ func TestDocument_APromotionNoMemberMarksFlattensNoModel(t *testing.T) {
 // aliases of it give the same members, flattened once.
 func TestDocument_MembersFlattensAModelOnceWhateverNamesIt(t *testing.T) {
 	t.Parallel()
-	compiledDocumentView := irindex.New(&ir.Document{Types: irtest.DocOf(
+	documentIndex := irindex.New(&ir.Document{Types: irtest.DocOf(
 		model("m", nil, property("m.a", "a", "string")), irtest.ScalarOf("one", "m"), irtest.ScalarOf("two", "one"),
 	).Types})
-	flattenings := irindex.CountFlattenings(compiledDocumentView)
-	want := compiledDocumentView.Members("m")
+	flattenings := irindex.CountFlattenings(documentIndex)
+	want := documentIndex.Members("m")
 	require.Len(t, want, 1)
 	for _, id := range []ir.TypeID{"one", "two"} {
-		assert.Equal(t, want, compiledDocumentView.Members(id), "%s names the model", id)
+		assert.Equal(t, want, documentIndex.Members(id), "%s names the model", id)
 	}
 	assert.Equal(t, 1, *flattenings, "the model is flattened once")
 }
@@ -443,12 +443,12 @@ func TestDocument_MembersFlattensAModelOnceWhateverNamesIt(t *testing.T) {
 // first asked, so a node added after the view is built is read.
 func TestDocument_AliasChainsIsOneIndexReadLive(t *testing.T) {
 	t.Parallel()
-	compiledDocumentView := irindex.New(&ir.Document{Types: irtest.DocOf(aliasChain("late", 3, "n")...).Types})
-	compiledDocumentView.Types["n"] = irtest.ModelOf("n", func(*ir.Model) {})
+	documentIndex := irindex.New(&ir.Document{Types: irtest.DocOf(aliasChain("late", 3, "n")...).Types})
+	documentIndex.Types["n"] = irtest.ModelOf("n", func(*ir.Model) {})
 
-	end, cyclic := compiledDocumentView.AliasChains().End("late000")
+	end, cyclic := documentIndex.AliasChains().End("late000")
 
 	assert.Equal(t, ir.TypeID("n"), end)
 	assert.False(t, cyclic)
-	assert.Equal(t, compiledDocumentView.Types["n"], compiledDocumentView.ChainEndNode("late000"))
+	assert.Equal(t, documentIndex.Types["n"], documentIndex.ChainEndNode("late000"))
 }

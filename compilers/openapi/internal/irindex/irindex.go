@@ -68,7 +68,7 @@ type memberKey struct {
 // New returns a Document over doc, whose registry and service tree are whole,
 // that has indexed nothing yet.
 func New(doc *ir.Document) *Index {
-	compiledDocumentView := &Index{
+	documentIndex := &Index{
 		Types:   doc.Types,
 		Auth:    doc.Auth,
 		names:   ir.NewPropertyLookup(doc.Types),
@@ -78,11 +78,11 @@ func New(doc *ir.Document) *Index {
 		headers: map[ResponseKey]map[string][]ir.PropertyID{},
 		flatten: ir.FlattenedProperties,
 	}
-	compiledDocumentView.aliases = ir.NewAliasChainIndex(compiledDocumentView.Types.Lookup)
+	documentIndex.aliases = ir.NewAliasChainIndex(documentIndex.Types.Lookup)
 	for i := range doc.Services {
-		compiledDocumentView.Operations = append(compiledDocumentView.Operations, operations(&doc.Services[i])...)
+		documentIndex.Operations = append(documentIndex.Operations, operations(&doc.Services[i])...)
 	}
-	return compiledDocumentView
+	return documentIndex
 }
 
 // ChainEndNode returns the node id's alias chain ends on, read through its

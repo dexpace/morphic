@@ -162,7 +162,7 @@ func resolveAt(loweringContext schemactx.Context, types *compilerkit.TypeInterne
 // TypeIDs or dropped provenances explicitly superseded during lowering and
 // settlement.
 type runTrackers struct {
-	keptDiscriminatorRoutes map[UnmodeledTargetSite][]UnmodeledTarget
+	keptDiscriminatorRoutes map[TypeTargetSite][]TypeTarget
 	keptTargets             []chainNode
 	reachedSchemas          map[reftable.DocumentPointer]bool
 	pendingReached          []reftable.DocumentPointer
@@ -176,7 +176,7 @@ type runTrackers struct {
 func runTrackersOf(loweringContext schemactx.Context) *runTrackers {
 	return schemactx.FixupStore(loweringContext, func() *runTrackers {
 		return &runTrackers{
-			keptDiscriminatorRoutes: map[UnmodeledTargetSite][]UnmodeledTarget{},
+			keptDiscriminatorRoutes: map[TypeTargetSite][]TypeTarget{},
 			reachedSchemas:          map[reftable.DocumentPointer]bool{},
 			discarded:               map[ir.TypeID]bool{},
 		}
@@ -258,7 +258,7 @@ type refReserver struct {
 // ReserveNodesAtReferenceTargets promises a node at each position a reachable
 // schema $ref of the bindings' table lands on, hop by hop, so positions named
 // only by verbatim keywords (`not`, `if`) or alias chains lower where their
-// hops land (reftable.SchemaRef.Resolves). Reachability starts from positions
+// hops land (reftable.SchemaRef.HasReadableTarget). Reachability starts from positions
 // visited or kept verbatim by lowering and propagates along a linear worklist
 // without entering unreferenced $defs or definitions tables, so unvisited
 // reusable components and unreferenced definitions never mint orphan nodes.
@@ -267,7 +267,7 @@ func ReserveNodesAtReferenceTargets(loweringContext schemactx.Context, types *co
 	table := loweringContext.Bindings().Table()
 	var sites []reftable.SchemaRef
 	for _, entry := range table.SchemaRefs() {
-		if entry.Resolves() {
+		if entry.HasReadableTarget() {
 			sites = append(sites, entry)
 		}
 	}
@@ -336,19 +336,19 @@ func indexSitesByAncestor(table *reftable.ReferenceTargetTable, sites []reftable
 	return byAncestor
 }
 
-// UnmodeledTargetSite locates a source construct carrying type references: the input
+// TypeTargetSite locates a source construct carrying type references: the input
 // document's index in Document.Sources and the JSON Pointer within it.
-type UnmodeledTargetSite struct {
+type TypeTargetSite struct {
 	Source  int
 	Pointer jsontext.Pointer
 }
 
-// UnmodeledTarget is one resolved type target written at an UnmodeledTargetSite: ID is the
-// lowered ir.TypeID, Path is the RFC 6901 JSON Pointer from UnmodeledTargetSite.Pointer
+// TypeTarget is one resolved type target written at an TypeTargetSite: ID is the
+// lowered ir.TypeID, Path is the RFC 6901 JSON Pointer from TypeTargetSite.Pointer
 // to the reference string (such as "/$ref", "/mapping/cat", "/defaultMapping"),
 // Ref is the reference string written in the source, and Discriminator marks
 // routes originating from a kept discriminator.
-type UnmodeledTarget struct {
+type TypeTarget struct {
 	ID            ir.TypeID
 	Path          jsontext.Pointer
 	Ref           string
@@ -366,10 +366,10 @@ func recordKeptDiscriminatorRoutes(loweringContext schemactx.Context, pointer js
 	for _, entry := range discriminator.Mapping {
 		written[entry.Value] = entry.Target
 	}
-	site := UnmodeledTargetSite{Source: loweringContext.Place().Source, Pointer: pointer}
-	landings := make([]UnmodeledTarget, 0, len(mapping)+1)
+	site := TypeTargetSite{Source: loweringContext.Place().Source, Pointer: pointer}
+	landings := make([]TypeTarget, 0, len(mapping)+1)
 	for _, tag := range slices.Sorted(maps.Keys(mapping)) {
-		landings = append(landings, UnmodeledTarget{
+		landings = append(landings, TypeTarget{
 			ID:            mapping[tag],
 			Path:          jsonpointer.Append("", "mapping", tag),
 			Ref:           written[tag],
@@ -377,7 +377,7 @@ func recordKeptDiscriminatorRoutes(loweringContext schemactx.Context, pointer js
 		})
 	}
 	if def != "" {
-		landings = append(landings, UnmodeledTarget{
+		landings = append(landings, TypeTarget{
 			ID:            def,
 			Path:          jsonpointer.Append("", "defaultMapping"),
 			Ref:           discriminator.DefaultMapping,
@@ -392,12 +392,12 @@ func recordKeptDiscriminatorRoutes(loweringContext schemactx.Context, pointer js
 
 // ReferenceLandings returns every resolved schema $ref landing in the run's
 // bindings table together with every kept discriminator's resolved routes,
-// keyed by the writing position's UnmodeledTargetSite. Call it after
+// keyed by the writing position's TypeTargetSite. Call it after
 // compilerkit.TypeInterner.Finish so every deferred route is recorded.
-func ReferenceLandings(loweringContext schemactx.Context) map[UnmodeledTargetSite][]UnmodeledTarget {
-	out := map[UnmodeledTargetSite][]UnmodeledTarget{}
+func ReferenceLandings(loweringContext schemactx.Context) map[TypeTargetSite][]TypeTarget {
+	out := map[TypeTargetSite][]TypeTarget{}
 	for _, referenceSite := range loweringContext.Bindings().Table().SchemaRefs() {
-		if !referenceSite.Resolves() {
+		if !referenceSite.HasReadableTarget() {
 			continue
 		}
 		fromCtx, fromOK := schemactx.InDocument(loweringContext, referenceSite.Site.Doc)
@@ -405,8 +405,8 @@ func ReferenceLandings(loweringContext schemactx.Context) map[UnmodeledTargetSit
 		if fromOK && targetOK {
 			decl := loweringContext.Statements().At(referenceSite.Hop.Target)
 			if id, _, ok := declaredIn(targetCtx, referenceSite.Hop.Target.Pointer, decl); ok {
-				site := UnmodeledTargetSite{Source: fromCtx.Place().Source, Pointer: referenceSite.Site.Pointer}
-				out[site] = append(out[site], UnmodeledTarget{
+				site := TypeTargetSite{Source: fromCtx.Place().Source, Pointer: referenceSite.Site.Pointer}
+				out[site] = append(out[site], TypeTarget{
 					ID:   id,
 					Path: jsonpointer.Append("", referenceSite.Keyword),
 					Ref:  referenceSite.Hop.Ref,

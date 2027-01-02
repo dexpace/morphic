@@ -14,7 +14,7 @@ import (
 )
 
 // DocScope is one document of a compile as a lowering places and names
-// what it reads there: the BoundDocument.Sources entry its positions are
+// what it reads there: the ir.Document.Sources entry its positions are
 // recorded in, how the IDs of what it declares are qualified, and its number in
 // the bindings' table. A context holds the site of the document whose content
 // it reads, which InDocument alone sets, so no lowering spells a source index.
@@ -28,7 +28,7 @@ type DocScope struct {
 }
 
 // Place returns where the site places a pointer of its document: in another
-// document's own BoundDocument.Sources entry, and otherwise in the source's,
+// document's own ir.Document.Sources entry, and otherwise in the source's,
 // the overlay named as its writer for a position the overlay introduced or
 // rewrote.
 //

@@ -918,15 +918,15 @@ func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
 	trackers := runTrackersOf(t.stored.loweringContext)
 	source := t.stored.loweringContext.Place().Source
 	if len(t.kept) > 0 {
-		landings := make([]UnmodeledTarget, 0, len(t.kept))
+		landings := make([]TypeTarget, 0, len(t.kept))
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
-			landings = append(landings, UnmodeledTarget{ID: t.keptIDs[key], Path: jsonpointer.Append("", key), Ref: t.kept[key]})
+			landings = append(landings, TypeTarget{ID: t.keptIDs[key], Path: jsonpointer.Append("", key), Ref: t.kept[key]})
 		}
-		trackers.keptDiscriminatorRoutes[UnmodeledTargetSite{Source: source, Pointer: jsonpointer.Append(at, "mapping")}] = landings
+		trackers.keptDiscriminatorRoutes[TypeTargetSite{Source: source, Pointer: jsonpointer.Append(at, "mapping")}] = landings
 	}
 	if t.keptDef != "" {
-		trackers.keptDiscriminatorRoutes[UnmodeledTargetSite{Source: source, Pointer: jsonpointer.Append(at, "defaultMapping")}] =
-			[]UnmodeledTarget{{ID: t.keptDefID, Ref: t.keptDef}}
+		trackers.keptDiscriminatorRoutes[TypeTargetSite{Source: source, Pointer: jsonpointer.Append(at, "defaultMapping")}] =
+			[]TypeTarget{{ID: t.keptDefID, Ref: t.keptDef}}
 	}
 }
 

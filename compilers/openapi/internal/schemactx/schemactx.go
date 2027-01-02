@@ -68,7 +68,7 @@ type Context struct {
 	// source. Copies share it on purpose: only the document's lowering reads it,
 	// once every other lowering has returned (Reached), so it cannot change their
 	// answers.
-	reached *refmodel.VisitedPointers
+	reached *refmodel.ReferencedPointers
 }
 
 // shared holds what every copy of a context reads of the load phase (see
@@ -178,7 +178,7 @@ func New(in Inputs, policy Policy) Context {
 			names:    schemaname.New(statements, policy.TitleNames.Enabled()),
 			reads:    refmodel.Scope{SelfPath: in.Location, FileResolver: in.FileResolver, Bindings: in.Bindings},
 			runMemos: map[any]any{}, settled: map[any]any{}, statements: statements},
-		reached: refmodel.NewVisitedPointers(),
+		reached: refmodel.NewReferencedPointers(),
 	}
 }
 
@@ -310,7 +310,7 @@ func (c Context) Rules() dialect.Table { return c.shared.dialects }
 // there is one answer.
 func (c Context) RefScope() refmodel.Scope {
 	baseScope := c.shared.reads
-	scope := refmodel.Scope{SelfPath: baseScope.SelfPath, FileResolver: baseScope.FileResolver, Declares: c.schemas, VisitedPointers: c.reached,
+	scope := refmodel.Scope{SelfPath: baseScope.SelfPath, FileResolver: baseScope.FileResolver, Declares: c.schemas, ReferencedPointers: c.reached,
 		Bindings: baseScope.Bindings}
 	if c.doc != reftable.Source {
 		scope.IsExternalDocument, scope.ExternalDocumentName = true, c.shared.documents[c.doc].Name

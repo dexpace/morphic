@@ -424,7 +424,7 @@ func firstReferrers(loweringContext schemactx.Context) map[reftable.DocumentPoin
 	return schemactx.Memoize(loweringContext, referrersOfRun{}, func() map[reftable.DocumentPointer]reftable.DocumentPointer {
 		out := map[reftable.DocumentPointer]reftable.DocumentPointer{}
 		for _, entry := range loweringContext.Bindings().Table().SchemaRefs() {
-			if _, seen := out[entry.Hop.Target]; entry.Resolves() && !seen {
+			if _, seen := out[entry.Hop.Target]; entry.HasReadableTarget() && !seen {
 				out[entry.Hop.Target] = entry.Site
 			}
 		}

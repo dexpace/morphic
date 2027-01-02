@@ -19,15 +19,15 @@ import (
 // inferred on the Pagination and in the operation's Provenance. An operation
 // whose parameters name a walk it cannot settle keeps none, reported as an info
 // diagnostic. It reads no operation in stated, whose extensions speak of a
-// pagination, nor any while policy is off. compiledDocumentView is the whole
+// pagination, nor any while policy is off. documentIndex is the whole
 // document.
-func Infer(policy Inference, compiledDocumentView *irindex.Index, stated map[ir.OperationID]bool) []ir.Diagnostic {
+func Infer(policy Inference, documentIndex *irindex.Index, stated map[ir.OperationID]bool) []ir.Diagnostic {
 	if !policy.Enabled() {
 		return nil
 	}
-	pageReader := newReader(compiledDocumentView)
+	pageReader := newReader(documentIndex)
 	var diags []ir.Diagnostic
-	for _, operation := range compiledDocumentView.Operations {
+	for _, operation := range documentIndex.Operations {
 		if stated[operation.ID] {
 			continue
 		}

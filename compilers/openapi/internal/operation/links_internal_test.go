@@ -180,8 +180,8 @@ func resolveBytes(t *testing.T, src string) float64 {
 		srv := servers.CloneRegistry(lowered.Servers)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		compiledDocumentView := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
-		diags := lowered.Links.Resolve(lowerer.ctx, compiledDocumentView, srv)
+		documentIndex := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
+		diags := lowered.Links.Resolve(lowerer.ctx, documentIndex, srv)
 		runtime.ReadMemStats(&after)
 		require.Empty(t, diags, "every size lowers its links alike")
 		require.Len(t, resp.Links, links)

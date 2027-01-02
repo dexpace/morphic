@@ -150,7 +150,7 @@ func (l *loading) judge(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// maskInvalidNodes makes the tree read as the table judged it (the function of this name).
+// maskInvalidNodes makes the tree read as the table judged it.
 func (l *loading) maskInvalidNodes(context.Context) (bool, error) {
 	maskInvalidNodes(l.judged, &l.aside)
 	return false, nil

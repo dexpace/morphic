@@ -23,23 +23,23 @@ import (
 // among the headers beside it, a property by name within its model, a schema by
 // its components name, and a security scheme by its key
 // (docs/compilers/openapi.md#extension-promotion). promoter is the run's
-// promoter, and compiledDocumentView the document, which is whole.
-func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index) []ir.Diagnostic {
-	depResolver := resolver{p: promoter, w: compiledDocumentView}
+// promoter, and documentIndex the document, which is whole.
+func Promote(promoter promotion.Promoter, documentIndex *irindex.Index) []ir.Diagnostic {
+	depResolver := resolver{p: promoter, w: documentIndex}
 	if !depResolver.p.Maps(promotion.TargetDeprecationReplacedBy) {
 		return nil
 	}
 	diags := depResolver.service()
-	for _, id := range slices.Sorted(maps.Keys(compiledDocumentView.Types)) {
-		if td := compiledDocumentView.Types[id]; !ir.IsNilTypeDef(td) {
+	for _, id := range slices.Sorted(maps.Keys(documentIndex.Types)) {
+		if td := documentIndex.Types[id]; !ir.IsNilTypeDef(td) {
 			diags = append(diags, depResolver.typeDef(id, td)...)
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(compiledDocumentView.Auth)) {
-		scheme := compiledDocumentView.Auth[id]
+	for _, id := range slices.Sorted(maps.Keys(documentIndex.Auth)) {
+		scheme := documentIndex.Auth[id]
 		diags = append(diags, depResolver.fill(scheme.Unmodeled, scheme.Deprecation, &scheme.Provenance,
 			ir.EntityRef{Auth: id}, "security scheme", depResolver.scheme)...)
-		compiledDocumentView.Auth[id] = scheme
+		documentIndex.Auth[id] = scheme
 	}
 	return diags
 }

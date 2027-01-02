@@ -170,15 +170,15 @@ func (pg *pager) bodyOutput(operation *ir.Operation, tokens []string) (*ir.Prope
 
 // headerOutput is the header name, which every success response of operation
 // must declare once: what an extension's expression reads, and what the
-// inference reads a next cursor from (headerCursor). compiledDocumentView is
+// inference reads a next cursor from (headerCursor). documentIndex is
 // the document.
-func headerOutput(compiledDocumentView *irindex.Index, operation *ir.Operation, name string) (*ir.PropertyPath, string) {
+func headerOutput(documentIndex *irindex.Index, operation *ir.Operation, name string) (*ir.PropertyPath, string) {
 	if len(operation.Responses) == 0 {
 		return nil, "reads response header " + strconv.Quote(name) + ", and the operation declares no success response"
 	}
 	var out *ir.PropertyPath
 	for i := range operation.Responses {
-		found := compiledDocumentView.Header(irindex.ResponseKey{Operation: operation.ID, List: irindex.ListResponses, Index: i}, operation.Responses[i].Headers, name)
+		found := documentIndex.Header(irindex.ResponseKey{Operation: operation.ID, List: irindex.ListResponses, Index: i}, operation.Responses[i].Headers, name)
 		switch {
 		case len(found) != 1:
 			return nil, "reads response header " + strconv.Quote(name) + ", which a success response does not declare once"

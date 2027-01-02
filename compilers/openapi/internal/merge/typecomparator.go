@@ -553,7 +553,7 @@ func structureAddsNothingBeyondBase(typeDef ir.TypeDef, carried bool) bool {
 	return reflect.DeepEqual(typeCommon, ir.TypeCommon{})
 }
 
-// keptReferences returns the entries of entries keeping a reference verbatim,
+// keptReferences returns those of entries keeping a reference verbatim,
 // one naming no schema, which lowers as the schema written without it does
 // (unmodeled.KeptReferenceKey): a $ref's, or a $dynamicRef's resolving as the
 // $ref it spells.

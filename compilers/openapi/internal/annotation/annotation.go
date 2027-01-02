@@ -313,12 +313,12 @@ func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc
 	return out, reports
 }
 
-// HasAnnotations reports whether Read, reading schema as a declaration's own schema
+// HasAnnotationsOrUnmodeled reports whether Read, reading schema as a declaration's own schema
 // in dialect, with no folded entry, referent or closure, keeps anything of it
 // that only a node holds. A false answer where the node would hold something
 // drops it, while a true one where it holds nothing costs only a build, so XML
 // hints count however empty.
-func HasAnnotations(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
+func HasAnnotationsOrUnmodeled(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
 	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.DocLocator{})
 	if set.Deprecated || set.Sensitive || set.XML != nil {
 		return true

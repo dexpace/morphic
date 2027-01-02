@@ -24,9 +24,9 @@ import (
 // coordinate. Choices and variants are sorted by name, as an object's members
 // keep no order. An operation holding a filled choice is marked; the key stays.
 // promoter is the run's promoter.
-func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index) []ir.Diagnostic {
+func Promote(promoter promotion.Promoter, documentIndex *irindex.Index) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for _, operation := range compiledDocumentView.Operations {
+	for _, operation := range documentIndex.Operations {
 		st, written, readDiags := promoter.StatementOf(promotion.TargetParamChoices, operation.Unmodeled)
 		diags = append(diags, readDiags...)
 		if !written {
@@ -39,7 +39,7 @@ func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index) [
 				`from each variant's name to a list of parameter names`, "no choice is filled"))
 			continue
 		}
-		choiceReader := reader{w: compiledDocumentView, operation: operation, key: st.Source.String()}
+		choiceReader := reader{w: documentIndex, operation: operation, key: st.Source.String()}
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
 			choice, report, ok := choiceReader.choice(name, groups[name], at(st.At, name))
 			if !ok {

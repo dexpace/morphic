@@ -242,10 +242,10 @@ type SchemaRef struct {
 	Keyword string
 }
 
-// Resolves reports whether e's $ref lands where a type can be read: its hop
-// resolves, and its position is no member of a loop of $refs, which resolves
-// nowhere.
-func (e SchemaRef) Resolves() bool {
+// HasReadableTarget reports whether e's $ref lands where a type can be read:
+// its hop resolves, and its position is no member of a loop of $refs, which
+// resolves nowhere. Its chain may still end on nothing, as Chain.Status says.
+func (e SchemaRef) HasReadableTarget() bool {
 	return e.Hop.Status == Resolved && !e.Chain.PositionLiesOnReferenceCycle
 }
 

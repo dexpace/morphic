@@ -68,7 +68,7 @@ func extDoc(t *testing.T, loweringContext schemactx.Context) reftable.DocID {
 
 // TestInDocument_PlacesWhatAnotherDocumentDeclares pins the context a lowering
 // of another document's content runs in: its references read in that document's
-// scope, each Provenance naming its BoundDocument.Sources entry, and its IDs
+// scope, each Provenance naming its ir.Document.Sources entry, and its IDs
 // qualified by its label. The source's own number returns to the source's
 // coordinates, and a context given no document holding that one cannot place
 // it.
@@ -276,7 +276,7 @@ func TestNameOfDocument_NamesWhatADocumentsRootDeclares(t *testing.T) {
 }
 
 // TestInDocumentOf_ReadsAPlaceInItsOwnDocument pins the document a place is
-// read in: the one whose BoundDocument.Sources entry its Source names, from a
+// read in: the one whose ir.Document.Sources entry its Source names, from a
 // context reading any document, and none for a Source no document records.
 func TestInDocumentOf_ReadsAPlaceInItsOwnDocument(t *testing.T) {
 	t.Parallel()

@@ -88,7 +88,7 @@ func TestReserveNodesAtReferenceTargets_LowersWhatNothingElseReached(t *testing.
 
 // TestReferenceLandings_ListsSchemaRefsAndKeptDiscriminators pins that
 // ReferenceLandings returns resolved schema $refs and kept discriminator
-// routes keyed by their writing UnmodeledTargetSite.
+// routes keyed by their writing TypeTargetSite.
 func TestReferenceLandings_ListsSchemaRefsAndKeptDiscriminators(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := schema.LoweredFor(t, openapitest.ComponentSpecVer("3.2.0", `    Kept:
@@ -119,12 +119,12 @@ func TestReferenceLandings_ListsSchemaRefsAndKeptDiscriminators(t *testing.T) {
 	_ = lowerer.Document(t)
 
 	landings := schema.ReferenceLandings(lowerer.Ctx)
-	assert.Equal(t, []schema.UnmodeledTarget{{ID: "type/anonymous/components/schemas/Kept/$defs/Sub", Path: "/$ref", Ref: "#/components/schemas/Kept/$defs/Sub"}},
-		landings[schema.UnmodeledTargetSite{Source: 0, Pointer: "/components/schemas/Kept/not"}])
-	assert.Equal(t, []schema.UnmodeledTarget{
+	assert.Equal(t, []schema.TypeTarget{{ID: "type/anonymous/components/schemas/Kept/$defs/Sub", Path: "/$ref", Ref: "#/components/schemas/Kept/$defs/Sub"}},
+		landings[schema.TypeTargetSite{Source: 0, Pointer: "/components/schemas/Kept/not"}])
+	assert.Equal(t, []schema.TypeTarget{
 		{ID: "type/anonymous/components/schemas/KeptDisc/$defs/Mapped", Path: "/mapping/sub", Ref: "#/components/schemas/KeptDisc/$defs/Mapped", Discriminator: true},
 		{ID: "type/anonymous/components/schemas/KeptDisc/$defs/Fallback", Path: "/defaultMapping", Ref: "#/components/schemas/KeptDisc/$defs/Fallback", Discriminator: true},
-	}, landings[schema.UnmodeledTargetSite{Source: 0, Pointer: "/components/schemas/KeptDisc/discriminator"}])
+	}, landings[schema.TypeTargetSite{Source: 0, Pointer: "/components/schemas/KeptDisc/discriminator"}])
 }
 
 // TestReserveNodesAtReferenceTargets_DrainsTransitiveRefsFromHoistedDiscriminator

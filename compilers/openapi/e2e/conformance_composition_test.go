@@ -704,9 +704,9 @@ func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.
 // whatever the document said, so the spec below failed to compile and the field
 // had no witness.
 func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	assert.Empty(t, diagsAt(diags, "openapi/validation/validation-invalid-schema",
-		"/components/schemas/Pet/discriminator/defaultMapping"),
-		"a 3.2 keyword in a 3.2 document is not an invalid schema")
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "a 3.2 keyword in a 3.2 document is valid: %+v", diagnostic)
+	}
 
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok)
