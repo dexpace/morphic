@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/passes"
 )
 
-// ValidatePass names the validate pass, for a caller that does not import pass.
+// ValidatePass names the validate pass, for a caller that does not import passes.
 const ValidatePass = passes.ValidateName
 
 // ErrUnknownPass reports a RunOptions.DisablePasses name that none of the

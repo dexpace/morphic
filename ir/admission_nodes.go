@@ -78,7 +78,7 @@ func (facts *aliasChainFacts) empty() bool {
 		!facts.unreadAssertion && !facts.rewritesWire
 }
 
-// judge is what the facts decide of value as reader judges it. A yes is
+// judge is what the facts decide of value as reader judges it. A valid answer is
 // unknown where an alias keeps an entry ir cannot read or an encoding writes
 // another type on the wire, as the value is then not one the types below read.
 func (facts *aliasChainFacts) judge(reader *ValueChecker, value *Value, depth int,
@@ -92,7 +92,7 @@ func (facts *aliasChainFacts) judge(reader *ValueChecker, value *Value, depth in
 		judged = judged.and(askKeptEntry(sourceFormats, link.key, link.entry, value))
 	}
 	if facts.unreadAssertion || facts.rewritesWire {
-		judged = judged.yesToUnknown()
+		judged = judged.validToUnknown()
 	}
 	return judged
 }

@@ -48,7 +48,7 @@ each addition with what each search returned.
   which v2 moved from a flag into the configuration (#2495); a copy of two listing flags lacked
   the third, keeping one finding a line (#2543).
 - **Probe.** `golangci-lint run --dupl-threshold 50 ./passes/` prints `unknown flag: --dupl-threshold`.
-  At `3146099` the file at threshold 50 reports 75 `dupl` issues over `passes`, then `pass`, and
+  At `3146099` the file at threshold 50 reports 75 `dupl` issues over `pass`, now `passes`, and
   `./compilers/openapi/internal/merge/...`, 70 without `--uniq-by-line=false`, and 10
   with `--tests=false`.
 

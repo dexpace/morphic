@@ -255,7 +255,7 @@ func TestCheckPrimitiveValue_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
 // the reader over a float64 that an alias chain bounds and over one a position
 // bounds: each judges an infinity and NaN by the numeric keywords
 // (CheckConstraints), and a maximum the chain states no one value of leaves
-// what would be a yes unknown, an infinity being a value it binds.
+// what would be a valid answer unknown, an infinity being a value it binds.
 func TestValueChecker_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat(t *testing.T) {
 	t.Parallel()
 	float64Ref := primitiveRef(ir.PrimitiveFloat64)

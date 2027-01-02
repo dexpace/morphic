@@ -87,7 +87,7 @@ func TestValidate_ACycleThroughAMixinNamesTheMixin(t *testing.T) {
 // type that needs itself, through a required property, an element a list must
 // hold, a value a map must hold, a position a tuple must fill, a union's only
 // variant, or a base, to a warning at each type of the type cycle, naming what
-// leads on, never a base of a cycle told already; and the nearest founded type
+// leads on, never a base of a cycle told already; and the nearest well-founded type
 // to none: a property not required, a reference that admits null, a list that
 // may be empty, a union with another variant, a type that only needs one with
 // no finite value.

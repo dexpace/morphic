@@ -131,7 +131,7 @@ func declaredWires(types ir.TypeRegistry) []string {
 	return names
 }
 
-// TestPropertyLookup_AgreesWithFlattenedProperties holds Member to the
+// TestPropertyLookup_AgreesWithFlattenedProperties holds Property to the
 // declaration the flattening of the root takes for a wire name, and to false
 // where the flattening has none, for every root and every name any model
 // declares. A reader is asked twice: fresh for each question, and one reader
@@ -225,7 +225,7 @@ func TestPropertyLookup_CostsTheCompositionNotTheWidth(t *testing.T) {
 	assert.Equal(t, []int{cost[0], cost[0], cost[0]}, cost, "steps of one read at 100, 200 and 400 members")
 }
 
-// TestPropertyLookup_SharesAliasCacheAcrossModels holds repeated Member calls
+// TestPropertyLookup_SharesAliasCacheAcrossModels holds repeated Property calls
 // across models whose Base heads one alias chain to linear step growth at n,
 // 2n and 4n, proving the reader reuses its alias cache across calls.
 func TestPropertyLookup_SharesAliasCacheAcrossModels(t *testing.T) {

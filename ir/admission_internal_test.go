@@ -49,7 +49,7 @@ func TestConstraintKeyword_AppliesToTheKindsOfItsTable(t *testing.T) {
 }
 
 // TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds pins that a
-// conflicting pattern or scale, which no one value holds, leaves unknown a yes
+// conflicting pattern or scale, which no one value holds, leaves unknown a valid answer
 // for every kind of value it bounds, a symbol and bytes beside a string, and
 // leaves a value of another kind admitted.
 func TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds(t *testing.T) {

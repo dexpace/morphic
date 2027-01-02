@@ -107,7 +107,7 @@ Note what `plan.Type` does *not* do: it does not choose Go's sealed interface vs
 does not case anything, does not resolve reserved words, and does not copy a fact the IR states
 outright ([plan or refine](plan-or-refine.md)). `FlattenedProperties` is the *computed* flattening;
 the IR keeps `Base`, `Implements` and `Mixins` distinct beside it, so a class-based target can map
-`Base→extends` / `Implements→interfaces` / `Mixins→inline` where the three first targets flatten
+`Base→extends` / `Implements→interfaces` / `Mixins→inline` where the first targets flatten
 ([inheritance](../refine/models.md#inheritance)). The plan does not decide which — that is
 per-language ([refine](../refine/pipeline.md)).
 

@@ -111,7 +111,7 @@ const (
 // findings planning them reports, in type-ID order. An entry that holds no
 // type, a nil one, plans as the zero Type. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
-// depth (GitHub #2206). Its admission reader pre-admits no pattern, where
+// depth (GitHub #2206). Its value checker pre-admits no pattern, where
 // passes.Validate pre-admits every pattern of the document, so where those
 // spend the compile budget the plan can judge an enum's pattern that
 // passes.Validate leaves unjudged (GitHub #2526).

@@ -631,7 +631,7 @@ func TestAdmissionBudgets_ExhaustionFallsBackCleanly(t *testing.T) {
 }
 
 // TestModelRoutes_SubtypeTagUnionAndOrderInvariance pins subtypeTagReading's
-// constrained-tag refusal and lazy admission reader, *ir.Union constrained
+// constrained-tag refusal and lazy value checker, *ir.Union constrained
 // string tag routing to DecodeOnlyRoutes, maxRouteTagDeclarations cap
 // boundaries, diamond deduplication, repeated-constraint collapsing, and
 // order-invariance across reversed allOf and cyclic SCC entry orders.

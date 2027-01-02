@@ -23,8 +23,8 @@ const maxRationalExp = 4096
 // means a spelling added there reaches here.
 func decimalSeeds() []string {
 	seeds := append([]string{}, decimalSpellings...)
-	seeds = append(seeds, bigValAdversarialSeeds...)
-	return append(seeds, bigValDecimalForms...)
+	seeds = append(seeds, decimalLiteralAdversarialSeeds...)
+	return append(seeds, decimalLiteralDecimalForms...)
 }
 
 // FuzzParseDecimal_ReadsWhatNewDecimalLiteralKeeps searches for a literal the two

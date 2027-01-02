@@ -319,7 +319,7 @@ func TestCompile_AMemberTheRedeclaredPropertyFoldComposesKeepsItsBounds(t *testi
 // beside a conjunct no object can satisfy, lands in no Constraints and is kept
 // verbatim, that one beside an allOf of a schema admitting every kind is held
 // by the use of it, and that the compiled document draws no
-// bound-of-another-kind violation.
+// constraint-type-mismatch violation.
 func TestCompile_ABoundOfAnotherKindIsKeptOnItsHomeAndBreaksNoInvariant(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
