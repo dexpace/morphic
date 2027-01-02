@@ -243,9 +243,9 @@ and no row of the shared table calls none, is breaking on TypeScript**, a wrong 
 version number and a wrong *additive* a caller's build. Each was compiled against a caller's program
 with 5.0.4 and 7.1.2. Additive are:
 
-- **A declaration, a method, an optional argument or a deprecation mark added, and an argument
-  renamed**, a member of `CallOptions` or `ClientOptions` and a client's member for a new group
-  among them.
+- **A declaration, a method, an optional argument or a deprecation mark added**, a member of
+  `CallOptions` or `ClientOptions` and a client's member for a new group among them, **and an
+  argument renamed**.
 - **A member's or an argument's type widened, or either made optional, where it is only sent**, a
   value added to an enum or a variant to a union that a request alone holds among them, and **a
   `null` or an `undefined` lost where a type is only read**.
@@ -254,9 +254,10 @@ with 5.0.4 and 7.1.2. Additive are:
   first of a model that had none, whose index signature goes, or a variant of an untagged union is
   or holds the type, at any depth, and another names the member at that position: reading
   `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each stopped compiling
-  (`TS2339`). **A response member made required** is additive under the first condition.
-- **A `readOnly` member added** under the same two conditions, to a model whose write shape is
-  already a type of its own ([a shape per lifecycle](models.md#a-shape-per-lifecycle)).
+  (`TS2339`). **A response member made required** is additive where no write shape is an alias of
+  its type.
+- **A `readOnly` member added**, with the same exceptions, to a model whose write shape is already a
+  type of its own ([a shape per lifecycle](models.md#a-shape-per-lifecycle)).
 - **A value added to an open enum of two or more**, and **a variant added to an open tagged union**
   that owns a tag and declares each member all the others do, which a caller reads before it tells
   them apart: for each a `switch` already needs its `default`.
