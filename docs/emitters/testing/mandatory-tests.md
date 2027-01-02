@@ -1340,7 +1340,7 @@ does not name holds as written.
     `[REDACTED]` there; a Swift call passing a string or a number where one is asked does not
     compile; and on both Kotlin targets each encodes as its wire form, never as an object holding
     it, as a map's key too, and decodes back equal ([plan
-    policy](../plan/policy.md#type-direction-is-no-policy-input),
+    policy](../plan/policy.md#type-direction),
     [Swift](../targets/kotlin/swift.md#no-value-class)).
 59. **T-59 · What a patch relaxes** — on every target, in the docs and in a mock, a `PATCH` body
     sent as `application/json` requires each member its schema requires, a builder refusing a

@@ -41,9 +41,10 @@ document lists:
   excluded is `UnlistedVariant`, which a caller logs or passes on.
 
 **`Unlisted` is an enum the runtime declares and never defines**, `declare enum`, one of text and
-one of numbers, which emits no code. No literal equals a member of another enum, so an intersection
-of the two is `never`, and narrowing rests on that: each `case` leaves its variant alone, in an
-intersection with a tag ([below](#the-tag)) and in a [model narrowing a
+one of numbers, which emits no code. It is not named `Unknown`, as the other targets' fallback is,
+since `unknown` is TypeScript's own word for any value. No literal equals a member of another enum,
+so an intersection of the two is `never`, and narrowing rests on that: each `case` leaves its
+variant alone, in an intersection with a tag ([below](#the-tag)) and in a [model narrowing a
 union](#a-model-narrowing-a-union) too. Two other spellings were compiled and lost (5.0.4 to 7.1.2).
 A string with a brand meets a literal without becoming `never`, so a variant whose own tag is an
 open enum stayed in every `case`. An object is `never` beside a model that declares the tag
@@ -74,7 +75,7 @@ export type Service =
   | runtime.UnlistedVariant<"type">;
 ```
 
-Each tag is written in its member's kind, `true` or `10016`. Of the 646 models the golden spec's
+Each tag is written in its member's kind, `true` or `10016`. Of the 646 variants the golden spec's
 tags route to, 539 serve as they stand (spec @490dda2e). The others need the intersection: 60 state
 the one tag and leave it optional, where a value with none would compile, 37 list several, and 10
 declare a plain string. One declaring no such member needs it as well, and so does one whose shape

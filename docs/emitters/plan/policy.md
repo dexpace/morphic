@@ -221,7 +221,7 @@ A tagged union reads none of this, its tag picking the variant.
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
-## Type direction is no policy input
+## Type direction
 
 No policy above reads `Facts.Usage`. Whether a type is read is a fact about the operations reaching
 it, not about the type, and a declaration shaped by it moves when an operation elsewhere changes. A

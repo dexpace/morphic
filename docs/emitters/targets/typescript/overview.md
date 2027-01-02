@@ -167,6 +167,29 @@ and a `private constructor()`, and nothing else.
   field and is what a caller's own functions should take ([request
   shaping](../../refine/requests.md)). No client interface is generated beside the class.
 
+## The target AST
+
+`emitters/typescript/tsast` holds [one node per
+declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body): a type
+alias; a class, a client's or a receiver's; a function; and a constant, an operation's record. An
+alias holds a type expression, a sum of its own: a named type, a literal, a union, an intersection,
+an object with its members and its index signature, a list, a tuple and `unknown`. An object's
+member holds its wire name, and no identifier beside it.
+
+No type has a codec, so the kinds of body are few:
+
+| Body | The function it is of | What the record holds |
+|---|---|---|
+| `SendRequest` | an operation's method | the operation's constant, and the arguments it sends |
+| `ReturnPager` | a pager's method | the operation's constant, and the strategy, the first page and the paths of the items, the total and the continuation |
+| `BuildClient` | a client's constructor | each group's client |
+| `RunChecks` | a `validate` function | each constraint, and the member it bounds |
+| `ParseRequest`, `WriteResponse` | a receiver's parse method, a response type's `toResponse` | the operation's constant, and the response's status and headers |
+
+An operation's constant holds the method, the URL template, each binding, the credentials and how
+the response is read, and the printer writes it as an object literal ([the request
+type](operations.md#the-request-type)).
+
 ## Formatting
 
 Go can call no TypeScript formatter in process, and `Generate` does no I/O. So the printer lays out

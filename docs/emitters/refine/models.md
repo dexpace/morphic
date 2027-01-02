@@ -169,9 +169,9 @@ strings to the top type, as it is with `additionalProperties: true` beside it, a
 member. A model that composes one decides for itself, by what it holds once flattened. Names the
 model requires and declares nowhere (`plan.Type.UndeclaredRequired`) make it no less a map, and are
 documented at each use, as its description, its deprecation and its examples are
-([deprecations](deprecation.md)). On the golden spec 1,171 models are such, the `filter` of a vector
-query among them (spec @490dda2e). A document that gives one its first member changes the type of
-each use, which the surface reports as the break it is. T-81 holds this section.
+([deprecations](deprecation.md)). On the golden spec 1,171 models state nothing else, the `filter`
+of a vector query among them (spec @490dda2e). A document that gives one its first member changes
+the type of each use, which the surface reports as the break it is. T-81 holds this section.
 
 ## How deep a value nests
 

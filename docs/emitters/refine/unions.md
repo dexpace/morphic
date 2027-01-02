@@ -118,11 +118,11 @@ admitting what its own decode order [below](#a-value-no-variant-recognizes) hold
 one the position's type admits, or, where text carries it, the position's type reads that text;
 `null` only where the position admits `null`; each closed model, literal and closed enum holds it, a
 closed model reading past what it does not list only as the union's rule for one says ([plan
-policy](../plan/policy.md#undeclared-members-of-a-closed-model)), an enum's values
-counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them, and a tuple
-with no `Rest` holds no element past its `ElementTypes`; each scalar's codec reads its text; every
-model it reaches reads its members as the shape it travels in declares them, a member that shape
-leaves out being undeclared, and carries each member its `plan.Type.RequiredProperties` and
+policy](../plan/policy.md#undeclared-members-of-a-closed-model)), an enum's values counted as
+[plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them, and a tuple with no
+`Rest` holds no element past its `ElementTypes`; each scalar's codec reads its text; every model it
+reaches reads its members as the shape it travels in declares them, a member that shape leaves out
+being undeclared, and carries each member its `plan.Type.RequiredProperties` and
 `UndeclaredRequired` list that the shape holds and keeps required
 ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape
 making them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the
@@ -130,9 +130,9 @@ positions its `MinItems` requires ([tuples](../../ir/containers.md#tuples)). Bar
 codec reads, that is a fact of the value and the IR, so targets set the same variants wherever their
 codecs read the same texts, and a target's check decides it from the IR rather than from what its
 JSON library accepts: json/v2 decodes `null` into a Go `string` as `""` without an error.
-`Constraints` take no part, since they are validation's on every decoded value, bar a tuple's
-`MinItems`, which states its required positions rather than bounding them. So whether a variant
-admits a value never depends on a bound.
+`Constraints` take no part, since they are a caller's check to run ([when a check
+runs](constraints.md#check-timing)), bar a tuple's `MinItems`, which states its required positions
+rather than bounding them. So whether a variant admits a value never depends on a bound.
 
 Decoding an inclusive union tries each variant whose kinds include the value's JSON kind, or every
 variant where text carries the value, in declaration order, and sets every one that admits the

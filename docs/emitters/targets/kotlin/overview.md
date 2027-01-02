@@ -114,8 +114,8 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 | Key | Holds | Default |
 |---|---|---|
 | `package` | the root package, `com.example.sdk` | required |
-| `group` | the Maven group its artifacts are published under | the root package |
-| `artifact` | the root artifact's name; a split's modules are published under their units' names ([naming](naming.md#a-units-name)) | the root package's last segment |
+| `groupId` | the Maven group its artifacts are published under | the root package |
+| `artifactId` | the root artifact's name; a split's modules are published under their units' names ([naming](naming.md#a-units-name)) | the root package's last segment |
 | `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## The files and the build check
