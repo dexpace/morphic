@@ -34,15 +34,16 @@ which only a loop converts.
 json/v2 reads only plain digits into an integer and has no option for more, so the runtime carries a
 reader for each fixed-width integer type that decides [by
 value](../../contract/type-table.md#an-integer-row-reads-a-number-by-its-value). The client decodes
-every body under them, joined after a caller's own unmarshalers, which keep their precedence, and a
-json/v2 option reaches every value below the call: a pointer, a list, a map, a nested model and a
-union's variant.
+every body under them, and a json/v2 option reaches every value below the call: a pointer, a list, a
+map, a nested model and a union's variant.
 
 They are options and no part of a type, so a caller's own `json.Unmarshal` into a model reads plain
 digits alone, and fails on `1.0`, naming the member. A caller decoding JSON it kept passes the
-client's: `json.Unmarshal(data, &user, runtime.JSONOptions())`. A decoder on each model would carry
-them into every call, and would lose an embedding caller's fields with nothing said ([the methods a
-model has](models.md#model-methods)), and a refusal is the better failure.
+client's: `json.Unmarshal(data, &user, runtime.JSONOptions())`. One with unmarshalers of its own
+hands them over, `runtime.JSONOptions(own)`, which joins them ahead of the client's, since of two
+`json.WithUnmarshalers` the later replaces the other. A decoder on each model would carry them into
+every call, and would lose an embedding caller's fields with nothing said ([the methods a model
+has](models.md#model-methods)), and a refusal is the better failure.
 
 A name reaches a reader as a string token, where a value's reader refuses a string. So each reader
 asks the decoder where it is (`jsontext.Decoder.StackIndex`: in an object, an even count of tokens
@@ -76,16 +77,17 @@ effective one (not refused by `Enum.Constraints` on a non-flags enum,
 such a closed enum closed ([plan
 policy](../../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). The two forms are one named
 type with the same constants, so opening an enum changes its decoder and takes no declaration from a
-caller. An enum with no surviving members is that type with no constant and the strict decoder,
-which then refuses every value ([enums](../../refine/enums.md#an-enum-with-no-members)), and its
-`MarshalJSONTo` refuses every value too, the zero value among them: a struct requiring one then
-fails to encode, where decoding alone refused and `json.Marshal` wrote `{"must":""}`, and an
-optional member left unset is still left out (Go 1.27.3). An anonymous one every reference reaches
-as nullable declares nothing, and each use is the runtime's `Null`, a struct with no field whose
-`MarshalJSONTo` writes `null` and whose `UnmarshalJSONFrom` reads `null` alone, required as `Null`
-and optional as `OptNil[Null]`: a required one wrote `{"must":null}` and refused `1`, and an
-optional one tagged `omitzero` was left out unset, wrote `null` set, and refused `1` (Go 1.27.5). A
-`*Null` would not do: json/v2 reads `null` into any pointer as nil, which is absent.
+caller, but for one over `bool` ([above](#enums)). An enum with no surviving members is that type
+with no constant and the strict decoder, which then refuses every value
+([enums](../../refine/enums.md#an-enum-with-no-members)), and its `MarshalJSONTo` refuses every
+value too, the zero value among them: a struct requiring one then fails to encode, where decoding
+alone refused and `json.Marshal` wrote `{"must":""}`, and an optional member left unset is still
+left out (Go 1.27.3). An anonymous one every reference reaches as nullable declares nothing, and
+each use is the runtime's `Null`, a struct with no field whose `MarshalJSONTo` writes `null` and
+whose `UnmarshalJSONFrom` reads `null` alone, required as `Null` and optional as `OptNil[Null]`: a
+required one wrote `{"must":null}` and refused `1`, and an optional one tagged `omitzero` was left
+out unset, wrote `null` set, and refused `1` (Go 1.27.5). A `*Null` would not do: json/v2 reads
+`null` into any pointer as nil, which is absent.
 
 Go declares constants of boolean, numeric and string types alone, so an enum lowers over its
 members' wire forms ([a member on the wire](../../refine/enums.md#a-member-on-the-wire)) where its

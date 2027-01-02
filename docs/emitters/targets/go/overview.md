@@ -138,8 +138,9 @@ two groups' methods would read one row, a caller's program wrote it
 it, and `apidiff` would report its removal when the second mount goes.
 
 `Secret`, `Opt` and `OptNil` are neither: a caller builds one as generated code does, through an
-exported function that takes its value, and reads it through its methods, so each holds the value
-itself in an unexported field.
+exported function that takes its value, and reads it through its methods, so each holds the value in
+an unexported field, `Secret`'s two pointers away ([a redacted
+member](models.md#a-redacted-member)).
 
 So the SDK's API is what `go doc` prints of its packages outside `internal/`: each caller-facing
 type with its fields and methods, and no helper. `apidiff` compares the same. Measured with

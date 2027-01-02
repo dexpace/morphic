@@ -48,13 +48,17 @@ no exported fields`) and `encoding/json` writes their other members. What a type
 that shows only what has a form of its own: `Response` and `EnvelopedResponse` declare `String`,
 `GoString` and `LogValue`, showing the status and `Body` and `Headers`
 [rendered](models.md#rendering), a list of models among them
-([redaction](../../refine/redaction.md#a-redacted-value)). A body whose own type is sensitive, as
-the token six of the golden spec's operations answer with is (spec @490dda2e), is a `runtime.Secret`
-in each of the four, `EnvelopedResponse[runtime.Secret[string], …]`, while the plain method returns
-the `string`. `OtherResponse` and `APIError` are Go errors, whose `Error` quotes neither the headers
-nor the body, and each declares `LogValue` on its value, which shows the same text. `log/slog` finds
-`Error` on a pointer to one alone, so without it the JSON handler wrote the decoded `Body` and
-`Headers` of a failure handed over by value, a secret's wire form among them.
+([redaction](../../refine/redaction.md#a-redacted-value)). A body that is a redacted value, its type
+sensitive, as the token six of the golden spec's operations answer with is (spec @490dda2e), or the
+envelope's member it is read from `Secret`, is a `runtime.Secret` in each of the four,
+`EnvelopedResponse[runtime.Secret[string], …]`, while the plain method returns the `string`. A
+failure whose body decodes as untyped JSON, no declared failure admitting its envelope's flag, holds
+it as a `runtime.Secret[jsontext.Value]` where the envelope's type reaches a redacted position, as a
+union's [fallback](unions.md#the-fallback) is held. `OtherResponse` and `APIError` are Go errors,
+whose `Error` quotes neither the headers nor the body, and each declares `LogValue` on its value,
+which shows the same text. `log/slog` finds `Error` on a pointer to one alone, so without it the
+JSON handler wrote the decoded `Body` and `Headers` of a failure handed over by value, a secret's
+wire form among them.
 
 Three other holders were built, and each leaks to some reader. Plain fields, with a `Format` method
 on each type beside `GoString`, answer every verb `fmt` is handed the value under, and nothing once

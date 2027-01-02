@@ -26,7 +26,8 @@ A reference to a model with a `Discriminator`, or an `Abstract` one
 ([derived-facts](../../ir/derived-facts.md)), holds any of its subtypes, so it lowers as a union of
 them, and `plan.Type.Discriminator` routes it as a union's. The base's own shape, unless it is
 `Abstract`, is a variant too, a declaration of its flattened properties named by the type's words
-and `base`, `PetBase` beside `Pet`, and keyed as a symbol derived from the type.
+and `base`, `PetBase` beside `Pet`, a shape's suffix after them, `PetBaseCreate`, and keyed as a
+symbol derived from the type.
 
 **A base two discriminators read by one member is its own shape under a tag only the outer one
 routes.** Where `Pet` maps `dog` to `Dog`, itself a base mapping `lab` to `Labrador` by the same

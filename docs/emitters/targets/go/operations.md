@@ -54,14 +54,15 @@ method and declared even with no field. A server stream's method returns once th
 has arrived, so `Header` returns at once; on a stream the client writes it waits for the head, and
 fails as `Recv` would where the response is a failure. Measured with Go 1.27.3, a caller in another
 module, through the method of a group's unit, read both headers of a server holding its first frame
-back until they were read. A `Recv` that gets no byte for `Timeout.Idle` fails with a timeout
-([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)): `net/http` gives a
-response's body no read deadline, so the stream and a `BinaryResponse` read through a wrapper that cancels
-the request when one read waits past the bound, and a stream the caller writes times each write the
-same way. Measured with Go 1.27.3 and a bound of 300ms, a reader of a stream held open after one
-frame returned at 300ms, and without the wrapper only when the server closed the stream; one whose
-server wrote a comment line every 100ms read on; and a `Send` to a server that had stopped reading
-returned at 300ms, and without the bound had not after 1.5s. What `T` is follows from `Recv`:
+back until they were read. A `Recv` that gets no byte for `Timeout.Idle` fails with a
+[`TimeoutError`](errors.md#a-transports-failure) ([runtime
+policy](../../contract/runtime-policy.md#what-a-layer-writes)): `net/http` gives a response's body
+no read deadline, so the stream and a `BinaryResponse` read through a wrapper that cancels the
+request when one read waits past the bound, and a stream the caller writes times each write the same
+way. Measured with Go 1.27.3 and a bound of 300ms, a reader of a stream held open after one frame
+returned at 300ms, and without the wrapper only when the server closed the stream; one whose server
+wrote a comment line every 100ms read on; and a `Send` to a server that had stopped reading returned
+at 300ms, and without the bound had not after 1.5s. What `T` is follows from `Recv`:
 
 - an `Element` is what its type lowers to. A union's is its struct
   ([`Payment`](unions.md#payment-in-go)), and `Recv` returns `io.EOF` after an element holding a
@@ -109,22 +110,25 @@ package's API by tag, every test then building twice, so Go gates nothing.
 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is `Receiver`, built
 by `NewReceiver(cfg ReceiverConfig)`. `ReceiverConfig` is a struct holding a field for each scheme
-its operations name that the receiver can compare, named for the scheme, its zero value giving none;
-`Verify func(req *http.Request, body []byte, check runtime.InboundCheck) error` for the caller's
-check; and `Unauthenticated bool`, stating that an operation declaring no security, or an
-alternative naming no scheme, admits any sender. The check reads the method, the target, the headers
-and `req.TLS.PeerCertificates` from `req`, the bytes from `body`, `req.Body` having been read, and
-from `check` what it takes the place of: `Operation`, the parse method as the SDK names it, as an
-event names a call's ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)),
-`Alternative`, the alternative's place in the operation's `Auth`, from 0, `Scheme`, the name the
-document gives the scheme, empty for an alternative naming none, and `Scopes`, the scopes that use
-requires of it, a slice of the check's own. The fields are a scope of the struct's own, where a
-scheme's field meets only `Verify` and `Unauthenticated` and yields to them, so the unit gains
-`Receiver`, `NewReceiver` and `ReceiverConfig` whatever the schemes are called. Options named as the
-client's are, `WithVerify` and one for each scheme, were rejected: the receiver sits in the client's
-unit, which already declares the client's option for a scheme of that name (`WithAPIKey redeclared
-in this block`), and a prefix only moves where they meet, a client's scheme `receiver key` and the
-receiver's `key` both rendering `WithReceiverKey`.
+its operations name that the receiver can compare, named for the scheme, a `runtime.Secret` of what
+the caller gives for it, `WebhookKey: runtime.SecretOf(key)`, its zero value giving none; `Verify
+func(req *http.Request, body []byte, check runtime.InboundCheck) error` for the caller's check; and
+`Unauthenticated bool`, stating that an operation declaring no security, or an alternative naming no
+scheme, admits any sender. `Receiver` is declared over the runtime's state as a sub-client is, so
+neither shows a credential ([redaction](../../refine/redaction.md#what-the-runtime-holds-raw)). The
+check reads the method, the target, the headers and `req.TLS.PeerCertificates` from `req`, the bytes
+from `body`, `req.Body` having been read, and from `check` what it takes the place of: `Operation`,
+the parse method as the SDK names it, as an event names a call's ([what an event
+holds](../../contract/runtime-policy.md#what-an-event-holds)), `Alternative`, the alternative's
+place in the operation's `Auth`, from 0, `Scheme`, the name the document gives the scheme, empty for
+an alternative naming none, and `Scopes`, the scopes that use requires of it, a slice of the check's
+own. The fields are a scope of the struct's own, where a scheme's field meets only `Verify` and
+`Unauthenticated` and yields to them, so the unit gains `Receiver`, `NewReceiver` and
+`ReceiverConfig` whatever the schemes are called. Options named as the client's are, `WithVerify`
+and one for each scheme, were rejected: the receiver sits in the client's unit, which already
+declares the client's option for a scheme of that name (`WithAPIKey redeclared in this block`), and
+a prefix only moves where they meet, a client's scheme `receiver key` and the receiver's `key` both
+rendering `WithReceiverKey`.
 
 A parse method takes the `*http.Request` every Go HTTP server hands a handler, `func (r *Receiver)
 ParseZoneCreated(req *http.Request) (*webhooks.ZoneCreatedRequest, error)`, reading its body no
@@ -160,8 +164,10 @@ runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and `Client` in the
 under `SplitByGroup`, `accounts.Client`, where the package says the rest. A group holding groups has
 a method for each, `client.Accounts.Members()`, returning its client, which in the root package is
 named by both, `AccountsMembersClient`. A field would need a struct of its own, where a type over
-the runtime's state has that state's fields alone. Clients rank after the document's types, so one
-named as a type is takes the suffix
+the runtime's state has that state's fields alone. Beside each group's client the unit declares its
+interface, for a caller's tests, `AccountsAPI`, or `API` in the group's own package, whose names are
+the unit's as the client's are ([naming](naming.md#reserved-names)). Clients rank after the
+document's types, so one named as a type is takes the suffix
 ([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)). Each scheme a
 document declares has an option named by the scheme's words, `WithAPIToken(token string)`,
 `WithAPIEmail` and `WithAPIKey` for the golden spec's first three under the acronym `api`, and an

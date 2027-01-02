@@ -142,9 +142,9 @@ changes in the same generation, which is the break a caller sees.
 Each redacted position holds its value as a `runtime.Secret[T]`, `T` being what it lowers to
 otherwise: a member, a sensitive list element or map value, a variant wrapper's `Value`, a request
 type's or a headers type's field, and the `Body` of a [response](returns.md#what-a-response-prints)
-or a failure whose body type is sensitive. A map with sensitive keys is held whole. An argument
-passed by position and a value a method returns bare are held by nothing of the SDK's, so each is
-its plain type.
+or a failure, where its type is sensitive or the envelope's member it is read from is redacted. A
+map with sensitive keys is held whole. An argument passed by position and a value a method returns
+bare are held by nothing of the SDK's, so each is its plain type.
 
 ```go
 type Secret[T any] struct {                // unexported, so only the runtime reads it
@@ -164,10 +164,11 @@ directly, by pointer, in a list, in a map, in an unexported field of a caller's 
 in one, and of a `Secret` alone (Go 1.27.5). A plain field with the methods on its holder shows it
 wherever `fmt` asks none, and one pointer shows it too.
 
-`Secret` declares the redacting forms, the codec pair, which writes and reads what `T` does,
-`Equal`, and `IsZero`, which answers what `omitzero` does for a field of type `T` holding the value,
-asking a nil pointer or interface nothing. So a redacted field is left out exactly where a plain
-field of its type and tag is.
+`SecretOf` gives the zero `Secret` for `T`'s zero value, so one read as `null` or `""` equals one
+never set, as two plain fields would. `Secret` declares the redacting forms, the codec pair, which
+writes and reads what `T` does, `Equal`, and `IsZero`, which answers what `omitzero` does for a
+field of type `T` holding the value, asking a nil pointer or interface nothing. So a redacted field
+is left out exactly where a plain field of its type and tag is.
 
 **Two models holding equal secrets are equal** to `reflect.DeepEqual`, which follows both pointers,
 and to go-cmp, which asks `Equal`. A function hides a value as well, but Go finds no
@@ -207,12 +208,13 @@ call stopped with `cannot use … as shared.UserCreate value` (Go 1.27.3).
 A union's alias, and a polymorphic base's, which Go declares as it does a union
 ([unions](unions.md)), brings every name the type declares in its unit: `type PaymentCreate =
 Payment`, `type PaymentCreateVariant = PaymentVariant`, an alias for each wrapper, the fallback's
-among them, `type PaymentCreateCard = PaymentCard`, and a function for each factory, `func
-NewPaymentCreateCard(v CardCreate) PaymentCreate`, which calls the type's own. A caller that built
-`sdk.PaymentCreate{Value: sdk.PaymentCreateCard{Value: sdk.CardCreate{…}}}`, called a factory and
-switched over a `sdk.PaymentCreateVariant`, one variant's type in another unit, compiled before and
-after the three became declarations of their own. With the struct aliased alone, the same caller had
-only `sdk.PaymentCard` to write and stopped at the split (`PaymentCard does not implement
+among them, `type PaymentCreateCard = PaymentCard`, for a base the alias of its own shape, `type
+PetBaseCreate = PetBase`, and a function for each factory, `func NewPaymentCreateCard(v CardCreate)
+PaymentCreate`, which calls the type's own. A caller that built `sdk.PaymentCreate{Value:
+sdk.PaymentCreateCard{Value: sdk.CardCreate{…}}}`, called a factory and switched over a
+`sdk.PaymentCreateVariant`, one variant's type in another unit, compiled before and after the three
+became declarations of their own. With the struct aliased alone, the same caller had only
+`sdk.PaymentCard` to write and stopped at the split (`PaymentCard does not implement
 PaymentCreateVariant`), and a caller building a `PetCreate` from `sdk.PetCreateDog` and
 `sdk.NewPetCreateDog` compiled across the split of a base `Pet` and its subtype `Dog`. An inclusive
 union's alias is its struct's alone, its variants being fields. T-60 holds this section.
@@ -223,16 +225,17 @@ union's alias is its struct's alone, its variants being fields. T-60 holds this 
 JSON text. A struct the SDK declares, which opens with the blank field [below](#nesting), is written
 field by field, whatever codec it declares: each under its member's wire name, which its `json` tag
 gives, or a tag of the runtime's, `wire:"a,b"`, where no `json` tag can; under the field's own where
-it has neither, as of a request type; and an embedded catch-all's entries beside them. A positional
-model and a tuple, which the blank field's own `wire:"[]"` marks, are written as a list. A list and
-a map are written entry by entry, as is a JSON text, an `any`'s or a fallback's, and an `Opt`, an
-`OptNil`, a closed union and its wrapper as what they hold. A `Secret` is the marker, and so is a
-value whose type is sensitive. An inclusive union's set variants are walked together, matched by
-those names and places, one held [in a `Secret`](unions.md#an-inclusive-union) as the others are, so
-a position any of them marks is the marker, whether another holds it as a member, a list's element
-or within an `any`, and a value two of them share is walked once. Any other value is what its codec
-writes, or its type's name where it has none, as a file's reader has. The walk counts its levels and
-its values, and writes `...` for one past either limit.
+it has neither, as of a request type; and a catch-all's entries beside them, one with a `Key` under
+its keys' text. A positional model and a tuple, which the blank field's own `wire:"[]"` marks, are
+written as a list. A list and a map are written entry by entry, as is a JSON text, an `any`'s or a
+fallback's, and an `Opt`, an `OptNil`, a closed union and its wrapper as what they hold. A `Secret`
+is the marker, and so is a value whose type is sensitive. An inclusive union's set variants are
+walked together, matched by those names and places, one held [in a
+`Secret`](unions.md#an-inclusive-union) as the others are, so a position any of them marks is the
+marker, whether another holds it as a member, a list's element or within an `any`, and a value two
+of them share is walked once. Any other value is what its codec writes, or its type's name where it
+has none, as a file's reader has. The walk counts its levels and its values, and writes `...` for
+one past either limit.
 
 Rendering through the wire codecs was built first and lost. An encoder hands its writer nothing
 until it flushes, so a value holding itself through a list reached json/v2's own limit and printed

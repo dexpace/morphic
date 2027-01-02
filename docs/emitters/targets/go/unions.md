@@ -84,8 +84,9 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   `json.GetOption(dec.Options(), json.WithUnmarshalers)`), which keep their precedence: a second
   `WithUnmarshalers` would replace them, and a caller's unmarshaler would stop applying inside the
   variants. Every type keeps its one codec, which reaches a variant in another unit with no exported
-  helper, and each variant still reads the bytes beneath it. `MarshalJSONTo` writes the merge and
-  runs each set field's admission check over it, each variant encoded within [the
+  helper, and each variant still reads the bytes beneath it. `MarshalJSONTo` writes the merge,
+  reading each candidate text back under the runtime's integer readers whatever options the caller
+  encodes under, and runs each set field's admission check over it, each variant encoded within [the
   limits](models.md#nesting) of the value around it.
 - **A check passes when one set field's does** ([when a check
   runs](../../refine/constraints.md#check-timing)), reports every set field's failures when
@@ -132,6 +133,11 @@ declaring no such member, it encodes the variant under `enc.Options()`, within [
 limits](models.md#nesting) of the value around it, and writes the object out again with the tag at
 its member, or first where the object has none, reading it once and decoding nothing beneath it. A
 variant with several own tags, or with none, is written as it is once its tag is checked.
+
+A tag routed to a base that reads the same member and does not route it means the base's own shape
+([the shared rule](../../refine/unions.md#a-polymorphic-base)), and the base's codec, handed it,
+would give its fallback. So the outer codec decodes `DogBase` itself and hands over the `Dog`
+holding it, and its encoder refuses a `Dog` holding anything else under that tag.
 
 ## `Payment` in Go
 

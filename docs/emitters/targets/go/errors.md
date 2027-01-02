@@ -78,6 +78,16 @@ type DecodeError struct {     // the runtime's: a body that did not decode, or a
     Chain
 }
 
+type TimeoutError struct {    // the runtime's: a bound of its own that passed
+    Method string
+    URL    string             // the URL as shown
+    Bound  string             // "Timeout.Request" or "Timeout.Idle"
+}
+
+type RefusedError struct {    // the runtime's: a call, or a client, refused before anything was
+    Input string              // sent; the setting, the member or the input refused, never its value
+}
+
 type Chain state.Chain        // a function returning the library's error, as Raw holds a response
 ```
 
@@ -90,9 +100,14 @@ a bound chosen, past the 3 links a refused connection's chain holds. `Error` wri
 `Causes` joined by ` > `, and neither type has an `Unwrap`, since a reporter walking a chain prints
 each link's text. `Chain`'s `Is` lets a caller ask the library's chain a question whose answer is a
 boolean, `errors.Is(err, syscall.ECONNREFUSED)` or `context.DeadlineExceeded`, and `errors.As` finds
-none of its values, which a caller wanting one reads in a `Transport` wrapper. An `Authenticator`'s
-error is held as a transport's is, since a token source's text can quote the token response it was
-sent. T-65 holds this section.
+none of its values, which a caller wanting one reads in a `Transport` wrapper. **A bound of the
+runtime's own is a `TimeoutError`**, which `errors.Is` matches to neither context error. The runtime
+keeps both bounds by cancelling a context of its own, and a `TransportError` around what that gives
+answered `context.Canceled` for an idle stream, as a caller's own cancel does. So the runtime reads
+which context ended: the caller's gives a `TransportError` whose `Chain` answers `context.Canceled`
+or `context.DeadlineExceeded`, and any other a `TimeoutError`, whose `Timeout() bool` answers true.
+An `Authenticator`'s error is held as a transport's is, since a token source's text can quote the
+token response it was sent. T-65 holds this section.
 
 ## A failure's place
 

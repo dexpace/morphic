@@ -552,9 +552,10 @@ them.
     waiting the wait drawn and not the schedule's, and one that is no count of seconds and no date
     is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429,
     429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A stream held open with no
-    byte for `Timeout.Idle` fails its reader with a timeout and one sent a comment line within it
-    reads on, a writer whose bytes the server stops taking fails the same way, and neither is ended
-    by `Timeout.Request`; a walk refuses the fetch past `Pagination.MaxPages` and a poller the poll
+    byte for `Timeout.Idle` fails its reader with a timeout in Go one `errors.Is` matches to neither
+    `context.Canceled` nor `context.DeadlineExceeded`, and one sent a comment line within it reads
+    on, a writer whose bytes the server stops taking fails the same way, and neither is ended by
+    `Timeout.Request`; a walk refuses the fetch past `Pagination.MaxPages` and a poller the poll
     past `Polling.MaxPolls`, each failing by naming its member, the poller pollable again. A 307 and
     a 308 each send the method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a
     302 to a `DELETE` the `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`,
@@ -962,10 +963,12 @@ them.
     `log/slog` handler's output for a failure or an `OtherResponse` holding one, by value and by
     pointer; and it shows as the marker in a sensitive type's own form where the target declares
     one, an enum's and a model's among them, in the form of a response whose body's own type is
-    sensitive, in that of each wrapper of the runtime's a member is held in, in every logging event,
-    one a structured logger writes as JSON included, and in every error message, a transport
-    failure's that quotes a redacted path segment or query value included, a collection as the
-    marker alone and a map whose values alone are redacted with its keys shown, and two models
+    sensitive, of one whose body is the member a property marked `Secret` holds in an envelope and,
+    in Go, of an envelope's failure no declared error admits, its body holding a value at a position
+    the envelope redacts, in that of each wrapper of the runtime's a member is held in, in every
+    logging event, one a structured logger writes as JSON included, and in every error message, a
+    transport failure's that quotes a redacted path segment or query value included, a collection as
+    the marker alone and a map whose values alone are redacted with its keys shown, and two models
     holding equal secrets are equal to a comparison by content, `reflect.DeepEqual` among them, and
     two holding different ones are not; and it goes out and comes back on the wire byte for byte, an
     optional one left unset absent from the request and one set to its zero value written, and in Go
@@ -1540,16 +1543,17 @@ them.
     header cannot carry, one whose body fails to decode at a member and at a map key holding the
     value, one whose `Authenticator` fails quoting it, one redirected to a `Location` that does not
     parse and a request a receiver refuses, the value is found in no event, no failure, no response
-    a method returned, and no client, sub-client, stream or poller: not in any form the target's
-    printing, logging and encoders read of one held by reference, by value or in a field of the
-    test's own type, exported or not, each `fmt` verb, `%O` and `%p` among them, both `log/slog`
-    handlers, `encoding/json` and `encoding/json/v2` in Go, and `toString`, Gson and Jackson in
-    Kotlin, not in an event encoded as JSON, nor in what a Kotlin event's `copy` and each
-    `componentN` hand on, and not in the messages of a failure's chain, which holds no error or
-    exception of a library's on any target, a call past `Timeout.Request` and a stream past
-    `Timeout.Idle` among the failures, and lists 32 links of a library's chain of 18 nested
-    `errors.Join(e, e)`, `e` one error wrapping another, in Go and of two exceptions each the
-    other's cause in Kotlin, while Go's refused one still matches `syscall.ECONNREFUSED` under
+    a method returned, and no client, sub-client, stream, poller, receiver or, in Go, receiver's
+    configuration, a receiver given the same value for its `api_key`, its basic and its bearer
+    scheme: not in any form the target's printing, logging and encoders read of one held by
+    reference, by value or in a field of the test's own type, exported or not, each `fmt` verb, `%O`
+    and `%p` among them, both `log/slog` handlers, `encoding/json` and `encoding/json/v2` in Go, and
+    `toString`, Gson and Jackson in Kotlin, not in an event encoded as JSON, nor in what a Kotlin
+    event's `copy` and each `componentN` hand on, and not in the messages of a failure's chain,
+    which holds no error or exception of a library's on any target, a call past `Timeout.Request`
+    and a stream past `Timeout.Idle` among the failures, and lists 32 links of a library's chain of
+    18 nested `errors.Join(e, e)`, `e` one error wrapping another, in Go and of two exceptions each
+    the other's cause in Kotlin, while Go's refused one still matches `syscall.ECONNREFUSED` under
     `errors.Is` and Kotlin's chain on the JVM holds a frame of the library's. On Multiplatform a
     Swift caller catches the refused connection, the body that does not decode, the call past
     `Timeout.Request`, a client `build()` refuses and one `withOptions` does, and a receiver's body
