@@ -258,7 +258,7 @@ const (
 	// required member, a oneOf matching null in multiple branches, value-set
 	// or union members excluded by their type, bounds or rest, or a closed
 	// union whose constraints refuse every variant value. A composition cycle
-	// whose member counts admit no object is pass.Validate's
+	// whose member counts admit no object is passes.Validate's
 	// pass/unsatisfiable-bounds.
 	//
 	// Warning: the document is valid, and what it describes holds no value.

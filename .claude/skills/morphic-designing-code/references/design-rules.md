@@ -215,7 +215,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `second-user`
 
 - **Rule.** Before code enters a layer every format or emitter shares (`engine`, `compilers`,
-  `compilers/compile`, `ir`, `pass`), name how a second format that is not YAML, or a second
+  `compilers/compile`, `ir`, `passes`), name how a second format that is not YAML, or a second
   emitter, would call it. What fits only the first stays in its compiler. A duty every compiler
   owes is stated on `compilers.Compiler` and checked where its data is, and an identity every
   compiler must reach is derived in `ir`.

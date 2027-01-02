@@ -100,11 +100,11 @@ func TestValidate_ACompositionCycleFiresOnTheGoldenWhoseModelExtendsItself(t *te
 	}, got)
 }
 
-// TestNames_HeaderCollisionsFireOnTheGoldenHoldingOneAndInheritedPropertiesOnNone
+// TestNameCollisions_HeaderCollisionsFireOnTheGoldenHoldingOneAndInheritedPropertiesOnNone
 // holds the two scopes added to the name reader to the goldens: one pair of
 // headers, x-rate beside X-Rate of one response, and no property meeting one
 // its model inherits.
-func TestNames_HeaderCollisionsFireOnTheGoldenHoldingOneAndInheritedPropertiesOnNone(t *testing.T) {
+func TestNameCollisions_HeaderCollisionsFireOnTheGoldenHoldingOneAndInheritedPropertiesOnNone(t *testing.T) {
 	t.Parallel()
 	names := func(doc *ir.Document) []ir.Diagnostic {
 		_, diags := passes.NameCollisions{}.Run(t.Context(), doc)

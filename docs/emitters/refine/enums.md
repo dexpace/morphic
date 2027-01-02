@@ -59,10 +59,10 @@ named. T-36 holds the rule.
 
 On a non-flags `Enum`, `Enum.Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member
 the enum lists, as a `MaxLength` of 3 refuses `"abcd"` of a string enum holding `"a"` and `"abcd"`.
-The IR keeps the member as written, since `Enum.Constraints` homes the bound, and `pass` reports
+The IR keeps the member as written, since `Enum.Constraints` homes the bound, and `passes` reports
 refused members with a warning, `pass/enum-value-out-of-bounds`. Both `plan` ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) and refine judge each member's
-`Value` against `Enum.Constraints` through `ir.ValueChecker.ConstraintsAdmit` alone
+`Value` against `Enum.Constraints` through `ir.ValueChecker.CheckConstraints` alone
 ([admission answers](../../ir/values.md#admission-answers)), which is bounded by `PatternCache`'s
 compile and work caps, and drop a member from the surviving set and generated constants only when
 the reader returns `ir.MatchInvalid`: no valid instance equals it, so a generated SDK must not offer it.
@@ -80,7 +80,7 @@ member so the enum lowers as an [enum with no members](#an-enum-with-no-members)
 `TypePlan.Open` false in `plan` ensures the SDK, docs and mock each read that one field and agree.
 On an open enum (`Enum.Closed` false), refusing every listed member still leaves unlisted values of
 `ValueType` satisfying `Constraints` admitted (unless `Constraints` admits no value of its kind,
-which draws `pass/unsatisfiable-bounds`): `pass` still reports `pass/enum-value-out-of-bounds`,
+which draws `pass/unsatisfiable-bounds`): `passes` still reports `pass/enum-value-out-of-bounds`,
 `TypePlan.Open` stays true, the refiner drops the refused constants, and the generated open form
 keeps accepting unlisted values held to `Constraints`.
 

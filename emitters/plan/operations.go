@@ -55,7 +55,7 @@ type operationWalk struct {
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
 // reaches in doc under policy, or nil where it reaches none. A walk the bounds
-// cut leaves out what it did not reach, which pass.Validate reports as
+// cut leaves out what it did not reach, which passes.Validate reports as
 // ir/walk-truncated, so the plan reports nothing of its own.
 func operationPlans(doc *ir.Document, policy Policy) map[ir.OperationID]OpPlan {
 	walk := operationWalk{methodEffects: methodRegistry(), policy: policy}

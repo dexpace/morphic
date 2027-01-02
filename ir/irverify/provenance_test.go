@@ -318,7 +318,7 @@ func TestVerify_ARelatedEntryNamesSomething(t *testing.T) {
 	assert.Equal(t, []string{"document.Diagnostics[0].Related[0].Provenance", "document.Diagnostics[0].Related[1].Provenance"},
 		violationPaths(got, "ir/empty-related"))
 	assert.Equal(t, []string{"document.Diagnostics[0].Related[1].Provenance", "document.Diagnostics[0].Related[2].Provenance"},
-		violationPaths(got, "ir/empty-related-provenance"))
+		violationPaths(got, "ir/affected-node-absent"))
 	for _, violation := range got {
 		if violation.Code == "ir/empty-related" {
 			assert.Equal(t, "diagnostic's related entry names no place and no node", violation.Message)
@@ -342,9 +342,9 @@ func TestVerify_ADecidedEntryNamesItsNode(t *testing.T) {
 	doc.Diagnostics = []ir.Diagnostic{diagnostic}
 
 	got := verifyDeclared(doc)
-	assert.Equal(t, []string{"document.Diagnostics[0].Related[1].Provenance"}, violationPaths(got, "ir/empty-related-provenance"))
+	assert.Equal(t, []string{"document.Diagnostics[0].Related[1].Provenance"}, violationPaths(got, "ir/affected-node-absent"))
 	for _, violation := range got {
-		if violation.Code == "ir/empty-related-provenance" {
+		if violation.Code == "ir/affected-node-absent" {
 			assert.Equal(t, "diagnostic's related entry says the finding decided a node and names none", violation.Message)
 		}
 	}
@@ -355,7 +355,7 @@ func TestVerify_ADecidedEntryNamesItsNode(t *testing.T) {
 // registry, or a property a model of it declares. One naming a node pruning
 // removed, or never minted, sends a consumer listing what the finding decided
 // to nothing. Every other role, and a decided entry naming no node, which
-// ir/empty-related-provenance reports, is left to the checks of its own.
+// ir/affected-node-absent reports, is left to the checks of its own.
 func TestVerify_ADecidedEntryNamesANodeTheDocumentHolds(t *testing.T) {
 	t.Parallel()
 	doc := validDoc()
@@ -378,9 +378,9 @@ func TestVerify_ADecidedEntryNamesANodeTheDocumentHolds(t *testing.T) {
 	got := verifyDeclared(doc)
 
 	assert.Equal(t, []string{"document.Diagnostics[0].Related[2].Provenance", "document.Diagnostics[1].Related[1].Provenance"},
-		violationPaths(got, "ir/dangling-decided-node"))
+		violationPaths(got, "ir/dangling-affected-node"))
 	for _, violation := range got {
-		if violation.Code == "ir/dangling-decided-node" {
+		if violation.Code == "ir/dangling-affected-node" {
 			assert.Contains(t, violation.Message, `"property/x/Gone/a"`)
 			break
 		}

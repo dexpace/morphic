@@ -459,7 +459,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 // expansions is preserved whole rather than broken at whichever edge lowered
 // first. Each member reaches the answer from its own position, so no Scalar
 // ends up with a Base chain that never terminates — the shape a loop of pure
-// $refs lowers to the top type to avoid, and which neither pass.Validate nor
+// $refs lowers to the top type to avoid, and which neither passes.Validate nor
 // irverify checks for aliases.
 func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 	t.Parallel()

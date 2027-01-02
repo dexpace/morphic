@@ -12,7 +12,7 @@ import (
 )
 
 // codeUnlocated reports a discriminator that no one locator places. Of these,
-// irverify and pass.Validate report only one setting no locator, as
+// irverify and passes.Validate report only one setting no locator, as
 // ir/empty-property-ref, so a plan built from a document they passed can still
 // draw it (GitHub #2524).
 const codeUnlocated = "emitters/plan/discriminator-unlocated"
@@ -185,7 +185,7 @@ func newDiscrim(discriminator *ir.Discriminator, locator DiscrimLocator) *Discri
 }
 
 // wireKeyOf returns the wire name of the member of flattening one of whose
-// declarations is property, "" where none is: pass.Validate reports that
+// declarations is property, "" where none is: passes.Validate reports that
 // discriminator as pass/discriminator-unknown-property.
 func wireKeyOf(flattening ir.FlattenedModel, property ir.PropertyID) string {
 	for i := range flattening.Properties {

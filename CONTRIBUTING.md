@@ -475,7 +475,7 @@ needless; a verified run catches one.
    `walkCallers` of `internal/archtest/walkcallers_test.go`, whose
    `TestWalks_EveryCallerAnswersForAStop` fails on a caller the table does not list. Each function
    the pass hands `ir`'s walks, and each method a walk calls on a visitor it is handed, `Visit` and,
-   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `pass`, which `callShapeBaseline` in
+   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `passes`, which `callShapeBaseline` in
    `internal/archtest/callshape_test.go` counts as a traversal callback: raise each count
    `TestCallShape_HeldToTheBaseline` reports over its baseline.
    A code names the defect, as `passes/doc.go` says: `pass/<defect>` for a finding the pass owns,

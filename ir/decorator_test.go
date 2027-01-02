@@ -48,9 +48,9 @@ func decoratorScalar() *ir.Scalar {
 	return &ir.Scalar{TypeCommon: decoratorCommon(), Base: &base}
 }
 
-// TestDecorated_ReturnsTheReferenceADecoratorDecorates pins both decorator
+// TestUnwrapDecorator_ReturnsTheReferenceADecoratorDecorates pins both decorator
 // kinds: each returns its Base, Nullable included, unchanged.
-func TestDecorated_ReturnsTheReferenceADecoratorDecorates(t *testing.T) {
+func TestUnwrapDecorator_ReturnsTheReferenceADecoratorDecorates(t *testing.T) {
 	t.Parallel()
 	for name, typeDef := range map[string]ir.TypeDef{"model": decoratorModel(), "scalar": decoratorScalar()} {
 		t.Run(name, func(t *testing.T) {
@@ -62,10 +62,10 @@ func TestDecorated_ReturnsTheReferenceADecoratorDecorates(t *testing.T) {
 	}
 }
 
-// TestDecorated_RefusesWhatIsNoDecorator pins the shapes that decorate
+// TestUnwrapDecorator_RefusesWhatIsNoDecorator pins the shapes that decorate
 // nothing: no node, a typed nil of either kind, another kind, no Base, and a
 // named node, whose name is public surface.
-func TestDecorated_RefusesWhatIsNoDecorator(t *testing.T) {
+func TestUnwrapDecorator_RefusesWhatIsNoDecorator(t *testing.T) {
 	t.Parallel()
 	baseless := decoratorModel()
 	baseless.Base = nil
@@ -95,13 +95,13 @@ func TestDecorated_RefusesWhatIsNoDecorator(t *testing.T) {
 	}
 }
 
-// TestDecorated_EveryOtherFieldMakesATypeOfItsOwn sets each field a decorator
+// TestUnwrapDecorator_EveryOtherFieldMakesATypeOfItsOwn sets each field a decorator
 // may not set, one at a time, on each kind, and requires the node to stop
 // being one. It reads the fields off the types, so a field added to Model,
 // Scalar or TypeCommon joins the sweep and fails it until UnwrapDecorator refuses
 // it, or the decorator rule (docs/ir/annotations.md#decorators) is changed to
 // allow it.
-func TestDecorated_EveryOtherFieldMakesATypeOfItsOwn(t *testing.T) {
+func TestUnwrapDecorator_EveryOtherFieldMakesATypeOfItsOwn(t *testing.T) {
 	t.Parallel()
 	allowed := map[string]bool{
 		"TypeCommon": true, "Base": true,

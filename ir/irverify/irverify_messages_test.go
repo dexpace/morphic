@@ -57,7 +57,7 @@ func messageCases() []messageCase {
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(illFormed)}}}
 			return typesDoc(model)
-		}, "ir/bigval-not-numeric",
+		}, "ir/decimal-literal-not-numeric",
 			fmt.Sprintf("numeric value %q is not a decimal literal, so it does not read back as a JSON number", illFormed)},
 		{"inferred not canonical", func() *ir.Document {
 			model := namedModel("type/x/A")
@@ -83,7 +83,7 @@ func messageCases() []messageCase {
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: "1e1000000000000000000"}}}
 			return typesDoc(model)
-		}, "ir/bigval-out-of-range",
+		}, "ir/decimal-literal-out-of-range",
 			`numeric value "1e1000000000000000000" is a decimal literal whose leading digit carries a power of ten ` +
 				`past the ±999999999999999999 a DecimalLiteral holds`},
 		{"bigval not canonical", func() *ir.Document {
@@ -91,7 +91,7 @@ func messageCases() []messageCase {
 			model.Properties = []ir.Property{{ID: "property/x/A/p", Name: named("p"), Type: ir.TypeRef{Target: "type/x/A"},
 				Default: &ir.Value{Kind: ir.ValueNumber, Number: "01"}}}
 			return typesDoc(model)
-		}, "ir/bigval-not-canonical", `numeric value "01" is not the JSON form "1" ir.NewDecimalLiteral produces for it`},
+		}, "ir/decimal-literal-not-canonical", `numeric value "01" is not the JSON form "1" ir.NewDecimalLiteral produces for it`},
 		{"duplicate id", func() *ir.Document {
 			operation := ir.Operation{ID: ir.OperationID("operation/x/S/" + illFormed), Name: named("op")}
 			doc := singleOperationDocument(operation)
@@ -328,7 +328,7 @@ func messageCases() []messageCase {
 			finding.Related = []ir.Related{{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/" + illFormed}}}
 			doc.Diagnostics = []ir.Diagnostic{finding}
 			return doc
-		}, "ir/dangling-decided-node", fmt.Sprintf(
+		}, "ir/dangling-affected-node", fmt.Sprintf(
 			"diagnostic says it decided node %q, which the document does not hold", "property/x/"+illFormed)},
 		{"irVersion", func() *ir.Document {
 			doc := typesDoc(namedModel("type/x/A"))

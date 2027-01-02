@@ -711,7 +711,7 @@ func partMembers(chains *runChains, body ir.TypeID) (map[string][]*ir.Property, 
 
 // maxNarrowedSteps bounds the steps ir.NarrowedShapes takes for one holder of
 // a form body's parts (styleguide bounded-everything rule), the bound the
-// emitter plan gives it (plan.MaxComposedSize), which pass.Validate's reading
+// emitter plan gives it (plan.MaxComposedSize), which passes.Validate's reading
 // of the same keys must not fall below.
 const maxNarrowedSteps = 100_000
 
@@ -726,7 +726,7 @@ type unreadNarrowing struct {
 // takes where it narrows a union (ir.NarrowedShapes), whose own flattening is
 // flat: none where flat lists no conjunct naming no model, as no union is then
 // reached. why names a union narrowed whose shapes are not listed, as
-// Narrowing.Undistributed says or past limit steps.
+// Narrowing.Failure says or past limit steps.
 func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.FlattenedModel, limit int) ([]ir.FlattenedModel, *unreadNarrowing) {
 	if len(flat.Unflattened) == 0 {
 		return nil, nil

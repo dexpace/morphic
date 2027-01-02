@@ -41,7 +41,7 @@ func requiresViolations(vs []irverify.Violation, code string) []irverify.Violati
 }
 
 // TestVerify_RequiresHoldsNoOwnPropertyAndNoRepeat pins the two rules on
-// Model.Requires (docs/ir/models.md#required-members): no name is one an own
+// Model.RequiredProperties (docs/ir/models.md#required-members): no name is one an own
 // property declares, whose Required is that fact's one home, and no name
 // repeats. Each is reported at the offending entry, a repeat at its later index
 // naming the earlier. A blank name alone is legal, since a member may be named
@@ -152,7 +152,7 @@ func TestVerify_RequiresReadsTheEffectiveWireName(t *testing.T) {
 	}
 }
 
-// TestVerify_RequiresIsHeldModelByModel pins that a model's Requires answers to
+// TestVerify_RequiresIsHeldModelByModel pins that a model's RequiredProperties answers to
 // its own properties and entries alone: a name another model declares or also
 // requires is no defect there. Each of the two models declares what the other
 // requires and both require one name, so whichever the check meets first, what

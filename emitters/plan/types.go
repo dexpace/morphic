@@ -20,9 +20,9 @@ type TypePlan struct {
 	// declaration it takes, in layout order ([ir.FlattenedProperties]).
 	Flattened []ir.PropertyID `json:"flattened,omitempty"`
 	// Required are the flattened members an instance must carry: each one a
-	// declaration marks Required or a Requires along the composition names.
+	// declaration marks Required or a RequiredProperties along the composition names.
 	Required []ir.PropertyID `json:"required,omitempty"`
-	// Undeclared are the names a Requires lists that no flattened member
+	// Undeclared are the names a RequiredProperties lists that no flattened member
 	// declares, in order: members only a catch-all governs.
 	Undeclared []string `json:"undeclared,omitempty"`
 	// Redacted are the flattened members a value is redacted at: each with a
@@ -108,7 +108,7 @@ const (
 // type, a nil one, plans as the zero TypePlan. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
 // depth (GitHub #2206). Its admission reader pre-admits no pattern, where
-// pass.Validate pre-admits every pattern of the document, so where those spend
+// passes.Validate pre-admits every pattern of the document, so where those spend
 // the compile budget the plan can judge an enum's pattern pass leaves unjudged
 // (GitHub #2526).
 func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
@@ -302,7 +302,7 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueChecker) (open, i
 // an effective FallbackMember: one naming a member enum.Constraints does not
 // refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
 // no verifier refuses yet (GitHub #2527). It judges every member, each match
-// capped but no budget kept for the document, as pass.Validate keeps one
+// capped but no budget kept for the document, as passes.Validate keeps one
 // (GitHub #2533).
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueChecker) (surviving int, hasFallback bool) {
 	fallbackNamed := false

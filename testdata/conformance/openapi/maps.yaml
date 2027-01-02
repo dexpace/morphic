@@ -3,7 +3,7 @@ info: {title: Maps, version: "1.0.0"}
 paths: {}
 components:
   schemas:
-    # A map and nothing else is a MapT, whose nil Key is a string key.
+    # A map and nothing else is a Map, whose nil Key is a string key.
     OpenMap:
       type: object
       additionalProperties: {type: integer}

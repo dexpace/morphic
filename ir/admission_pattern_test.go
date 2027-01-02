@@ -503,11 +503,11 @@ var patternRows = []struct {
 	{"a text past the BMP", "^a", "\U0001f600a", ecmaMatchesNot, false},
 }
 
-// TestConstraintsAdmit_ReadsAPatternAsECMA262Does holds ir's answer to
+// TestCheckConstraints_ReadsAPatternAsECMA262Does holds ir's answer to
 // ECMA-262's for each row of patternRows: yes on a match and no on none where
 // ir reads the pattern, and unknown where it does not, whatever ECMA-262
 // answers.
-func TestConstraintsAdmit_ReadsAPatternAsECMA262Does(t *testing.T) {
+func TestCheckConstraints_ReadsAPatternAsECMA262Does(t *testing.T) {
 	t.Parallel()
 	for _, row := range patternRows {
 		want := ir.MatchUnknown
@@ -520,19 +520,19 @@ func TestConstraintsAdmit_ReadsAPatternAsECMA262Does(t *testing.T) {
 	}
 }
 
-// TestConstraintsAdmit_AnswersUnknownForTextOrAPatternNotUTF8 pins a text or a
+// TestCheckConstraints_AnswersUnknownForTextOrAPatternNotUTF8 pins a text or a
 // pattern that is no UTF-8, which ECMA-262's code units do not spell, as
 // unknown.
-func TestConstraintsAdmit_AnswersUnknownForTextOrAPatternNotUTF8(t *testing.T) {
+func TestCheckConstraints_AnswersUnknownForTextOrAPatternNotUTF8(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, ir.MatchUnknown, ir.CheckConstraints(&ir.Constraints{Pattern: "^a"}, textValue("a\xff")), "a text")
 	assert.Equal(t, ir.MatchUnknown, ir.CheckConstraints(&ir.Constraints{Pattern: "^a\xff"}, textValue("a")), "a pattern")
 }
 
-// TestConstraintsAdmit_AnswersUnknownForBytesBesideAPattern pins bytes beside
+// TestCheckConstraints_AnswersUnknownForBytesBesideAPattern pins bytes beside
 // a pattern, which bounds bytes as it does text but which ir does not read
 // against octets, as unknown, and as no where a length refuses them anyway.
-func TestConstraintsAdmit_AnswersUnknownForBytesBesideAPattern(t *testing.T) {
+func TestCheckConstraints_AnswersUnknownForBytesBesideAPattern(t *testing.T) {
 	t.Parallel()
 	octets := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("b")}
 	assert.Equal(t, ir.MatchUnknown, ir.CheckConstraints(&ir.Constraints{Pattern: "^a"}, octets), "a pattern alone")
@@ -555,10 +555,10 @@ func patternedTypes() ir.TypeRegistry {
 	)
 }
 
-// TestValueAdmissionReader_JudgesAPatternWhereverItIsWritten pins a pattern
+// TestValueChecker_JudgesAPatternWhereverItIsWritten pins a pattern
 // on an alias, an enum, a union, a property and a position judging a text: yes
 // where it matches and no where not, an enum's listed member included.
-func TestValueAdmissionReader_JudgesAPatternWhereverItIsWritten(t *testing.T) {
+func TestValueChecker_JudgesAPatternWhereverItIsWritten(t *testing.T) {
 	t.Parallel()
 	reader := readerOver(patternedTypes(), nil)
 	for _, tc := range []struct {
@@ -587,12 +587,12 @@ func TestValueAdmissionReader_JudgesAPatternWhereverItIsWritten(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_ChargesPatternMatchWorkSymmetrically pins that
+// TestValueChecker_ChargesPatternMatchWorkSymmetrically pins that
 // Admits charges pattern match work identically on cache misses, cache hits,
-// and Fresh readers (no memo-across-charged-walks asymmetry), leaves
+// and WithoutModelCache checkers (no memo-across-charged-walks asymmetry), leaves
 // PatternCache.BudgetLeft untouched when judgments run short, and spends
 // compile budget once per distinct pattern across related readers.
-func TestValueAdmissionReader_ChargesPatternMatchWorkSymmetrically(t *testing.T) {
+func TestValueChecker_ChargesPatternMatchWorkSymmetrically(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name        string
@@ -632,7 +632,7 @@ func TestValueAdmissionReader_ChargesPatternMatchWorkSymmetrically(t *testing.T)
 			assert.Equal(t, []any{tc.wantSpent - 1, false}, []any{warmShort, warmShortOK}, "%s: warm one short", tc.name)
 		}
 		_, warm, warmOK := reader.Check(tc.ref, tc.own, tc.value, tc.wantSpent)
-		_, fresh, freshOK := reader.ResetModels().Check(tc.ref, tc.own, tc.value, tc.wantSpent)
+		_, fresh, freshOK := reader.WithoutModelCache().Check(tc.ref, tc.own, tc.value, tc.wantSpent)
 		assert.Equal(t, []any{tc.wantSpent, true}, []any{warm, warmOK}, "%s: warm call spends identically", tc.name)
 		assert.Equal(t, []any{tc.wantSpent, true}, []any{fresh, freshOK}, "%s: fresh call spends identically", tc.name)
 		assert.Equal(t, 1000-tc.compileCost, cache.BudgetLeft(), "%s: warm/fresh do not recompile", tc.name)
@@ -657,10 +657,10 @@ func TestValueAdmissionReader_ChargesPatternMatchWorkSymmetrically(t *testing.T)
 	assert.Greater(t, spentPass, 500, "match work scales with pattern size times text length")
 }
 
-// TestValueAdmissionReader_ReadsAPatternAsASearch pins a pattern as a search
+// TestValueChecker_ReadsAPatternAsASearch pins a pattern as a search
 // for a match anywhere in the text, as ECMA-262's RegExp test makes, not one
 // the whole text must match.
-func TestValueAdmissionReader_ReadsAPatternAsASearch(t *testing.T) {
+func TestValueChecker_ReadsAPatternAsASearch(t *testing.T) {
 	t.Parallel()
 	reader := readerOver(admissionTypes(), nil)
 	for _, tc := range []struct {
@@ -678,11 +678,11 @@ func TestValueAdmissionReader_ReadsAPatternAsASearch(t *testing.T) {
 	}
 }
 
-// TestConstraintsAdmit_AnswersUnknownPastTheWorkBound pins exact N vs N+1
+// TestCheckConstraints_AnswersUnknownPastTheWorkBound pins exact N vs N+1
 // boundaries on pattern byte length (4096 vs 4097), compiled expanded size
 // (16384 vs 16385, with counted optional repetitions weighing at least 2 per
 // repeat), and per-match work (size * (len(text)+1) <= 1<<20).
-func TestConstraintsAdmit_AnswersUnknownPastTheWorkBound(t *testing.T) {
+func TestCheckConstraints_AnswersUnknownPastTheWorkBound(t *testing.T) {
 	t.Parallel()
 	// Exact maxPatternWork boundary for size 1 ("a"): 1<<20 - 1 vs 1<<20 bytes.
 	holdsA := &ir.Constraints{Pattern: "a"}

@@ -77,7 +77,7 @@ var stringLists = map[string]listRule{
 
 	"Model.RequiredProperties": listMembers,
 	// ir.FlattenedProperties' result and its walk's own state, which no
-	// Document holds: names Requires lists, each once.
+	// Document holds: names RequiredProperties lists, each once.
 	"FlattenedModel.Undeclared": listMembers,
 	"flattener.requires":        listMembers,
 

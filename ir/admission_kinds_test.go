@@ -34,12 +34,12 @@ func assertAdmissions(t *testing.T, registry ir.TypeRegistry, rows []admissionRo
 	}
 }
 
-// TestValueAdmissionReader_JudgesEachKindOfContainer pins a list, a tuple and
+// TestValueChecker_JudgesEachKindOfContainer pins a list, a tuple and
 // a map by their elements, members and keys, each held to its bounds: an
 // element or a member its type refuses refuses the value, a tuple refuses an
 // element past its positions where it has no rest, and a map judges each key
 // against its key type.
-func TestValueAdmissionReader_JudgesEachKindOfContainer(t *testing.T) {
+func TestValueChecker_JudgesEachKindOfContainer(t *testing.T) {
 	t.Parallel()
 	integer, text := primitiveRef(ir.PrimitiveInteger), primitiveRef(ir.PrimitiveString)
 	registry := admissionTypes(
@@ -71,12 +71,12 @@ func TestValueAdmissionReader_JudgesEachKindOfContainer(t *testing.T) {
 	})
 }
 
-// TestValueAdmissionReader_JudgesEnumsAndLiterals pins a value set: a closed
+// TestValueChecker_JudgesEnumsAndLiterals pins a value set: a closed
 // enum admits a listed member, one magnitude spelled two ways among them, and
 // refuses any other; an open one judges another by its value kind; both hold
 // a value to their bounds; a flags enum may combine its members, so another
 // value is unknown; and a literal admits its value alone.
-func TestValueAdmissionReader_JudgesEnumsAndLiterals(t *testing.T) {
+func TestValueChecker_JudgesEnumsAndLiterals(t *testing.T) {
 	t.Parallel()
 	members := []ir.EnumMember{{Value: numberValue("1")}, {Value: numberValue("20")}}
 	registry := admissionTypes(
@@ -105,12 +105,12 @@ func TestValueAdmissionReader_JudgesEnumsAndLiterals(t *testing.T) {
 	})
 }
 
-// TestValueAdmissionReader_JudgesEveryKeywordByItsKind pins each keyword on
+// TestValueChecker_JudgesEveryKeywordByItsKind pins each keyword on
 // the value it bounds and on one it does not: a number's bounds and step, a
 // precision ir does not read, a length on text and on bytes, a member count, a
 // keyword of another kind admitting, and a value of no kind ir declares
 // admitted by bounds and refused by every type.
-func TestValueAdmissionReader_JudgesEveryKeywordByItsKind(t *testing.T) {
+func TestValueChecker_JudgesEveryKeywordByItsKind(t *testing.T) {
 	t.Parallel()
 	number := primitiveRef(ir.PrimitiveNumber)
 	registry := admissionTypes(
@@ -141,14 +141,14 @@ func TestValueAdmissionReader_JudgesEveryKeywordByItsKind(t *testing.T) {
 	})
 }
 
-// TestValueAdmissionReader_JudgesWhatACompositionKeeps pins the facts of a
+// TestValueChecker_JudgesWhatACompositionKeeps pins the facts of a
 // composition beside its models' own: an alias between two models holds the
 // object to its bounds, a member the composing model redeclares is admitted by
 // the composed declaration too, a declaration's encoding and a model's kept
 // unimplemented entry answer unknown with no source format to ask, a catch-all
 // of patterns alone in a composition closed after it might evaluate a member,
 // and a closure of no mode ir declares decides nothing.
-func TestValueAdmissionReader_JudgesWhatACompositionKeeps(t *testing.T) {
+func TestValueChecker_JudgesWhatACompositionKeeps(t *testing.T) {
 	t.Parallel()
 	integer, text := primitiveRef(ir.PrimitiveInteger), primitiveRef(ir.PrimitiveString)
 	encoded := propertyOf("type/Encoded", "at", text, false)
@@ -184,13 +184,13 @@ func TestValueAdmissionReader_JudgesWhatACompositionKeeps(t *testing.T) {
 	})
 }
 
-// TestValueAdmissionReader_AnswersUnknownWhereNoTypeIsRead pins the types ir
+// TestValueChecker_AnswersUnknownWhereNoTypeIsRead pins the types ir
 // reads nothing of, and the references it cannot follow: an opaque scalar, an
 // external type, a primitive of no kind ir declares, a reference naming no
 // type, a cyclic alias chain, and a node the reader's lookup does not hold
 // though its index does; and the top type and a variant keeping an entry
 // beside its type.
-func TestValueAdmissionReader_AnswersUnknownWhereNoTypeIsRead(t *testing.T) {
+func TestValueChecker_AnswersUnknownWhereNoTypeIsRead(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	registry := admissionTypes(
@@ -252,12 +252,12 @@ func (sourceFormat countingSourceFormat) CheckUnmodeled(string, ir.UnmodeledEntr
 	return ir.MatchValid
 }
 
-// TestValueAdmissionReader_JudgesEachTypeOncePerValueNode pins the memo of a
+// TestValueChecker_JudgesEachTypeOncePerValueNode pins the memo of a
 // closed component's answers by what is judged rather than read: nested
 // unions whose every variant reaches one encoded leaf ask the source format of
 // it once for each of the two references naming it, at every depth, where
 // judging each path again doubles the asks at every level.
-func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
+func TestValueChecker_JudgesEachTypeOncePerValueNode(t *testing.T) {
 	t.Parallel()
 	var asks [3]int
 	for i, d := range []int{4, 8, 16} {
@@ -275,12 +275,12 @@ func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
 	assert.Equal(t, [3]int{2, 2, 2}, asks, "the leaf is one value node, its type judged once beside each reference")
 }
 
-// TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes pins
+// TestValueChecker_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes pins
 // that an encoding naming no scheme, one stating only a media type, says what
 // the value holds and not how it is written, so a scalar, list, or property
 // under it asks the source format nothing, and one naming a scheme asks it
 // once.
-func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *testing.T) {
+func TestValueChecker_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name     string
@@ -309,12 +309,12 @@ func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *
 	}
 }
 
-// TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer
+// TestValueChecker_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer
 // pins that a type reaching itself answers unknown, though what it decides of
 // the value itself is no: a union naming itself as a variant, held to a
 // length the text breaks, is no more refused than a pair of unions naming each
 // other.
-func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer(t *testing.T) {
+func TestValueChecker_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes()
 	short := &ir.Union{ID: "type/Self", Closed: true, Constraints: &ir.Constraints{MinLength: new(int64(5))},

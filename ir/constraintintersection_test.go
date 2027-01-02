@@ -48,9 +48,9 @@ func declaredConstraintKeywords(t *testing.T) []ir.ConstraintKeyword {
 // bigValOf is text as a DecimalLiteral the test owns.
 func bigValOf(t *testing.T, text string) *ir.DecimalLiteral {
 	t.Helper()
-	bigVal, err := ir.NewDecimalLiteral(text)
+	decimalLiteral, err := ir.NewDecimalLiteral(text)
 	require.NoError(t, err, "%q is a numeric literal", text)
-	return &bigVal
+	return &decimalLiteral
 }
 
 // intersectionOf intersects each of constraints into the first, left to right.

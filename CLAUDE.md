@@ -710,7 +710,7 @@ context-switch between repos.
     omit it. If a claim about code must be written down, name the revision it was true at.
 - **Conventional Commits**: `type(scope): subject`, imperative mood, subject line only (no period,
   ≤72 chars). Common types: `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `chore`, `ci`,
-  `perf`. Scope is the touched package (`ir`, `compilers/openapi`, `pass`, `emitters/go`, `engine`)
+  `perf`. Scope is the touched package (`ir`, `compilers/openapi`, `passes`, `emitters/go`, `engine`)
   when it narrows things down — omit it when the change is repo-wide.
 - **Breaking changes** mark the type with `!` (`feat!:`, `refactor!:`) and explain the break in the
   commit body — don't bury it in the subject line alone.
@@ -795,7 +795,7 @@ the filer sets them.
 
 ### Title and body
 
-The title is `area: statement`. `area` is the package or document (`openapi`, `ir`, `pass`, `cli`,
+The title is `area: statement`. `area` is the package or document (`openapi`, `ir`, `passes`, `cli`,
 `engine`, `test`, `docs/emitters`); `gh issue list --state open --limit 1000 --json title`
 shows the prefixes in use, so reuse one. After the colon: lowercase, no trailing period. A defect
 states what happens (`a nested inline allOf lowers to an empty model`), a proposal is an imperative,

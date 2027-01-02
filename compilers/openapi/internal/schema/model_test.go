@@ -22,7 +22,7 @@ import (
 // TestModel_PlainRequiredUndeclaredPropertyLandsInRequires pins the plain,
 // non-allOf path to the composition's rule: a required name no declared
 // property matches is legal JSON Schema (required does not imply declaration),
-// so it lands in Model.Requires, silently, with no property invented for it,
+// so it lands in Model.RequiredProperties, silently, with no property invented for it,
 // while one a property declares marks that property.
 func TestModel_PlainRequiredUndeclaredPropertyLandsInRequires(t *testing.T) {
 	t.Parallel()
@@ -143,7 +143,7 @@ func TestObject_MapKeepsItsDeclaration(t *testing.T) {
 
 // TestObject_ACatchAllBesideARequiredNameStaysAModel pins an object whose one
 // member fact beside its catch-all is a required name, plain or composed: the
-// name lands in Model.Requires, which keeps it a Model, since a map requires no
+// name lands in Model.RequiredProperties, which keeps it a Model, since a map requires no
 // key, and nothing is kept verbatim or reported.
 func TestObject_ACatchAllBesideARequiredNameStaysAModel(t *testing.T) {
 	t.Parallel()

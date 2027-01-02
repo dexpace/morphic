@@ -62,7 +62,7 @@ T-65 holds this section.
 ## A parameter in a credential's slot
 
 A document may declare as a parameter what a scheme already sends: an `X-Api-Key` header parameter
-beside the `apiKey` scheme naming that header, or an `Authorization` header parameter, which the
+beside the `api_key` scheme naming that header, or an `Authorization` header parameter, which the
 OpenAPI compiler keeps and reports
 ([`reserved-header-names`](../../compilers/openapi.md#reserved-header-names)). A **slot** is a
 header, its name compared without case, a query parameter or a cookie, and a scheme owns the one its
@@ -113,10 +113,10 @@ scheme's `Kind`:
 
 | `AuthKind` | Where its credential sits |
 |---|---|
-| `apiKey`, `In` `header`, `query` or `cookie` | the header, the query parameter or the `Cookie` pair `KeyName` names, after its `Scheme` where it states one |
-| `http_basic`, `http_bearer`, and a `custom` scheme stating an HTTP `Scheme`, as `digest` lowers | the `Authorization` header (RFC 9110 §11.6.2) |
+| `api_key`, `Location` `header`, `query` or `cookie` | the header, the query parameter or the `Cookie` pair `KeyName` names, after its `HTTPScheme` where it states one |
+| `http_basic`, `http_bearer`, and a `custom` scheme stating an `HTTPScheme`, as `digest` lowers | the `Authorization` header (RFC 9110 §11.6.2) |
 | `oauth2`, `openid_connect` | the `Authorization` header, as a token the caller's token source gave: the runtime sends no token request ([above](#auth)), so it has no event and no failure describing one, a client secret or a refresh token |
-| `apiKey`, `In` `user` or `password`; `user_password`, `mutual_tls`, `x509`, the SASL kinds, `symmetric_encryption`, `asymmetric_encryption` | the connection the transport opens, never a request's text |
+| `api_key`, `Location` `user` or `password`; `user_password`, `mutual_tls`, `x509`, the SASL kinds, `symmetric_encryption`, `asymmetric_encryption` | the connection the transport opens, never a request's text |
 | any other `custom`, `unresolved`, and a scheme of any kind stating `Credentials` | wherever the caller's `Authenticator` writes: any header, query parameter or cookie |
 
 A call holds secrets no scheme put there too: the user and password, or a signed query, of a base

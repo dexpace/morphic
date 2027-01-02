@@ -283,7 +283,7 @@ func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, di
 // routeEntry returns the type value, the entry of discriminator that subject
 // names, written at at, routes to: on a union the variant route gives, and on a
 // model, or where no branch meets the chain, the type it ends on
-// (hierarchyRoute), which pass.Validate holds to being a subtype or a variant.
+// (hierarchyRoute), which passes.Validate holds to being a subtype or a variant.
 // A value that resolves to no schema is reported here, once; one whose chain
 // breaks routes nowhere, unreported, as its failing $ref is reported where it
 // is written.

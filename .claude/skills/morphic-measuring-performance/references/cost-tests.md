@@ -65,7 +65,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** Maps and slices grow in steps, so bytes measured at a few sizes can read as
   superlinear when one step falls between them. When a cost cut makes a scaling test fail, measure
   ratios at many sizes on `main` and on the branch first; if the branch is linear, average each
-  size over sizes spread across one doubling, as `costAround` in `pass` does, and keep the bar.
+  size over sizes spread across one doubling, as `costAround` in `passes` does, and keep the bar.
 - **Why.** Cutting the smooth mass of path strings exposed the step growth beneath it, and a linear
   cost failed its ratio test (#1125).
 - **Probe.** Plant a quadratic, such as a walk per question, and see the averaged test redden.
@@ -128,7 +128,7 @@ gives. A clock does none of that reliably; a counter does.
   (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
   places it.
-- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
+- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `passes`, `irverify` and
   `engine` cannot count through it, and `passes/validate_scaling_test.go` measures allocations,
   which a read-only walk does not move (#2359).
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`

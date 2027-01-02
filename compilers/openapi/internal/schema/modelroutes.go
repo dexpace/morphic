@@ -865,7 +865,7 @@ func unconstrainedStringOrAny(property *ir.Property) bool {
 // lazily against registry and aliases on first constrained tag check.
 func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueChecker {
 	if s.admission == nil {
-		s.admission = merge.NewFoldValueAdmissionReader(registry.Lookup, aliases, patternCacheOf(loweringContext))
+		s.admission = merge.NewFoldValueChecker(registry.Lookup, aliases, patternCacheOf(loweringContext))
 	}
 	return s.admission
 }

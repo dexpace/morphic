@@ -16,7 +16,7 @@ an `info` diagnostic, so the information is never silently lost and a future val
 emitter (request validators, mock servers) can still consume them — selecting on the reason rather
 than sifting vendor metadata out of the same bag ([unmodeled](./unmodeled.md#reasons)). The one
 structural carve-back: a live `unevaluatedProperties: false` is *shape* (a closed model after
-composition) and lowers to `Model.Additional = closed_after_composition` where a model holds it.
+composition) and lowers to `Model.AdditionalPropertiesMode = closed_after_composition` where a model holds it.
 Every other `unevaluated*` form stays verbatim: `unevaluatedProperties` with a schema value, a
 `false` no model holds, and one a keyword beside it leaves saying nothing, as `additionalProperties`
 leaves `unevaluatedProperties` and `items` leaves `unevaluatedItems`, each evaluating every location

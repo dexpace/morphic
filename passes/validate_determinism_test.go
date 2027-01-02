@@ -609,7 +609,7 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 	// PatternProperty.Pattern is never compiled or matched during admission,
 	// so large key patterns that sort ahead of a real Constraints.Pattern must
 	// not consume compile budget and suppress pass/invalid-default-value.
-	t.Run("large PatternProperty do not starve Constraints.Pattern defaults", func(t *testing.T) {
+	t.Run("large pattern properties do not starve Constraints.Pattern defaults", func(t *testing.T) {
 		t.Parallel()
 		const unusedPatternCount = 22
 		doc := valueDoc()
@@ -636,7 +636,7 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 			}},
 		}
 		refusals := withCode(validated(t, doc), defaultCode)
-		require.Len(t, refusals, 1, "unused PatternProperty patterns must not starve Constraints.Pattern")
+		require.Len(t, refusals, 1, "unused pattern properties must not starve Constraints.Pattern")
 		assert.Equal(t, "property/holder/code", refusals[0].Provenance.Node)
 	})
 }

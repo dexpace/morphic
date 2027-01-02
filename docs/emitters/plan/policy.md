@@ -135,7 +135,7 @@ refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` fa
 promoted `x-extensible-enum` among others, is `Open` too, unmarked since the IR states it, so the
 SDK, the docs and a mock each read one field. Before `OpenEnums` decides `TypePlan.Open`, the plan
 evaluates each member's `Value` of a non-flags `Enum` carrying `Enum.Constraints` against those
-bounds through `ir.ValueChecker.ConstraintsAdmit` ([admission
+bounds through `ir.ValueChecker.CheckConstraints` ([admission
 answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.MatchInvalid` and
 keeping `ir.MatchUnknown` ([a member the enum's bounds
 refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`

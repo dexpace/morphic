@@ -147,10 +147,10 @@ func populatedPlacingCommon() ir.TypeCommon {
 	}
 }
 
-// TestIsBareAlias_AgreesWithPlacingClassification pins AsBareAlias for Scalar,
+// TestAsBareAlias_AgreesWithPlacingClassification pins AsBareAlias for Scalar,
 // Model, all other TypeDef kinds, nil/typed-nil inputs, every placing field,
 // and every non-Base meaning field, verified against reflect field counts.
-func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
+func TestAsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
 	t.Parallel()
 	target := ir.TypeRef{Target: "type/target"}
 
@@ -247,10 +247,10 @@ func TestIsBareAlias_AgreesWithPlacingClassification(t *testing.T) {
 	}
 }
 
-// TestIsBareAlias_AllocatesNothing pins zero allocations for AsBareAlias on
+// TestAsBareAlias_AllocatesNothing pins zero allocations for AsBareAlias on
 // both Scalar and Model. Not parallel: AllocsPerRun measures global
 // allocations.
-func TestIsBareAlias_AllocatesNothing(t *testing.T) {
+func TestAsBareAlias_AllocatesNothing(t *testing.T) {
 	target := ir.TypeRef{Target: "type/target"}
 	scalar := &ir.Scalar{TypeCommon: populatedPlacingCommon(), Base: &target}
 	model := &ir.Model{TypeCommon: populatedPlacingCommon(), Base: &target, DiscriminatorValue: "cat"}

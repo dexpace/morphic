@@ -128,8 +128,8 @@ protocols give related information, was weighed too: a consumer would key on pro
 ([ir-version](./ir-version.md)). An entry's `Provenance` answers to every rule a finding's own
 does, names a place or a node, whatever its role (`ir/empty-related`: on `NoSource`, where no
 pointer or position is given, a node), and one saying `affected_node` names a node
-(`ir/empty-related-provenance`) the document holds, a type of its registry or a property one of its
-models declares (`ir/dangling-decided-node`): a consumer listing what a finding decided finds each.
+(`ir/affected-node-absent`) the document holds, a type of its registry or a property one of its
+models declares (`ir/dangling-affected-node`): a consumer listing what a finding decided finds each.
 The entries' order is their producer's convention, never the order a map was read in, and no check
 of the IR holds it: the OpenAPI compiler's member fold reports, the ones filling the list so far,
 give their one `precedent` place, where a report is about two declarations, and then each member they

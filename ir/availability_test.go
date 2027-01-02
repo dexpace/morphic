@@ -38,18 +38,18 @@ func TestVersionedType_JSONContract(t *testing.T) {
 		ir.VersionedType{Version: "v1", Type: populatedTypeRef()})
 }
 
-// TestVersionedBool_ZeroValueShape pins VersionedRequired's contract that
+// TestVersionedRequired_ZeroValueShape pins VersionedRequired's contract that
 // WasRequired carries no omitempty: "was required: false" at a given version
 // is a distinct, meaningful fact from the field being absent, exactly the
 // same reasoning invariant #8 applies to Property.Required.
-func TestVersionedBool_ZeroValueShape(t *testing.T) {
+func TestVersionedRequired_ZeroValueShape(t *testing.T) {
 	t.Parallel()
 	assertZeroValueShape(t, ir.VersionedRequired{}, `{"wasRequired":false}`)
 }
 
-// TestVersionedBool_PopulatedRoundTrip pins that a populated VersionedRequired
+// TestVersionedRequired_PopulatedRoundTrip pins that a populated VersionedRequired
 // round-trips, and that both boolean states are distinguishable on the wire.
-func TestVersionedBool_PopulatedRoundTrip(t *testing.T) {
+func TestVersionedRequired_PopulatedRoundTrip(t *testing.T) {
 	t.Parallel()
 	tests := []ir.VersionedRequired{
 		{Version: "v1", WasRequired: true},

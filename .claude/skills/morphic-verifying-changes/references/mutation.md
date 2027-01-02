@@ -115,7 +115,7 @@ restored and removed, is `references/plant-worktrees.md`.
   its busiest caller, and is the control, not the evidence; a helper's other callers take
   `references/mutation.md#plant-a-bypass-in-each-caller`.
 - **Why.** An increment at `passes.validate`'s entry drew 291 race reports through the engine's
-  listed tests, while the same increment on branches only `pass`'s and `irverify`'s own tests take
+  listed tests, while the same increment on branches only `passes`'s and `irverify`'s own tests take
   drew none from the listed packages and 14 from those two (#1380).
 - **Probe.** The included set's run exits 0, and the excluded set's reports the plant.
 
@@ -128,7 +128,7 @@ restored and removed, is `references/plant-worktrees.md`.
   property is unheld; a plant inside the helper holds only the callers the test runs through.
 - **Why.** A test held `forEachPayload`'s sorted range over `doc.Messages` through
   `checkPayloadRequired` alone: `checkEncodingKeys` ranging the map itself passed every test in
-  `pass` and `engine`, while 20 runs gave its diagnostics 5 orders (#1644).
+  `passes` and `engine`, while 20 runs gave its diagnostics 5 orders (#1644).
 - **Probe.** Each bypass beside the suite's result, and a run showing the bypass reaches the
   output, as the 20 runs did.
 
@@ -154,8 +154,8 @@ restored and removed, is `references/plant-worktrees.md`.
   own `go test -count=1`. Run it at least 10 times in the scope
   `references/toolchain.md#race-rate-in-the-claims-scope` names, reporting the rate. A plant caught
   in fewer than every run moves to a path more tests take, or its rate is the result.
-- **Why.** A race planted in `pass`' `checkPropertyIDRefs` was reported in 3 of 14 runs, one on a
-  path many `pass` tests take in 5 of 5, so one run could read either way (#1438).
+- **Why.** A race planted in `passes`' `checkPropertyIDRefs` was reported in 3 of 14 runs, one on a
+  path many `passes` tests take in 5 of 5, so one run could read either way (#1438).
 - **Probe.** `for i in $(seq 10); do go test -race -count=1 ./<pkg> 2>&1 | grep -c 'WARNING: DATA RACE'; done`,
   counting runs above 0.
 
@@ -196,7 +196,7 @@ restored and removed, is `references/plant-worktrees.md`.
   passes. Re-plant in a worktree before calling such a survivor untested.
 - **Why.** Six at once took 48 to 121 s a plant on a loaded machine (#1216), and a `//nolint` line
   and a new `TypeKind` each passed through an overlay and failed on disk (#1216).
-- **Probe.** Plant `//nolint:errcheck` above `package passeses` in `passes/doc.go` through an overlay:
+- **Probe.** Plant `//nolint:errcheck` above `package passes` in `passes/doc.go` through an overlay:
   `TestSuppressions_NoDirectiveRemainsInTheSource` passes, and fails with the same line on disk.
 
 ## Read a plant's verdict and a change's coverage on disk, never through an overlay

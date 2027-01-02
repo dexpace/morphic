@@ -172,7 +172,7 @@ func TestDiscriminatorMapping_InlineTargetResolvesInEitherOrder(t *testing.T) {
 // of that one's type, so a mapping to it names what the $ref names, as a union
 // variant written there does. A component is a declaration of its own and
 // keeps its own node. Each row is compiled base-first and reversed: both must
-// map each tag to the same type, with nothing reported, pass.Validate included.
+// map each tag to the same type, with nothing reported, passes.Validate included.
 // A model base routes itself by its own name beside.
 func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 	t.Parallel()
@@ -306,7 +306,7 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 // TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError pins a value
 // whose chain reaches a $ref that lands on no schema, or on a loop: the one
 // mistake draws the one error its $ref draws where it is written, and no other
-// error, pass.Validate's included, in either declaration order. A union's value
+// error, passes.Validate's included, in either declaration order. A union's value
 // naming the failing branch routes to the variant there, and a model's is left
 // out, as nothing is declared where its chain ends. Its last position is
 // lowered all the same, so a $ref only the mapping reaches is reported.
@@ -479,7 +479,7 @@ func TestDiscriminatorMapping_NamesWhatAVariantWrittenThereNames(t *testing.T) {
 // position does, so the mapping names that alias and not the target past it,
 // which is no variant (GitHub #758). Where no variant names the position, the
 // mapping still reads through it. Each row is compiled with the union first and
-// again last: both must map the tag to the variant's type, which pass.Validate
+// again last: both must map the tag to the variant's type, which passes.Validate
 // accepts, and build the same registry.
 func TestDiscriminatorMapping_NamesTheVariantNamingThePosition(t *testing.T) {
 	t.Parallel()
@@ -848,7 +848,7 @@ var valueFiles = map[string]string{
 // sibling file, a schema in one, or a schema's $id, read against the resource
 // the discriminator is in, Animal's $id resolving `cat`. A base routes to the
 // subtype, which takes the least key as its tag, and itself by its name, and a
-// union to the variant, in either declaration order, and pass.Validate holds
+// union to the variant, in either declaration order, and passes.Validate holds
 // every route.
 func TestDiscriminatorMapping_ReadsAValueNamingNoComponentAsAReference(t *testing.T) {
 	t.Parallel()
@@ -1109,7 +1109,7 @@ func TestDiscriminatorMapping_RoutesToTheNearestVariant(t *testing.T) {
 
 // TestDiscriminatorMapping_LeavesAValueNamingNoVariantToValidate pins a value
 // naming a schema that is no variant of its union: the compiler routes to it
-// and reports nothing, as the value names a schema, and pass.Validate reports
+// and reports nothing, as the value names a schema, and passes.Validate reports
 // the route once, in either declaration order. On a base, one naming no
 // subtype is set aside: kept verbatim on the base, reported once where it is
 // written, so validation finds nothing there.

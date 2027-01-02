@@ -708,7 +708,7 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 }
 
 // TestFoldValueAdmissionReader_AdmitsPerNode pins the fold's value admission
-// reader (NewFoldValueAdmissionReader) over the nodes a fold intersects, a held
+// reader (NewFoldValueChecker) over the nodes a fold intersects, a held
 // format's grammar among them (sourceFormatAdmissions): a value is adopted
 // only where it says yes.
 func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
@@ -723,7 +723,7 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 		Constraints: &ir.Constraints{MaxLength: &short}}
 	reg["type/list-pair"] = &ir.List{ID: "type/list-pair", ElementType: ref("type/enum-1"), Constraints: &ir.Constraints{MaxItems: &two}}
 	reg["type/map-pair"] = &ir.Map{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
-	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
+	reader := NewFoldValueChecker(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
 		admission, _, _ := reader.Check(typeRef, nil, value, math.MaxInt)
 		return admission == ir.MatchValid
@@ -786,7 +786,7 @@ func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
 	t.Parallel()
 	null := ir.Value{Kind: ir.ValueNull}
 	lookup := stubResolve(narrowingRegistry())
-	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+	reader := NewFoldValueChecker(lookup, ir.NewAliasChainIndex(lookup), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
 		admission, _, _ := reader.Check(typeRef, nil, value, math.MaxInt)
 		return admission == ir.MatchValid
