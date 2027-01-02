@@ -416,10 +416,10 @@ type.
 `type: object` alone says its value is an object and no more. Read as a model with no member, it
 would leave a caller nothing to read and no way to send one. So `plan.Type.FreeForm` marks a model
 the IR leaves open (`AdditionalPropertiesMode` unset) that has no property once flattened, no
-catch-all of its own, no entry in `Unflattened` and no `Discriminator`, and is neither `Abstract`,
-`Positional` nor a decorator. **Every reader takes a type so marked as a map of strings to the top
-type**, as `additionalProperties: true` beside one that requires nothing gives, bound by the counts
-the model states:
+catch-all of its own or of a model in its flattening, no entry in `Unflattened` and no
+`Discriminator`, and is neither `Abstract`, `Positional` nor a decorator. **Every reader takes a
+type so marked as a map of strings to the top type**, as `additionalProperties: true` beside one
+that requires nothing gives, bound by the counts the model states:
 
 - it declares nothing, under a shape as elsewhere, and each use is the target's map ([unknown
   members](../refine/models.md#unknown-members));
@@ -429,11 +429,11 @@ the model states:
 
 A model that composes one decides for itself, by what it holds once flattened, and so does an entry
 of `Composed`, whose own `FreeForm` is set where it is laid out over a free-form variant and holds
-nothing beside it. Names the model requires and declares nowhere (`UndeclaredRequired`) make it no
-less a map, and are documented at each use. On the golden spec 1,171 models state nothing else, the
-`filter` of a vector query among them, and 29 examples declared on one hold members (spec
-@490dda2e). The rules proving two variants apart read one as the model it is
-([above](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
+nothing beside it, a catch-all among what it may hold. Names the model requires and declares nowhere
+(`UndeclaredRequired`) make it no less a map, and are documented at each use. On the golden spec
+1,171 models state nothing else, the `filter` of a vector query among them, and 29 examples declared
+on one hold members (spec @490dda2e). The rules proving two variants apart read one as the model it
+is ([above](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
 
 ## ProjectedShape — visibility projection
 

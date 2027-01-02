@@ -185,3 +185,15 @@ each wait. `c.WithOptions(opts ...Option) (*Client, error)` returns a client hol
 with those replaced, sending through `c`'s transport, or the one a `WithTransport` among `opts`
 gives, and counting its calls in `c`'s `Event.Call`, as each sub-client does, for one call or
 several; its name is reserved among the client's members ([naming](naming.md#reserved-names)).
+
+**`net/http` sends a request again by itself** where a connection an earlier call left open closes
+with no byte of a response: a `GET`, a `HEAD`, an `OPTIONS` and a `TRACE`, and a request of any
+method whose header map holds `Idempotency-Key` or `X-Idempotency-Key`. No setting turns it off, so
+`MaxAttempts` and an `attempt` event count what the runtime asked for, which the package's
+documentation says. A key does not make a `POST` safe to send again where the document declares none
+([runtime policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), and a server that had
+acted on one would be asked twice. `net/http` looks for the two names as `http.Header` spells them,
+so the runtime writes such a header under its name in lower case, `req.Header["idempotency-key"]`,
+which every server reads as the same field: a `POST` so written arrived once, and under `Header.Set`
+twice (Go 1.27.5). One that closed before anything was written is still sent again, as it should be.
+T-37 holds this.

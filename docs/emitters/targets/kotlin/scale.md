@@ -22,7 +22,8 @@ the serialization plugin 2,000 took 42 s and half the bytes of class files.
 **The default limit is 5,000 declarations**, the largest measured, which a 3 GB heap holds.
 `gradle.properties` gives the compiler that heap, since Gradle's default is 512 MB (8.14.9). An SDK
 past the limit is told to turn `SplitByGroup` on. The golden spec declares about 27,000 models,
-unions and enums, so it needs the split. How large its largest unit is then is not measured.
+unions and enums (spec @490dda2e), so it needs the split. How large its largest unit is then is not
+measured.
 
 ## A class and a method
 
@@ -40,12 +41,12 @@ functions of 100 members each. One of 1,000 so written encoded and decoded. A ca
 class, builder and `copy`, so a property that takes a model past the cap changes nothing for one
 that recompiles. A compiled one whose own `@Serializable` class holds the model names the codec it
 had ([what a caller reaches](overview.md#what-a-caller-reaches-of-the-runtime)). The golden spec's
-widest model has 176 members. One whose required properties its companion's factory cannot take is a
-diagnostic. The factory's synthetic form adds the companion, the block, a mask for each 32
-parameters and a marker, so 244 required `String`s ran, and 245 compiled and failed when the class
-was loaded.
+widest model has 176 members (spec @490dda2e). One whose required properties its companion's factory
+cannot take is a diagnostic. The factory's synthetic form adds the companion, the block, a mask for
+each 32 parameters and a marker, so 244 required `String`s ran, and 245 compiled and failed when the
+class was loaded.
 
 An enum meets the second cap. An open one of 2,000 members ran and one of 2,500 failed the build,
 its codec's `deserialize` too large; a closed one of 3,000 ran. So one of more than 2,000 surviving
 members is lowered as its value type at each use, reported as a warning
-`emitters/kotlin-jvm/unsupported-enum`. The golden spec's largest has 129.
+`emitters/kotlin-jvm/unsupported-enum`. The golden spec's largest has 129 (spec @490dda2e).

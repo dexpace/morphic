@@ -84,11 +84,11 @@ A Kotlin [unit](../../refine/output-units.md) is a package. A group's is `<root>
 [runtime's](../../refine/output-units.md#the-runtimes-unit) is `<root>.runtime`.
 
 **An SDK is one Gradle module until a rule splits it.** The root's package and the runtime's are
-then one artifact, which its caller adds with one line and which has no second artifact to disagree
+then one Maven artifact, which its caller adds with one line and which has no second one to disagree
 with. Under `SplitByGroup` or `Partition` each unit but the root is a Gradle module of its own, the
 runtime's among them, since kotlinc compiles a module whole ([scale](scale.md)). Turning a rule on
-moves the runtime to an artifact of its own and renames none of it, and the root's artifact requires
-the others.
+moves the runtime to a Maven artifact of its own and renames none of it, and the root's requires the
+others.
 
 With a rule on:
 
@@ -114,8 +114,8 @@ has](../../contract/options.md#common-sdk-target-options):
 | Key | Holds | Default |
 |---|---|---|
 | `package` | the root package, `com.example.sdk` | required |
-| `groupId` | the Maven group its artifacts are published under | the root package |
-| `artifactId` | the root artifact's name; a split's modules are published under their units' names ([naming](naming.md#a-units-name)) | the root package's last segment |
+| `groupId` | the Maven group its modules are published under | the root package |
+| `artifactId` | the root module's Maven artifact name; a split's modules are published under their units' names ([naming](naming.md#a-units-name)) | the root package's last segment |
 | `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## The files and the build check
@@ -180,10 +180,10 @@ caller-facing type names in its own `@Serializable(with = …)`, the runtime's `
 `Bytes`' among them, takes no marker, is `@PublishedApi internal`, which no caller's source can name
 and the ABI dump lists, where it lists no codec that is `internal` alone (Kotlin Gradle plugin
 2.4.0), and keeps its name, and a model whose codec moves from the plugin's to a generated one is
-reported as a break. A type-table row's codec, which a model's member names as `OffsetDateTimeCodec`
-above is, is another matter: the plugin writes it into the model's own serializer and into no
-caller's class, and a split puts it in another module, so it is public and marked, as any helper is.
-T-64 holds this.
+reported as a break. A type-table row's codec, such as the `OffsetDateTimeCodec` a [model's
+member](models.md#the-model-class-and-its-builder) names, is another matter: the plugin writes it
+into the model's own serializer and into no caller's class, and a split puts it in another module,
+so it is public and marked, as any helper is. T-64 holds this.
 
 `internal` with each module a friend of the runtime's needs `-Xfriend-paths`, which the compiler
 says "may be changed or removed without any notice". `@PublishedApi internal` is refused across

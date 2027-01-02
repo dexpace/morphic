@@ -29,7 +29,7 @@ and no such method (`cannot handle unexported field`), and hold the blank field 
 ([nesting](#nesting)). `Opt` holds a `datetime_offset`, whose row is `time.Time`, and every type
 only a user's row names, since a target cannot read what that type declares. No other type of the
 runtime's declares `IsZero` but `OptNil` and `Secret`, and a redacted optional member holds the form
-itself (below). On the golden spec 598 of the members so typed are timestamps.
+itself (below). On the golden spec 598 of the members so typed are timestamps (spec @490dda2e).
 
 **An `any` holds its own null.** A reference to the top type admits null whatever its bit ([the
 shared rule](../../refine/models.md#optionality--nullability--presence-inv8)), and a

@@ -38,7 +38,7 @@ admits null has three.
 | required, non-null | `T` | `name: T` | `T` |
 | required, nullable | `*T`, nil being null | `name: T \| null` | `T?` |
 | optional, non-null | `*T`, or a list or map itself, nil being absent; `Opt[T]` where `T` may call a set value zero | `name?: T` | `T?`, null being absent |
-| optional, nullable | `OptNil[T]` | `name?: T \| null` | `Optional<T?>` |
+| optional, nullable | `OptNil[T]`, or the raw text itself for the top type | `name?: T \| null` | `Optional<T?>` |
 
 **A reference to the top type is nullable whatever its bit**, since `any` admits null ([a chain
 ending there](../../ir/scalars.md#aliases)): read by the bit alone, an optional `any` holding `null`

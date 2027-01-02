@@ -79,10 +79,10 @@ under the root, the shared unit is `shared` under the root, the runtime's is `ru
 root, and a partition's unit is the name its key maps to. The units' names are a scope of their own
 ([reserved names](reserved-names.md)): a group named `shared` or `runtime`, or `internal` in Go,
 meets a reserved name, and two groups whose names render alike — tags `Webhooks` and `webhooks`,
-both the Go package `webhooks` — collide, and are told apart as any collision is, in the order
-rule 2 gives ([collisions](naming.md#collisions-and-the-names-a-generation-shipped)). A unit
-is a directory on Go and on Kotlin, so the scope compares its names by the path fold
-([collisions](naming.md#collisions-and-the-names-a-generation-shipped)), and a group whose name
+both the Go package `webhooks` — collide, and are told apart as any collision is, in the order rule
+2 gives ([collisions](naming.md#collisions-and-the-names-a-generation-shipped)). A unit is a
+directory on Go and on Kotlin and a file on TypeScript, so the scope compares its names by the path
+fold ([collisions](naming.md#collisions-and-the-names-a-generation-shipped)), and a group whose name
 folds as a partition's does yields to it. A name the options give a unit never yields. A declaration
 a target derives from another lands in that one's unit — a visibility shape
 ([visibility](models.md#visibility-projections--n-wire-shapes)) in its type's, a union's interface,

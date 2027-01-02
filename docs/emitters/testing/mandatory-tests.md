@@ -22,8 +22,8 @@ them.
    declarations, or a diagnosed collapse. Each state a server can send reads back as itself and each
    a caller can set is sent as itself, an empty string, zero, `false`, an empty list, a zero time
    and a mapped decimal's zero among the set ones, an optional `any` holding `null` apart from one
-   absent, and a target wraps the one state with three values and, on Go, an optional value whose
-   type may declare `IsZero`, alone
+   absent, and a target wraps the one state with three values, an `any` in Go aside, whose text
+   tells them apart, and, on Go, an optional value whose type may declare `IsZero`, alone
    ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
    positional models and tuples serialize by index, one with a position set past an optional one
@@ -561,34 +561,37 @@ them.
     a 307 whose body was a stream, a redirect from `https` to `http` and the redirect past
     `Redirects.Max` are returned as the response; a redirect to another origin carries none of the
     client's credentials ([runtime policy](../contract/runtime-policy.md#the-canonical-vocabulary)).
-    A call failing every attempt is sent `MaxAttempts` times and no more, but where Kotlin/JVM's own
-    transport sends one again, a `GET` or a `HEAD` whose connection closes unanswered; 150 calls
-    made at once to one server over TLS, each answered after 150 ms, each return their response, a
-    `POST`'s among them, on a server that allows 100 streams on a connection; a call its caller
-    cancels, in Go through its context, in TypeScript through its signal and in Kotlin through its
-    job, before the head, within the body, while a body is being written and in a wait between
-    attempts, and one a deadline of the caller's own ends, each ends at once as the language has it,
-    `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
+    A call failing every attempt is sent `MaxAttempts` times and no more, but where a target's own
+    transport sends one again over a connection that closes unanswered, a `GET` or a `HEAD` in
+    Kotlin/JVM, and either or an `OPTIONS` in Go on a connection an earlier call left open, where a
+    `POST` carrying an `Idempotency-Key` is sent once; 150 calls made at once to one server over
+    TLS, each answered after 150 ms, each return their response, a `POST`'s among them, on a server
+    that allows 100 streams on a connection; a call its caller cancels, in Go through its context,
+    in TypeScript through its signal and in Kotlin through its job, before the head, within the
+    body, while a body is being written and in a wait between attempts, and one a deadline of the
+    caller's own ends, each ends at once as the language has it, `context.Canceled` or
+    `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
     `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
-    runtime's, is sent again by nothing, and closes its connection, but on Java 11 to a server that
-    has sent no byte of an answer; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again
-    and under `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the
-    seconds it names would be, and with `RetryAfter` false the backoff's wait alone is; a response
-    whose headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at
-    that bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it
-    to each operation whose own entry sets no `Request`, and one holding none is refused, naming the
-    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
-    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
-    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
-    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
-    while one declaring a header parameter of that name sends what its caller gave it, once, and no
-    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
-    expansion with the caller's application as one more product and then the product of each
-    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
-    application name that is no token refusing the client, a client under `AppInfo` false having no
-    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
-    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
-    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    runtime's, is sent again by nothing, and, where a request was open, closes its connection, but
+    on Java 11 to a server that has sent no byte of an answer; under `RetryOnUncertain` `always` a
+    `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a `Retry-After` written as an
+    HTTP date is waited for as the seconds it names would be, and with `RetryAfter` false the
+    backoff's wait alone is; a response whose headers arrive past `Timeout.Request`, after a
+    redirect or not, fails with a timeout at that bound; a client whose `Timeout.RequestEnvVar`
+    variable holds a duration in range gives it to each operation whose own entry sets no `Request`,
+    and one holding none is refused, naming the variable and not its value; a pager waits
+    `AutoPageDelay` before each page after the first, and a poller each wait of `Polling.Backoff`
+    before each poll, or a poll's `Retry-After` where it is longer; a key the runtime generates goes
+    on each attempt of one call and differs between calls, a caller's own goes as given, under
+    `unsafe` a `POST` declaring no token gets one in `Header`, while one declaring a header
+    parameter of that name sends what its caller gave it, once, and no key where the caller gave
+    none, and under `never` none goes; the `User-Agent` is the template's expansion with the
+    caller's application as one more product and then the product of each `AgentEnvVars` variable
+    set, in their names' byte order whichever the list names first, an application name that is no
+    token refusing the client, a client under `AppInfo` false having no setting for an application
+    and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the
+    kinds `Logging.Events` lists, and an empty list leaves the client no hook to take; an event
+    carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1342,11 +1345,12 @@ them.
     writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
     subtype's `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base
     that reads the same member and does not route it decodes as that base's own shape and goes back
-    out as it came. Every example the plan synthesizes for a variant, and every member
-    `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
-    it was made from, one whose member's set lists another variant's tag first among them, and a
-    declared example that the variant its tag routes to does not admit is
-    `emitters/plan/example-refused`
+    out as it came, one of that base's subtypes held there refusing to encode, while under a tag
+    routed to a base that reads another member it decodes as the subtype that member's tag names.
+    Every example the plan synthesizes for a variant, and every member `plan.ProjectExample` fills,
+    carries one of that variant's own tags and decodes as the variant it was made from, one whose
+    member's set lists another variant's tag first among them, and a declared example that the
+    variant its tag routes to does not admit is `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1788,23 +1792,26 @@ them.
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
     only where the enum is closed and declares no fallback member; a response member added is
     behaviorally breaking for a model whose typed catch-all its value does not fit, for one
-    `plan.Type.Closed` marks, and for a variant of an untagged union, or a model one holds at any
-    depth, where another variant names the member at that position, and for no other; a run naming
-    no prior revision of the spec, and one whose prior revision does not compile, each report no
-    behavioral record under `engine/no-prior-revision`; for each fixture pair of generated Go
-    packages differing by one change, Go's structural verdict is breaking exactly where apidiff
-    reports an incompatible change, a model and a `Params` struct gaining a list member each
-    additive among them, the one divergence Go's overview lists aside, a method added to a client's
-    interface; a parameter renamed is breaking on Kotlin and none on Go; on Kotlin an operation's
-    return of another type or made nullable, a member made nullable and a list's element changed are
-    each breaking, and a shape's alias is in what the extractor reads, an operation turned `alpha`
-    is breaking, and so is a model whose codec moves from the plugin's to a generated one; and a
-    regeneration's level follows the rule: major, minor, a deprecation on Go and on Kotlin among the
-    minors, a patch where a file was written, pruned or its digest moved with no record, none where
-    no file changed, `level-unknown` for a target with no extractor, a behavioral record raising
-    none of them, and none on a first generation; and no generated file but one written once states
-    an SDK's version, a Kotlin build whose `version` is set publishing every module and its platform
-    at it ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    `plan.Type.Closed` marks, and for a variant of an untagged union, or one no tag of a tagged
+    union routes to, or a model one holds at any depth, where another such variant names the member
+    at that position, or where the union is exclusive, the model declared closed and another such
+    variant can share a value with the one holding it, as a `Team` listed open beside a closed
+    `User` takes a `User` gaining a member, and for no other; a run naming no prior revision of the
+    spec, and one whose prior revision does not compile, each report no behavioral record under
+    `engine/no-prior-revision`; for each fixture pair of generated Go packages differing by one
+    change, Go's structural verdict is breaking exactly where apidiff reports an incompatible
+    change, a model and a `Params` struct gaining a list member each additive among them, the one
+    divergence Go's overview lists aside, a method added to a client's interface; a parameter
+    renamed is breaking on Kotlin and none on Go; on Kotlin an operation's return of another type or
+    made nullable, a member made nullable and a list's element changed are each breaking, and a
+    shape's alias is in what the extractor reads, an operation turned `alpha` is breaking, and so is
+    a model whose codec moves from the plugin's to a generated one; and a regeneration's level
+    follows the rule: major, minor, a deprecation on Go and on Kotlin among the minors, a patch
+    where a file was written, pruned or its digest moved with no record, none where no file changed,
+    `level-unknown` for a target with no extractor, a behavioral record raising none of them, and
+    none on a first generation; and no generated file but one written once states an SDK's version,
+    a Kotlin build whose `version` is set publishing every module and its platform at it ([surface
+    verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required, each where the target checks a constraint ([choices
@@ -1899,6 +1906,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-49 | a header's date is the text that arrived |
 | T-55 | the fixture compiles, and a consumer builds each variant and each model from the types its properties name; nothing wraps a variant |
 | T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but for one whose member is a plain string or number, and each listed tag narrows to its variant in a union, one a variant of which declares no tag among them, in a union nested in it, in a model composing either and in a base one of whose subtypes is a base; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
+| T-59 | as written, but that a request without a required member does not compile, where a builder would refuse it |
 | T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, `1e-400` reads as 0, a number past a double's range is refused, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |

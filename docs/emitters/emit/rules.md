@@ -160,8 +160,9 @@ written the tree the rule exists to prevent.
   timestamp, a VCS stamp, an absolute path — so a build's flags change no byte. What a build can
   change is `go/format`, which is compiled into Morphic and which a Go release may revise, so moving
   the toolchain a release is built with is a change to the output, which T-6's goldens show.
-  Kotlin's formatter runs outside `Generate`, and its printer lays out what it checks ([Kotlin
-  formatting](../targets/kotlin/overview.md#formatting)).
+  Kotlin's formatter and TypeScript's run outside `Generate`, and each target's printer lays out
+  what its formatter checks ([Kotlin](../targets/kotlin/overview.md#formatting),
+  [TypeScript](../targets/typescript/overview.md#formatting)).
 - **Nothing written, something said.** A target that returns no artifact reports why, as an error
   diagnostic where an error prevented emission (such as a formatter failure above) or as a warning
   `emitters/<target>/no-artifacts` naming the cause, such as a `Scope` that matches nothing or a

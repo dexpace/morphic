@@ -42,7 +42,7 @@ AST](overview.md#the-target-ast)):
 
 ```kotlin
 this@AccountsClient.core.call(
-    Call("Accounts.accountsUpdateAccount", "PUT", "/accounts/${ClientCore.segment(accountId)}")
+    Call("accounts.accountsUpdateAccount", "PUT", "/accounts/${ClientCore.segment(accountId)}")
         .json(IamComponentsSchemasAccountCreateUpdate.serializer(), request.body),
     IamResponseSingleAccount.serializer(), clientFailure,
 )

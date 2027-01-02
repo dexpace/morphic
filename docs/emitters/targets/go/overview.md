@@ -34,8 +34,8 @@ code alone calls beneath `<root>/internal` ([below](#what-a-caller-reaches-of-th
 default [limit](../../refine/output-units.md#the-size-check) is 10,000 declarations. What a
 declaration costs follows what it is. 10,000 models as plain structs built in 0.2 GB of memory and
 30,000 in 0.6, while one package of the golden spec's 29,549 models, enums and unions with its
-operations took 7.4 GB and 40 s (Go 1.27.5, linux/amd64). The limit is about a third of that
-package.
+operations took 7.4 GB and 40 s (Go 1.27.5, linux/amd64, spec @490dda2e). The limit is about a third
+of that package.
 
 Go has no cap on a method or a class, as the JVM has, but one package of tens of thousands of types
 builds slowly and in gigabytes of memory, which the [size
