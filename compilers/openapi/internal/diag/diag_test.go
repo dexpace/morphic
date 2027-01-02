@@ -172,8 +172,8 @@ func codes() []string {
 		diag.MissingArrayItems, diag.LaterVersionConstruct, diag.ItemSchemaOnNonStream,
 		diag.InvalidPathKey, diag.InferredNullable, diag.NullableNotApplied, diag.UnsupportedSchemaDialect, diag.InvalidItemsList,
 		diag.InferredDiscriminator,
-		diag.InferredHTTPDate, diag.AmbiguousIdempotency, diag.AmbiguousReplacement,
-		diag.AmbiguousPagination,
+		diag.InferredHTTPDate, diag.IdempotencyNotInferred, diag.ReplacementNotInferred,
+		diag.PaginationNotInferred,
 	}
 }
 

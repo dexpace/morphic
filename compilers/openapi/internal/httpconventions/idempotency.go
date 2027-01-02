@@ -25,7 +25,7 @@ const methodQuery = "QUERY"
 // one header parameter under idempotencyKeyHeader, compared without case. A
 // safe method states operation's idempotency itself, so the header is not read
 // there; a method whose safety the compiler does not know, and the header bound
-// twice, are reported as undecided. documentIndex is the document
+// twice, are reported as not inferred. documentIndex is the document
 // holding operation. The rule is
 // docs/compilers/openapi.md#idempotency-inference.
 func idempotency(policy IdempotencyInference, documentIndex *irindex.Index, operation *ir.Operation) []ir.Diagnostic {
@@ -58,7 +58,7 @@ func idempotency(policy IdempotencyInference, documentIndex *irindex.Index, oper
 func undecidedToken(operation *ir.Operation, format string, args ...any) []ir.Diagnostic {
 	at := operation.Provenance
 	at.Inferred = ""
-	return []ir.Diagnostic{diag.Newf(ir.SeverityInfo, diag.AmbiguousIdempotency, at,
+	return []ir.Diagnostic{diag.Newf(ir.SeverityInfo, diag.IdempotencyNotInferred, at,
 		"no idempotency token is inferred: "+format, args...)}
 }
 

@@ -103,7 +103,7 @@ func undecided(why string, at ir.Provenance) []ir.Diagnostic {
 	if why == "" {
 		return nil
 	}
-	return []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: "openapi/ambiguous-replacement",
+	return []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: "openapi/replacement-not-inferred",
 		Message: "no replacement is inferred: " + why, Provenance: at}}
 }
 

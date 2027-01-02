@@ -126,7 +126,7 @@ func TestIdempotency_ReportsWhatItCannotSettle(t *testing.T) {
 				assert.Empty(t, diags)
 				return
 			}
-			assert.Equal(t, []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: "openapi/ambiguous-idempotency",
+			assert.Equal(t, []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: "openapi/idempotency-not-inferred",
 				Message: "no idempotency token is inferred: " + tc.why, Provenance: ir.Provenance{Pointer: "/paths/~1a/link"}}},
 				diags)
 		})

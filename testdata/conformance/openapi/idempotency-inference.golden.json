@@ -580,7 +580,7 @@
     },
     {
       "severity": "info",
-      "code": "openapi/ambiguous-idempotency",
+      "code": "openapi/idempotency-not-inferred",
       "message": "no idempotency token is inferred: 2 header parameters are named Idempotency-Key, compared without case",
       "provenance": {
         "source": 0,
@@ -592,7 +592,7 @@
     {
       "format": "openapi@3.1",
       "path": "idempotency-inference.yaml",
-      "hash": "e30bc220e3b47fa71dd424e86506d2a0d0813a8dbf3f657cb7c6bb405d1f4e9f"
+      "hash": "529fcfd84d046d896c7533e801d76c88aaf1f9ec54df1044add4f67a9d05b38a"
     }
   ]
 }

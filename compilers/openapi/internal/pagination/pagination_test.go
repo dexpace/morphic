@@ -181,7 +181,7 @@ func TestInferWalks_LeavesWhatItCannotSettle(t *testing.T) {
 			operation, doc, diags := listOperation(t, tc.src, openapi.Options{})
 			assert.Equal(t, "-", describe(doc, operation))
 			assert.Equal(t, []string{"no pagination is inferred: " + tc.want}, undecided(diags))
-			got, ok := openapitest.FirstDiag(diags, "openapi/ambiguous-pagination")
+			got, ok := openapitest.FirstDiag(diags, "openapi/pagination-not-inferred")
 			require.True(t, ok)
 			assert.Equal(t, ir.SeverityInfo, got.Severity)
 			assert.Equal(t, ir.Provenance{Pointer: "/paths/~1things/get"}, got.Provenance)
@@ -487,7 +487,7 @@ func TestInferWalks_LeavesWhatAnExtensionSpeaksOf(t *testing.T) {
 			pages, "", data, "- - [degraded-construct]", "page pagination-inference []", "- - [degraded-construct]"},
 		{"answered", fern + `false`, pages, "", data, "- - []", "page pagination-inference []", "- - []"},
 		{"answeredUnsettled", fern + `false`, pages + `, {name: cursor, in: query, schema: {type: string}}`, "", data,
-			"- - []", "- - [ambiguous-pagination]", "- - []"},
+			"- - []", "- - [pagination-not-inferred]", "- - []"},
 		{"unreadable", fern + `true`, pages, "", data,
 			"- - [unpromoted-extension]", "page pagination-inference []", "- - [unpromoted-extension]"},
 		{"unreadableMembers", fern + `{}`, pages, "", data,
@@ -762,7 +762,7 @@ components:
 	_, diags := compile(t, mounted(`name: cursor, schema: {type: string}`), openapi.Options{})
 	assert.Equal(t, []string{`no pagination is inferred: the application/json response body holds no member ` +
 		`"next_cursor" or "cursor" of the cursor's type`}, undecided(diags))
-	got, ok := openapitest.FirstDiag(diags, "openapi/ambiguous-pagination")
+	got, ok := openapitest.FirstDiag(diags, "openapi/pagination-not-inferred")
 	require.True(t, ok)
 	assert.Equal(t, "/components/pathItems/Listing/get", string(got.Provenance.Pointer))
 }

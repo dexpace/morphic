@@ -2118,7 +2118,7 @@ The replacement policy, `Options.ReplacementInference` and the text option `repl
 `Deprecation.ReplacedBy` ([replacements](../ir/annotations.md#replacements)). It reads the message
 [`extension-promotion`](#extension-promotion) fills on three classes of deprecated node, each where
 no key the promotion maps to `deprecation.replacedBy` is written beside it, and reports a message
-naming a replacement it cannot decide as an info `openapi/ambiguous-replacement`:
+naming a replacement it cannot decide as an info `openapi/replacement-not-inferred`:
 
 1. An operation's message names an operation by its route: a word that is a method an operation of
    the document is bound with, a backtick or a parenthesis before it aside, then, after white
@@ -2166,7 +2166,7 @@ nothing; 2 parameters and 32 members take the sibling a code span names. Each of
 replacement its message tells a caller to use, and no message is reported.
 
 - Cases: `replacement-inference`
-- Codes: `openapi/ambiguous-replacement`
+- Codes: `openapi/replacement-not-inferred`
 - Tests: `deprecation.TestMessage_AnOperationsNamesItsReplacementByRoute`,
   `deprecation.TestMessage_ARouteTwoOperationsShareNamesNone`,
   `deprecation.TestMessage_AMembersAndAParametersNameSiblingsInCode`,
@@ -8014,7 +8014,7 @@ request, and the key tells its receiver a delivery it has seen.
 A safe method needs no key, and its binding already states what a token would, the plan reading the
 operation as safe off it, so the document has spoken: `GET`, `HEAD`, `OPTIONS`, `TRACE` and `QUERY`
 take no token and draw no report. Two cases match the trigger and decline it, each reported as an
-info `openapi/ambiguous-idempotency` at the operation, saying why, the operation keeping the
+info `openapi/idempotency-not-inferred` at the operation, saying why, the operation keeping the
 idempotency it states, which is none: a method only an `additionalOperations` entry declares, whose
 safety the compiler does not know, and two header parameters of that name, which can differ only in
 case, a repeat the compiler reports as header names compare in any case ([`parameters`](#parameters)),
@@ -8024,7 +8024,7 @@ a request from applying twice, and 2 as a client command key whose reuse for ano
 refused with a `409`, as a reused idempotency key is (spec @86556f6f).
 
 - Cases: `idempotency-inference`
-- Codes: `openapi/ambiguous-idempotency`
+- Codes: `openapi/idempotency-not-inferred`
 - Tests: `httpconventions.TestIdempotency_TheKeyHeaderIsTheToken`,
   `httpconventions.TestIdempotency_ReportsWhatItCannotSettle`,
   `httpconventions.TestIdempotency_DisabledReadsNoToken`,
@@ -9196,7 +9196,7 @@ how operations are arranged rather than filling a fact a node holds.
    reading replaces what the document writes, as an HTTP-date replaces the RFC 3339 text a written
    `date-time` names, reports an info `openapi/inferred-<fact>`. One whose trigger, the evidence its
 rule reads, is satisfied where the document has not spoken, and which then declines to fill the
-   fact, reports an info `openapi/ambiguous-<fact>` saying why.
+   fact, reports an info `openapi/<fact>-not-inferred` saying why.
 5. **Placement and order.** A fact read once the document is whole is read in a package named for
    the fact or for the convention, which imports only `ir`, the compiler's `diag`, `ids` and
    `promotion`, and `irindex`, the one reading of the finished document every such step shares,
@@ -9739,7 +9739,7 @@ different members, or none or several of, is left unset, and the walk is left as
 What the policy fills is marked as [`policies`](#policies) marks an inference: `Pagination.IsInferred`
 is set, and the operation's `Provenance.Inferred` names `pagination-inference`. An operation whose
 query parameters name where a walk continues and that the policy cannot settle gets no `Pagination`,
-never a guess, reported as an info `openapi/ambiguous-pagination` at the operation's declaration
+never a guess, reported as an info `openapi/pagination-not-inferred` at the operation's declaration
 naming what stops it: a method other than `GET`, `QUERY` and `POST`, a condition a `POST` fails,
 two places naming a continuation or a page size, one of a type a walk does not send, a `page` string
 with no whole number for its
@@ -9751,7 +9751,7 @@ different members. A path item mounted twice is reported once, at the
 declaration both mounts share.
 
 - Cases: `pagination-inferred`, `pagination-flag`, `pagination-body`, `pagination-links`
-- Codes: `openapi/ambiguous-pagination`
+- Codes: `openapi/pagination-not-inferred`
 - Tests: `pagination.TestInferWalks_ReadsEachStrategy`,
   `pagination.TestInferWalks_MarksWhatItFills`,
   `pagination.TestInferWalks_LeavesWhatItCannotSettle`,

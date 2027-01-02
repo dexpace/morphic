@@ -124,7 +124,7 @@ func pathTo(segments []ir.PropertyID) *ir.PropertyPath {
 func undecidedAt(operation *ir.Operation, why string) ir.Diagnostic {
 	at := operation.Provenance
 	at.Inferred = ""
-	return diag.Newf(ir.SeverityInfo, diag.AmbiguousPagination, at, "no pagination is inferred: %s", why)
+	return diag.Newf(ir.SeverityInfo, diag.PaginationNotInferred, at, "no pagination is inferred: %s", why)
 }
 
 // maxListed bounds how many names a finding lists, so one naming hundreds of
