@@ -263,11 +263,12 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    `com2` is a Windows device name the units of Go and Kotlin reserve
    ([Go](../targets/go/naming.md#reserved-names),
    [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
-   source declared before those named from a hint (`Name.FromHint`), of each those nothing shaped
-   before the others, a name led by a word, cased by an acronym, given by its characters' names, cut
-   or suffixed by an earlier scope (`Name.Inferred`, `Rendered.Inferred`, `Rendered.Suffixed`), and
-   then by ID, whatever order the members arrive in. So a member keeps a name nothing else of its
-   rank renders, and the source's own spelling keeps its name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one
+   source declared before those named from a hint (`Name.FromHint`) and, of each, those whose
+   identifier is neither inferred nor suffixed before the others, one a leading word begins, an
+   acronym cased, its characters' names give or its cap cut (`Name.Inferred`, `Rendered.Inferred`),
+   or one an earlier scope suffixed (`Rendered.Suffixed`), and then by ID, whatever order the
+   members arrive in. So a member keeps a name nothing else of its rank renders, and the source's
+   own spelling keeps its name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one
    pass in ID order would give the duplicate `b` the name `Get2`, reading as the operation named
    `get2`, and that operation, which met nothing, `Get2_2`; two passes give `Get`, `Get3` and
    `Get2`. A property `1000`, `Field1000` by its leading word, likewise yields to one spelled
@@ -276,7 +277,7 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    9 declared types a suffix so, `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside
    a request body's anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). A declared name a
    heuristic shaped is the source's still, and yields to no hint: with a hint ordered among the
-   shaped, adding the acronym `url` renamed the golden spec's component
+   inferred, adding the acronym `url` renamed the golden spec's component
    `url-normalization_UrlNormalization` to `URLNormalizationURLNormalization2`, the anonymous body
    of a response of that name taking its own (spec @5b7e5e40, morphic @dafb5a08). The suffix
    follows `_` after a name ending in a digit or a mark, in every scope, since the grammar reads a
@@ -285,8 +286,8 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a second `V12` is `V12_2` and a
    second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
    the building release. A member's rank is its target's to give. The declaration a visibility shape
-   adds to a type ranks after every type's own in its scope, and is named there in the order of its
-   key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
+   adds to a type ranks after every type's own in its scope
+   ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
    gives, one the plan derives never takes one the source gives, though its key sorts first: a
    rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
    other, against a source name added since. On a later revision a new member of a rank can still

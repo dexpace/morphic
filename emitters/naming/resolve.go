@@ -39,10 +39,10 @@ type Meeting struct {
 // returning each member's Rendered with Identifier its symbol, which a member
 // of a second scope takes, and the meetings sorted by the member's ID. Ranks
 // are named ascending, each in two passes over its members: declared names
-// before hints, of each the inferred identifiers last, then by ID. The first
-// pass gives each its escaped name where it is free, the second each other that
-// name with the lowest free suffix, 2 up. It refuses, with [ErrScope], the zero
-// scope and a member list it cannot name, and, with [ErrTables], the zero tables.
+// before hints, of each the inferred or suffixed last, then by ID. The first
+// gives each its escaped name where it is free, the second each other that name
+// with the lowest free suffix, 2 up. It refuses, with [ErrScope], the zero scope
+// and a member list it cannot name, and, with [ErrTables], the zero tables.
 func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered, []Meeting, error) {
 	if scope.compared == nil {
 		return nil, nil, fmt.Errorf("a scope was not built by its constructor: %w", ErrScope)
@@ -74,12 +74,12 @@ func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered,
 }
 
 // compareMembers orders members by rank, then a declared name before a hint,
-// then an inferred identifier after one that is not, then by ID.
+// then an inferred or suffixed identifier after one that is neither, then by ID.
 func compareMembers(left, right Member) int {
 	return cmp.Or(
 		cmp.Compare(left.Rank, right.Rank),
 		compareFalseFirst(left.Name.FromHint, right.Name.FromHint),
-		compareFalseFirst(hasInferredIdentifier(left), hasInferredIdentifier(right)),
+		compareFalseFirst(isInferredOrSuffixed(left), isInferredOrSuffixed(right)),
 		strings.Compare(left.ID, right.ID),
 	)
 }
@@ -96,12 +96,11 @@ func compareFalseFirst(left, right bool) int {
 	}
 }
 
-// hasInferredIdentifier reports whether anything inferred gave member's
-// identifier: the names of its characters, a heuristic of Render or PathName,
-// or an earlier scope's suffix. The name's own mark is read on the name as well
-// as on what Render or PathName returned, so a member rendered by other means is
-// ordered alike.
-func hasInferredIdentifier(member Member) bool {
+// isInferredOrSuffixed reports whether the names of its characters or a
+// heuristic of Render or PathName gave member's identifier, or an earlier scope
+// suffixed it. The name's own mark is read on the name as well as on what Render
+// or PathName returned, so a member rendered by other means is ordered alike.
+func isInferredOrSuffixed(member Member) bool {
 	return member.Name.Inferred != "" || member.Rendered.Inferred != "" || member.Rendered.Suffixed
 }
 

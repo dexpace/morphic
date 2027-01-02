@@ -598,9 +598,9 @@ throughout these documents.
     `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
     suffix, naming both and what each was given, two of one neutral name drawing none; members are
     named rank by rank, each rank's own names before any suffix, the source's before a hint's and,
-    of each, those nothing shaped before a heuristic's, whatever order they arrive in, so a type
+    of each, those neither inferred nor suffixed first, whatever order they arrive in, so a type
     `UserCreate` keeps its name beside the declaration a type `User`'s create shape takes, whose key
-    sorts first and which is `UserCreate2`, and so does an anonymous type of that name, an operation
+    sorts first and which is `UserCreate2`, as does an anonymous type hinted so, an operation
     `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a property spelled `field_1000`
     keeps `Field1000` beside a property `1000`, `user_i_d` keeps `UserID` beside `user_id` under an
     acronym `ID`, both declared or both hints, and a declared type keeps its name beside an

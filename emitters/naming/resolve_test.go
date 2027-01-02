@@ -264,30 +264,30 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	assert.Empty(t, meetings)
 }
 
-// identifierInferences returns each way a member's identifier is inferred, as
-// what marks a member so.
-func identifierInferences() map[string]func(*naming.Member) {
+// inferencesAndSuffix returns each way a member's identifier is inferred, and an
+// earlier scope's suffix, as what marks a member so.
+func inferencesAndSuffix() map[string]func(*naming.Member) {
 	return map[string]func(*naming.Member){
 		"leading word":                func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredLeadingWord },
 		"acronym":                     func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredAcronyms },
 		"character names in Rendered": func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredCharacterNames },
 		"character names in Name":     func(marked *naming.Member) { marked.Name.Inferred = naming.InferredCharacterNames },
 		"shortened identifier":        func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredShortened },
-		"suffix of another scope":     func(marked *naming.Member) { marked.Rendered.Suffixed = true },
+		"suffix of an earlier scope":  func(marked *naming.Member) { marked.Rendered.Suffixed = true },
 	}
 }
 
-func TestResolve_InferredIdentifierCollision(t *testing.T) {
+func TestResolve_InferredOrSuffixedIdentifierCollision(t *testing.T) {
 	t.Parallel()
-	for inference, mark := range identifierInferences() {
+	for marking, mark := range inferencesAndSuffix() {
 		for _, fromHint := range []bool{false, true} {
 			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-				inferred, plainMember := member(ids[0], "Thing", "thing_inferred"), member(ids[1], "Thing", "thing")
-				inferred.Name.FromHint, plainMember.Name.FromHint = fromHint, fromHint
-				mark(&inferred)
-				symbols, _ := resolved(t, scopeOf(t, naming.Exact), inferred, plainMember)
+				marked, unmarked := member(ids[0], "Thing", "thing_marked"), member(ids[1], "Thing", "thing")
+				marked.Name.FromHint, unmarked.Name.FromHint = fromHint, fromHint
+				mark(&marked)
+				symbols, _ := resolved(t, scopeOf(t, naming.Exact), marked, unmarked)
 				assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols,
-					"%s, both from hints: %t, the inferred identifier's ID %s", inference, fromHint, ids[0])
+					"%s, both from hints: %t, the marked member's ID %s", marking, fromHint, ids[0])
 			}
 		}
 	}
@@ -295,10 +295,10 @@ func TestResolve_InferredIdentifierCollision(t *testing.T) {
 
 func TestResolve_DeclaredNameAndHintCollision(t *testing.T) {
 	t.Parallel()
-	inferences := identifierInferences()
-	inferences["none"] = func(*naming.Member) {}
-	for declaredInference, markDeclared := range inferences {
-		for hintInference, markHinted := range inferences {
+	markings := inferencesAndSuffix()
+	markings["none"] = func(*naming.Member) {}
+	for declaredMarking, markDeclared := range markings {
+		for hintMarking, markHinted := range markings {
 			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
 				declared, hinted := member(ids[0], "URLNorm", "url_norm"), member(ids[1], "URLNorm", "url_norm")
 				hinted.Name.FromHint = true
@@ -306,22 +306,33 @@ func TestResolve_DeclaredNameAndHintCollision(t *testing.T) {
 				markHinted(&hinted)
 				symbols, _ := resolved(t, scopeOf(t, naming.Exact), declared, hinted)
 				assert.Equal(t, map[string]string{ids[0]: "URLNorm", ids[1]: "URLNorm2"}, symbols,
-					"inference of the declared name: %s, of the hint: %s, IDs %v", declaredInference, hintInference, ids)
+					"marking of the declared name: %s, of the hint: %s, IDs %v", declaredMarking, hintMarking, ids)
 			}
 		}
 	}
 }
 
-func TestResolve_RankOfInferredHint(t *testing.T) {
+func TestResolve_HintAtSuffixedName(t *testing.T) {
 	t.Parallel()
-	for inference, mark := range identifierInferences() {
+	hinted := member("type/c", "Get2", "get_2")
+	hinted.Name.FromHint = true
+	symbols, meetings := resolved(t, scopeOf(t, naming.Exact), member("type/a", "Get", "get"), member("type/b", "Get", "get"), hinted)
+	assert.Equal(t, map[string]string{"type/a": "Get", "type/b": "Get3", "type/c": "Get2"}, symbols, "a hint nothing else renders keeps its name")
+	assert.Empty(t, meetings)
+}
+
+func TestResolve_RankOfHint(t *testing.T) {
+	t.Parallel()
+	markings := inferencesAndSuffix()
+	markings["none"] = func(*naming.Member) {}
+	for marking, mark := range markings {
 		hinted := member("type/b", "UserCreate", "user_create")
 		hinted.Name.FromHint = true
 		mark(&hinted)
 		declared := member("type/a", "UserCreate", "user_create")
 		declared.Rank = 1
 		symbols, _ := resolved(t, scopeOf(t, naming.Exact), hinted, declared)
-		assert.Equal(t, map[string]string{"type/b": "UserCreate", "type/a": "UserCreate2"}, symbols, inference)
+		assert.Equal(t, map[string]string{"type/b": "UserCreate", "type/a": "UserCreate2"}, symbols, marking)
 	}
 }
 
