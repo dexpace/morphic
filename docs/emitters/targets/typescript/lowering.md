@@ -31,7 +31,7 @@ and degrades with its code ([what M3 lowers](../../milestones.md#what-m3-lowers)
 | `Visibility` sets | an alias per `ProjectedShape.NameSuffix`, `UserCreate`, holding each member the shape leaves out as `?: never`, so a value read is refused ([shapes](models.md#a-shape-per-lifecycle)); `export type UserCreate = User` where `ProjectedShape.IsReadAlias` is set |
 | `Required` ⊥ `Nullable` ⊥ `Presence` | `name: T`, `name: T \| null`, `name?: T`, `name?: T \| null` ([optionality](models.md#optionality)); protobuf's explicit presence is `name?: T` |
 | `Constraints` | a function `validate<Type>` for each type a caller builds, a bound stated or not, returning what fails ([constraints](../../refine/constraints.md)); a pattern compiled with the `u` flag, as each of the golden spec's 159 does, and one that does not compile dropped with a warning; left out of the first slice with `emitters/typescript/unsupported-constraints` |
-| `Discriminator{Mapping→ID}` | the tag a literal type in each variant, which `switch` narrows by; no dispatch and no factory, since nothing decodes ([the tag](unions.md#the-tag)); `DecodeOnlyRoutes` add their tags to what the variant's member admits; `Default` is documented |
+| `Discriminator{Mapping→ID}` | the tag a literal type in each variant, which `switch` narrows by; no dispatch and no factory, since nothing decodes ([the tag](unions.md#the-tag)); `DecodeOnlyRoutes` named in the union's documentation, adding nothing to the type; `Default` is documented |
 | `Pagination` (PropPaths) | a second method returning `Pager<Item, Page>`, whose `items()` and `pages()` are `AsyncIterable`s ([pagination](operations.md#pagination)) |
 | `Streaming` + `StreamDetail` | a method per shape offered, returning a `Stream<T, H>` that is an `AsyncIterable` ([streaming](operations.md#streaming)) |
 | `LongRunning` | no compiler produces one: the start's plain method, with `emitters/typescript/unsupported-long-running`; designed as a `Poller<T>` with `poll()` and `pollUntilDone()` ([long-running operations](../../operations/long-running.md)) |
@@ -52,7 +52,7 @@ Those that build a decoder's or an encoder's body build none here.
 | Step | Lowers to |
 |---|---|
 | `LowerDiscriminators` | the variant intersected with its tags where no required member of its own states the one tag; no codec, no factory |
-| `ExtractInterfaces` | none: `Pick` over a client's class serves a caller's test |
+| `ExtractInterfaces` | an alias for each type an `Implements` names; none for a client, since `Pick` over its class serves a caller's test |
 | `BuildRequests` | an `Operation` record the runtime reads, and the operation's `Params` type |
 | `LowerPagination` | a `PagePlan` record and the pager's method |
 | `PlaceDeclarations` | an entry of the package per unit, a file per group inside it |

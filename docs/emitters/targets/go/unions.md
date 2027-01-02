@@ -34,7 +34,7 @@ type PaymentBankTransfer struct{ Value BankTransfer }
 - **The struct and each wrapper redact.** A variant the union redacts is held in its wrapper's
   `Value` as a `runtime.Secret[T]`, and the struct and the wrapper declare `LogValue` as a model
   does, and `Format` where the union can hold itself through a list or a map ([the methods a model
-  has](models.md#the-methods-a-model-has)).
+  has](models.md#model-methods)).
 - **A polymorphic base lowers the same way** ([the shared
   rule](../../refine/unions.md#a-polymorphic-base)). `Pet` is a struct holding `PetVariant`, with a
   wrapper per subtype.

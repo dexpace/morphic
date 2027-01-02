@@ -87,7 +87,7 @@ func (u UserCreate) LogValue() slog.Value { return internalruntime.RedactedLog(u
   Manifest records `User.ID → "User"` and `User.ID#create → "UserCreate"`, the shape's key ([the
   declaration a shape takes](../../plan/types.md#the-declaration-a-shape-takes)).
 
-## The methods a model has
+## Model methods
 
 Most models have none: the struct's tags say all json/v2 needs. A method is there only where the
 plain struct is wrong, and the codec pair has three conditions:

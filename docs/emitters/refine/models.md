@@ -157,7 +157,7 @@ any of the types together.
 With the policy off, `plan.Type.Closed` marks each closed model, and a target refuses a member it
 does not list. `Closed` then decides for its own model alone, whatever decodes around it: a closed
 model nested in an open one stays strict, and an open one nested in a closed one stays open, under a
-strict caller too. Each target says how ([Go](../targets/go/models.md#the-methods-a-model-has),
+strict caller too. Each target says how ([Go](../targets/go/models.md#model-methods),
 [TypeScript](../targets/typescript/models.md#unknown-members),
 [Kotlin](../targets/kotlin/models.md#unknown-members)).
 

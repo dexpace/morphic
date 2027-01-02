@@ -75,7 +75,7 @@ to. The methods' bodies reach the class's own members through its labelled recei
 client](operations.md#the-client)), which a scheme's, a server variable's and a client setting's
 yield to, and two of those of one name take a collision's suffix.
 
-### Names that meet as a path
+### Path collisions
 
 The JVM writes each class to a file of its name, a nested one's joined to its outer's by `$`, and a
 file system that ignores letter case makes two that differ in it one file. With classes `Setup` and

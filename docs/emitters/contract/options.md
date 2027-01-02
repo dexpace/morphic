@@ -189,7 +189,7 @@ is `pathfold`'s and reads the building release's tables, which fold every assign
 ([target AST](../refine/target-ast.md)), as INV6 requires. How a failure reaches its caller is a
 setting here as well ([failures](../operations/errors.md#how-a-failure-reaches-its-caller)).
 
-## The options every SDK target has
+## Common SDK target options
 
 Each SDK target decodes these beside its own, under one key and one meaning, so an owner of three
 SDKs writes a choice alike in each. A target's own are in its overview

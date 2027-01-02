@@ -169,11 +169,11 @@ func TestEmitterDocs_KernelPackagesAreReservedKeys(t *testing.T) {
 	}
 }
 
-// TestEmitterDocs_GoBlocksAreCode fails on a Go block of a document that does not
+// TestEmitterDocs_GoCodeBlocks fails on a Go block of a document that does not
 // parse or holds a comment in a comment, since the blocks declare the contract
 // and rewrapping one as prose folds a field into the comment above it. A field
 // with no comment of its own, folded so, leaves neither trace.
-func TestEmitterDocs_GoBlocksAreCode(t *testing.T) {
+func TestEmitterDocs_GoCodeBlocks(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs))
 	parsed := 0

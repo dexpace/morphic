@@ -109,7 +109,7 @@ module's declarations. Its default follows from what kotlinc takes ([scale](scal
 ## Options
 
 Version 1 of the target's own options, beside [those every target
-has](../../contract/options.md#the-options-every-sdk-target-has):
+has](../../contract/options.md#common-sdk-target-options):
 
 | Key | Holds | Default |
 |---|---|---|

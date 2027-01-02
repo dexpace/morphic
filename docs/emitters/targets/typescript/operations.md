@@ -67,7 +67,7 @@ So the target AST's body records ([one node per
 declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)) print
 as object literals. The runtime sends the inputs a record names and no other.
 
-## Ending a call
+## Cancellation and timeouts
 
 `options.signal` ends a call at any point, a wait between attempts included. The method then rejects
 with the signal's own `reason`, which is the caller's value and no failure of the runtime's.

@@ -3,7 +3,7 @@
 A [Multiplatform](multiplatform.md) SDK reaches iOS through the Objective-C export, which shapes
 these rules. Each adds to what Kotlin/JVM's documents state, and binds a Multiplatform SDK alone.
 
-## What the export does to a declaration
+## Exported declarations
 
 - A sealed interface is not exhaustive in a Swift `switch`, so Swift callers need a `default` arm,
   and the generated docs say so.

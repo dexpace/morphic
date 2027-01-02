@@ -37,7 +37,7 @@ What each [scope](../../refine/reserved-names.md) reserves in Go:
   unit](../../refine/output-units.md#the-runtimes-unit)), and code elsewhere writes them qualified,
   `runtime.APIError`, so they meet no spec name.
 - **A type**: `MarshalJSONTo`, `UnmarshalJSONFrom`, `Format`, `LogValue` and `Validate`, and the
-  field holding the catch-all ([models](models.md#the-methods-a-model-has)). Each is reserved on
+  field holding the catch-all ([models](models.md#model-methods)). Each is reserved on
   every model, those that declare none among them: a document can give a model a secret, a cycle or
   a catch-all later, and a member that then took an escape would be renamed. `Validate` is reserved
   while what checks a constraint is open ([open questions](../../open-questions.md)). The struct Go

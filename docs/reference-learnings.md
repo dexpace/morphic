@@ -96,7 +96,7 @@ years later (a documented one-way door); fastapi exposes `--strict-nullable` for
 `nil` cannot tell apart and no other state
 ([optionality](emitters/targets/go/models.md#optionality)). That absorbs ogen's `NilSemantic`
 optimization (`gen/ir/nil_semantic.go`): for slices/maps/pointers, encode one of the four states in
-the type's *native nil* (`NilInvalid`/ `NilOptional`/`NilNull`) instead of adding a wrapper — a real
+the type's *native nil* (`NilInvalid`/`NilOptional`/`NilNull`) instead of adding a wrapper — a real
 ergonomic win, and precisely the kind of target-specific decision that belongs in refine. Keep
 `Property.Required` ⊥ `TypeRef.Nullable` orthogonal in the IR; never let one imply the other
 (openapi-generator attaches `isNullable` to the type object not the usage-site — Morphic's placement

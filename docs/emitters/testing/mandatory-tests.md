@@ -104,15 +104,15 @@ does not name holds as written.
     every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.MissingDefaults`
     lists none; a user row replaces the built-in row under its key whole, one stating a type alone
     keeping neither the built-in row's codec nor its imports; a configuration behind the current
-    options version reports each built-in row a later version changed, added or removed and its
-    own table does not replace, and none it does; an encoding with no row is typed as its value
-    travels and reported once (T-51), the lookup saying which of its three ways found the row; a
-    table holding an unknown or repeated member, a `null`, a row's `dependency` written `null`
-    included, a kind `ir` does not declare, an empty type or half a dependency is refused by
-    `typemap.Decode`, and a row naming an import `Imports` does not bind, an `Imports` key it does
-    not use, or a Go `Codec` by its target, each an options error; one golden per options version
-    pins the built-in table; and two rows that spell one name for two packages generate code that
-    compiles in a file using both ([type table](../contract/type-table.md)).
+    options version reports each built-in row a later version changed, added or removed and its own
+    table does not replace, and none it does; an encoding with no row is typed as its value travels
+    and reported once (T-51), the lookup saying which of its three ways found the row; a table
+    holding an unknown or repeated member, a `null`, a row's `dependency` written `null` included, a
+    kind `ir` does not declare, an empty type or half a dependency is refused by `typemap.Decode`,
+    and a row naming an import `Imports` does not bind, an `Imports` key it does not use, or a
+    `Codec` by Go's and TypeScript's, each an options error; one golden per options version pins the
+    built-in table; and two rows that spell one name for two packages generate code that compiles in
+    a file using both ([type table](../contract/type-table.md)).
 18. **T-18 · Placement** — adding a type no operation reaches, an operation that reaches no existing
     type, or declarations past a unit's size limit moves no existing declaration to another unit,
     while an operation in another group moves to the shared unit exactly the types it makes a second
@@ -1398,23 +1398,22 @@ does not name holds as written.
     the `create` shape of a property `x`'s type keys apart from the type of a property `x#create`
     beside it ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
 61. **T-61 · Integers by value** — on every target, a member of each integer kind, bare, optional,
-    nullable, in a list, as a map's value, in a declaration over the kind and in a union's variant,
+    nullable, in a list, as a map's value, in an enum over the kind and in a union's variant,
     decoded by the client and by a caller's own decoder call, handed the client's options where the
-    target reads through options, reads `1`, `1.0`, `1e0`, `10e-1` and
-    `1E+2` as their values and `-0` and `-0.0` as zero, an unsigned kind among them; as a map's key
-    and as a catch-all's beside a declared member alike, reads the names `"1"`, `"1.0"` and `"1e0"`
-    as 1, writes `"1"`, refuses the name `"1.5"` and refuses an object holding two of them, through
-    the client and a caller's own decoder call, a boolean, an enum over a number, one over a string
-    and a date each written and read as a key by their text; refuses `1.5`, `15e-1`, `1e-400`, the
-    string `"1"` where a value is expected, the first value past each kind's range in plain digits
-    and in exponent form, and a negative number into an unsigned kind; reads each kind's least and
-    greatest value and 9007199254740993, in plain digits and in exponent form, to that exact value,
-    which no reader passing through a float does, and `0e99999999999999999999` as zero; refuses
-    `1e1000000000` and reads a literal a megabyte long that names 1, each within a time bound a
-    literal's expansion would pass; writes plain digits; reads a parameter's and a header's text by
-    the same table, in an SDK and in a mock; and leaves a caller's own decoder for an integer type
-    its precedence at any depth ([type
-    table](../contract/type-table.md#an-integer-row-reads-a-number-by-its-value)).
+    target reads through options, reads `1`, `1.0`, `1e0`, `10e-1` and `1E+2` as their values and
+    `-0` and `-0.0` as zero, an unsigned kind among them; as a map's key and as a catch-all's beside
+    a declared member alike, reads the names `"1"`, `"1.0"` and `"1e0"` as 1, writes `"1"`, refuses
+    the name `"1.5"` and refuses an object holding two of them, through the client and a caller's
+    own decoder call, a boolean, an enum over a number, one over a string and a date each written
+    and read as a key by their text; refuses `1.5`, `15e-1`, `1e-400`, the string `"1"` where a
+    value is expected, the first value past each kind's range in plain digits and in exponent form,
+    and a negative number into an unsigned kind; reads each kind's least and greatest value and
+    9007199254740993, in plain digits and in exponent form, to that exact value, which no reader
+    passing through a float does, and `0e99999999999999999999` as zero; refuses `1e1000000000` and
+    reads a literal a megabyte long that names 1, each within a time bound a literal's expansion
+    would pass; writes plain digits; reads a parameter's and a header's text by the same table, in
+    an SDK and in a mock; and leaves a caller's own decoder for an integer type its precedence at
+    any depth ([type table](../contract/type-table.md#an-integer-row-reads-a-number-by-its-value)).
 62. **T-62 · Bytes compare by content** — on both Kotlin targets and from a Swift caller, two values
     decoded from the same `bytes` text are equal and hash alike as themselves, as a model's member,
     as a list's element, as a map's value and key and as a union's variant, and a model holding each
@@ -1856,13 +1855,13 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed, but for an enum of one member, which is its literal, an open one over `bool`, which is `boolean`, and one the document declares open, which any string satisfies; no `Default` and no `FallbackMember` is substituted; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
 | T-23, T-27, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
-| T-30 | a member a shape leaves out is declared `?: never`, so a value holding it does not compile |
+| T-30 | a member a shape a caller writes leaves out, but a tag its union routes by, is declared `?: never`, so a value holding it does not compile |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
 | T-46 | the model is an intersection with the union, two unions included; a payload of each variant narrows to it with the model's own members beside; and one reaching itself through its union's variants alone draws a diagnostic and degrades ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |
 | T-47, T-51 | a date, a time, a UUID and bytes are strings, sent as the caller wrote them, percent-encoded and quoted as their position asks, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
-| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value is sent as given |
+| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
 | T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; an open model declaring nothing admits any member |

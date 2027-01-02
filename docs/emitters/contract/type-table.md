@@ -168,9 +168,9 @@ value, in whatever spelling: `1`, `1.0`, `1e0` and `10e-1` are one value, and `-
 refuses, with a decode error, a number whose value has a fraction (`1.5`, `1e-400`), one outside the
 row's range (`256` for a `uint8`, `9223372036854775808` and `1e400` for an `int64`) and anything
 that is no number, a string of digits among them, which only a declared encoding reads. It writes
-plain digits. A declaration over such a row reads the same way, as an enum over one already compares
-its members ([a member on the wire](../refine/enums.md#a-member-on-the-wire)), and so does every
-text position, a parameter, a header and a form field, in an SDK and in a mock ([values as
+plain digits. An enum over such a row reads the same way, as it already compares its members ([a
+member on the wire](../refine/enums.md#a-member-on-the-wire)), and so does every text position, a
+parameter, a header and a form field, in an SDK and in a mock ([values as
 text](../refine/text.md#reading-a-text)): `120.0` in a `Retry-After` typed `integer` is 120.
 
 A JSON number is its value and not its digits, which is how JSON Schema counts `1.0` an integer and
@@ -227,7 +227,7 @@ value, so the by-value serializer and an integer enum's refused the key `"1"`. E
 it reads a name ([Go](../targets/go/types.md#integers),
 [TypeScript](../targets/typescript/types.md#containers),
 [Kotlin](../targets/kotlin/types.md#integers)), and how a model holds a catch-all whose `Key` is set
-([Go](../targets/go/models.md#the-methods-a-model-has),
+([Go](../targets/go/models.md#model-methods),
 [TypeScript](../targets/typescript/models.md#catch-alls),
 [Kotlin](../targets/kotlin/models.md#unknown-members)), since json/v2 embeds no map whose keys are
 not strings. Protobuf's `map<int64, V>` and `map<bool, V>` write such keys in JSON, and an Erlang

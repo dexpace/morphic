@@ -54,7 +54,7 @@ adds its own:
 
 An enum adds the pair that reads and writes its members where its type's own coding does not, a
 union the pair that reads and writes its tag, and a model the pair each [condition for
-one](models.md#the-methods-a-model-has) asks.
+one](models.md#model-methods) asks.
 
 ## Why a domain AST → text → `go/format`, not `go/ast` directly
 

@@ -37,9 +37,10 @@
   here; a hint asking for a declared type would be additive, and no target has one.
 
   A nil-base scalar is outside this rule: it has no root to be typed by, so it declares its opaque
-  type (above), or in TypeScript is `unknown` at each use. So is an enum, one that is open over
-  `bool` aside ([enums](enums.md)), which declares its own codec, writing each member's wire form
-  and comparing a value with the members as JSON does ([enums](enums.md#a-member-on-the-wire)).
+  type (above), or in TypeScript is `unknown` at each use. An enum is outside it too, one that is
+  open over `bool` aside ([enums](enums.md)): it declares a type of its own, and on Go and Kotlin
+  that type's codec, writing each member's wire form and comparing a value with the members as JSON
+  does ([enums](enums.md#a-member-on-the-wire)).
 - **External** ([containers](../../ir/containers.md)): `External{Identity, Package, MinVersion}`
   becomes the type its type-table row names for `Identity`
   ([type table](../contract/type-table.md)), imported with the row's `Imports` and required at its
