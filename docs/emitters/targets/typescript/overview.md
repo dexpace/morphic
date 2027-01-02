@@ -194,8 +194,8 @@ type](operations.md#the-request-type)).
 ## Formatting
 
 Go can call no TypeScript formatter in process, and `Generate` does no I/O. So the printer lays out
-canonical code itself, and the formatter runs as one of the target's checks ([the output
-builds](../../verification.md#the-output-builds)), as [Kotlin's
+canonical code itself, and the gate holds each golden to the formatter at a pinned version ([the
+output builds](../../verification.md#the-output-builds)), as [Kotlin's
 does](../kotlin/overview.md#formatting). The layout is Prettier's at a width of 120, which
 `package.json` states under `prettier` for an owner whose tools run it.
 
@@ -205,14 +205,14 @@ the golden spec's 620 files, 305,851 lines, and Prettier 3.10.3 changed none.
 
 ## The build check
 
-One toolchain, `node`, and three checks. The compiler is the package's own, `typescript` from 6.0 in
+One toolchain, `node`, and two checks. The compiler is the package's own, `typescript` from 6.0 in
 its `devDependencies`, so it is probed there, by `npm pkg get devDependencies.typescript`, as [a
 row's module](#the-package) is: `npx` finds none before the first `npm install` and can fetch a
-package of another author's named `tsc`. The checks are `npm install`, marked `Setup`; `tsc
---noEmit`; and in the gate alone `prettier --check` at a pinned version. The generated
-`tsconfig.json` turns on `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
-`verbatimModuleSyntax` and `isolatedDeclarations`. The last makes every exported signature state its
-type, so the compiler an owner builds with decides nothing in the declaration files.
+package of another author's named `tsc`. The checks are `npm install`, marked `Setup`, and `tsc
+--noEmit`. The generated `tsconfig.json` turns on `strict`, `exactOptionalPropertyTypes`,
+`noUncheckedIndexedAccess`, `verbatimModuleSyntax` and `isolatedDeclarations`. The last makes every
+exported signature state its type, so the compiler an owner builds with decides nothing in the
+declaration files.
 
 The golden spec's types and methods, over a stand-in for the runtime, compiled under those settings
 with no error: in 0.7 s and 0.37 GB with 7.1.2, and 5.0 s and 0.59 GB with 6.0.3, declaration files
@@ -232,8 +232,9 @@ declaration files `tsc` writes ([surface verification](../../surface-verificatio
 extractor's library is open. The two versions export different interfaces to the compiler, and which
 one it uses is settled when the extractor is built (M4).
 
-Types are structural, so severity follows the side a type is on, and departs from Go's in four
-places. Each was compiled against a caller's program with 7.1.2:
+Types are structural, so severity follows the side a type is on. Four changes break a caller's
+program, and the verdict departs from Go's for two, a widened member that is only sent and an enum's
+second member. Each was compiled against a caller's program with 7.1.2:
 
 - **A member's type widened** breaks where the member is read, and is additive where it is only
   sent.

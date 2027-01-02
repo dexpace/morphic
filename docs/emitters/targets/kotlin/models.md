@@ -153,12 +153,13 @@ default stack here, and decoded 100 and overflowed at 200 on a 256 KB one. Neste
 itself, two levels a model, it overflowed at 128 levels on 256 KB, where 64 decoded, printed,
 hashed, compared and encoded (Kotlin 2.4.0, kotlinx-serialization-json 1.11.0, JVM 25,
 darwin/arm64). A model of 200 members costs more of a stack at each level: nested 64 deep it
-overflowed on 256 KB in a JVM just started, and decoded, printed, hashed and encoded on 512 KB
-(kotlinx-serialization-json 1.8.1, Java 11, 17 and 21). An overflow on the JVM is a
-`StackOverflowError`, which the runtime catches around a decode and an encode and reports as a body
-that does not decode or as the encode's error: on a 256 KB stack the overflow of a text of 3,000
-levels was caught and the next call decoded. So the target holds to every `MaxDepth` of the range, a
-body within the limit that a small stack cannot take failing as one past it does.
+overflowed on 256 KB in a JVM just started, and decoded, printed, hashed and encoded on 512 KB, as a
+union whose variant is a union did (kotlinx-serialization-json 1.8.1, Java 11, 17 and 21). An
+overflow on the JVM is a `StackOverflowError`, which the runtime catches around a decode and an
+encode and reports as a body that does not decode or as the encode's error: on a 256 KB stack the
+overflow of a text of 3,000 levels was caught and the next call decoded. So the target holds to
+every `MaxDepth` of the range, a body within the limit that a small stack cannot take failing as one
+past it does.
 
 Two other bounds lost. A count kept in the serializers has nowhere to live: the plugin generates a
 model's, and a `Decoder` carries no state of the SDK's. Reading a `JsonElement` first bounds nothing

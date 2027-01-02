@@ -1384,23 +1384,23 @@ does not name holds as written.
     base among what it builds, whose variant or subtype it names in Go by the shape's wrapper,
     factory and interface and in Kotlin by the factory an alias reaches, the Swift export showing no
     alias; a tuple holding the model is declared under the shape's words, and an enum, a literal and
-    an external type a shape reaches are declared once, under their own names, and a scalar, a
-    free-form object and a decorator not at all; a Kotlin unit holding types `UserKt` and
-    `UserCreateKt` beside `User` and its alias declares them `UserKt_` and `UserCreateKt_` and
-    builds on the JVM and as a framework whose header names no class for the alias's file, and two
-    units each holding a literal `Kind` give each constant, in both orders of the units' packages,
-    the Swift name the target chose, `Kind.shared.VALUE` and the other's under its object's suffix,
-    no file holding the spec's declarations declaring a function or a property at its top level; a
-    model only a `PUT` writes, with a `readOnly` member, is `UserCreateUpdate` with no `User` beside
-    it, and adding a `POST`, then an operation returning it, renames no declaration and regenerates
-    the earlier ones byte for byte; a custom lifecycle `<class>:<member>` gives its class's words
-    and then its member's; a filter an operation names for its view is named as a method's is; a
-    component the source calls `UserCreate` keeps that name in either declaration order and the
-    shape takes a suffix, while one added after a generation shipped the shape's `UserCreate` takes
-    the suffix itself; two custom lifecycles whose words join alike, `Foo:BarBaz` and `FooBar:Baz`,
-    give two declarations told apart by a suffix; two lifecycles whose keys would join alike, one
-    holding a `,`, key apart; and the `create` shape of a property `x`'s type keys apart from the
-    type of a property `x#create` beside it
+    an external type a shape reaches are declared once where the target declares one, under their
+    own names, and a scalar, a free-form object and a decorator not at all; a Kotlin unit holding
+    types `UserKt` and `UserCreateKt` beside `User` and its alias declares them `UserKt_` and
+    `UserCreateKt_` and builds on the JVM and as a framework whose header names no class for the
+    alias's file, and two units each holding a literal `Kind` give each constant, in both orders of
+    the units' packages, the Swift name the target chose, `Kind.shared.VALUE` and the other's under
+    its object's suffix, no file holding the spec's declarations declaring a function or a property
+    at its top level; a model only a `PUT` writes, with a `readOnly` member, is `UserCreateUpdate`
+    with no `User` beside it, and adding a `POST`, then an operation returning it, renames no
+    declaration and regenerates the earlier ones byte for byte; a custom lifecycle
+    `<class>:<member>` gives its class's words and then its member's; a filter an operation names
+    for its view is named as a method's is; a component the source calls `UserCreate` keeps that
+    name in either declaration order and the shape takes a suffix, while one added after a
+    generation shipped the shape's `UserCreate` takes the suffix itself; two custom lifecycles whose
+    words join alike, `Foo:BarBaz` and `FooBar:Baz`, give two declarations told apart by a suffix;
+    two lifecycles whose keys would join alike, one holding a `,`, key apart; and the `create` shape
+    of a property `x`'s type keys apart from the type of a property `x#create` beside it
     ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
 61. **T-61 · Integers by value** — on every target, a member of each integer kind, bare, optional,
     nullable, in a list, as a map's value, in an enum over the kind and in a union's variant,
@@ -1517,7 +1517,7 @@ does not name holds as written.
     handlers, `encoding/json` and `encoding/json/v2` in Go, and `toString`, Gson and Jackson in
     Kotlin, not in an event encoded as JSON, nor in what a Kotlin event's `copy` and each
     `componentN` hand on, and not in the messages of a failure's chain, which holds no error or
-    exception of a library's on either target, a call past `Timeout.Request` and a stream past
+    exception of a library's on any target, a call past `Timeout.Request` and a stream past
     `Timeout.Idle` among the failures, and lists 32 links of a library's chain of 18 nested
     `errors.Join(e, e)`, `e` one error wrapping another, in Go and of two exceptions each the
     other's cause in Kotlin, while Go's refused one still matches `syscall.ECONNREFUSED` under
@@ -1862,7 +1862,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-2 | each wire shape's type admits its values, and `switch`, `in` or `typeof` narrows it as [unions](../targets/typescript/unions.md) says; no serializer exists |
 | T-3 | the four states are four types with no wrapper, and each state a server can send is the value it arrived as |
 | T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed, but for an enum of one member, which is its literal, an open one over `bool`, which is `boolean`, and one the document declares open, which any string satisfies; no `Default` and no `FallbackMember` is substituted; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
-| T-23, T-27, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault |
+| T-23, T-27, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault; a failure's `body` is `unknown`, read by no typed accessor; and a parameter in a credential's slot, or of a type a scheme names, is a member of a plain object, which prints what it holds, while the URL as shown, an event and a failure show the marker |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
 | T-30 | a member a shape a caller writes leaves out, but a tag its union routes by, is declared `?: never`, so a value holding it does not compile |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered |
@@ -1871,6 +1871,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-47, T-51 | a date, a time, a UUID and bytes are strings, sent as the caller wrote them, percent-encoded and quoted as their position asks, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
 | T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given |
+| T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
 | T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; a free-form object admits any member |

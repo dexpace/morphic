@@ -125,16 +125,16 @@ since they name the modules, the language version and the libraries the output n
 `gradle.properties`, which holds the version, the compiler's heap and what else an owner sets, is
 written once. No Gradle wrapper is written, since it is a binary the owner's own Gradle makes.
 Sources sit under `src/main/kotlin`. Two toolchains, `gradle` from 9 and a `java` it runs on, from
-17, and three checks: `gradle resolveBuild`, marked `Setup`, and `gradle build -x checkKotlinAbi`,
+17, and two checks: `gradle resolveBuild`, marked `Setup`, and `gradle build -x checkKotlinAbi`,
 which compiles each module in explicit API mode. The task left out compares a module with the ABI
 dump its owner keeps, so it fails the first generation, which has none, and each one that changes
 the API, both of them correct output (Gradle 9.8.2). Comparing two surfaces is [surface
-verification](#merging-and-surface-extraction)'s. The third, in the gate alone, is the formatter
-([formatting](#formatting)). The first is a task the build files declare, resolving in every module
-each class path the build uses, the tests', the compiler's and its plugins' among them. With the
-compiler unreachable it failed and named what it could not fetch. A task resolving the compile and
-runtime class paths alone passed there, `gradle build` failing after it, and `gradle dependencies`
-exited 0 beside a library it marked `FAILED` (Gradle 8.14.9, the Kotlin plugin 2.2.21).
+verification](#merging-and-surface-extraction)'s. The first is a task the build files declare,
+resolving in every module each class path the build uses, the tests', the compiler's and its
+plugins' among them. With the compiler unreachable it failed and named what it could not fetch. A
+task resolving the compile and runtime class paths alone passed there, `gradle build` failing after
+it, and `gradle dependencies` exited 0 beside a library it marked `FAILED` (Gradle 8.14.9, the
+Kotlin plugin 2.2.21).
 
 A sub-client's constructor is `internal`, and the function that builds one is a marked one of its
 own module, which the root's client calls, so a split changes neither.
@@ -235,10 +235,10 @@ templates. Nothing branches on the target's key.
 ## Formatting
 
 Go formats in process with `go/format` ([printing](../../emit/printing.md)). Go can call no Kotlin
-formatter, and `Generate` does no I/O, so the printer lays out canonical code itself, and the Kotlin
-formatter runs as one of the target's checks
-([verification](../../verification.md#the-output-builds)). Each build compiles in Kotlin's strict
-explicit API mode, so a declaration with no visibility written fails.
+formatter, and `Generate` does no I/O, so the printer lays out canonical code itself, and the gate
+holds each golden to the Kotlin formatter ([verification](../../verification.md#the-output-builds)).
+Each build compiles in Kotlin's strict explicit API mode, so a declaration with no visibility
+written fails.
 
 ## Merging and surface extraction
 

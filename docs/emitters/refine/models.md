@@ -85,10 +85,10 @@ Go has only embedding. Kotlin's single class inheritance cannot hold several `Mi
 a base would make it an open class the SDK must keep compatible for every subclass. So on every
 first target a model's `Base` and `Mixins` are flattened into it (`plan.Type.FlattenedProperties`),
 which holds the members its `Implements` declare as well, since a type conforming to an interface
-carries them. Subtyping survives as interfaces: `Implements` becomes an interface, and a
-discriminated or abstract base a sealed interface of its subtypes, which Go holds in a struct ([Go
-unions](../targets/go/unions.md)), and in TypeScript a union of them ([a polymorphic
-base](../targets/typescript/unions.md#a-polymorphic-base)).
+carries them. Subtyping survives as interfaces: `Implements` becomes an interface, an alias in
+TypeScript, and a discriminated or abstract base a sealed interface of its subtypes, which Go holds
+in a struct ([Go unions](../targets/go/unions.md)), and in TypeScript a union of them ([a
+polymorphic base](../targets/typescript/unions.md#a-polymorphic-base)).
 
 A union in `plan.Type.Unflattened`, an entry along the model's composition, or one an alias scalar
 there names ([plan.Type](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:

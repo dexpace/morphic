@@ -130,11 +130,12 @@ apart, all of them are `never`, and the plan keeps them all.
 for `Circle`, and the model narrows nothing ([inheritance](../../refine/models.md#inheritance)):
 `Circle` is its own members alone, with no union and no diagnostic.
 
-A model whose `Composed` the plan leaves empty is the degrade it is on every target: its own members
-beside `{ [member: string]: unknown }`, reported as `emitters/typescript/unsupported-composition`.
-An intersection would serve some of them, such as a model narrowing two unions no shape of which
-disagrees with another, but telling those apart takes a rule of its own, and the golden spec has no
-such model.
+**A model adding nothing to its union is an alias of it**, `export type Named = Payment`, as on
+every target. Any other whose `Composed` the plan leaves empty is the degrade it is on each: its own
+members beside `{ [member: string]: unknown }`, reported as
+`emitters/typescript/unsupported-composition`. An intersection would serve some of them, such as a
+model narrowing two unions no shape of which disagrees with another, but telling those apart takes a
+rule of its own, and the golden spec has no such model.
 
 ## A polymorphic base
 

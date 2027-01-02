@@ -120,6 +120,11 @@ type Check struct {
 }
 ```
 
+- **A formatter is no check of these.** A target whose printer lays out code by another tool's rules
+  holds its goldens to that tool in the gate
+  ([TypeScript](targets/typescript/overview.md#formatting),
+  [Kotlin](targets/kotlin/overview.md#formatting)). Declared here, it would fail a file its owner
+  edited.
 - **What a generation adds.** `Capabilities` is constant for a target, and some checks are not:
   which modules a type table's rows in use name, and what fetching them takes, is known once a
   generation reads its configuration and the document. So `Output.BuildChecks` carries those, a

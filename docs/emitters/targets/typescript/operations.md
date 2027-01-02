@@ -7,10 +7,12 @@ const client = new Client({ auth: { api_token: token } });
 const page = await client.accounts.accountsListAccounts({ per_page: 50 });
 ```
 
-`Client` has a member for each group, and a group's class a method for each operation. A standalone
-function per operation was weighed: a bundler can drop each function a program does not call, and a
-class it keeps whole. A class per group keeps most of that gain and is what an editor completes
-([what a caller reaches](overview.md#what-a-caller-reaches-of-the-runtime)).
+`Client` has a member for each group, and a group's class a method for each operation and a member
+for each group nested in it, `client.accounts.members`, whose class is named by both,
+`AccountsMembersClient`. A standalone function per operation was weighed: a bundler can drop each
+function a program does not call, and a class it keeps whole. A class per group keeps most of that
+gain and is what an editor completes ([what a caller
+reaches](overview.md#what-a-caller-reaches-of-the-runtime)).
 
 The settings ([the client](../../operations/client.md)) are one object, `ClientOptions`: `auth`,
 `server` and its `variables`, `baseURL`, `transport`, `hook`, a member per [client
@@ -42,7 +44,9 @@ accountsUpdateAccount(
 - `<Operation>Params` holds every other input, each under its wire name, and the body under `body`.
   Two inputs of one wire name in two locations take a collision's suffix, and an input named `body`
   is `body_`; the golden spec has neither. The method takes `params` as optional where nothing in it
-  is required, and not at all where it would be empty.
+  is required, and not at all where it would be empty. An input no style arranges ([values as
+  text](../../refine/text.md#a-value-no-style-arranges)) is a `string`, or a list of pairs,
+  `[string, string][]`, where its position carries pairs.
 - `CallOptions` holds what is set for one call: `signal`, and `context`, which the hook and
   `transport` are handed. It is there on every method from the first generation, so a member added
   to it breaks no caller.
