@@ -80,9 +80,10 @@ variants, and a value that is none arrives all the same.
 
 A variant states its tag as a literal type, so TypeScript narrows by it. A required enum of one
 member is its literal ([enums](types.md#enums)), which serves as it stands. Any other variant is
-intersected with its own tags, those `Discriminator.Mapping` routes to it and its tag member admits
-([the shared rule](../../refine/unions.md#the-tag-a-variants-value-carries)), since a tag its member
-refuses would leave no value of it:
+intersected with its own tags, those `Discriminator.Mapping` routes to it and its tag member admits,
+and, of a union nested there by the same member, that its own discriminator routes ([the shared
+rule](../../refine/unions.md#the-tag-a-variants-value-carries)), since a tag its member refuses
+would leave no value of it:
 
 ```ts
 export type Service =
@@ -98,14 +99,16 @@ gives another variant and `null` where the member admits it, optional where it w
 it declares no such member, it is intersected with `{ type?: runtime.Unlisted<string> |
 runtime.Unlisted<number> }`: TypeScript reads no member that a variant of the union lacks, so
 without it no `case` compiled for any of them (`TS2339`, 5.0.4 to 7.1.2), and from 5.9.3 on `{ iban:
-"x", type: "card" }` was a value of the union. Of the 648 variants the golden spec's tags route to,
-541 serve as they stand (spec @490dda2e). The others need the intersection: 2 are unions themselves,
-58 state the one tag and leave it optional, where a value with none would compile, 37 list several,
-and 10 declare a plain string. One declaring no such member needs it as well, and so does one whose
-shape leaves a `readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a
-shape per lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value
-a caller could send. Where such a variant, or one of a union it is, has a typed catch-all, the tag's
-literal is among the types of its index signature.
+"x", type: "card" }` was a value of the union. An untagged union that is such a variant has its
+variants written in its place, and its `UnlistedVariant` beside the same `{ type?: … }`. Of the 648
+variants the golden spec's tags route to, 541 serve as they stand (spec @490dda2e). The others need
+the intersection: 2 are unions themselves, 58 state the one tag and leave it optional, where a value
+with none would compile, 37 list several, and 10 declare a plain string. One declaring no such
+member needs it as well, and so does one whose shape leaves a `readOnly` tag out, which is the one
+member a shape leaves out with no `?: never` ([a shape per
+lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a caller
+could send. Where such a variant, or one of a union it is, has a typed catch-all, the tag's literal
+is among the types of its index signature.
 
 **The caller writes the tag.** The [shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
@@ -116,8 +119,8 @@ for a cast, whose value is sent as given.
 A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
 variant that states its tag, and a caller could send what it did add. The union's documentation
 names each such tag and the variant it means, and a value carrying one reaches `default`. Every
-`case` keeps a variant that owns no tag where its member is a plain string or number, and
-`Discriminator.Default` is documented on the union.
+`case` keeps a variant that owns no tag where its member is a plain string or number, and `default`
+then keeps every variant, and `Discriminator.Default` is documented on the union.
 
 A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 
@@ -178,10 +181,11 @@ name being a tag the enum refuses, and it is `PetBase & { kind: runtime.Unlisted
 it stood it stayed in every `case`, so `pet.purr` did not compile, and `{ kind: "cat", id: "1" }`
 was a `Pet` (5.0.4 to 7.1.2). A subtype that is a base itself, its discriminator reading `kind` too,
 is its own shape here, `DogBase & { kind: "dog" }`, as [the shared
-rule](../../refine/unions.md#a-polymorphic-base) has it, in an ordinary union's tag too, and one
-reading another member is the union it is beside that tag: a union under `kind`'s own tags is
-`never` beside `kind: "dog"`. `PetBase` is the alias of the base's own members ([its
-name](../../refine/unions.md#a-polymorphic-base)). The golden spec has no polymorphic base.
+rule](../../refine/unions.md#a-polymorphic-base) has it, in an ordinary union too, beside `Dog & {
+kind: "lab" }` for a tag `Dog` does route, and one reading another member is the union it is beside
+that tag: a union under `kind`'s own tags is `never` beside `kind: "dog"`. `PetBase` is the alias of
+the base's own members ([its name](../../refine/unions.md#a-polymorphic-base)). The golden spec has
+no polymorphic base.
 
 ## A null a variant admits
 

@@ -101,11 +101,12 @@ Three things still pass. An undeclared member travels, a JavaScript caller or a 
 types, and a value typed `unknown` holds anything. **What is sent is always the value given.**
 Removing undeclared members at run time would need a table per type.
 
-One member a shape leaves out has no such line, a tag that routes to the model in any union or base
-holding it as a variant, directly or through a union nested there, or the tag of a union the model
-itself narrows ([the tag](unions.md#the-tag)): beside the tag the union intersects it with, or
-beside its `UnlistedVariant`, `never` would leave no value of it. On the golden spec the rule writes
-871 such members, and every type compiled.
+Two kinds of member a shape leaves out have no such line: one named as `Object.prototype`'s are
+([above](#member-names)), and a tag that routes to the model in any union or base holding it as a
+variant, directly or through a union or a base nested there, or the tag of a union the model itself
+narrows ([the tag](unions.md#the-tag)): beside the tag the union intersects it with, or beside its
+`UnlistedVariant`, `never` would leave no value of it. Every type of the golden spec so written
+compiled.
 
 ## Catch-alls
 

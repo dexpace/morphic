@@ -281,8 +281,9 @@ member's type whose wire text is the tag, a string's characters or a number's li
 pinning `code` to the number `10016` owns the tag `10016`, and one whose base lists `http` and `tcp`
 owns only the one of them that routes to it. A variant declaring no such member admits every tag. A
 variant that is a union, or a model narrowing one, is read through: a value of it is a value of one
-of its variants, which owns the tags of the outer variant its own member admits. The member is the
-property the discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag
+of its variants, which owns the tags of the outer variant its own member admits, and, where the
+nested union's discriminator reads the same member, that it routes to that variant. The member is
+the property the discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag
 sits outside the variant's value, in an `Envelope` or as the one key of a key-tagged union, no
 declaration admits or refuses it, so every tag routing to a variant is its own, a key-tagged
 variant's being its wire name. A polymorphic base's `Mapping` and `DecodeOnlyRoutes` together hold

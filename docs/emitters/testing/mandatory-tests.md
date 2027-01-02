@@ -272,14 +272,14 @@ them.
     [streaming](../operations/streaming.md), [request shaping](../refine/requests.md)).
 25. **T-25 · Emit-layer rules** — one check per rule of the [emit rules](../emit/rules.md). A
     template's context type holds no pointer, map, function or method, by reflection. A golden whose
-    enum value, description and example hold `{{ .X }}`, a `$x`, a `*/` and a `/*` with none after
-    it compiles and gives each back verbatim, a value as the program reads it and a description as
-    the target's documentation renders it. Each function map is held to a literal list, and the lint
-    refuses `call`. One worker and many give identical artifacts, and so do two runs under different
-    `LC_ALL`, over a fixture whose sort order a collation would change. `ConfiguredTarget.Generate`
-    refuses an output breaking a rule over its paths, its headers or its findings as a breach of the
-    contract, an error that is `emitters.ErrContract`, names the target and draws no diagnostic, at
-    any threshold and under any triage rule, with a zero `TargetOutput`.
+    enum value, description and example hold `{{ .X }}`, a `$x`, an `@x` within a line, a `*/` and a
+    `/*` with none after it compiles and gives each back verbatim, a value as the program reads it
+    and a description as the target's documentation renders it. Each function map is held to a
+    literal list, and the lint refuses `call`. One worker and many give identical artifacts, and so
+    do two runs under different `LC_ALL`, over a fixture whose sort order a collation would change.
+    `ConfiguredTarget.Generate` refuses an output breaking a rule over its paths, its headers or its
+    findings as a breach of the contract, an error that is `emitters.ErrContract`, names the target
+    and draws no diagnostic, at any threshold and under any triage rule, with a zero `TargetOutput`.
     `TestGenerate_RefusesABreachOfAPathRule` refuses artifacts out of path order; two on one path,
     and two whose paths fold alike; a path that is a directory of another, `a` beside `a/b`, and by
     the fold whichever of the two sorts first, `A` beside `a/b`, `A/b` beside `a`, `A.go/x` beside
@@ -1934,7 +1934,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed, but for an enum of one member, which is its literal, an open one over `bool`, which is `boolean`, a flags one, which is `number`, and one the document declares open, which any string, or any number over a numeric kind, satisfies; no `Default` and no `FallbackMember` is substituted; of two variants only their `pattern`s tell apart none is chosen, the value being typed by both, and `StrictExclusive` on is reported as `emitters/typescript/setting-not-applied`; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
 | T-23, T-27, T-32, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault; a failure's `body` is `unknown`, read by no typed accessor; and a parameter in a credential's slot, or of a type a scheme names, is a member of a plain object, which prints what it holds, while the URL as shown, an event and a failure show the marker |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
-| T-30 | a member a shape a caller writes leaves out, but a tag that routes to it in any union or base, the tag of a union the model narrows, and a name `Object.prototype` has, is declared `?: never`, so a value holding it does not compile |
+| T-30 | a member a shape a caller writes leaves out, but the tags and the names [its rule](../targets/typescript/models.md#a-shape-per-lifecycle) leaves out, is declared `?: never`, so a value holding it does not compile |
 | T-37 | as written, with `Timeout.Request` and `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered; an integer a `number` cannot hold is a `bigint` literal, so no member is reported |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
