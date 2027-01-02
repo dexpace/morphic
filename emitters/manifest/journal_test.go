@@ -75,7 +75,7 @@ func TestWriteJournal_RoundTrips(t *testing.T) {
 			},
 		},
 		{
-			name: "admits a known path longer than a segment the engine writes",
+			name: "admits a recorded path longer than a segment the engine writes",
 			input: manifest.WriteJournal{
 				SchemaVersion: manifest.SchemaVersion,
 				Target:        "go",

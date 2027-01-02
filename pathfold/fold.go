@@ -51,7 +51,7 @@ func decomposeStreamSafe(name string) (decomposed string, cut bool) {
 // Decompose returns name's canonical decomposition (NFD), whole: a name
 // norm.NFD cuts is decomposed again with no cut, since APFS orders a run of 31
 // marks. Two names with one decomposition differ in normalization alone, which
-// a volume may or may not join, so the write plan asks the volume as well
+// a volume may or may not join, so reconciliation asks the volume as well
 // (docs/emitters/write-integrate.md).
 func Decompose(name string) string {
 	if !utf8.ValidString(name) {

@@ -52,12 +52,12 @@ func triageFile(t *testing.T, text string) string {
 	return writeFile(t, "triage.json", text)
 }
 
-// TestRun_TriageRatesTheFindingsTheVerdictReads pins --triage on both
+// TestRun_TriageAppliesBeforeTheVerdict pins --triage on both
 // commands: with no file the spec's errors exit 1; a rule accepting one at its
-// place and another rating the other a warning exit 0, the warning written at
-// its rated severity, the accepted one counted, and the rule no finding met
+// place and another making the other a warning exit 0, the warning written at
+// its effective severity, the suppressed one counted, and the rule no finding met
 // named, but one of a code only a target would report.
-func TestRun_TriageRatesTheFindingsTheVerdictReads(t *testing.T) {
+func TestRun_TriageAppliesBeforeTheVerdict(t *testing.T) {
 	t.Parallel()
 	rules := triageFile(t, `{"rules": [
 		{"code": "`+formatCode+`", "pointer": "`+emailPointer+`", "suppress": true, "reason": "the vendor's address"},
@@ -132,7 +132,7 @@ func decodeReport(t *testing.T, stderr string) (int, report.Summary) {
 }
 
 // TestRun_DiagFormatJSONWritesOneReport pins --diagnostics-format json on both
-// commands: stderr holds one JSON report, every finding in it as rated with the
+// commands: stderr holds one JSON report, every finding in it as triaged with the
 // rule it met, the verdict beside them, and the run's exit status and stdout
 // are what text gives.
 func TestRun_DiagFormatJSONWritesOneReport(t *testing.T) {
@@ -424,16 +424,16 @@ func (unknownSeverityCompiler) Compile(_ context.Context, sources []compilers.So
 // TestRun_NoRuleHidesAnUnknownSeverity pins a finding reported at a severity
 // the IR does not declare as a stage breaking its contract, on both commands
 // in both formats at the most lenient threshold: exit 2 with the one line
-// naming it and no document, whether no rule meets it, one rates it or one
-// accepts it.
+// naming it and no document, whether no rule meets it, one overrides it or one
+// suppresses it.
 func TestRun_NoRuleHidesAnUnknownSeverity(t *testing.T) {
 	useEngine(t, engine.WithCompilers(unknownSeverityCompiler{}))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 	const reason = `morphic: engine: diagnostic "x/fatal" has severity "fatal": unknown diagnostic severity` + "\n"
 	for name, rules := range map[string]string{
-		"no rule":  "",
-		"rated":    `{"rules": [{"code": "x/fatal", "severity": "info", "reason": "r"}]}`,
-		"accepted": `{"rules": [{"code": "x/fatal", "pointer": "/info", "suppress": true, "reason": "r"}]}`,
+		"no rule":    "",
+		"overridden": `{"rules": [{"code": "x/fatal", "severity": "info", "reason": "r"}]}`,
+		"suppressed": `{"rules": [{"code": "x/fatal", "pointer": "/info", "suppress": true, "reason": "r"}]}`,
 	} {
 		for _, command := range []string{"compile", "validate"} {
 			for _, format := range []string{"text", "json"} {

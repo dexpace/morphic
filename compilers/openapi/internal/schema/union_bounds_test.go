@@ -306,10 +306,10 @@ func TestDiscriminatorRoutes_ConstrainedStringTagRefusesComponentName(t *testing
 	assert.Equal(t, ir.Inferred("discriminator-inference"), pet.Provenance.Inferred)
 }
 
-// TestPatternCache_PreAdmitIsDeclarationOrderIndependent verifies that more
+// TestPatternCache_ReserveBudgetIsDeclarationOrderIndependent verifies that more
 // large patterns than DefaultPatternCompileBudget admits lower identically and
 // emit the same unsatisfiable-schema findings regardless of declaration order.
-func TestPatternCache_PreAdmitIsDeclarationOrderIndependent(t *testing.T) {
+func TestPatternCache_ReserveBudgetIsDeclarationOrderIndependent(t *testing.T) {
 	t.Parallel()
 	const count = 24
 	largeBody := strings.Repeat("a{900}", 15)

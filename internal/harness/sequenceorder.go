@@ -272,8 +272,8 @@ func memberOf(diagnostic ir.Diagnostic) string {
 }
 
 // isChosen reports whether related names a place a report chose
-// (ir.RelatedPrecedent).
-func isChosen(related ir.Related) bool { return related.Role == ir.RelatedPrecedent }
+// (ir.RelatedPrevailing).
+func isChosen(related ir.Related) bool { return related.Role == ir.RelatedPrevailing }
 
 // isDecided reports whether related names a node a report decided
 // (ir.RelatedAffectedNode).

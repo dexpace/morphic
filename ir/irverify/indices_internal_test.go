@@ -204,10 +204,10 @@ var integerFields = map[string]string{
 	"keywordSlot.count":                  "where a Constraints holds a count keyword, the keyword's own value, not a position",
 	"AliasChainValues.values":            "keyed by where a type sits in its index's own entries, not a position in any IR slice",
 
-	// A value admission reader's walks, which no document holds either.
+	// A value checker's walks, which no document holds either.
 	"admissionSearch.depth":                "how deep into the value its node lies, a count",
 	"admissionAnswer.admission":            "a reader's answer, an enumeration, not a position",
-	"admissionCall.judgmentsLeft":          "how many judgments an Admits call may still take, a count",
+	"admissionCall.judgmentsLeft":          "how many judgments a Check call may still take, a count",
 	"PatternCache.budgetLeft":              "how much pattern-compilation work the cache may still spend, a count",
 	"patternMatcher.size":                  "the work a compiled pattern weighs, counts written out, not a position",
 	"patternScan.sizes":                    "the work each open group of a scanned pattern weighs, not a position",

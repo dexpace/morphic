@@ -503,11 +503,11 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 	})
 }
 
-// TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant verifies that
+// TestValidate_PatternCacheReserveBudgetIsDeclarationOrderInvariant verifies that
 // Validate pre-admits declared Constraints.Pattern regexes into its
 // PatternCache in canonical sorted order without letting unused
 // PatternProperty patterns starve real Constraints.Pattern checks.
-func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) {
+func TestValidate_PatternCacheReserveBudgetIsDeclarationOrderInvariant(t *testing.T) {
 	t.Parallel()
 	const patternCount = 24
 	largeBody := strings.Repeat("a{900}", 15)

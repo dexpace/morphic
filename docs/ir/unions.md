@@ -82,7 +82,7 @@ OpenAPI asks that the payload hold the property and says only that a schema shou
 a variant typing it as a number owns the tags whose text is that number's literal ([the tag a
 variant's value carries](../emitters/refine/unions.md#the-tag-a-variants-value-carries)). So
 `passes.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
-nothing a variant declares of the tag. It warns, `pass/discriminator-tag-mismatch`, only at
+nothing a variant declares of the tag. It warns, `pass/discriminator-tag-not-admitted`, only at
 a variant no payload carrying the tag can be, where the tag is a property inline: the variant's
 flattening holds no member of the tag's name, and a model or map of its composition along `Base`
 and `Mixins` refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
@@ -99,9 +99,9 @@ integer error code its `mapping` routes.
 A union whose source declares no discriminator may still name its variant in the payload: where
 every variant requires one property and pins it to values no other variant admits, that value tells
 them apart as validation does. A compiler policy may read such a tag in, as a `Discriminator` with
-`Inferred` set ([models](./models.md#discriminator)), and the union is then `WireTagged`, since the
-payload does name its variant. The mark keeps the reading auditable: a consumer taking only what the
-source declares reads such a union as untagged, which validation still decodes.
+`IsInferred` set ([models](./models.md#discriminator)), and the union is then `WireTagged`, since
+the payload does name its variant. The mark keeps the reading auditable: a consumer taking only what
+the source declares reads such a union as untagged, which validation still decodes.
 
 ## A type listed twice
 

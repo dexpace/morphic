@@ -46,9 +46,9 @@ go: 41 written, 2 pruned, 1 preserved (modified), under "/srv/acme/sdk/go"
 `written` counts the files written, `pruned` the files the target no longer writes that were
 removed, and `preserved (modified)` the files a generation wrote that someone has edited since, left
 unchanged and each reported as a warning (`engine/file-edited`). The root is quoted as a finding
-quotes a path, past 64 characters by its last 63 after an ellipsis. A root nothing is reconciled
-under because of an error, below the threshold so the run passes, is skipped, and its line says so
-in place of counts that would read as a root already up to date:
+quotes a path, past 64 characters by its last 63 after an ellipsis. A root nothing is written
+under because of an error, whose effective severity is below the threshold so the run passes, is
+skipped, and its line says so in place of counts that would read as a root already up to date:
 
 ```
 ts: skipped (error reported), output root unchanged, under "/srv/acme/sdk/ts"
@@ -92,8 +92,10 @@ completes commands, flags, spec files by extension and a project file as a `.jso
 
 ## Diagnostics
 
-Diagnostics print one per line as `<severity> <code> <location>: <message>`, or as
-`<severity> <code>: <message>` when a finding carries `ir.NoSource` and names no IR node:
+A stage reports a *diagnostic*; a *finding* is one with the run's [triage](#triage) rules applied,
+which is what the verdict reads and the output shows. Findings print one per line as `<severity>
+<code> <location>: <message>`, or as `<severity> <code>: <message>` when a finding carries
+`ir.NoSource` and names no IR node:
 
 ```
 error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/mapping/dog: discriminator mapping "dog" references unresolved schema "#/components/schemas/Dog": it names nothing in the document it points into
@@ -176,7 +178,7 @@ suppressing, a suppression naming no place, two rules ruling the same diagnostic
 not RFC 6901, a member the file does not define and a missing reason. A file is read as a spec is,
 no further than 16 MiB.
 
-A rule no diagnostic matched is named after the findings, as many of each code as of a code's
+A rule that matched no diagnostic is named after the findings, as many of each code as of a code's
 findings, and listed as `unusedRules` in the JSON report, where the run ran everything that reports
 its code: unless a pass it was written for is off, the diagnostic it names is gone, and the rule
 can go too. A rule a run leaves out may still match on a run that does more:
@@ -235,7 +237,7 @@ verdict failed writes nothing and a failed `generate` write exits `2`.
 | `version` | the report's schema version, `5` |
 | `failed` | the verdict, the one the exit status reads |
 | `sources` | the files each `provenance.source` indexes, as an IR document's `sources` |
-| `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity` as effective, `suppressed` when a rule suppressed it, and `rule`, the rule it met |
+| `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity`, its effective severity, `suppressed` when a rule suppressed it, and `rule`, the rule it met |
 | `unusedRules` | the triage rules the run shows unused ([Triage](#triage)) |
 | `warnings` | what kept the run from working as asked without failing it, such as a cache it could not use, one line each |
 
@@ -251,7 +253,7 @@ All three commands share them.
 
 | Code | Meaning |
 |---|---|
-| `0` | Clean, or a help request; for `generate`, every target's changeset was applied, including a root skipped for an error below the threshold. |
+| `0` | Clean, or a help request; for `generate`, every target's changeset was applied, including a root skipped for an error whose effective severity is below the threshold. |
 | `1` | The findings fail the run: a finding no triage rule suppressed reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and reconciling their writes report is evaluated with the spec's diagnostics, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
 | `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract; `--verify` also holds the compiler and the passes to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
 

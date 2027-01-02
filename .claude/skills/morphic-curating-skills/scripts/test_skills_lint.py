@@ -377,7 +377,7 @@ class LintTest(unittest.TestCase):
         # binding heads it too; a join adds words below a code a name is bound to, and a name never
         # joined, bound to nothing or bound to more than a literal builds nothing. A name is read
         # whole, never as the tail of a longer identifier. A family is read with or without spaces
-        # around its plus signs, as pass/validate_refs.go writes one without.
+        # around its plus signs, as passes/validate_refs.go writes one without.
         write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
               '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
         write(self.root, "ir/irverify/head.go",

@@ -192,12 +192,12 @@ func TestWalkDocument_DeepValueTreeIsTruncated(t *testing.T) {
 	shallow.requireDeepestRendered(t)
 }
 
-// TestWalkDocumentContext_WalksAsWalkValuesUnderALiveContext pins that the
+// TestWalkDocumentContext_WalksAsWalkDocumentUnderALiveContext pins that the
 // context changes nothing while it is live: the same values in the same order,
 // the same truncation, and no error. A value is told apart by its path where
 // the tree is shallow, and by its kind where the cap truncates it, since a
 // path there is as long as the tree is deep.
-func TestWalkDocumentContext_WalksAsWalkValuesUnderALiveContext(t *testing.T) {
+func TestWalkDocumentContext_WalksAsWalkDocumentUnderALiveContext(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		depth int

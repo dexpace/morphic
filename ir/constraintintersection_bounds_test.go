@@ -28,7 +28,7 @@ func TestConstraintKeyword_AnUndeclaredKeywordIsSetByNone(t *testing.T) {
 	assert.True(t, ir.SameKeywordValue(populated, &ir.Constraints{}, undeclared))
 	assert.Equal(t, populatedConstraints(), populated.WithoutKeywords(undeclared))
 	assert.Nil(t, (*ir.Constraints)(nil).WithoutKeywords(ir.ConstraintKeywordMin), "a nil set less a keyword is nil")
-	assert.Nil(t, (&ir.Constraints{Min: bigValOf(t, "1")}).WithoutKeywords(ir.ConstraintKeywordMin), "a set emptied by WithoutKeywords is nil")
+	assert.Nil(t, (&ir.Constraints{Min: decimalLiteralOf(t, "1")}).WithoutKeywords(ir.ConstraintKeywordMin), "a set emptied by WithoutKeywords is nil")
 	assert.Nil(t, (&ir.Constraints{}).WithoutKeywords(), "an empty set less nothing is nil")
 }
 
@@ -96,7 +96,7 @@ func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) 
 		got, intersects := intersectSteps(t, tc.x, tc.y)
 		require.Equal(t, tc.want != "", intersects, name)
 		if intersects {
-			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, got,
+			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: decimalLiteralOf(t, tc.want)}, got,
 				ir.ConstraintKeywordMultipleOf), name)
 		}
 	}
@@ -175,7 +175,7 @@ func TestConstraintIntersection_StepBoundExactStrippedExponentBoundaries(t *test
 		got, intersects := intersectSteps(t, tc.step, tc.beside)
 		assert.Equal(t, !tc.refused, intersects, "%s: intersection answer", name)
 		if intersects {
-			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.beside)}, got,
+			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: decimalLiteralOf(t, tc.beside)}, got,
 				ir.ConstraintKeywordMultipleOf), name)
 		}
 	}

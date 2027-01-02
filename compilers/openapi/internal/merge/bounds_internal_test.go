@@ -501,7 +501,7 @@ func TestFold_AnExampleIsHeldToTheBoundsOthersBringAsAWhole(t *testing.T) {
 
 // TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind pins what a declaration
 // of a node alike the field's answers for. Its type is the field's but for bounds,
-// so an encoding the value admission reader cannot read refuses nothing it wrote;
+// so an encoding the value checker cannot read refuses nothing it wrote;
 // a bound another declaration carried to the node does, whether the field took a
 // declared node or a minted one.
 func TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind(t *testing.T) {
@@ -647,8 +647,8 @@ func TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn(t *testing.T) {
 }
 
 // TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds pins the guard behind a
-// dangling reference: it says nothing of its bounds, and the value admission
-// reader cannot judge a value written against it, so the field adopts the value,
+// dangling reference: it says nothing of its bounds, and the value
+// checker cannot judge a value written against it, so the field adopts the value,
 // as it does one the reader cannot judge on any type the fold keeps.
 func TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds(t *testing.T) {
 	t.Parallel()

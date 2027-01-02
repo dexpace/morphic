@@ -342,8 +342,8 @@ func TestApply_SyncsACollidingDirectoryACutRunChanged(t *testing.T) {
 }
 
 // TestApply_LeavesNoWriteJournalAPowerLossBringsBack loses the power once a
-// run has finished and its owner has saved a file at a temporary path: a pending
-// manifest brought back beside it would have the next run prune that file as an
+// run has finished and its owner has saved a file at a temporary path: a write
+// journal brought back beside it would have the next run prune that file as an
 // interrupted write's, where one that stays gone has it refused by name.
 func TestApply_LeavesNoWriteJournalAPowerLossBringsBack(t *testing.T) {
 	t.Parallel()
@@ -365,7 +365,7 @@ func TestApply_LeavesNoWriteJournalAPowerLossBringsBack(t *testing.T) {
 // TestApply_PassesOverADirectoryGoneBeforeItIsSynced holds a directory whose
 // changes a cut run may have left unsynced, removed since step 1 found it or a
 // file put in its place, to no error before the write journal lands: its going
-// is a change in the root, which is synced with that manifest, and the run
+// is a change in the root, which is synced with that journal, and the run
 // finishes with nothing of its owner's lost.
 func TestApply_PassesOverADirectoryGoneBeforeItIsSynced(t *testing.T) {
 	t.Parallel()

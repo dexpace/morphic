@@ -12,7 +12,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// NewFoldValueChecker returns the value admission reader a fold asks
+// NewFoldValueChecker returns the value checker a fold asks
 // whether a type admits a value, over the types lookup finds and their alias
 // chains, index, sharing patterns for regex compilation and reading what ir
 // cannot as OpenAPI reads it. A run builds one and sets it on each Merger.
@@ -20,7 +20,7 @@ func NewFoldValueChecker(lookup ir.TypeLookup, index *ir.AliasChainIndex, patter
 	return ir.NewValueChecker(lookup, index, sourceFormatAdmissions{}, patterns)
 }
 
-// withFoldReader returns g with a value admission reader of one fold's own
+// withFoldReader returns g with a value checker of one fold's own
 // (ir.ValueChecker.WithoutModelCache): a settlement places a model's members
 // between two folds, so no reading outlives the fold that took it. It panics
 // when ValueChecker is nil, which no production path passes.

@@ -5,8 +5,9 @@ type Type struct {
     FlattenedProperties []ir.PropertyID // ir.FlattenedProperties over Base+Implements+Mixins+own:
                                     // the declaration each member takes, in layout order — COMPUTED
     RequiredProperties []ir.PropertyID // the flattened properties an instance must carry: each one
-                                    // a declaration marks Required or a Requires names
-    UndeclaredRequired []string     // the names Requires lists that no flattened property declares,
+                                    // a declaration marks Required or ir.Model.RequiredProperties names
+    UndeclaredRequired []string     // the names ir.Model.RequiredProperties lists that no flattened
+                                    // property declares,
                                     // in order: members only the catch-all governs
     Redacted   []ir.PropertyID      // the flattened members a value is redacted at: each whose
                                     // ir.FlatProperty.Secret is set, as one of its declarations is
@@ -137,7 +138,7 @@ effective wire name of the flattened member one of whose declarations is `Proper
 no member declares it, which `passes.Validate` reports as `pass/discriminator-unknown-property`. A
 discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
 nothing: `Discriminator` is nil, and the plan reports an error
-`emitters/plan/missing-discriminator-locator`. `EnvelopeValueName` is `"value"` where an `object`
+`emitters/plan/invalid-discriminator-locator`. `EnvelopeValueName` is `"value"` where an `object`
 envelope names no value property, as the IR's default is, and `""` without one.
 
 ## A scalar's chain

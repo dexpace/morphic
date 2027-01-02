@@ -33,11 +33,11 @@ blocks and staleness. The contract is designed so it bolts on with **no IR chang
   one `#` left: the `create` shape of a property `x`'s type keys apart from the type of a property
   `x#create` beside it, where the two joined as written were one key. So no two symbols share a key
   (T-60). Write/integrate and surface verification (architecture.md §2.3) both rest on it.
-- **A digest gates pruning.** The writer deletes a file only where the manifest, or a pending one an
-  interrupted run left, tracks its path and its bytes match a recorded digest
-  ([below](#a-file-is-reconciled-by-its-digest)), so it **never deletes a user-owned or
-  user-edited file**. First adoption (no manifest, and no pending one) prunes nothing, writes a
-  baseline, emits a notice. The generated-by line a target writes ([the
+- **A digest gates pruning.** The writer deletes a file only where the manifest, or a write journal
+  an interrupted run left, tracks its path and its bytes match a recorded digest
+  ([below](#a-file-is-reconciled-by-its-digest)), so it **never deletes a user-owned or user-edited
+  file**. First adoption (no manifest, and no write journal) prunes nothing, writes a baseline,
+  emits a notice. The generated-by line a target writes ([the
   contract](contract/emitter.md#the-generated-by-line)) tells a reader the file is generated, and
   gates one thing: overwriting an untracked file.
 - **Ignore regions & additive-only merge.** Two provenance markers — whole-file
@@ -169,9 +169,9 @@ type Entry struct {
   alone ([below](#a-document-the-user-writes-around)).
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
   where no file is written or pruned, no directory is removed, no write journal exists, no file
-  exists at the manifests' temporary path and the manifest the run would write is the one the root
-  holds, its `OptionsVersion` and every `Inputs` field included, nothing is written, so a
-  regeneration that changes nothing touches nothing and leaves every modification time. A file
+  exists at the temporary path both are written through and the manifest the run would write is the
+  one the root holds, its `OptionsVersion` and every `Inputs` field included, nothing is written, so
+  a regeneration that changes nothing touches nothing and leaves every modification time. A file
   written once or marked `@morphic:ignore-file` is set aside. `MorphicBuild` is a version, not the
   hash of the executable the plan and IR caches key on, since a team's machines share the manifest
   and must agree on what it holds, and it holds the Go release beside Morphic's, since its
@@ -229,24 +229,25 @@ type Entry struct {
   user's edits indistinguishable from the generation's own bytes: a file carrying the marker is
   rewritten at a generated path and pruned at a colliding one, one that carries none refuses the
   root where the run generates other bytes, and one at a path no generated path collides with stays.
-  A read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either
-  manifest, and one holding more is `engine/invalid-manifest` saying so. A file's entry is its path
-  and 121 bytes, so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte
-  ones. Decoding and reconciling a path costs its own bytes however deep it is, since a path is
-  walked by its segments down the listings of the directories it passes through, and a prefix's fold
-  is a slice of its path's, neither a string of its own. The two manifests are read together, so
-  what they cost is their sum: planning a manifest and a write journal of 8 MiB each, no path in
-  both, allocated 85 to 112 times their bytes where each path was a file on disk and 33 to 47 where
-  none was, and over a third less where both recorded the same ones (33-byte paths of 2 to 17
-  segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound, their files there, cost up to
-  about 15 GB. A directory or a symlink at the manifests' temporary path,
-  `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
-  `engine/invalid-manifest` too, since those writes would meet it after the verdict; a file there,
-  which an interrupted run left after creating that file, is work in progress, so the next run
-  removes it first before writing its write journal. A write journal states its `SchemaVersion` and
-  `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is refused
-  by each rule the same way, so a root where another target's first generation was interrupted is
-  refused, and none of that target's files is pruned.
+  A read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of the
+  manifest and of the write journal, and one holding more is `engine/invalid-manifest` saying so. A
+  file's entry is its path and 121 bytes, so the bound holds about 500,000 files of 11-byte paths
+  and 435,000 of 33-byte ones. Decoding and reconciling a path costs its own bytes however deep it
+  is, since a path is walked by its segments down the listings of the directories it passes through,
+  and a prefix's fold is a slice of its path's, neither a string of its own. The manifest and the
+  write journal are read together, so what they cost is their sum: planning a manifest and a write
+  journal of 8 MiB each, no path in both, allocated 85 to 112 times their bytes where each path was
+  a file on disk and 33 to 47 where none was, and over a third less where both recorded the same
+  ones (33-byte paths of 2 to 17 segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound,
+  their files there, cost up to about 15 GB. A directory or a symlink at
+  `.morphic.manifest.pending.json.tmp`, the temporary path the manifest and the write journal are
+  both written through, is `engine/invalid-manifest` too, since those writes would meet it after the
+  verdict; a file there, which an interrupted run left after creating that file, is work in
+  progress, so the next run removes it first before writing its write journal. A write journal
+  states its `SchemaVersion` and `Target` as the manifest does
+  ([below](#every-write-is-planned-before-the-verdict)) and is refused by each rule the same way, so
+  a root where another target's first generation was interrupted is refused, and none of that
+  target's files is pruned.
 
 ## A file is reconciled by its digest
 
@@ -420,7 +421,7 @@ README](README.md#a-renderer-outside-morphic)).
 
 A `Changeset` that draws an error holds no writes and no prunes, so applying it is a no-op whatever
 the verdict. Where the `none` threshold or a triage rule lets such a run continue, the other
-targets' roots are written and that one is left untouched: no rating overwrites a user-owned file,
+targets' roots are written and that one is left untouched: no override overwrites a user-owned file,
 or writes into a root holding another target's manifest or a newer Morphic's. The `Changeset` of a
 generation that reports an error and holds no artifact is a no-op too, its root unread: emission
 stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds, so a run let
@@ -436,14 +437,13 @@ being written.
 Applying a `Changeset`, in order:
 
 1. **The root is verified again.** The plan records what it observed at every path reconciliation
-   depended on, including the manifests and the temporary path in each directory it records a path
-   in (a digest or absence), plus every entry under a colliding path of a planned path or its
-   ancestor directories. If any observation no longer matches, or a colliding entry appeared or
-   disappeared, the root changed: another run wrote there, or the user saved a file. Nothing is
-   written, and `Apply` fails with `ErrRootChanged` naming the root and saying to run again, which
-   plans it as it is now. A root planning found absent is
-   created only once this step confirms it is still absent, so a refused run leaves no directory
-   behind.
+   depended on, including the manifest, the write journal and the temporary path in each directory
+   it records a path in (a digest or absence), plus every entry under a colliding path of a planned
+   path or its ancestor directories. If any observation no longer matches, or a colliding entry
+   appeared or disappeared, the root changed: another run wrote there, or the user saved a file.
+   Nothing is written, and `Apply` fails with `ErrRootChanged` naming the root and saying to run
+   again, which plans it as it is now. A root planning found absent is created only once this step
+   confirms it is still absent, so a refused run leaves no directory behind.
 2. **A write journal is written**, `morphic.manifest.pending.json`, through a temporary file of
    the fixed name `.morphic.manifest.pending.json.tmp`, removing any file left there by an
    interrupted run first as its own operation. It holds the `SchemaVersion` and `Target` the
@@ -481,7 +481,8 @@ Applying a `Changeset`, in order:
 5. **The manifest is written last**, through the write journal's temporary path, whose own rename
    freed it in step 2, and then the write journal is removed.
 
-Each manifest is synced before what it records is performed. Where an interrupted run left a write
+The write journal is synced before what it records is performed, and the manifest before the
+journal is removed. Where an interrupted run left a write
 journal, each directory planning read is synced before the new one lands, a colliding one among
 them: the interrupted run changed what stands there and may have synced none of it, planning read
 it, and a file found up to date is recorded and not written again. Anything else in a directory's
@@ -489,7 +490,7 @@ place, a symlink among them, is not synced, nor is a directory gone by then, who
 change in the one above it. The root is synced once the write journal lands, before step 3; each
 directory dirtied by steps 3 and 4 that still exists is synced before the manifest is written; and
 the root is synced again before the write journal is removed, and once more after, so no power
-loss brings that manifest back, by which the next run would take a `.morphic.tmp` its owner saved
+loss brings the journal back, by which the next run would take a `.morphic.tmp` its owner saved
 since for a leftover. Each file's own bytes are synced before its rename (step 4). Thus a power loss
 can roll back renames and removals of steps 3 and 4, but not the write journal once any of them
 occurs, nor any of them once the manifest records it. The tree a power loss leaves is none an
@@ -547,17 +548,17 @@ proceeds without it.
   from an interrupted write's while an interrupted run waits to be finished, in a directory of a
   path its write journal records: nothing on disk tells the two apart, so the next run prunes it.
   A run interrupted between removing its write journal and syncing that removal is one that waits
-  so, once a power loss brings the manifest back.
+  so, once a power loss brings the journal back.
 - **One temporary path in each directory.** A file is written through `.morphic.tmp` in its own
-  directory, a name no generated path and no path in either manifest holds in any segment, by the
-  fold ([emit rules](emit/rules.md)), so no write meets a file or a directory of the generation's
-  there. What planning finds at that path decides by what it is and whether an interrupted run could
-  have left it. A temporary file is made only in a directory of a path the write journal records,
-  and only once that manifest is durable, and each later write journal keeps the path until a run
-  finishes. So a regular file stored under that name, in a directory of a path the write journal
-  on disk records, is one an interrupted write left, whatever its bytes: it is pruned in step 3, its
-  directory with it where that leaves it empty, and it is counted among no pruned files and reported
-  by no finding. Anything else there is its owner's:
+  directory, a name no generated path and no path in the manifest or the write journal holds in any
+  segment, by the fold ([emit rules](emit/rules.md)), so no write meets a file or a directory of the
+  generation's there. What planning finds at that path decides by what it is and whether an
+  interrupted run could have left it. A temporary file is made only in a directory of a path the
+  write journal records, and only once that journal is durable, and each later write journal keeps
+  the path until a run finishes. So a regular file stored under that name, in a directory of a path
+  the write journal on disk records, is one an interrupted write left, whatever its bytes: it is
+  pruned in step 3, its directory with it where that leaves it empty, and it is counted among no
+  pruned files and reported by no finding. Anything else there is its owner's:
 
   | At `.morphic.tmp` in a directory | The plan writes a file there | It records a path there and writes none |
   |---|---|---|
@@ -572,7 +573,7 @@ proceeds without it.
   name in a directory its write journal records no path in. The volume is asked what the path
   resolves to, so where it ignores case a file `.Morphic.Tmp` is one of those rows, and never a
   leftover, since no write stores that name; where it does not, nothing is at the path.
-- **A leftover of either manifest's own write recovers.** A file at
+- **A leftover of the manifest's or the journal's own write recovers.** A file at
   `.morphic.manifest.pending.json.tmp` is removed before writing the next write journal.
 - **A path below a file is nothing to remove.** A filesystem reports a path traversing a regular
   file as `ENOTDIR` rather than `ENOENT`: a run interrupted after replacing a directory with a file

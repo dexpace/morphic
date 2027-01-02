@@ -142,7 +142,7 @@ func TestEngine_RunVerdictReadsThePassesFindings(t *testing.T) {
 }
 
 // TestEngine_RunWithoutADocumentFails pins that no threshold passes a run that
-// produced no document, FailOnNone included, nor a rule rating its findings
+// produced no document, FailOnNone included, nor a rule overriding its findings
 // down: there is nothing for the next stage to read. Both refusal paths are
 // covered, a source no compiler claims and a compile that lowered nothing, and
 // neither lists the rule its finding did not meet as unused.
@@ -172,7 +172,7 @@ func TestEngine_RunWithoutADocumentFails(t *testing.T) {
 				require.NoError(t, err)
 				assert.Nil(t, res.Document)
 				require.Len(t, res.Findings, 1)
-				assert.Equal(t, ir.SeverityInfo, res.Findings[0].Severity, "a rule rates the run's one finding down")
+				assert.Equal(t, ir.SeverityInfo, res.Findings[0].Severity, "a rule lowers the severity of the run's one finding")
 				assert.Empty(t, res.UnusedRules, "a run with no document shows no rule outlived its finding")
 				assert.True(t, res.Failed)
 			})
@@ -183,7 +183,7 @@ func TestEngine_RunWithoutADocumentFails(t *testing.T) {
 // TestEngine_EveryEntryPointJudgesItsRun pins that RunOverlay, RunMemorySources
 // and RunDocument judge their Result as Run does: a run whose findings hold an
 // error fails at the default threshold, passes at FailOnNone, and passes once a
-// rule rates the error a warning. RunOverlay and RunMemorySources compile a
+// rule makes the error a warning. RunOverlay and RunMemorySources compile a
 // spec with a reference to a document nothing holds; RunDocument runs validate
 // over a dangling reference.
 func TestEngine_EveryEntryPointJudgesItsRun(t *testing.T) {
@@ -347,7 +347,7 @@ func placedAt(sev ir.Severity, pointer string) ir.Diagnostic {
 }
 
 // runTriaged runs a compiler storing diags on its document, validate off,
-// rating them by rules and judging the run at failOn.
+// applying rules to them and evaluating the run at failOn.
 func runTriaged(t *testing.T, failOn engine.FailThreshold, rules []triage.Rule, diags ...ir.Diagnostic) *engine.Result {
 	t.Helper()
 	eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{stored: diags}))
@@ -359,11 +359,11 @@ func runTriaged(t *testing.T, failOn engine.FailThreshold, rules []triage.Rule, 
 	return res
 }
 
-// TestEngine_RunVerdictReadsTheRatedSeverity holds the verdict to what a rule
-// rates a finding at, not what its stage reported: an error rated at each
+// TestEngine_RunVerdictReadsTheEffectiveSeverity holds the verdict to what a rule
+// gives a finding, not what its stage reported: an error overridden to each
 // severity fails exactly the thresholds that severity reaches, and one a rule
-// accepts fails none, FailOnInfo's included.
-func TestEngine_RunVerdictReadsTheRatedSeverity(t *testing.T) {
+// suppresses fails none, FailOnInfo's included.
+func TestEngine_RunVerdictReadsTheEffectiveSeverity(t *testing.T) {
 	t.Parallel()
 	reaches := map[engine.FailThreshold][]ir.Severity{
 		"":                   {ir.SeverityError},
@@ -373,52 +373,52 @@ func TestEngine_RunVerdictReadsTheRatedSeverity(t *testing.T) {
 		engine.FailOnNone:    nil,
 	}
 	for _, failOn := range thresholds {
-		for _, rated := range ir.Severities() {
-			t.Run(fmt.Sprintf("fail-on=%q/rated %s", failOn, rated), func(t *testing.T) {
+		for _, overridden := range ir.Severities() {
+			t.Run(fmt.Sprintf("fail-on=%q/overridden to %s", failOn, overridden), func(t *testing.T) {
 				t.Parallel()
-				res := runTriaged(t, failOn, []triage.Rule{{Code: "x/finding", Severity: rated, Reason: "r"}},
+				res := runTriaged(t, failOn, []triage.Rule{{Code: "x/finding", Severity: overridden, Reason: "r"}},
 					placedAt(ir.SeverityError, "/a"))
 				require.Len(t, res.Findings, 1)
-				assert.Equal(t, rated, res.Findings[0].Severity)
-				assert.Equal(t, slices.Contains(reaches[failOn], rated), res.Failed)
+				assert.Equal(t, overridden, res.Findings[0].Severity)
+				assert.Equal(t, slices.Contains(reaches[failOn], overridden), res.Failed)
 			})
 		}
-		t.Run(fmt.Sprintf("fail-on=%q/accepted", failOn), func(t *testing.T) {
+		t.Run(fmt.Sprintf("fail-on=%q/suppressed", failOn), func(t *testing.T) {
 			t.Parallel()
 			res := runTriaged(t, failOn, []triage.Rule{{Code: "x/finding", Pointer: "/a", Suppress: true, Reason: "r"}},
 				placedAt(ir.SeverityError, "/a"), placedAt(ir.SeverityInfo, "/a"))
 			require.Len(t, res.Findings, 2)
 			assert.True(t, res.Findings[0].Suppressed && res.Findings[1].Suppressed)
-			assert.False(t, res.Failed, "an accepted finding fails no threshold")
+			assert.False(t, res.Failed, "a suppressed finding fails no threshold")
 		})
 	}
 }
 
-// TestEngine_RunVerdictReadsEveryRatedFinding puts the one finding that fails
-// the run first and last among findings a rule rates or accepts away, so the
+// TestEngine_RunVerdictReadsEveryTriagedFinding puts the one finding that fails
+// the run first and last among findings a rule overrides or suppresses, so the
 // verdict must read each and keep what an earlier one decided.
-func TestEngine_RunVerdictReadsEveryRatedFinding(t *testing.T) {
+func TestEngine_RunVerdictReadsEveryTriagedFinding(t *testing.T) {
 	t.Parallel()
 	rules := []triage.Rule{
-		{Code: "x/finding", Pointer: "/accepted", Suppress: true, Reason: "r"},
+		{Code: "x/finding", Pointer: "/suppressed", Suppress: true, Reason: "r"},
 		{Code: "x/finding", Pointer: "/lowered", Severity: ir.SeverityInfo, Reason: "r"},
 	}
 	failing := placedAt(ir.SeverityError, "/kept")
-	quiet := []ir.Diagnostic{placedAt(ir.SeverityError, "/accepted"), placedAt(ir.SeverityError, "/lowered")}
+	quiet := []ir.Diagnostic{placedAt(ir.SeverityError, "/suppressed"), placedAt(ir.SeverityError, "/lowered")}
 
 	assert.True(t, runTriaged(t, "", rules, append([]ir.Diagnostic{failing}, quiet...)...).Failed)
 	assert.True(t, runTriaged(t, "", rules, append(slices.Clone(quiet), failing)...).Failed)
 	assert.False(t, runTriaged(t, "", rules, quiet...).Failed)
 }
 
-// TestEngine_RunListsEachFindingAsRated holds Result.Findings to Diagnostics,
+// TestEngine_RunListsEachFindingAsTriaged holds Result.Findings to Diagnostics,
 // index for index, each with the rule it met, and UnusedRules to the rules no
 // finding met, in the order given.
-func TestEngine_RunListsEachFindingAsRated(t *testing.T) {
+func TestEngine_RunListsEachFindingAsTriaged(t *testing.T) {
 	t.Parallel()
 	rules := []triage.Rule{
 		{Code: "x/unmet", Severity: ir.SeverityInfo, Reason: "first"},
-		{Code: "x/finding", Pointer: "/a", Suppress: true, Reason: "accepted"},
+		{Code: "x/finding", Pointer: "/a", Suppress: true, Reason: "suppressed"},
 		{Code: "x/finding", Severity: ir.SeverityWarning, Reason: "lowered"},
 		{Code: "x/finding", Pointer: "/unmet", Suppress: true, Reason: "second"},
 	}
@@ -431,7 +431,7 @@ func TestEngine_RunListsEachFindingAsRated(t *testing.T) {
 	assert.Equal(t, ir.SeverityWarning, res.Findings[0].Severity)
 	assert.Equal(t, "lowered", res.Findings[0].Rule.Reason)
 	assert.True(t, res.Findings[1].Suppressed)
-	assert.Equal(t, ir.SeverityError, res.Findings[1].Severity, "an accepted finding keeps the severity reported")
+	assert.Equal(t, ir.SeverityError, res.Findings[1].Severity, "a suppressed finding keeps the severity reported")
 	assert.Equal(t, ir.SeverityError, res.Diagnostics[0].Severity, "Diagnostics keeps what the stage reported")
 	assert.Equal(t, []triage.Rule{rules[0], rules[3]}, res.UnusedRules)
 	assert.False(t, res.Failed)
@@ -457,14 +457,14 @@ func TestEngine_RunRefusesARuleBeforeReading(t *testing.T) {
 	assert.NotContains(t, err.Error(), "read spec")
 }
 
-// TestEngine_RunRefusesAnUnknownSeverityWhateverItIsRated pins that a rule
+// TestEngine_RunRefusesAnUnknownSeverityWhateverOverridesIt pins that a rule
 // cannot hide a stage's broken contract: a finding reported at a severity the
-// IR does not define is refused though a rule rates or accepts it.
-func TestEngine_RunRefusesAnUnknownSeverityWhateverItIsRated(t *testing.T) {
+// IR does not define is refused though a rule overrides or suppresses it.
+func TestEngine_RunRefusesAnUnknownSeverityWhateverOverridesIt(t *testing.T) {
 	t.Parallel()
 	for name, rule := range map[string]triage.Rule{
-		"rated":    {Code: "x/finding", Severity: ir.SeverityInfo, Reason: "r"},
-		"accepted": {Code: "x/finding", Pointer: "/a", Suppress: true, Reason: "r"},
+		"overridden": {Code: "x/finding", Severity: ir.SeverityInfo, Reason: "r"},
+		"suppressed": {Code: "x/finding", Pointer: "/a", Suppress: true, Reason: "r"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -498,10 +498,10 @@ func TestRun_RefusesAnUnknownSeverityBeforeItGenerates(t *testing.T) {
 	assert.Empty(t, recorded.keys)
 }
 
-// TestFails_RefusesARatingNoThresholdRanks holds the verdict to refusing a
-// finding rated at a severity it cannot rank, which no checked rule sets: ranked
+// TestFails_RefusesASeverityNoThresholdRanks holds the verdict to refusing a
+// finding of a severity it cannot rank, which no checked rule sets: ranked
 // below every threshold, it would pass every gate.
-func TestFails_RefusesARatingNoThresholdRanks(t *testing.T) {
+func TestFails_RefusesASeverityNoThresholdRanks(t *testing.T) {
 	t.Parallel()
 	diagnostic := placedAt(ir.SeverityError, "/a")
 	_, err := engine.Verdict("", &ir.Document{}, []triage.Finding{{Diagnostic: diagnostic, Severity: "fatal"}})

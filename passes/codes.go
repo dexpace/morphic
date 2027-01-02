@@ -9,8 +9,8 @@ const (
 	// CodeAmbiguousAlias reports a model property alias that resolves to more
 	// than one property on the wire.
 	CodeAmbiguousAlias = "pass/ambiguous-alias"
-	// CodeArgsOutsideGraphQL reports a model property carrying field arguments
-	// that is reachable from a non-GraphQL operation.
+	// CodeArgsOutsideGraphQL reports field arguments on a property of a model
+	// that no operation with a GraphQL binding reaches.
 	CodeArgsOutsideGraphQL = "pass/args-outside-graphql"
 	// CodeBudgetExceeded reports that value admission checks exhausted their
 	// per-run judgment budget, leaving subsequent values unchecked.
@@ -21,14 +21,16 @@ const (
 	// CodeDiscriminatorMissingVariant reports a discriminator route targeting a
 	// type that is not a variant or subtype of the discriminated type.
 	CodeDiscriminatorMissingVariant = "pass/discriminator-missing-variant"
-	// CodeDiscriminatorTagMismatch reports a discriminator variant whose tag
-	// property type refuses the mapped discriminator tag value.
-	CodeDiscriminatorTagMismatch = "pass/discriminator-tag-mismatch"
+	// CodeDiscriminatorTagNotAdmitted reports a union variant that admits no
+	// payload carrying the discriminator's tag: it declares no member of the
+	// tag's name, and a closure along its composition refuses one.
+	CodeDiscriminatorTagNotAdmitted = "pass/discriminator-tag-not-admitted"
 	// CodeDiscriminatorUnknownProperty reports a discriminator referencing a
 	// property ID not exposed by the discriminated model.
 	CodeDiscriminatorUnknownProperty = "pass/discriminator-unknown-property"
-	// CodeDiscriminatorUnmappedVariant reports a discriminated union variant or
-	// concrete subtype with no discriminator mapping route.
+	// CodeDiscriminatorUnmappedVariant reports a union's variant or a model's
+	// subtype that no mapping entry, decode-only route or default of the
+	// discriminator names.
 	CodeDiscriminatorUnmappedVariant = "pass/discriminator-unmapped-variant"
 	// CodeDuplicateEnumMemberID reports two members of the same enum sharing an
 	// ID.
@@ -64,7 +66,7 @@ const (
 	// characters, so targets must render it from character names.
 	CodeNameWithoutWords = "pass/name-without-words"
 	// CodeOnewayWithResponses reports a one-way operation that also declares
-	// responses or errors.
+	// responses, a default among them.
 	CodeOnewayWithResponses = "pass/oneway-with-responses"
 	// CodeParamBindingMismatch reports an operation parameter binding mismatch,
 	// duplicate binding, or reference to another operation's parameter.

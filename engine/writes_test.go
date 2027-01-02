@@ -243,7 +243,7 @@ func TestRun_WritesNoRootWhereALaterOneCannotBeMade(t *testing.T) {
 
 // TestRun_RecordsWhatEachGenerationWasBuiltFrom holds a written manifest to
 // the inputs the engine composes (manifest.Inputs), byte for byte: the
-// document's digest, the plan's version, the build and the options' digest.
+// document's digest, the plan's digest, the build and the options' digest.
 func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	t.Parallel()
 	const identity = "v1.2.3 go1.99.0"
@@ -274,17 +274,17 @@ func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	assert.Equal(t, string(want), string(got))
 }
 
-// TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold holds a
-// planning error rated below the threshold to the roots it leaves: applied,
+// TestRun_WritesTheOtherRootsWhereAnErrorIsOverriddenBelowTheThreshold holds a
+// planning error overridden below the threshold to the roots it leaves: applied,
 // the passing plan writes its root and the plan that drew the error leaves its
 // root as it was.
-func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *testing.T) {
+func TestRun_WritesTheOtherRootsWhereAnErrorIsOverriddenBelowTheThreshold(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	owned := ownerFileAt(t, filepath.Join(directory, "b"))
 	for name, options := range map[string]engine.RunOptions{
 		"the none threshold": {FailOn: engine.FailOnNone},
-		"a rule rating the code below the threshold": {Triage: []triage.Rule{{
+		"a rule overriding the code below the threshold": {Triage: []triage.Rule{{
 			Code: filesync.CodeArtifactWouldOverwrite, Severity: ir.SeverityWarning, Reason: "the owner's file stays",
 		}}},
 	} {

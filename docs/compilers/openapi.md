@@ -2761,7 +2761,7 @@ passed over is: `{allOf: [{const: b}, {type: string}, {anyOf: [{enum: [b]}, {enu
 {oneOf: [{const: a}, {const: c}]}]}` is the closed empty `Enum`, both branches of its `oneOf` named
 dead, in every spelling, as it is written without its `anyOf`. Beside a rest stating no value set
 but saying anything else, a `type` or a bound, it is one so too: JSON equality judges its members
-alike, so `2` is `2.0`, and the rest's keywords judge each through the value reader, its kinds and
+alike, so `2` is `2.0`, and the rest's keywords judge each through the value checker, its kinds and
 each of its conjuncts read as a branch beside a value set is
 ([`union-beside-structure`](#union-beside-structure)), a member one refuses dropped and reported, a
 pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns)) leaving it in.
@@ -3592,8 +3592,8 @@ and an `allOf` of `E` alone each combine with an enum beside them as `E` would, 
 add, and a title over an alias holding a description keeps both. Two aliases of one node are read
 only down to it, so they are judged as two `Scalar`s of one base are, and combine in an alias of it.
 A chain giving an encoding, bounds no one value states, bounds that a value an enum or a `const`
-lists fails or that nothing here judges, such as a `pattern` outside the subset the value admission
-reader reads ([patterns](../ir/values.md#patterns)) on one, any bound on an open enum, which bounds
+lists fails or that nothing here judges, such as a `pattern` outside the subset the value
+checker reads ([patterns](../ir/values.md#patterns)) on one, any bound on an open enum, which bounds
 the values it does not list too, or keeping a relative `$ref` under `Unmodeled` is judged as it is
 written. Whatever the arm, a type admitting null through its alias chain is narrower than no type
 whose reference refuses null, since a field holding it would admit null all the same: the two
@@ -3819,13 +3819,13 @@ field admits null only where every declaration folded into it does, and a null a
 judged against that: a `default: null` or a null example is refused where the merged field does not
 admit null, a declaration of the field's own type included. The top type admits null whatever its
 bit says, and one folded under another type says nothing of null. A declaration admitting null
-alone is within one the value admission reader (`ir.ValueChecker`) says admits null,
+alone is within one the value checker (`ir.ValueChecker`) says admits null,
 disjoint from one it says does not, and unrelated where it cannot tell; two value sets sharing no
 member but null intersect at null alone, the closed `Enum` of no member at the fold's key behind a
 nullable reference, which keeps each set a declaration the model holds alone gives verbatim under
 the key its pointer below that schema names, with an info `openapi/degraded-construct` each. A
 `default` or `examples` a declaration gives is refused only where something shows the field does not
-admit it, judged per keyword and all or nothing: the run's value admission reader judges it against
+admit it, judged per keyword and all or nothing: the run's value checker judges it against
 the field's type, a union by its variants, a model by its composition, a kind by its grammar, the
 `full-time` grammar where a `Scalar` is hoisted for `time`, and the constraints a node carries, each
 bound, `multipleOf`, a length counted in code points, an item or property count, `uniqueItems` and a
@@ -3909,7 +3909,7 @@ the one whose say the field took. A dropped declaration is reported against the 
 `openapi/conflicting-redeclaration` warning where their types are incompatible — disjoint kinds
 (`string` against `integer`, `uuid` against `date-time`, `time` against `time-local`), an enum none
 of whose members the other kind admits, two `const`s of different values, a `const` against a node
-ending in a kind that the value admission reader says refuses its value, two enums sharing no value,
+ending in a kind that the value checker says refuses its value, two enums sharing no value,
 a scalar against a structure or an alias of the top type admitting none of the scalar's kind, as one
 stating its instance type does or `{if: {minimum: 0}, then: false, else: {type: string}}` beside
 `integer`, two structures of different instance types each stating theirs, or two lists or maps
@@ -3925,7 +3925,7 @@ some instances of a kind beside that kind's bare primitive, `string`, `integer`,
 `boolean`, which holds every one, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
 and so are two types the merge cannot show to share a value or to share none, saying only that (a
-`const` against a kind with no judge or a node whose value the value admission reader cannot judge,
+`const` against a kind with no judge or a node whose value the value checker cannot judge,
 a structure or an alias of the top type whose source the read does not follow, or that admits some
 instances of a kind beside a type narrower than that kind, as `int32` or an `email` node, two nodes
 each saying of its values what the other lacks where no one node holds both, as two patterns, or two
@@ -4220,9 +4220,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_EnumPairsAreJudgedByKind`,
   `schema.TestAllOf_EnumPairsAreJudgedByKind`,
   `merge.TestTypeJudge_RelateArms`,
-  `merge.TestFoldValueAdmissionReader_AdmitsPerNode`,
+  `merge.TestFoldValueChecker_AdmitsPerNode`,
   `ir.TestCheckConstraints_JudgesEachKeyword`,
-  `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
+  `merge.TestFold_AdoptsAValueTheValueCheckerAnswersValid`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
@@ -4252,7 +4252,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestKindOf_TheFirstEncodingDecidesTheFormat`,
   `schema.TestAllOf_ATimeIsJudgedByItsGrammar`,
   `ir.TestCheckPrimitiveValue_ReadsAHugeExponentWithoutMaterializingIt`,
-  `merge.TestFoldValueAdmissionReader_JudgesNullByTheReference`,
+  `merge.TestFoldValueChecker_JudgesNullByTheReference`,
   `merge.TestFold_ExamplesAreJudgedAsOneKeyword`,
   `merge.TestFold_AnInadmissibleValueIsKeptNotAdopted`,
   `schema.TestAllOf_ANullOnARefOverTheTopTypeIsKept`,
@@ -5102,7 +5102,7 @@ survive for a validating emitter to reach.
 Beside a value set the position or an inline entry of its `allOf` writes, an `enum` or a `const`,
 where the rest of the conjunction admits no null, a union some branch of which is no value set
 ([`allof-refinement`](#allof-refinement)), whether the rest would keep it or conjoin its branches
-with the rest's kind (above), is judged member by member: the value reader judges each member
+with the rest's kind (above), is judged member by member: the value checker judges each member
 against a `Union` of the branches, as the IR judges a value against a type, exclusive for a `oneOf`,
 each branch saying yes, no or unknown of it: a `oneOf` admits a member
 exactly one branch admits and every other refuses, and refuses one two branches admit or every one
@@ -5559,7 +5559,7 @@ model carries it the node holds no `Discriminator`, and the whole object is kept
 with a report saying why ([`shape-applicator`](#shape-applicator)): a union so written is untagged,
 and [`discriminator-inference`](#discriminator-inference) reads nothing for it. Each `mapping` entry
 lowers to its key and the type its value routes to, and 3.2's `defaultMapping` to
-`Discriminator.Default`. `Inferred` is not set: the document declares the discriminator. OpenAPI
+`Discriminator.Default`. `IsInferred` is not set: the document declares the discriminator. OpenAPI
 reads a tag per value, as the name of a component schema unless a `mapping` entry keys that value,
 its implicit mapping: 3.0.4, 3.1.1 and 3.2.0 say so ("_unless_ a `mapping` is present for that
 value"), and 3.0.3 and 3.1.0, which those patch releases clarify, fail a value only where it matches
@@ -6162,7 +6162,7 @@ validation logic; beside one writing patterns alone it closes the model after co
 - Cases: `maps`, `constraints`, `allof-position-constraints`, `allof-nested-inline`
 - Codes: `openapi/unsatisfiable-schema`
 - Tests: `schema.TestObject_CatchAllBesideAnotherFactStaysModel`,
-  `schema.TestObject_MapAndNothingElseLowersToMapT`,
+  `schema.TestObject_MapAndNothingElseLowersToMap`,
   `schema.TestObject_AClosureSayingNothingLeavesAMap`,
   `schema.TestModel_UnevaluatedPropertiesClosedAfterComposition`,
   `schema.TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing`,

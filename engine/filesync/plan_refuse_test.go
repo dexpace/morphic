@@ -119,7 +119,7 @@ func TestReconcile_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 		{name: "no target", root: testRoot, held: emitters.TargetOutput{}, inputs: inputs, contains: `plan "" under "/sdk": target key: segment "" is empty`},
 		{name: "no document digest", root: testRoot, held: held,
 			inputs: manifest.Inputs{PlanDigest: "p", MorphicBuild: "e", ConfigDigest: "c"}, contains: "inputs.documentDigest is empty"},
-		{name: "no plan version", root: testRoot, held: held,
+		{name: "no plan digest", root: testRoot, held: held,
 			inputs: manifest.Inputs{DocumentDigest: "d", MorphicBuild: "e", ConfigDigest: "c"}, contains: "inputs.planDigest is empty"},
 		{name: "no emitter", root: testRoot, held: held,
 			inputs: manifest.Inputs{DocumentDigest: "d", PlanDigest: "p", ConfigDigest: "c"}, contains: "inputs.morphicBuild is empty"},
@@ -165,7 +165,7 @@ func TestReconcile_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 }
 
 // faultRoot returns a root that makes planning call every method of its volume:
-// both manifests and the write journal's temporary file, a file held, one
+// the manifest, the write journal and its temporary file, a file held, one
 // dropped and two at colliding paths of a generated path, one of which a
 // tracked path resolves to, and one named as a temporary file but for case.
 func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
@@ -641,7 +641,7 @@ func TestApply_RewritesAnEditOnlyWhereARemedySaysItCan(t *testing.T) {
 	}{
 		"the manifest moved away":                        {reserved: manifest.FileName, lost: []string{"Setup.kt", "added-edited.go", "edited.go"}},
 		"the manifest put back":                          {reserved: manifest.FileName, putBack: true},
-		"the manifest moved away beside a pending one":   {reserved: manifest.FileName, cut: true},
+		"the manifest moved away beside a write journal": {reserved: manifest.FileName, cut: true},
 		"the write journal moved away beside a manifest": {reserved: manifest.PendingName, cut: true, lost: []string{"added-edited.go"}},
 	} {
 		t.Run(name, func(t *testing.T) {

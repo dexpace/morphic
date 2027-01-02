@@ -59,7 +59,7 @@ func atRoot(walk FieldDeclarationContext) declarationSites {
 }
 
 // testRegistryReader builds a registryReader over lookup and walk with fresh
-// alias-chain memos and a fold value admission reader.
+// alias-chain memos and a fold value checker.
 func testRegistryReader(lookup ir.TypeLookup, walk FieldDeclarationContext) registryReader {
 	index := ir.NewAliasChainIndex(lookup)
 	return newRegistryReader(lookup, NewAliasChainMemos(lookup, index, walk), NewFoldValueChecker(lookup, index, nil))

@@ -93,7 +93,7 @@ func schemeOf(t *testing.T, doc *ir.Document, operationName string) ir.AuthID {
 // requirement whose key is no component name but a URI: it is bound as a
 // reference, read against the document that writes it, and the scheme it lands
 // on is lowered where it is, in the ID space of the document that holds it, and
-// placed there. Its kind says what it is: the IR fills Scheme only for an HTTP
+// placed there. Its kind says what it is: the IR fills HTTPScheme only for an HTTP
 // scheme no kind names.
 func TestCompile_ASecurityRequirementKeyThatIsAURIIsBoundToItsScheme(t *testing.T) {
 	t.Parallel()

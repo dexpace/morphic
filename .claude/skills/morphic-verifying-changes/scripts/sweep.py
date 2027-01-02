@@ -16,9 +16,9 @@ diagnostics format other than text: the text findings hold a code's first three 
 so two builds differing past them would compare equal, and the JSON report holds every finding
 and refuses a limit beside it. A side whose compile --help lists that flag by an older name,
 --diagnostics-per-code-limit or --diag-limit, gets that, and one listing none gets none, as it is
-older than all three and writes every finding; stderr says which side runs so. A compile running past SECONDS (default 60) is killed
-and recorded as 137, and one ended by a
-signal, such as the kill that ends a compile out of memory, as minus the signal's number. JOBS
+older than all three and writes every finding; stderr says which side runs so. A compile running
+past SECONDS (default 60) is killed and recorded as 137, and one ended by a signal, such as the kill
+that ends a compile out of memory, as minus the signal's number. JOBS
 compiles run at once (default half the CPUs), each holding its output in memory until it is
 compared. OUTDIR defaults to a new temporary directory, and a run replaces its runs/ directory: a
 spec that differs keeps both sides' outputs under OUTDIR/runs/<n>/ for diffing, and when they cannot

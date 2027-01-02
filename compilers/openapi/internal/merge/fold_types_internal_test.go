@@ -216,14 +216,14 @@ func TestFold_TheJudgmentsAnswerIsWhatIsReported(t *testing.T) {
 	}
 }
 
-// TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes holds the fold's
-// adoption of a default to the value admission reader's answer for the
+// TestFold_AdoptsAValueTheValueCheckerAnswersValid holds the fold's
+// adoption of a default to the value checker's answer for the
 // field's type, on the types where a reading of merge's own once parted from
 // it, in both orders: beside a declaration of the top type, which the field
 // takes the type's node over, and beside one of the same type, except where
 // that type refuses its own declaration's value, which the fold leaves to
 // that declaration.
-func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
+func TestFold_AdoptsAValueTheValueCheckerAnswersValid(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
 	reg["type/enum-capped"] = &ir.Enum{ID: "type/enum-capped", ValueType: ir.PrimitiveInteger, Closed: true,

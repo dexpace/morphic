@@ -715,7 +715,7 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		_, plainDiags := plainLowerer.Types.Finish(t.Context())
 		openapitest.RequireNoErrorDiags(t, plainDiags)
 		assert.Nil(t, modelDiscriminatorsOf(plainLowerer.Ctx).admission,
-			"unconstrained tag hierarchy must not allocate a value admission reader")
+			"unconstrained tag hierarchy must not allocate a value checker")
 	})
 
 	t.Run("declaration cap boundary and reversed allOf order-invariance", func(t *testing.T) {

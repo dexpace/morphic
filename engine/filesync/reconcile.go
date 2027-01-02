@@ -87,7 +87,7 @@ type reconciler struct {
 	collidingDirectories []collidingDirectory
 }
 
-// tracked reports whether either manifest records requestedPath.
+// tracked reports whether the manifest or the journal records requestedPath.
 func (r *reconciler) tracked(requestedPath string) bool {
 	_, isTracked := r.recorded[requestedPath]
 	return isTracked

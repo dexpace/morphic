@@ -287,7 +287,7 @@ func finding(sev ir.Severity, code, pointer string) triage.Finding {
 }
 
 // TestWriteText_WithholdsPastTheCountOfACode pins MaxPerCode: the first findings
-// of each code and rating, in reported order, one per line, the rest counted
+// of each code and severity, in reported order, one per line, the rest counted
 // by a line of their own once every finding is written, and a tally of all of
 // them. A code at two ratings is two groups, each held to the count alone.
 func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
@@ -312,7 +312,7 @@ func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
 		"  5 of 7 findings shown: 1 error, 2 warning, 4 info, 0 suppressed\n", w.String())
 }
 
-// TestWriteText_WithholdsBelowTheMinSeverity pins MinSeverity: a finding rated
+// TestWriteText_WithholdsBelowTheMinSeverity pins MinSeverity: a finding
 // below it is counted, each code on a line of its own, and one at it or above
 // is shown, however it was reported.
 func TestWriteText_WithholdsBelowTheMinSeverity(t *testing.T) {
@@ -343,21 +343,21 @@ func TestWriteText_WithholdsBelowTheMinSeverity(t *testing.T) {
 		"  1 of 5 findings shown: 1 error, 1 warning, 3 info, 0 suppressed\n", w.String())
 }
 
-// TestWriteText_CountsWhatARuleSuppressed pins an accepted finding as counted
+// TestWriteText_CountsWhatARuleSuppressed pins a suppressed finding as counted
 // and never shown, at any options, and the tally it brings with it.
 func TestWriteText_CountsWhatARuleSuppressed(t *testing.T) {
 	t.Parallel()
-	accepted := finding(ir.SeverityError, "a", "/1")
-	accepted.Suppressed = true
-	runReport := report.Summary{Findings: []triage.Finding{accepted, finding(ir.SeverityInfo, "b", "/2")}}
+	suppressed := finding(ir.SeverityError, "a", "/1")
+	suppressed.Suppressed = true
+	runReport := report.Summary{Findings: []triage.Finding{suppressed, finding(ir.SeverityInfo, "b", "/2")}}
 	var w strings.Builder
 	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{}))
 	assert.Equal(t, "info b /2: m\n"+
 		"  1 of 2 findings shown: 0 error, 0 warning, 1 info, 1 suppressed\n", w.String())
 }
 
-// TestWriteText_ShowsWhatItCannotRank pins a finding rated at a severity no
-// threshold ranks as shown at every Least, never hidden below one.
+// TestWriteText_ShowsWhatItCannotRank pins a finding of a severity no
+// threshold ranks as shown at every MinSeverity, never hidden below one.
 func TestWriteText_ShowsWhatItCannotRank(t *testing.T) {
 	t.Parallel()
 	runReport := report.Summary{Findings: []triage.Finding{finding("fatal", "a", "/1")}}
@@ -383,7 +383,7 @@ func TestWriteText_NamesEachUnusedRule(t *testing.T) {
 }
 
 // TestWriteText_CountsUnusedRulesPastTheCountOfACode holds the unused rules to
-// PerCode as findings are: the first of each code named, in the order given,
+// MaxPerCode as findings are: the first of each code named, in the order given,
 // and the rest of that code counted on a line after them.
 func TestWriteText_CountsUnusedRulesPastTheCountOfACode(t *testing.T) {
 	t.Parallel()
@@ -402,8 +402,8 @@ func TestWriteText_CountsUnusedRulesPastTheCountOfACode(t *testing.T) {
 		"  1 more of the triage rules for b matched no finding\n", w.String())
 }
 
-// TestWriteText_RefusesOptionsItCannotRead pins a Least naming no severity and
-// a negative count as refused before anything is written.
+// TestWriteText_RefusesOptionsItCannotRead pins a MinSeverity naming no
+// severity and a negative count as refused before anything is written.
 func TestWriteText_RefusesOptionsItCannotRead(t *testing.T) {
 	t.Parallel()
 	runReport := report.Summary{Findings: []triage.Finding{finding(ir.SeverityInfo, "a", "/1")}}
@@ -443,7 +443,7 @@ func TestWriteText_EscapesWhatASpecWrites(t *testing.T) {
 	}
 	runReport := report.Summary{
 		Sources:  []ir.SourceInfo{{Path: "dir\t/s.yaml"}, {Path: "o\nverlay.yaml", Format: "overlay@1.0.0"}},
-		Findings: append(rated(shown), forged, finding(ir.SeverityInfo, "a\x00", "/1"), finding(ir.SeverityInfo, "a\x00", "/2")),
+		Findings: append(untriaged(shown), forged, finding(ir.SeverityInfo, "a\x00", "/1"), finding(ir.SeverityInfo, "a\x00", "/2")),
 		UnusedRules: []triage.Rule{
 			{Code: "u\x1b", Pointer: "/\n", Suppress: true, Reason: "r"},
 			{Code: "v", Node: "s/\x1b", Severity: ir.SeverityInfo, Reason: "r"},

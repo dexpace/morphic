@@ -253,7 +253,8 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
   cache/     what a run compiled, kept on disk between processes, and what names a build.
              Imports docloader and internal/atomicfile.
   docloader/ what a run's references name, from disk, the network or memory. Imports compilers.
-  triage/    the rules a caller writes about a run's findings, and the findings as rated.
+  triage/    the rules a caller writes about a run's findings, and the findings once the
+             rules are applied.
              Imports ir and jsonerror.
   report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
              triage.
@@ -265,7 +266,7 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
   filesync/  a generation's writes and prunes under its output root, planned as a Changeset
-             before the run's outcome decision and applied after, so an interrupted write recovers.
+             before the run's verdict and applied after, so an interrupted write recovers.
              Imports ir, panicguard, pathfold, pathfmt, emitters, emitters/manifest and
              engine/internal/atomicfile.
 cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, irwrite,
@@ -475,7 +476,7 @@ assertion shapes:
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each order, the two
+  report carrying a pair (`ir.RelatedPrevailing`, `ir.RelatedAffectedNode`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
   member settled from one, a model's own member overriding a tied declaration among them, as one
   composing a tied member's model does (the tie's cascade through composition, `settledFrom` in

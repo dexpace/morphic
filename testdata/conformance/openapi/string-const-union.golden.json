@@ -1075,7 +1075,7 @@
     {
       "format": "openapi@3.1",
       "path": "string-const-union.yaml",
-      "hash": "f4b4509c28fc68c1215d8190d31234138b45e4183f42b7cb9b99b4be1f716047"
+      "hash": "e59285c01c8362cda0906e7366b6580fe27a7812abf6f99e049452aa8fd3b624"
     }
   ]
 }

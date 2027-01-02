@@ -115,8 +115,8 @@ func SealedEntry(key cache.Key, head, body string) []byte {
 	return sealed(key, []byte(head), []byte(body))
 }
 
-// Verdict exposes the verdict at failOn over findings rated by hand, for a test
-// that rates one at a severity no rule could set.
+// Verdict exposes the verdict at failOn over findings built by hand, for a test
+// that gives one a severity no rule could set.
 func Verdict(failOn FailThreshold, doc *ir.Document, findings []triage.Finding) (bool, error) {
 	threshold, err := failOn.resolve()
 	if err != nil {

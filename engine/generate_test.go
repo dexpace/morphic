@@ -403,11 +403,11 @@ func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
 		project.CodeConfigOutdated, plan.CodePolicyOutdated, generation.CodeTargetExperimental,
 		"emitters/a/no-artifacts", "emitters/b/no-artifacts", "emitters/c/no-artifacts",
 		filesync.CodeManifestAbsent, filesync.CodeManifestAbsent, filesync.CodeManifestAbsent,
-	}, codes, "the document's, the project's, the configure findings', each generation's, then each write plan's")
+	}, codes, "the document's, the project's, the configure findings', each generation's, then each changeset's")
 	assert.Empty(t, cmp.Diff(compiled.Diagnostics, result.Diagnostics[:len(compiled.Diagnostics)], cmpopts.EquateEmpty()), "(-want +got)")
 	assert.Empty(t, cmp.Diff(compiled.Diagnostics, result.Document.Diagnostics),
 		"the document keeps the findings its stages reported, and gains none the run adds (-want +got)")
-	require.Len(t, result.Findings, len(result.Diagnostics), "every finding is rated")
+	require.Len(t, result.Findings, len(result.Diagnostics), "every finding is listed")
 }
 
 // errorDocument returns a compiled document holding one error, which fails a
@@ -450,12 +450,13 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 // TestRun_GatesAtTheRunsOwnThresholdAndRules holds the gate to the verdict the
 // run is judged at: a compile's error fails it at the default threshold, as
 // TestRun_GeneratesNothingWhereTheCompileFailsTheRun shows, and generates under
-// the none threshold or a rule rating its code below the threshold.
+// the none threshold or a rule overriding its severity to one below the
+// threshold.
 func TestRun_GatesAtTheRunsOwnThresholdAndRules(t *testing.T) {
 	t.Parallel()
 	for name, options := range map[string]engine.RunOptions{
 		"the none threshold": {FailOn: engine.FailOnNone},
-		"a rule rating the error below the threshold": {Triage: []triage.Rule{
+		"a rule overriding the error below the threshold": {Triage: []triage.Rule{
 			{Code: "test/broken", Severity: ir.SeverityWarning, Reason: "the compile's error is known"},
 		}},
 	} {
@@ -521,7 +522,7 @@ func TestRun_GatesOnTheDocumentsFindingsAlone(t *testing.T) {
 	assert.True(t, slices.ContainsFunc(result.Diagnostics, func(finding ir.Diagnostic) bool {
 		return finding.Code == generation.CodeTargetExperimental
 	}), "the lifecycle warning is reported")
-	assert.Empty(t, result.UnusedRules, "the rule rating the generation's code matched")
+	assert.Empty(t, result.UnusedRules, "the rule overriding the generation's code matched")
 }
 
 func TestRun_NamingNoTargetIsTheCompileItWas(t *testing.T) {

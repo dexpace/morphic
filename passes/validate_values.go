@@ -44,7 +44,7 @@ type valueSite struct {
 // not admit (pass/invalid-default-value, pass/invalid-example-value,
 // docs/ir/values.md): two codes, since a default goes to the code an emitter
 // writes and an example to the docs. Past enum members, a literal and null,
-// the run's value admission reader judges the value against the type and the
+// the run's value checker judges the value against the type and the
 // bounds the position declares (valueSite.checkAgainstType). What it leaves
 // alone, such as a content's examples (#1949), is listed in docs/ir/values.md.
 // wireShapes caches per-type wire-shape analysis for the run.
@@ -104,7 +104,7 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 }
 
 // maxValueJudgments bounds the judgments, each a type against one node of a
-// value (ir.ValueChecker.Check), the run's value admission reader takes over
+// value (ir.ValueChecker.Check), the run's value checker takes over
 // every value a Validate run judges: a union of many models judged for many
 // values costs their product.
 const maxValueJudgments = 1 << 22
@@ -218,7 +218,7 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 // "" when valid or skipped. Past the membership, null and encoding checks, in
 // that order (GitHub #2178), and a scalar that may be a list or object
 // serialized in the site's style (matchesSerializedStyle), the run's value
-// admission reader checks the value against the type and position bounds.
+// checker checks the value against the type and position bounds.
 func (s *valueSite) validateValue(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueReference || value.Kind == ir.ValueConstructor {
 		return ""
@@ -273,9 +273,9 @@ func (s *valueSite) matchesSerializedStyle(value *ir.Value) bool {
 	return s.writtenShapes&shapeSetList != 0 && len(serialized.lists) != 0 && s.matchesSingleItemList(value, serialized.lists)
 }
 
-// matchesSingleItemList reports whether a number or boolean value is accepted
-// as a one-item list (either directly or as its string representation) at the
-// site and at least one of lists.
+// matchesSingleItemList reports whether a number or boolean value, as itself or
+// as its text, is rejected as a one-item list neither at the site nor at one or
+// more of lists: an unknown or over-budget answer rejects nothing.
 func (s *valueSite) matchesSingleItemList(value *ir.Value, lists []ir.TypeID) bool {
 	written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
 	if value.Kind == ir.ValueBool {
@@ -335,7 +335,7 @@ func (s *valueSite) validateNull(value *ir.Value, sh shape, nullOK bool) string 
 // object).
 func isContainerShape(sh shape) bool { return sh == shapeList || sh == shapeObject }
 
-// checkAgainstType returns why the run's value admission reader rejects value
+// checkAgainstType returns why the run's value checker rejects value
 // at the site against its type and own bounds, or "" where admitted, unknown,
 // or past budget (maxValueJudgments). bounds are used to word the diagnostic.
 func (s *valueSite) checkAgainstType(value *ir.Value, sh shape, bounds boundSets) string {
@@ -352,7 +352,7 @@ func (s *valueSite) checkAgainstType(value *ir.Value, sh shape, bounds boundSets
 	return refusal(s.admission, &judged, sh, s.ref.Target, bounds)
 }
 
-// rejectsValue reports whether the run's value admission reader rejects value
+// rejectsValue reports whether the run's value checker rejects value
 // at the site against its type and own bounds. Admitted, unknown, and
 // over-budget results return false.
 func (s *valueSite) rejectsValue(value ir.Value) bool {
@@ -362,7 +362,7 @@ func (s *valueSite) rejectsValue(value ir.Value) bool {
 }
 
 // budgetExceededDiagnostic builds the warning emitted when the run's value
-// admission reader exhausts maxValueJudgments.
+// checker exhausts maxValueJudgments.
 func budgetExceededDiagnostic(node string, from ir.Provenance) ir.Diagnostic {
 	return diagAt(CodeBudgetExceeded, fmt.Sprintf(
 		"value admission checks took more than %d judgments of a type against a value; "+
@@ -370,9 +370,11 @@ func budgetExceededDiagnostic(node string, from ir.Provenance) ir.Diagnostic {
 			"complex union variants so every value is judged", maxValueJudgments), node, from)
 }
 
-// checkSpecialCase handles value-kind combinations where pass validation
-// diverges from ir.ValueChecker: strings at bytes positions are accepted
-// without decoding, and unparseable decimal literals are left to irverify.
+// checkSpecialCase returns why value is refused at a position of shape sh typed
+// target, "" where it is not, and whether that answer is final, for the kinds of
+// value this package reads otherwise than ir.ValueChecker. At bytes, a string
+// is admitted without being decoded and a number or a boolean refused. A number
+// no [ir.Decimal] holds is left to irverify.
 func checkSpecialCase(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 	switch {
 	case sh == shapeBytes && value.Kind != ir.ValueBytes:

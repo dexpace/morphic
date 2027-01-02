@@ -102,7 +102,7 @@ func TestVerify_RequiresHoldsNoOwnPropertyAndNoRepeat(t *testing.T) {
 			assert.Empty(t, cmp.Diff(tc.wantOwn, requiresViolations(got, "ir/requires-own-property")))
 			assert.Empty(t, cmp.Diff(tc.wantDup, requiresViolations(got, "ir/requires-duplicate")))
 			if tc.wantOwn == nil && tc.wantDup == nil {
-				assert.Empty(t, got, "a legal Requires draws no violation from any check")
+				assert.Empty(t, got, "a legal RequiredProperties draws no violation from any check")
 			}
 		})
 	}

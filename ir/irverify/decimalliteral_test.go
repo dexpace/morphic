@@ -17,11 +17,11 @@ func numericValue(literal string) ir.Value {
 	return ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(literal)}
 }
 
-// bigValCarriers builds one document per field in the IR that carries a
+// decimalLiteralCarriers builds one document per field in the IR that carries a
 // ir.DecimalLiteral, each holding literal at that field and nothing else out of place.
 // The issue's own warning is that a check can be written and still not reach a
 // carrier, so each is planted and asserted separately rather than all at once.
-func bigValCarriers(literal string) map[string]*ir.Document {
+func decimalLiteralCarriers(literal string) map[string]*ir.Document {
 	prov := ir.Provenance{Source: ir.NoSource}
 	scalar := func(constraints *ir.Constraints) *ir.Document {
 		return &ir.Document{IRVersion: ir.IRVersion, Types: ir.TypeRegistry{"type/x/S": &ir.Scalar{
@@ -69,7 +69,7 @@ func bigValCarriers(literal string) map[string]*ir.Document {
 // each document yields exactly the one violation, at that carrier's path.
 func assertDecimalLiteralCode(t *testing.T, literal, code string) {
 	t.Helper()
-	for path, doc := range bigValCarriers(literal) {
+	for path, doc := range decimalLiteralCarriers(literal) {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 			got := verifyDeclared(doc)
@@ -81,11 +81,11 @@ func assertDecimalLiteralCode(t *testing.T, literal, code string) {
 	}
 }
 
-// TestVerify_NonNumericBigValIsAViolation drives the half ir.NewDecimalLiteral rejects
+// TestVerify_NonNumericDecimalLiteralIsAViolation drives the half ir.NewDecimalLiteral rejects
 // outright. ir.DecimalLiteral is a defined string type with no UnmarshalJSONFrom, so
 // every one of these reaches a document either by conversion or by a JSON
 // decode that meets no constructor.
-func TestVerify_NonNumericBigValIsAViolation(t *testing.T) {
+func TestVerify_NonNumericDecimalLiteralIsAViolation(t *testing.T) {
 	t.Parallel()
 	for _, literal := range []string{"abc", "1.2.3", "0x1f", "NaN", "1e", "1 ; DROP TABLE"} {
 		t.Run(literal, func(t *testing.T) {
@@ -95,20 +95,20 @@ func TestVerify_NonNumericBigValIsAViolation(t *testing.T) {
 	}
 }
 
-// TestVerify_OutOfRangeBigValIsAViolation drives the third refusal: a literal
+// TestVerify_OutOfRangeDecimalLiteralIsAViolation drives the third refusal: a literal
 // that is a well-formed decimal whose leading digit carries a power of ten past
 // what a DecimalLiteral holds. It is reported under a code of its own, since calling it
 // "not a decimal literal" would be false of text that is one.
-func TestVerify_OutOfRangeBigValIsAViolation(t *testing.T) {
+func TestVerify_OutOfRangeDecimalLiteralIsAViolation(t *testing.T) {
 	t.Parallel()
 	assertDecimalLiteralCode(t, "1e1000000000000000000", "ir/decimal-literal-out-of-range")
 }
 
-// TestVerify_NonCanonicalBigValIsAViolation drives the half ir.NewDecimalLiteral
+// TestVerify_NonCanonicalDecimalLiteralIsAViolation drives the half ir.NewDecimalLiteral
 // accepts and rewrites. Each of these is a number, and none of them is one JSON
 // admits, so a consumer splicing the text into JSON or into generated source
 // emits something that will not parse.
-func TestVerify_NonCanonicalBigValIsAViolation(t *testing.T) {
+func TestVerify_NonCanonicalDecimalLiteralIsAViolation(t *testing.T) {
 	t.Parallel()
 	for _, literal := range []string{"+5", "007", ".5", "5.", "00.5"} {
 		t.Run(literal, func(t *testing.T) {
@@ -118,12 +118,12 @@ func TestVerify_NonCanonicalBigValIsAViolation(t *testing.T) {
 	}
 }
 
-// TestVerify_CanonicalBigValIsClean is the report-nothing half: a check that
+// TestVerify_CanonicalDecimalLiteralIsClean is the report-nothing half: a check that
 // cannot stay quiet reports every document that carries a number. The values
 // span what DecimalLiteral exists to carry — a magnitude and a precision no float64
 // holds, an exponent, and a signed zero — so the rule cannot be passing them by
 // narrowing what a number is.
-func TestVerify_CanonicalBigValIsClean(t *testing.T) {
+func TestVerify_CanonicalDecimalLiteralIsClean(t *testing.T) {
 	t.Parallel()
 	for _, literal := range []string{
 		"1", "-0", "0.5", "1e10", "1E-30", "9007199254740993",
@@ -133,7 +133,7 @@ func TestVerify_CanonicalBigValIsClean(t *testing.T) {
 	} {
 		t.Run(literal, func(t *testing.T) {
 			t.Parallel()
-			for path, doc := range bigValCarriers(literal) {
+			for path, doc := range decimalLiteralCarriers(literal) {
 				assert.Empty(t, verifyDeclared(doc), "%s", path)
 			}
 		})

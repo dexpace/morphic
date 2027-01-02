@@ -150,7 +150,7 @@ func decodeReservedFiles(root string, target emitters.TargetKey, reserved reserv
 	return prior, pending, nil
 }
 
-// moveAwayRemedy is how a run goes on without a manifest or a pending one.
+// moveAwayRemedy is how a run goes on without a manifest or a write journal.
 const moveAwayRemedy = "copy out each file edited under this root and then move this away: " +
 	"the next run can rewrite or remove such a file, as nothing tells it from the target's own"
 

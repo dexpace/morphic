@@ -47,7 +47,7 @@ func foldReportsOf(t *testing.T, src string) []foldReport {
 		if diagnostic.Code != "openapi/degraded-construct" && diagnostic.Code != "openapi/conflicting-redeclaration" {
 			continue
 		}
-		if !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrecedent }) {
+		if !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrevailing }) {
 			continue
 		}
 		report := foldReport{Severity: diagnostic.Severity, Code: diagnostic.Code, At: string(diagnostic.Provenance.Pointer),
@@ -96,7 +96,7 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		step     ir.DecimalLiteral
 	}{
 		{name: "a step intersected after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
-			kept: "precedent /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
+			kept: "prevailing /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
 			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", tooLong), stepSchema("D2", "2")}},
 		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.DecimalLiteral(long),
 			schemas: []string{stepSchema("D1", long), stepSchema("D2", long+".0")}},
@@ -408,7 +408,7 @@ func TestFoldReports_AReportSitsWhereThePassedOverValueIsDeclared(t *testing.T) 
 				assert.Contains(t, report.Message, " and "+report.At+" give", "the report names where it sits as the place passed over")
 				assert.True(t, writesDescription(report.At), "%s writes no description", report.At)
 				for _, related := range report.Related {
-					if chosen, isChosen := strings.CutPrefix(related, "precedent "); isChosen {
+					if chosen, isChosen := strings.CutPrefix(related, "prevailing "); isChosen {
 						assert.True(t, writesDescription(chosen), "the chosen place %s writes no description", chosen)
 					}
 				}
@@ -563,7 +563,7 @@ func TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten(t *testi
 			}
 			assert.False(t, namesPlace(report.Message, "/components/schemas/W"), "the report names W, which writes none: %s", report.Message)
 			for _, related := range report.Related {
-				if related.Role == ir.RelatedPrecedent {
+				if related.Role == ir.RelatedPrevailing {
 					assert.True(t, writes(string(related.Provenance.Pointer), tc.writes...), "the chosen place writes none of %v", tc.writes)
 				}
 			}

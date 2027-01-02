@@ -266,38 +266,38 @@ throughout these documents.
     first, `A` beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside
     `models/x.go`; two that spell one directory two ways, `Models/a.go` beside `models/b.go` and
     beside `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a
-    directory; one that is, in upper case, the manifest's own, its pending twin's or that one's
-    temporary file's, or lies under any of them; one holding `.morphic.tmp` in a segment, at the
-    root and below it, as a file and as a directory, in any letter case; at a directory, as the
-    rules hold for every segment, a segment of 86 three-byte characters, 258 bytes, where one of 85
-    is admitted, one holding an unassigned code point or a noncharacter, where a private-use one is
-    admitted, and one of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class
-    zero, are; each Windows device name the rule lists, `conin$` and `com¹` among them, before a
-    first dot in two letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot
-    (`nul .txt`); each character Windows refuses, U+001F among them; a trailing dot or space, where
-    a space inside a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted,
-    as a directory's is; each path `manifest.ValidatePath` refuses by its spelling, an empty one,
-    `.`, an absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`,
-    `a/`, `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.ValidateSegment`
-    refuses, so its breach names either rule; and a file and a directory not UTF-8 beside one
-    spelled with U+FFFD, which the fold joins them with, as not UTF-8, so the tree folds only what
-    `pathfold.ValidateSegment` admitted. `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row
-    above said to be admitted. `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold
-    `manifest.ValidatePath` itself, `nul` and `C:/a` admitted on every host, and
-    `TestValidatePath_AgreesWithIsLocalOnThisHost` holds it to `filepath.IsLocal` on the host the
-    gate runs on, over their rows that are clean, are not `.` and hold neither `\` nor a reserved
-    name. `TestHasMarker_ReadsThePlacementsLine` holds `HeaderPlacement.HasMarker` to its line:
-    `first_line` with the marker on line 2, and `second_line` with it on line 1, on line 3 or on a
-    file of one line, are not marked; a marker ending at byte 1024 is found and one running past it
-    is not; a header near the file's start behind a byte-order mark or ending in `\r\n` is marked;
-    and `none`, the empty placement and `top` are never marked.
-    `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the marker within the first
-    1020 bytes, `MaxHeaderBytes` less the 4 bytes a byte-order mark and a `\r` a checkout may add
-    take, where `Header` places it, a marker ending at byte 1021 on either line among them, and a
-    placement outside `first_line`, `second_line` and `none`, the empty one and `top` among them;
-    `TestGenerate_AdmitsAMarkedHeader` admits `first_line` on a Go file and on a file of one line
-    with no newline, `second_line` after a shebang and after an XML declaration, a marker ending at
-    byte 1020 on either line, and `none` on a JSON file; and
+    directory; one that is, in upper case, the manifest's own, the write journal's or the
+    temporary file's both are written through, or lies under any of them; one holding `.morphic.tmp`
+    in a segment, at the root and below it, as a file and as a directory, in any letter case; at a
+    directory, as the rules hold for every segment, a segment of 86 three-byte characters, 258
+    bytes, where one of 85 is admitted, one holding an unassigned code point or a noncharacter,
+    where a private-use one is admitted, and one of 31 marks in a row, where 30 is admitted, and 85
+    conjoining vowels, of class zero, are; each Windows device name the rule lists, `conin$` and
+    `com¹` among them, before a first dot in two letter cases, before the first of two (`aux.v1.go`)
+    and before spaces and a dot (`nul .txt`); each character Windows refuses, U+001F among them; a
+    trailing dot or space, where a space inside a segment is admitted; a file's name of 256 bytes,
+    where one of 255 is admitted, as a directory's is; each path `manifest.ValidatePath` refuses by
+    its spelling, an empty one, `.`, an absolute one, one holding `\`, and one holding an empty, `.`
+    or `..` segment (`a//b`, `a/`, `a/./b`, `..`, `../a`), each of which also holds a segment
+    `pathfold.ValidateSegment` refuses, so its breach names either rule; and a file and a directory
+    not UTF-8 beside one spelled with U+FFFD, which the fold joins them with, as not UTF-8, so the
+    tree folds only what `pathfold.ValidateSegment` admitted.
+    `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
+    `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold `manifest.ValidatePath` itself,
+    `nul` and `C:/a` admitted on every host, and `TestValidatePath_AgreesWithIsLocalOnThisHost`
+    holds it to `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are
+    not `.` and hold neither `\` nor a reserved name. `TestHasMarker_ReadsThePlacementsLine` holds
+    `HeaderPlacement.HasMarker` to its line: `first_line` with the marker on line 2, and
+    `second_line` with it on line 1, on line 3 or on a file of one line, are not marked; a marker
+    ending at byte 1024 is found and one running past it is not; a header near the file's start
+    behind a byte-order mark or ending in `\r\n` is marked; and `none`, the empty placement and
+    `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the
+    marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a byte-order mark and a
+    `\r` a checkout may add take, where `Header` places it, a marker ending at byte 1021 on either
+    line among them, and a placement outside `first_line`, `second_line` and `none`, the empty one
+    and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits `first_line` on a Go file and on
+    a file of one line with no newline, `second_line` after a shebang and after an XML declaration,
+    a marker ending at byte 1020 on either line, and `none` on a JSON file; and
     `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
     `ConfiguredTarget.Generate` admits on each line to `HasMarker` once a byte-order mark is put
     before it and each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code
@@ -646,47 +646,47 @@ throughout these documents.
     one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
     written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
     digest the manifest records; a manifest or a write journal that is no manifest, or a
-    directory or a symlink at its path or at the manifests' temporary path, is
+    directory or a symlink at its path or at the temporary path both are written through, is
     `engine/invalid-manifest` with nothing written, and a file at that temporary path makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
     write journal; a write interrupted between its temporary file and the rename leaves that file
     at `.morphic.tmp` beside its destination, and the next run removes it before its first write,
     whether or not it writes that destination, never keeping its bytes as its owner's, counting it
-    pruned or reporting it, one either manifest's own write left being removed first before the next
-    write journal is written; anything else its owner holds at `.morphic.tmp` where the run
-    writes a file beside it, and a file there where the run records a path beside it, `.Morphic.Tmp`
-    among them on a volume that ignores case, is `engine/artifact-would-overwrite` naming it before
-    any write, while a run that changes nothing minds none of them and one writing no file beside a
-    directory or a symlink there leaves it; no history of runs interrupted anywhere, their paths
-    changing, with its owner saving, deleting and linking between and within them, at that name as
-    elsewhere, a manifest deleted among them, and a power loss keeping or rolling back each change
-    no sync made durable, loses what its owner saved, but a file saved there beside a path an
-    interrupted run's write journal records, or lets a record land before what it records is
-    durable, and none takes back what a finished run did;
-    a root holding another target's manifest, or its write
-    journal alone, is `engine/manifest-target-mismatch`, and nothing there is pruned; two targets
-    whose roots are one directory, or one inside the other, by the path fold or through a symlink,
-    are refused before any target runs; of two targets one of which would overwrite a file, neither
-    is written, in either order they are named, and at the `none` threshold, or under a triage rule
-    rating the code below the threshold, the other is written and that root left as it was, as the
-    root of a target reporting an error and no artifact is, where one reporting a warning and none
-    has its files pruned; a root changed between its plan and its writes, a file edited or a second
-    plan applied, is refused with nothing written, and a file or an empty directory added under a
-    directory a write replaces is refused when that write meets it and left there, the next run
-    finding it in the write's way; a root planning found absent is made only once its writes are
-    applied, and a refused run leaves none; a write interrupted after any single operation on the
-    disk, a temporary file made, a file removed, a directory removed, the lower of two that one
-    pruned file leaves empty among them, a directory made, the manifests' leftover temporary file
-    removed, or a file written, recovers over any root when the same generation or a later one runs
-    next, itself interrupted at any operation and run again, the tree then an uninterrupted run's,
-    with no empty directory the root did not hold, no temporary file, no write journal and no file
-    reported as edited or in the way, and the run after it doing nothing, a run interrupted before
-    its write journal landed being one that never ran but for the temporary file the next run
-    removes; so does a first generation over untracked marked files, interrupted before it replaced
-    them, a run interrupted before it replaced an empty directory with a file whose path the next
-    generation drops, and a run interrupted once it replaced a directory `a/b` with a file `a/b`,
-    whose next run removes nothing above the orphaned `a/b/x.go`; an orphaned path below a file such
-    an interruption leaves removes nothing; a write journal records no new digest at a path kept as
+    pruned or reporting it, one the manifest's or the journal's own write left being removed first
+    before the next write journal is written; anything else its owner holds at `.morphic.tmp` where
+    the run writes a file beside it, and a file there where the run records a path beside it,
+    `.Morphic.Tmp` among them on a volume that ignores case, is `engine/artifact-would-overwrite`
+    naming it before any write, while a run that changes nothing minds none of them and one writing
+    no file beside a directory or a symlink there leaves it; no history of runs interrupted
+    anywhere, their paths changing, with its owner saving, deleting and linking between and within
+    them, at that name as elsewhere, a manifest deleted among them, and a power loss keeping or
+    rolling back each change no sync made durable, loses what its owner saved, but a file saved
+    there beside a path an interrupted run's write journal records, or lets a record land before
+    what it records is durable, and none takes back what a finished run did; a root holding another
+    target's manifest, or its write journal alone, is `engine/manifest-target-mismatch`, and nothing
+    there is pruned; two targets whose roots are one directory, or one inside the other, by the path
+    fold or through a symlink, are refused before any target runs; of two targets one of which would
+    overwrite a file, neither is written, in either order they are named, and at the `none`
+    threshold, or under a triage rule overriding the code's severity to one below the threshold, the
+    other is written and that root left as it was, as the root of a target reporting an error and no
+    artifact is, where one reporting a warning and none has its files pruned; a root changed between
+    its plan and its writes, a file edited or a second plan applied, is refused with nothing
+    written, and a file or an empty directory added under a directory a write replaces is refused
+    when that write meets it and left there, the next run finding it in the write's way; a root
+    planning found absent is made only once its writes are applied, and a refused run leaves none; a
+    write interrupted after any single operation on the disk, a temporary file made, a file removed,
+    a directory removed, the lower of two that one pruned file leaves empty among them, a directory
+    made, the leftover temporary file of the manifest's or the journal's own write removed, or a
+    file written, recovers over any root when the same generation or a later one runs next, itself
+    interrupted at any operation and run again, the tree then an uninterrupted run's, with no empty
+    directory the root did not hold, no temporary file, no write journal and no file reported as
+    edited or in the way, and the run after it doing nothing, a run interrupted before its write
+    journal landed being one that never ran but for the temporary file the next run removes; so does
+    a first generation over untracked marked files, interrupted before it replaced them, a run
+    interrupted before it replaced an empty directory with a file whose path the next generation
+    drops, and a run interrupted once it replaced a directory `a/b` with a file `a/b`, whose next
+    run removes nothing above the orphaned `a/b/x.go`; an orphaned path below a file such an
+    interruption leaves removes nothing; a write journal records no new digest at a path kept as
     user-edited, so a save of exactly those bytes after an interrupted run stays its owner's; a spec
     reformatted, one drawing a warning among them, is the same generation; a generated file edited
     outside its regions is reported `engine/file-edited` and neither overwritten nor pruned, by the
@@ -1669,7 +1669,7 @@ throughout these documents.
 72. **T-72 · What a target cannot lower** — a document holding a construct a target degrades draws
     that construct's code from `Generate`; a run of two targets that fails on one's code, at a
     threshold or by a triage rule, writes neither's files, in either order the targets finish, and
-    one rating the code down writes both; and each target's support table, each matrix row's
+    one lowering the code's severity writes both; and each target's support table, each matrix row's
     witnesses with the codes the target draws on each at the `none` threshold, equals its committed
     copy, a witness added or a degrade removed failing until the copy is regenerated
     ([verification](../verification.md#what-a-target-cannot-lower)).

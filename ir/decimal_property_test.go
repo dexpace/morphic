@@ -27,12 +27,12 @@ func decimalSeeds() []string {
 	return append(seeds, bigValDecimalForms...)
 }
 
-// FuzzParseDecimal_ReadsWhatNewBigValKeeps searches for a literal the two
+// FuzzParseDecimal_ReadsWhatNewDecimalLiteralKeeps searches for a literal the two
 // readers split on: NewDecimalLiteral and ParseDecimal must refuse the same inputs for
 // the same reason, and what NewDecimalLiteral stores must read to the value its input
 // read to. A DecimalLiteral is a JSON spelling of the value, so storing it a second
 // time changes nothing.
-func FuzzParseDecimal_ReadsWhatNewBigValKeeps(f *testing.F) {
+func FuzzParseDecimal_ReadsWhatNewDecimalLiteralKeeps(f *testing.F) {
 	for _, seed := range decimalSeeds() {
 		f.Add(seed)
 	}

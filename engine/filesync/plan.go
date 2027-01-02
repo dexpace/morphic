@@ -47,8 +47,8 @@ type Changeset struct {
 	prunes, droppedDirectories, edited []string
 	// syncBeforePending are the directories planning read, where an earlier
 	// write journal is there, synced before the new one lands: what planning
-	// read there, an interrupted run changed, and either manifest records it as
-	// it was read.
+	// read there, an interrupted run changed, and the manifest or the journal
+	// records it as it was read.
 	syncBeforePending []string
 	rootExists        bool
 	// noOp marks a plan that leaves its root unchanged, including a refused
@@ -200,10 +200,10 @@ func (c Changeset) reconcile(ctx context.Context, fsys rootFS, generation emitte
 }
 
 // treePaths is each path planning reads of the tree, each list in byte order:
-// the generated ones, the ones either manifest records, the temporary path in
-// each directory holding one of either, by which that of a colliding directory
-// is read too, and those of the temporary paths beside a path the pending
-// manifest records, where an interrupted write left its file.
+// the generated ones, the ones the manifest or the journal records, the
+// temporary path in each directory holding one of either, by which that of a
+// colliding directory is read too, and those of the temporary paths beside a
+// path the write journal records, where an interrupted write left its file.
 type treePaths struct {
 	generated, tracked, temporaries, leftovers []string
 }

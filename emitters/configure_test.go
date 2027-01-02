@@ -49,7 +49,7 @@ func finding(code string) ir.Diagnostic {
 // relatedEntry returns a related entry irverify admits against no sources:
 // the place chosen, naming a node and no source.
 func relatedEntry() ir.Related {
-	return ir.Related{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
+	return ir.Related{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
 }
 
 // behind returns the finding of the upgrade report about setting: an info

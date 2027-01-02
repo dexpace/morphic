@@ -46,10 +46,10 @@ func TestReconcile_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 	assert.Equal(t, []string{"kept.go", "pending.go"}, described.Edited)
 }
 
-// TestReconcile_KeepsTheManifestsDigestAtAnEditedPath holds an edited path both
-// manifests track to the digest the manifest records, though the pending one
-// records a lesser and a greater: it is what a finished run wrote there, which
-// the owner may bring back.
+// TestReconcile_KeepsTheManifestsDigestAtAnEditedPath holds an edited path the
+// manifest and the write journal track to the digest the manifest records,
+// though the journal records a lesser and a greater: it is what a finished run
+// wrote there, which the owner may bring back.
 func TestReconcile_KeepsTheManifestsDigestAtAnEditedPath(t *testing.T) {
 	t.Parallel()
 	contents := []string{marked("1"), marked("2"), marked("3")}
@@ -64,12 +64,12 @@ func TestReconcile_KeepsTheManifestsDigestAtAnEditedPath(t *testing.T) {
 }
 
 // TestReconcile_RecordsEveryDigestKnownToBeTheGenerations holds the write journal
-// a plan records to every digest either manifest records, the one read at a
-// file the plan overwrites or prunes, which an earlier write journal alone
-// may record or none, and the new one where it writes the path or finds it up
-// to date, never at a path kept as its owner's. At a path it writes, an earlier
-// write journal's digest no file there holds is forgotten, the directories
-// above it synced first.
+// a plan records to every digest the manifest or the journal records, the one
+// read at a file the plan overwrites or prunes, which an earlier write journal
+// alone may record or none, and the new one where it writes the path or finds
+// it up to date, never at a path kept as its owner's. At a path it writes, an
+// earlier write journal's digest no file there holds is forgotten, the
+// directories above it synced first.
 func TestReconcile_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)

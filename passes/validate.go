@@ -125,7 +125,7 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 // stops promptly.
 //
 // A family allocates only for a diagnostic, bar what wireShapeCache keeps per
-// type read and a list or an object the value admission reader judges (#2598).
+// type read and a list or an object the value checker judges (#2598).
 // It sorts and keys collections in a list and a map kept for the run, so a
 // sound scalar costs only a step those or a log grow by. Its index, facts,
 // allocates per index built, not per type (GitHub #1150).

@@ -499,8 +499,8 @@ func interruptedRename(edited string) func(*testing.T, *fakeMemoryVolume) {
 	}
 }
 
-// pendingTemporaryScenario is a root up to date but for a file at the pending
-// manifest's temporary name, which the next run removes.
+// pendingTemporaryScenario is a root up to date but for a file at the write
+// journal's temporary name, which the next run removes.
 func pendingTemporaryScenario() scenario {
 	one := marked("1")
 	return scenario{name: "a file at the write journal's temporary name is work",

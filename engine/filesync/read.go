@@ -21,8 +21,8 @@ import (
 const (
 	// maxListedEntries bounds the entries one directory's listing holds.
 	maxListedEntries = 1 << 20
-	// maxManifestBytes bounds what planning reads of either manifest, and so
-	// what decoding one and reconciling its paths holds
+	// maxManifestBytes bounds what planning reads of the manifest or the
+	// journal, and so what decoding one and reconciling its paths holds
 	// (docs/emitters/write-integrate.md#what-the-manifest-records).
 	maxManifestBytes = 64 << 20
 )
