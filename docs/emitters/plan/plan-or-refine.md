@@ -76,15 +76,15 @@ layout](../packages.md)); the plan is golden-tested once, with no target in the 
 field's doc comment names what it derives and which artifacts expose it, which a reviewer checks
 against the third test.
 
-## A field one target reads first
+## Plan fields with one reader
 
 The three first targets are built in parallel, and one of them reads a given field before the other
 two. Its code answers the first test for one target, and the others' answers are on paper until
 theirs reads it. So the change that adds a field to the plan, or changes what one holds:
 
 - **answers the first test for every first target.** Where a target reads the field, its documents
-  say what for. Where a target would want another value, the field has failed the test, as that
-  target's code would have shown.
+  say what for, or the change does where the target has none yet. Where a target would want another
+  value, the field has failed the test, as that target's code would have shown.
 - **keeps out what one target alone can use.** That is the target's own refine decision, in its own
   packages, until another target's documents name a use for it and all three tests hold.
 

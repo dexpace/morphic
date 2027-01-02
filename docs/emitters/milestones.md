@@ -7,21 +7,23 @@ each of M3a to M3c is met by all three.
 
 1. **M3a — the shared layer and each target's first slice.** `emitters/plan` with its
    language-independent golden corpus; `emitters/golang`, `emitters/typescript` and
-   `emitters/kotlin` each emitting models, enums, and a client for one operation group end-to-end,
-   from the golden spec and not from fixtures alone. That client needs the four optionality states
-   and the visibility projections, without which no request of the group is right, the credentials
-   the group's operations declare, and one failure value holding a response's status and body.
-   Proves the plan/refine/emit boundary and that the IR retains what a refiner needs (architecture.md
-   §6 M3). Three targets at once make the plan's neutrality a test from the first model: a plan field
-   only one of them can use fails the [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when
-   a later language lands. The [build check](verification.md#the-output-builds) lands here too, so
+   `emitters/kotlin` each emitting models, enums, scalars, primitives, `any`, lists and maps, and a
+   client for one operation group end-to-end, from the golden spec and not from fixtures alone. That
+   client needs the four optionality states and the visibility projections, which the group's `PUT`
+   bodies use, the credentials its operations declare, one failure value holding a response's status
+   and body, and the runtime templates that send a request and read its response. Proves the
+   plan/refine/emit boundary and that the IR retains what a refiner needs (architecture.md §6 M3).
+   Three targets at once make the plan's neutrality a test from the first model: a plan field only
+   one of them can use fails the [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a
+   later language lands. The [build check](verification.md#the-output-builds) lands here too, so
    every golden builds from the first one, and so do the first workflows of the [behavior
    server](testing/behavior-server.md), since code that builds can still send the wrong request.
-2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, constraints, tuples,
-   external types, values. Each is a refine step tied to a specific un-lowered IR fact — the
+2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, literals, constraints,
+   tuples, external types, values. Each is a refine step tied to a specific un-lowered IR fact — the
    acceptance test cashed.
-3. **M3c — operations & runtime.** Pagination, streaming, LRO, the error taxonomy, every other kind
-   of credential; the runtime policy tree, its layers and the reader of embedded policy, and the
+3. **M3c — operations & runtime.** The client over every operation group, and the contents that are
+   not JSON; pagination, streaming, LRO, the error taxonomy, every other kind of credential; the
+   runtime policy tree, its layers and the reader of embedded policy, and the rest of the
    boilerplate templates; the wire-conformance harness; the rest of the behavior server's workflows
    and its coverage gate (T-14).
 4. **M3d — docs + mock emitters.** Prove reuse of `Doc + Plan` over a second and third target AST,
@@ -39,8 +41,8 @@ each of M3a to M3c is met by all three.
    reusing the shared plan and step contract, forcing **no** IR or plan change. The shared plan
    first pays back at M3, where three targets read it.
 
-Kotlin Multiplatform comes between M3 and M5, on Kotlin/JVM's package ([after the three
-tracks](#after-the-three-tracks)).
+Kotlin Multiplatform comes before M5, on Kotlin/JVM's package ([Kotlin
+Multiplatform](#kotlin-multiplatform)).
 
 Beyond the milestones, a command-line client is a documented extension point rather than a
 scheduled target: a registry entry over `Doc + Plan`, as docs and mocks are, whose inputs and flag
@@ -63,48 +65,51 @@ layer. They are the three because each asks something of the plan that the other
 A plan field that suits one of them alone therefore shows in code, the first time the other two
 read it.
 
-### What is shared, and lands once
+### Shared layer
 
-The tracks meet only in what is in this table. Each row has one home, and lands before the track
-work that reads it.
+The tracks meet in what this table lists, and in the packages [the foundation](#the-foundation)
+lists with what each lands with. Each row has one home, and lands before the first track work that
+reads it, or with that work where nothing else calls it, as the step runner does.
 
 | Shared | Home | Read first by |
 |---|---|---|
 | what a construct lowers to on every target, and which choice a target makes for itself | the shared documents | each target's documents |
 | the primary response and how it is read, the request content, the errors, and each shape of a type | `emitters/plan` ([OpPlan](plan/operations.md), [TypePlan](plan/types.md)) | each client |
 | what an anonymous type is named by, and which of two names yields | `ir/irfacts`, `emitters/naming` ([naming](refine/naming.md)) | each target's types |
-| the step runner, and each lowering helper two targets call | `emitters/refine` ([the refine layer](refine/pipeline.md)) | the first target with a pipeline |
+| the step runner, and the lowering helpers targets share | `emitters/refine` ([the refine layer](refine/pipeline.md)) | the first target with a pipeline |
 | the operation group each first client covers | [the first client's group](#the-first-clients-group), one for all three | each client |
 | the requests a client must send and the responses it must read | the behavior server and its workflows ([behavior server](testing/behavior-server.md)) | each client |
 
-A track owns the rest: its package under `emitters/`, its documents under `targets/`, its runtime,
-its toolchain in the gate and its goldens. A track's own work edits none of another's.
+A track owns its target's package under `emitters/`, its documents under `targets/`, its runtime,
+its toolchain in the gate and its goldens. A track edits another's only to move a helper both call
+or to change a shared rule ([below](#track-dependencies)).
 
 ### The first client's group
 
 Every first client covers the golden spec's group `Accounts`: nine operations over four HTTP
-methods, all of them JSON. It has path and query parameters, bodies whose required members only a
-response carries, nullable members, enums and an envelope, which a first client has to settle, and
-reaches no union and no stream, which M3a leaves out. Its credentials are a bearer token, or an
-email and a key each in a header. One operation is paged, and M3c walks its pages (spec @5b7e5e40,
-morphic @dafb5a08).
+methods, all of them JSON. It has path, query and header parameters, a body with a required member
+only a response carries, nullable members, enums and an envelope, which a first client has to
+settle, and reaches no union and no stream, which M3a leaves out. Every operation takes an email and
+a key, each in a header, and all but one a bearer token instead. One operation is paged, and M3c
+walks its pages (spec @5b7e5e40, morphic @dafb5a08).
 
-### How the tracks stay one design
+### Track dependencies
 
 - **Within a milestone no track waits for another**, only for the shared work it reads. What one
   needs of a shared package it adds there, in a change that states the other two targets' answer to
-  it ([one field read first](plan/plan-or-refine.md#a-field-one-target-reads-first)) and leaves
+  it ([plan fields with one reader](plan/plan-or-refine.md#plan-fields-with-one-reader)) and leaves
   their goldens as they were.
-- **Between milestones each waits for all.** M3a, M3b and M3c each close when all three meet them. A
-  track that has met one may start the next, and not the one after, so that the leader builds twice
-  on no shared decision the others have not read.
-- **A helper moves when it has a second caller.** The first target to need one writes it in its own
-  package; the second moves it to `emitters/refine`, where the third finds it.
+- **No track is more than one milestone ahead.** M3a, M3b and M3c each close when all three meet
+  them. A track that has met one may start the next at once, and starts the one after only when the
+  first has closed, so no track builds two milestones on a shared decision another has not read.
+- **A helper the refine layer names lands in `emitters/refine`** with its first caller ([the refine
+  layer](refine/pipeline.md)). Any other starts in the package of the target that needs it, and the
+  change that gives it a second caller moves it there.
 - **One change holds a changed rule.** A change to what a shared document, plan field or workflow
-  already says carries the code of every target built on it, since the gate runs the goldens of all
-  of them.
+  already says carries the code of every target built on it. The gate's goldens and workflows hold
+  that for a plan field and a workflow; for a document a review does.
 
-### What accepts a milestone
+### Acceptance criteria
 
 A milestone is met by a target, and closed by all three, on the same evidence:
 
@@ -115,27 +120,30 @@ A milestone is met by a target, and closed by all three, on the same evidence:
    workflow expects and reads the responses it gives, and a workflow a target skips it skips with a
    reason.
 3. **It is stable.** A second generation writes no file, and one operation added to the document
-   renames no declaration.
+   renames no declaration, where no name it brings collides with one there. Keeping a name through a
+   collision needs the names a generation shipped, which are M4's
+   ([naming](refine/naming.md#collisions-and-the-names-a-generation-shipped)).
 
-The golden spec's SDK is too much to build in three languages on every pull request, Go's alone
-having taken 40 s and 7.4 GB of memory (GitHub #2647). So the gate builds every fixture and the
-first client's group for each target, and the nightly run builds the whole golden spec for all
-three.
+The golden spec's SDK is too much to build in three languages on every pull request: a stand-in for
+Go's, with plain types and no codec, took 40 s and 7.4 GB of memory (GitHub #2647). So the gate
+builds every fixture and the first client's group for each target, and the nightly run builds the
+whole golden spec for all three. The golden spec is not committed here, so the first of these builds
+settles where a run reads it from.
 
-### After the three tracks
+### Kotlin Multiplatform
 
-**Kotlin Multiplatform** follows once Kotlin/JVM has met M3c, on the same package: one AST, one
-printer and one pipeline, with a second platform ([Kotlin](targets/kotlin/overview.md)). It is not a
-fourth track. What it adds, a common library with no `java.time`, names exported to Objective-C and
-Swift, and frameworks only macOS builds, would otherwise bind Kotlin/JVM's design before a JVM
-caller has used it. So a rule Multiplatform alone needs binds Kotlin/JVM only where Kotlin/JVM's
-documents state a reason of their own.
+Kotlin Multiplatform follows once Kotlin/JVM has met M3c, on the same package: one AST, one printer
+and one pipeline, with a second platform ([Kotlin](targets/kotlin/overview.md)). It is not a fourth
+track. What it adds, a common library with no `java.time`, names exported to Objective-C and Swift,
+and frameworks only macOS builds, would otherwise bind Kotlin/JVM's design before a JVM caller has
+used it. So a rule Multiplatform alone needs binds Kotlin/JVM only where Kotlin/JVM's documents
+state a reason of their own.
 
-### Other orders
+### Rejected orders
 
-- **Go and both Kotlin targets at once.** The two Kotlin targets share
-  one pipeline, so it gives the plan two independent readers of nominal types and not three, and
-  puts Apple's toolchain in the way of the first milestone.
+- **Go and both Kotlin targets at once.** The two Kotlin targets share one pipeline, so this gives
+  the plan two independent readers of nominal types and not three, and puts Apple's toolchain in the
+  way of the first milestone.
 - **One target at a time.** One SDK would be usable sooner, as one AST, printer and toolchain are
   paid for at once. The plan would be shaped by its only reader, and changed under it when the
   second arrived.
@@ -153,7 +161,7 @@ enumerations, a `TypeKind` among them. `go test ./cmd/morphic-census` holds the 
 - **A listed fact degrades with a code.** Its dispatch reports a coded
   `emitters/<target>/unsupported-…` diagnostic and takes the nearest lowering it can (T-7), never a
   fallback that reports nothing, so T-1's dispatch over every kind stays complete. Where an item of
-  M3b or M3c above names listed facts, such as external types, pagination or LRO, the item is that
+  M3b or M3c above names listed facts, such as external types or LRO, the item is that
   degrade until a compiler produces them.
 - **A fact enters when a compiler first produces it.** The change that makes a compiler produce one
   adds the conformance case that witnesses it, which takes its line out of the file in that change,
@@ -201,7 +209,8 @@ test:
 
 | Work | Lands with |
 |---|---|
-| `emitters/runtimepolicy`, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | the first runtime templates |
+| `emitters/runtimepolicy`, as the defaults M3a's runtime reads | the first client |
+| Its layers, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | M3c, their first reader |
 | `emitters/symbolkey` | the first derived symbol, a shape's declaration, or the manifest's entities |
 | `emitters/refine`'s step runner | the first target's refine pipeline, its first caller that is not generic |
 | `emitters/refine`'s helpers and template guards | their first caller in a target |
