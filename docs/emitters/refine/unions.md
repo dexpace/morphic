@@ -61,9 +61,9 @@ the implicit one in already: a `Discriminator` marked `IsInferred`
 since the payload names its variant by it all the same. The decisive divergence: ogen computes this
 *while building the Go model*, so a union it cannot discriminate aborts the whole generation.
 Because Morphic keeps `Union` lossless in the IR and only an emitter picks a strategy, a union no
-step tells apart is generated all the same: its decoder asks [each variant](#variant-admission), and
-keeps a value none admits as it arrived. That margin is exactly what the ABI seam buys and the
-fused-pipeline generator cannot have.
+step tells apart is generated all the same: its decoder asks [each variant](#variant-admission), as
+an inclusive union's does. That margin is exactly what the ABI seam buys and the fused-pipeline
+generator cannot have.
 
 A `oneOf` value is valid in exactly one variant, yet two variants can admit it, since admitting
 leaves constraints to validation ([below](#variant-admission)) and a `pattern` may be all that tells

@@ -151,7 +151,7 @@ binds](../../contract/runtime-policy.md#http-library-differences)):
   `accept-language: *`, `connection: keep-alive`, `sec-fetch-mode: cors` and, beside a conditional
   header, `cache-control: no-cache` and `pragma: no-cache`, and a `Sec-Fetch-Mode` parameter is
   reported with the others.
-- **In a browser an upload from a source is read whole and sent as a `Blob`**, within
+- **In a browser an upload from a source is read whole, and then sent as a `Blob`** within
   `Timeout.Request`, as any body the runtime holds is. Firefox before 162 sends a stream as the text
   `[object ReadableStream]` and says nothing, Safari before 27.3 refuses one, and Chromium fails one
   over HTTP/1.1. A browser is a `navigator.userAgent` beginning `Mozilla/`, as no other platform's
@@ -165,8 +165,8 @@ binds](../../contract/runtime-policy.md#http-library-differences)):
   transport's failure.
 - **Two statuses and some ports.** `fetch` answers a 407 itself, as a failure with no status, which
   the runtime gives as a `TransportError`, and sends a request answered 421 once more by itself, a
-  `POST` among them. It refuses the ports the web blocks, 6000 and 10080 among them, with no reason
-  given, so a base URL on one is refused when the client is built.
+  `POST` among them. It refuses the ports the web blocks, 6000 and 10080 among them, so a base URL
+  on one is refused when the client is built.
 - **An empty `User-Agent`.** Node.js sends `node` where no such header is set, so
   `UserAgent.Template` set to `""` is [a setting that cannot
   apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply).

@@ -255,8 +255,8 @@ with 5.0.4 and 7.1.2. Additive are:
   that owns a tag and declares each member all the others do, which a caller reads before it tells
   them apart: for each a `switch` already needs its `default`.
 
-Additive is a verdict and no promise that every program compiles. Each such type's documentation
-says that it grows, since a program can fail that:
+Additive is a verdict and no promise that every program compiles. The package's documentation says
+that a type may gain a member, a value or a variant, and that a program stops compiling where it:
 
 - names every member, value or variant, as a `Record` over them, a table of handlers or a test's
   fixture does, or reads what is left after those it names;

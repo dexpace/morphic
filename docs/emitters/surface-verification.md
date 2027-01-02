@@ -114,12 +114,12 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A failure status added | none: a status no declared case matches is the error taxonomy's to classify ([failures](operations/errors.md)) |
 | A default changed | none: a default is documented and never sent ([values](refine/values.md#a-default-is-documented-never-sent)), so the record is shown and breaks nothing |
 
-**A change is breaking too, whatever its row says, where a deployed union
-[reads](refine/unions.md#variant-admission) what the API now sends of one of its variants as
-another, beside another or as none, or what it sends of a variant the union gains as one it has**,
-on a target that decodes. TypeScript decodes nothing, and a caller's `in` tells its variants apart,
-so there a member added to a variant of an untagged union, or to a type it holds, that another
-variant names at that position is breaking.
+**A change is breaking too, whatever its row says, where a deployed union then
+[reads](refine/unions.md#variant-admission) the values of one of its variants into other variants
+than before, or into none, or reads those of a variant the union gains as one it has**, on a target
+that decodes. TypeScript decodes nothing, and a caller's `in` tells its variants apart, so there a
+member added to a variant of an untagged union, or to a type it holds, that another variant names at
+that position is breaking.
 
 The tables are seeds. Which further changes of the API the behavioral channel reports is [open
 question 6](open-questions.md), decided against real cross-revision diffs.
