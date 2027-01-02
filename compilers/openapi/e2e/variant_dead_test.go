@@ -246,7 +246,7 @@ func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped(t *testin
 				assert.Equal(t, ir.ReasonDegradedLowering, keptOn(union)["openapi:oneOf/1"], "the dead branch kept at %s", at)
 				variant, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
 				require.True(t, ok, at)
-				assert.Equal(t, ir.AdditionalClosed, variant.Additional, "closed at %s", at)
+				assert.Equal(t, ir.AdditionalClosed, variant.AdditionalPropertiesMode, "closed at %s", at)
 				keyword := string(at) + "/allOf/1/additionalProperties"
 				assert.Len(t, messagesBeneath(diags, diag.DegradedConstruct, keyword), 1, "one info at %s", keyword)
 				assert.NotEmpty(t, keptUnder(doc, jsontext.Pointer(keyword)), "the closure kept at %s", keyword)

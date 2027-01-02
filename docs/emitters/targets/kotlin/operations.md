@@ -238,7 +238,7 @@ all 64 MiB before the receiver refused it. Handing the receiver a function to re
 was rejected: a coroutine server reads a body by a suspending call, which a plain function cannot
 make.
 
-A receiver given no key for a query `apiKey`, or no setting for an operation declaring no security,
+A receiver given no key for a query `api_key`, or no setting for an operation declaring no security,
 refused the request. A response type's `encode()` returns the runtime's
 `OutboundResponse(status, headers, body)`, which the caller's server writes. T-71 holds this
 section.

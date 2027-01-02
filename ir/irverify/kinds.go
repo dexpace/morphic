@@ -37,7 +37,7 @@ func checkPrimitiveKinds(doc *ir.Document) []Violation {
 			if node.ValueType != "" { // a list or an object has no primitive
 				vs = append(vs, undeclaredKind(node.ValueType, "literal's value type is", id, ".ValueType")...)
 			}
-		case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+		case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 			// No other node names a PrimitiveKind.
 		default:
 		}

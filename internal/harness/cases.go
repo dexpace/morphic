@@ -420,7 +420,7 @@ func (s *shard) compile(ctx context.Context, at []int) (compilation, bool) {
 		return compilation{}, false
 	}
 	var got compilation
-	got.doc, got.diags, got.err = compileSources(ctx, doc.Sources, doc.Options, passes())
+	got.doc, got.diags, got.err = compileSources(ctx, doc.Sources, doc.Options, defaultPasses())
 	s.kept[i] = got
 	return got, true
 }

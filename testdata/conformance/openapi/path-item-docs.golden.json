@@ -273,7 +273,7 @@
       ],
       "unmodeled": {
         "openapi:pathItem/paths/~1archive/description": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": "Reserved for archived pets; nothing is served here yet.",
           "provenance": {
             "source": 0,
@@ -281,7 +281,7 @@
           }
         },
         "openapi:pathItem/paths/~1archive/summary": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": "Pet archive",
           "provenance": {
             "source": 0,
@@ -301,7 +301,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

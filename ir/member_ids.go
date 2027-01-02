@@ -31,7 +31,7 @@ func EnumMemberKey(value Value) (key string, ok bool) {
 		tag, payload = "bytes", base64.RawURLEncoding.EncodeToString(value.Bytes)
 	case ValueNull:
 		tag = "null"
-	case ValueList, ValueObject, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+	case ValueList, ValueObject, ValueReference, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
 		return "", false
 	default:
 		return "", false
@@ -39,14 +39,14 @@ func EnumMemberKey(value Value) (key string, ok bool) {
 	return tag + ":" + payload, true
 }
 
-// numberKey returns bigVal's canonical decimal, or bigVal as spelled when no
+// numberKey returns decimalLiteral's canonical decimal, or decimalLiteral as spelled when no
 // Decimal holds it. Every canonical decimal reads as one, so the two never meet
 // as one key.
-func numberKey(bigVal BigVal) string {
-	if decimal, err := bigVal.Decimal(); err == nil {
+func numberKey(decimalLiteral DecimalLiteral) string {
+	if decimal, err := decimalLiteral.Decimal(); err == nil {
 		return decimal.String()
 	}
-	return string(bigVal)
+	return string(decimalLiteral)
 }
 
 // EnumMemberIDFor returns the ID of the occurrence-th member, counting from one,

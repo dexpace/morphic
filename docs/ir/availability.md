@@ -11,11 +11,11 @@ type Availability struct {
     RenamedFrom     []VersionedName // {Version, Name}
     TypeChangedFrom []VersionedType // {Version, Type TypeRef} — property/return type changed
                                     // across versions (TypeSpec @typeChangedFrom)
-    RequiredChanged []VersionedBool // {Version, WasRequired} — optionality flipped at a version
-                                    // (TypeSpec @madeOptional/@madeRequired); the slice pass
-                                    // reconstructs Required for older snapshots from it
+    RequiredChanged []VersionedRequired // {Version, WasRequired} — optionality flipped at a version
+                                        // (TypeSpec @madeOptional/@madeRequired); the slice pass
+                                        // reconstructs Required for older snapshots from it
 }
-type VersionedBool struct { Version string; WasRequired bool }
+type VersionedRequired struct { Version string; WasRequired bool }
 ```
 
 The IR stores the **timeline** (TypeSpec model); the `version-slice` pass produces a concrete
@@ -32,7 +32,7 @@ is kept verbatim under `Unmodeled`.
 
 `Document.Versions` lists the labels once each, none blank, and its order is the timeline's.
 `irverify` reports a blank entry (`ir/version-label-blank`) and an entry repeating an earlier one
-(`ir/version-label-repeated`). Every label an `Availability` writes, in `Added`, `Removed`, a
+(`ir/version-label-duplicate`). Every label an `Availability` writes, in `Added`, `Removed`, a
 non-empty `Deprecated`, and the `Version` of a rename, a type change or an optionality change, is
 one `Versions` declares (`ir/version-label-undeclared`).
 

@@ -37,7 +37,7 @@ func compositionEdges(typeDef ir.TypeDef) []ir.TypeID {
 		if node != nil && node.Base != nil {
 			out = append(out, node.Base.Target)
 		}
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return out
@@ -101,11 +101,11 @@ func compositionRandom(rng *rand.Rand) (*ir.Document, []ir.TypeID) {
 	return doc, append(declared, "type/nil")
 }
 
-// TestDocumentFacts_CompositionReachesAsTheReferenceWalkDoes holds the reach
+// TestIndex_CompositionReachesAsTheReferenceWalkDoes holds the reach
 // index to a walk over Base, Mixins and an alias's Base on random registries,
 // cycles and dangling references among them: every pair of declared types
 // answers alike, a type reaching itself only along a cycle.
-func TestDocumentFacts_CompositionReachesAsTheReferenceWalkDoes(t *testing.T) {
+func TestIndex_CompositionReachesAsTheReferenceWalkDoes(t *testing.T) {
 	t.Parallel()
 	var reached, cyclic int
 	for seed := range uint64(300) {
@@ -128,10 +128,10 @@ func TestDocumentFacts_CompositionReachesAsTheReferenceWalkDoes(t *testing.T) {
 	require.Positive(t, cyclic, "no random registry held a cycle, so reaching oneself went unasked")
 }
 
-// TestDocumentFacts_CompositionReachesNoInterfaceAndNothingOutside pins the
+// TestIndex_CompositionReachesNoInterfaceAndNothingOutside pins the
 // edges the index reads: an interface a model implements is no part of its
 // composition, and an ID the document does not hold reaches nothing.
-func TestDocumentFacts_CompositionReachesNoInterfaceAndNothingOutside(t *testing.T) {
+func TestIndex_CompositionReachesNoInterfaceAndNothingOutside(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
 		irtest.ModelOf("type/m", func(model *ir.Model) {
@@ -152,10 +152,10 @@ func TestDocumentFacts_CompositionReachesNoInterfaceAndNothingOutside(t *testing
 	assert.False(t, facts.CompositionReaches("type/ghost", "type/end"), "an ID outside the index")
 }
 
-// TestDocumentFacts_CompositionReachesAnyDepth pins that the index keeps no
+// TestIndex_CompositionReachesAnyDepth pins that the index keeps no
 // walk's cap: a model 1,000 levels above a base and an alias 1,000 links above
 // a model each reach the far end, where the walk it replaces stopped at 64.
-func TestDocumentFacts_CompositionReachesAnyDepth(t *testing.T) {
+func TestIndex_CompositionReachesAnyDepth(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(irtest.ModelOf("type/C0", nil), irtest.ModelOf("type/end", nil))
 	for i := 1; i <= 1000; i++ {
@@ -222,11 +222,11 @@ func assertCondensationOrder(t *testing.T, types ir.TypeRegistry, ids []ir.TypeI
 	}
 }
 
-// TestCompositionStronglyConnectedComponents_CondensesTheNotedModels pins the
+// TestCompositionSCCs_CondensesTheNotedModels pins the
 // condensation a settlement takes in order: a two-model cycle is one
 // component, a model composing itself one of its own, and each component
 // closes after every one it composes, whatever order the IDs are given in.
-func TestCompositionStronglyConnectedComponents_CondensesTheNotedModels(t *testing.T) {
+func TestCompositionSCCs_CondensesTheNotedModels(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
 		irtest.ModelOf("type/A", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "type/B"} }),
@@ -241,17 +241,17 @@ func TestCompositionStronglyConnectedComponents_CondensesTheNotedModels(t *testi
 	reversed := slices.Clone(ids)
 	slices.Reverse(reversed)
 	for _, order := range [][]ir.TypeID{ids, reversed} {
-		components := irfacts.CompositionStronglyConnectedComponents(doc.Types, order)
+		components := irfacts.CompositionSCCs(doc.Types, order)
 
 		assert.Equal(t, want, sortedComponents(components), "ids %v", order)
 		assertCondensationOrder(t, doc.Types, order, components, fmt.Sprintf("ids %v", order))
 	}
 }
 
-// TestCompositionStronglyConnectedComponents_HoldsToMutualReach holds the
+// TestCompositionSCCs_HoldsToMutualReach holds the
 // components to their definition on random registries of models naming one
 // another: two IDs share a component exactly where each reaches the other.
-func TestCompositionStronglyConnectedComponents_HoldsToMutualReach(t *testing.T) {
+func TestCompositionSCCs_HoldsToMutualReach(t *testing.T) {
 	t.Parallel()
 	var cycles int
 	for seed := range uint64(300) {
@@ -273,7 +273,7 @@ func TestCompositionStronglyConnectedComponents_HoldsToMutualReach(t *testing.T)
 			})
 		}
 
-		components := irfacts.CompositionStronglyConnectedComponents(doc.Types, ids)
+		components := irfacts.CompositionSCCs(doc.Types, ids)
 
 		assertCondensationOrder(t, doc.Types, ids, components, fmt.Sprintf("seed %d", seed))
 		at := componentOf(components)
@@ -290,11 +290,11 @@ func TestCompositionStronglyConnectedComponents_HoldsToMutualReach(t *testing.T)
 	require.Positive(t, cycles, "no random registry held a cycle of two models")
 }
 
-// TestCompositionStronglyConnectedComponents_ReadsThroughAliasesAlone pins the
+// TestCompositionSCCs_ReadsThroughAliasesAlone pins the
 // edges among the IDs given: a model composing another through an alias
 // scalar the IDs leave out composes it, as the settlement's own reading of a
 // part does, while a model outside the IDs leads nowhere.
-func TestCompositionStronglyConnectedComponents_ReadsThroughAliasesAlone(t *testing.T) {
+func TestCompositionSCCs_ReadsThroughAliasesAlone(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
 		irtest.ModelOf("type/A", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "type/alias"} }),
@@ -304,15 +304,15 @@ func TestCompositionStronglyConnectedComponents_ReadsThroughAliasesAlone(t *test
 		irtest.ModelOf("type/outside", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "type/C"} }),
 	)
 
-	components := irfacts.CompositionStronglyConnectedComponents(doc.Types, []ir.TypeID{"type/A", "type/B", "type/C"})
+	components := irfacts.CompositionSCCs(doc.Types, []ir.TypeID{"type/A", "type/B", "type/C"})
 
 	assert.Equal(t, [][]ir.TypeID{{"type/A", "type/B"}, {"type/C"}}, sortedComponents(components))
 }
 
-// TestCompositionStronglyConnectedComponents_CondensesALongCycle pins the
+// TestCompositionSCCs_CondensesALongCycle pins the
 // explicit stack: a cycle of 20,000 models, as long as a document may write,
 // is one component, found without exhausting the goroutine stack.
-func TestCompositionStronglyConnectedComponents_CondensesALongCycle(t *testing.T) {
+func TestCompositionSCCs_CondensesALongCycle(t *testing.T) {
 	t.Parallel()
 	const n = 20_000
 	doc := irtest.DocOf()
@@ -324,7 +324,7 @@ func TestCompositionStronglyConnectedComponents_CondensesALongCycle(t *testing.T
 		doc.Types[id] = irtest.ModelOf(id, func(model *ir.Model) { model.Base = &ir.TypeRef{Target: ids[(i+1)%n]} })
 	}
 
-	components := irfacts.CompositionStronglyConnectedComponents(doc.Types, ids)
+	components := irfacts.CompositionSCCs(doc.Types, ids)
 
 	require.Len(t, components, 1)
 	assert.Len(t, components[0], n)

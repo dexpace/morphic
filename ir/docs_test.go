@@ -27,11 +27,11 @@ func TestDocRef_JSONContract(t *testing.T) {
 	assertJSONContract(t, ir.DocRef{}, `{"startByte":0,"endByte":0,"type":""}`, ir.DocRef{StartByte: 1, EndByte: 2, Type: "type/x"})
 }
 
-// TestLink_JSONContract pins Link's omitempty contract (both fields are
-// optional) and that a populated Link round-trips.
-func TestLink_JSONContract(t *testing.T) {
+// TestExternalDoc_JSONContract pins ExternalDoc's omitempty contract (both fields are
+// optional) and that a populated ExternalDoc round-trips.
+func TestExternalDoc_JSONContract(t *testing.T) {
 	t.Parallel()
-	assertJSONContract(t, ir.Link{}, `{}`, ir.Link{URL: "https://example.com", Description: "the example"})
+	assertJSONContract(t, ir.ExternalDoc{}, `{}`, ir.ExternalDoc{URL: "https://example.com", Description: "the example"})
 }
 
 // TestDeprecation_JSONContract pins Deprecation's omitempty contract — all

@@ -41,11 +41,11 @@ func TestInstanceKinds_ReadEachKindOnce(t *testing.T) {
 
 // TestBoundKinds_ReadsEachBoundByItsKeyword pins the kinds a node's bounds
 // apply to: none for no bounds, each bound the kinds its keyword binds
-// (ir.ConstraintKeyword.Binds), a precision and a scale a number's and a
+// (ir.ConstraintKeyword.AppliesTo), a precision and a scale a number's and a
 // pattern's message a string's among them, and uniqueItems an array's.
 func TestBoundKinds_ReadsEachBoundByItsKeyword(t *testing.T) {
 	t.Parallel()
-	number := ir.BigVal("1")
+	number := ir.DecimalLiteral("1")
 	for _, tc := range []struct {
 		name        string
 		constraints *ir.Constraints

@@ -158,7 +158,7 @@ func TestEditor_WritesTheTreeAndNotTheDocument(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc := treeDoc()
-			before := irtest.Encoded(t, doc)
+			before := irtest.MarshalJSON(t, doc)
 
 			editor := ir.NewEditor(doc)
 			tt.write(editor)
@@ -166,7 +166,7 @@ func TestEditor_WritesTheTreeAndNotTheDocument(t *testing.T) {
 
 			assert.Empty(t, diags)
 			assert.Equal(t, tt.want, render(out))
-			assert.Equal(t, before, irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, before, irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }
@@ -423,7 +423,7 @@ func TestEditor_UpdatesItsNodeWhenItsChangeReadsTheTree(t *testing.T) {
 
 			require.Empty(t, diags)
 			assert.Equal(t, tt.want, render(out))
-			assert.Equal(t, irtest.Encoded(t, treeDoc()), irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, irtest.MarshalJSON(t, treeDoc()), irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }
@@ -553,8 +553,8 @@ func TestEditor_RefusesTreeWritesOnlyABugMakes(t *testing.T) {
 			got := refusals(t, diags)
 			require.Len(t, got, len(refusals(t, ctrl))+1, "one refused write, one refusal: %v", got)
 			assert.Contains(t, got[len(got)-1], "internal: edit: "+tt.want)
-			assert.Equal(t, irtest.Encoded(t, want), irtest.Encoded(t, out), "the refused write changed the edit")
-			assert.Equal(t, irtest.Encoded(t, treeDoc()), irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, irtest.MarshalJSON(t, want), irtest.MarshalJSON(t, out), "the refused write changed the edit")
+			assert.Equal(t, irtest.MarshalJSON(t, treeDoc()), irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }

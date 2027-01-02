@@ -30,7 +30,7 @@ func KindsOfValue(value ir.Value) (JSONInstanceKinds, bool) {
 		return InstanceArray, true
 	case ir.ValueObject:
 		return InstanceObject, true
-	case ir.ValueBytes, ir.ValueSymbol, ir.ValueRefKind, ir.ValueConstructor:
+	case ir.ValueBytes, ir.ValueSymbol, ir.ValueReference, ir.ValueConstructor:
 		return 0, false
 	default:
 		return 0, false

@@ -99,7 +99,7 @@ func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	const at = "/components/schemas/User"
 
 	build := func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosedAfterComposition}, keyBit("properties")
+		return &ir.Model{TypeCommon: common, AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition}, keyBit("properties")
 	}
 	first := internNode(serviceContext.Ctx, types, at, build)
 	second := internNode(serviceContext.Ctx, types, at, build)

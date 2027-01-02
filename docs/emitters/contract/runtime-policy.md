@@ -314,7 +314,7 @@ Each leaf's comment above gives its type, its default and its range, and a value
 
 **A header the document writes** shows in no layer's text, so `Resolve`, which reads the document,
 finds it. An operation writes a header itself as a header parameter it declares, or as the slot of
-an `apiKey` scheme its `Auth` names
+an `api_key` scheme its `Auth` names
 ([slots](../operations/auth.md#a-parameter-in-a-credentials-slot)). Where `Telemetry.ClientHeader` names
 such a header, or `Idempotency.Header` does and `Generate` puts a key in it on that operation, the
 names compared without case, the operation resolves with `ClientHeader` empty or with `Generate`

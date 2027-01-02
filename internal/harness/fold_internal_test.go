@@ -31,7 +31,7 @@ func annotated(id ir.TypeID, said string) ir.TypeCommon {
 	return ir.TypeCommon{ID: id, Anonymous: true, Docs: ir.Docs{Description: said},
 		Deprecation: &ir.Deprecation{Message: said}, Examples: []ir.Example{{Name: said}},
 		Availability: &ir.Availability{Added: []string{said}},
-		Unmodeled:    ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`"` + said + `"`)}}}
+		Unmodeled:    ir.Unmodeled{"openapi:x": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`"` + said + `"`)}}}
 }
 
 // listOf is a document whose list holds a use of Obj through decorator, or of
@@ -177,7 +177,7 @@ func TestFolded_TheCarriersOwnComeFirst(t *testing.T) {
 	property.Deprecation = &ir.Deprecation{Since: "own"}
 	property.Unmodeled = ir.Unmodeled{"openapi:x": {Reason: ir.ReasonOutOfScope, Value: ir.RawValue(`1`)}}
 	dec := doc.Types[decID].Common()
-	dec.Docs.Summary, dec.Docs.ExternalDocs = "theirs", []ir.Link{{URL: "https://example.com"}}
+	dec.Docs.Summary, dec.Docs.ExternalDocs = "theirs", []ir.ExternalDoc{{URL: "https://example.com"}}
 	dec.Unmodeled = annotated(decID, "d").Unmodeled
 
 	var got struct {
@@ -198,7 +198,7 @@ func TestFolded_TheCarriersOwnComeFirst(t *testing.T) {
 
 	require.Len(t, got.Properties, 1)
 	assert.Equal(t, ir.Docs{Summary: "own", Refs: []ir.DocRef{{Type: objID}},
-		ExternalDocs: []ir.Link{{URL: "https://example.com"}}}, got.Properties[0].Docs)
+		ExternalDocs: []ir.ExternalDoc{{URL: "https://example.com"}}}, got.Properties[0].Docs)
 	assert.Equal(t, &ir.Deprecation{Message: "d", Since: "own"}, got.Properties[0].Deprecation)
 	assert.Equal(t, []ir.Example{{Name: "own"}}, got.Properties[0].Examples)
 	assert.Equal(t, property.Unmodeled, ir.Unmodeled(got.Properties[0].Unmodeled), "the carrier's own")
@@ -264,9 +264,9 @@ func TestMergeDocs_TakesEveryField(t *testing.T) {
 	assert.Equal(t, []string{"Summary", "Description", "Refs", "ExternalDocs"}, names, "mergeDocs merges these")
 
 	full := ir.Docs{Summary: "s", Description: "d", Refs: []ir.DocRef{{Type: objID}},
-		ExternalDocs: []ir.Link{{URL: "u"}}}
+		ExternalDocs: []ir.ExternalDoc{{URL: "u"}}}
 	assert.Equal(t, full, mergeDocs(ir.Docs{}, full))
-	assert.Equal(t, ir.Docs{Summary: "s", Refs: []ir.DocRef{{Type: objID}}, ExternalDocs: []ir.Link{{URL: "u"}}},
+	assert.Equal(t, ir.Docs{Summary: "s", Refs: []ir.DocRef{{Type: objID}}, ExternalDocs: []ir.ExternalDoc{{URL: "u"}}},
 		mergeDocs(ir.Docs{Refs: []ir.DocRef{{Type: objID}}}, full), "references hold their description's place")
 }
 

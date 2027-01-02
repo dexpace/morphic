@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // notePass is an analysis that reports one diagnostic coded after its own name,
@@ -129,13 +129,13 @@ func (c cancelCompiler) Compile(
 	return c.splitDiagCompiler.Compile(ctx, sources, opts)
 }
 
-// runWith compiles the tiny spec with comp, runs each of passes that disabled
+// runWith compiles the tiny spec with comp, runs each of ps that disabled
 // does not name, and returns the result with its diagnostics' codes in order.
 func runWith(
-	t *testing.T, comp compilers.Compiler, passes []pass.Pass, disabled ...string,
+	t *testing.T, comp compilers.Compiler, ps []passes.Pass, disabled ...string,
 ) (*engine.Result, []string) {
 	t.Helper()
-	eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(passes...))
+	eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(ps...))
 	require.NoError(t, err)
 
 	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{DisablePasses: disabled})
@@ -158,13 +158,13 @@ func runWith(
 // change the next.
 func TestPasses_ValidateRunsLast(t *testing.T) {
 	t.Parallel()
-	passes := engine.Passes()
-	require.NotEmpty(t, passes)
-	names := passNames(passes)
-	passes[0] = nil
+	defaultPasses := engine.Passes()
+	require.NotEmpty(t, defaultPasses)
+	names := passNames(defaultPasses)
+	defaultPasses[0] = nil
 
-	assert.Equal(t, pass.ValidateName, names[len(names)-1], "validate runs after every transform")
-	assert.Equal(t, pass.ValidateName, engine.ValidatePass)
+	assert.Equal(t, passes.ValidateName, names[len(names)-1], "validate runs after every transform")
+	assert.Equal(t, passes.ValidateName, engine.ValidatePass)
 	assert.Equal(t, names, passNames(engine.Passes()), "a caller's change to the list reached the next")
 }
 
@@ -174,12 +174,12 @@ func TestEngine_RunThreadsEachPassIntoTheNext(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		passes []pass.Pass
+		passes []passes.Pass
 		want   []string
 	}{
-		{"transform then validate", []pass.Pass{danglePass{}, pass.Validator{}},
+		{"transform then validate", []passes.Pass{danglePass{}, passes.Validator{}},
 			[]string{"test/dangle", "ir/dangling-type-ref"}},
-		{"validate then transform", []pass.Pass{pass.Validator{}, danglePass{}},
+		{"validate then transform", []passes.Pass{passes.Validator{}, danglePass{}},
 			[]string{"test/dangle"}},
 	}
 	for _, tt := range tests {
@@ -198,7 +198,7 @@ func TestEngine_RunThreadsEachPassIntoTheNext(t *testing.T) {
 // harmless.
 func TestEngine_RunDisablesPassesByName(t *testing.T) {
 	t.Parallel()
-	passes := []pass.Pass{notePass("first"), notePass("second")}
+	list := []passes.Pass{notePass("first"), notePass("second")}
 	tests := []struct {
 		disabled []string
 		want     []string
@@ -212,7 +212,7 @@ func TestEngine_RunDisablesPassesByName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(fmt.Sprint(tt.disabled), func(t *testing.T) {
 			t.Parallel()
-			_, got := runWith(t, splitDiagCompiler{}, passes, tt.disabled...)
+			_, got := runWith(t, splitDiagCompiler{}, list, tt.disabled...)
 			assert.Empty(t, cmp.Diff(tt.want, got))
 		})
 	}
@@ -243,7 +243,7 @@ func TestEngine_RunLeavesItsPassesForTheNextRun(t *testing.T) {
 // error names both what was asked for and what exists.
 func TestEngine_RunRefusesAnUnknownPass(t *testing.T) {
 	t.Parallel()
-	passes := []pass.Pass{notePass("first"), notePass("second")}
+	list := []passes.Pass{notePass("first"), notePass("second")}
 	tests := []struct {
 		name     string
 		disabled []string
@@ -257,7 +257,7 @@ func TestEngine_RunRefusesAnUnknownPass(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{}), engine.WithPasses(passes...))
+			eng, err := engine.New(engine.WithCompilers(splitDiagCompiler{}), engine.WithPasses(list...))
 			require.NoError(t, err)
 
 			res, err := eng.Run(t.Context(), "/no/such/spec.yaml",
@@ -281,7 +281,7 @@ func TestEngine_RunRefusesAPassReturningNoDocument(t *testing.T) {
 	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
 
 	require.ErrorIs(t, err, engine.ErrNoDocument)
-	require.ErrorIs(t, err, pass.ErrContract)
+	require.ErrorIs(t, err, passes.ErrContract)
 	assert.Contains(t, err.Error(), `"nil"`)
 	assert.Nil(t, res)
 }
@@ -303,7 +303,7 @@ func TestEngine_RunKeepsTheCompilersDiagnosticsThroughATransform(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, got := runWith(t, tt.comp, []pass.Pass{rebuildPass{}, notePass("after")})
+			_, got := runWith(t, tt.comp, []passes.Pass{rebuildPass{}, notePass("after")})
 			assert.Empty(t, cmp.Diff([]string{want.Code, "test/rebuild", "test/after"}, got))
 		})
 	}
@@ -326,7 +326,7 @@ func TestEngine_RunKeepsOneCopyOfAFindingAPassRepeats(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, got := runWith(t, tt.comp, []pass.Pass{notePass("echo")})
+			_, got := runWith(t, tt.comp, []passes.Pass{notePass("echo")})
 			assert.Empty(t, cmp.Diff([]string{echo.Code}, got))
 		})
 	}
@@ -369,7 +369,7 @@ func TestEngine_RunHoldsPassesToTheSourceTable(t *testing.T) {
 
 			if tt.refused {
 				require.ErrorIs(t, err, engine.ErrSourcesMoved)
-				require.ErrorIs(t, err, pass.ErrContract)
+				require.ErrorIs(t, err, passes.ErrContract)
 				assert.Contains(t, err.Error(), `"sources"`)
 				assert.Nil(t, res)
 				return
@@ -409,7 +409,7 @@ func TestEngine_RunHoldsPassDiagnosticsToTheSourceTable(t *testing.T) {
 				return
 			}
 			require.ErrorIs(t, err, engine.ErrSourceOutOfRange)
-			require.ErrorIs(t, err, pass.ErrContract)
+			require.ErrorIs(t, err, passes.ErrContract)
 			assert.Contains(t, err.Error(), `"report"`, "the error names the pass")
 			assert.Contains(t, err.Error(), fmt.Sprintf("x/finding at source %d of 1", tc.source),
 				"and the finding, with the index it gave")
@@ -424,23 +424,23 @@ func TestEngine_RunHoldsPassDiagnosticsToTheSourceTable(t *testing.T) {
 // is never judged: a pass cut short may return what its contract forbids.
 func TestEngine_RunStopsAtTheStageTheCancelLandsIn(t *testing.T) {
 	t.Parallel()
-	type setup func(t *testing.T, cancel context.CancelFunc) (compilers.Compiler, []pass.Pass)
+	type setup func(t *testing.T, cancel context.CancelFunc) (compilers.Compiler, []passes.Pass)
 	tests := []struct {
 		name  string
 		setup setup
 		names string
 	}{
-		{"during the compile", func(t *testing.T, cancel context.CancelFunc) (compilers.Compiler, []pass.Pass) {
-			return cancelCompiler{cancel: cancel}, []pass.Pass{unreachedPass{t, "first"}}
+		{"during the compile", func(t *testing.T, cancel context.CancelFunc) (compilers.Compiler, []passes.Pass) {
+			return cancelCompiler{cancel: cancel}, []passes.Pass{unreachedPass{t, "first"}}
 		}, "engine: compile"},
-		{"during a pass", func(t *testing.T, cancel context.CancelFunc) (compilers.Compiler, []pass.Pass) {
-			return splitDiagCompiler{}, []pass.Pass{cancelPass{cancel: cancel}, unreachedPass{t, "after"}}
+		{"during a pass", func(t *testing.T, cancel context.CancelFunc) (compilers.Compiler, []passes.Pass) {
+			return splitDiagCompiler{}, []passes.Pass{cancelPass{cancel: cancel}, unreachedPass{t, "after"}}
 		}, `stop in pass "cancel"`},
-		{"during the last pass", func(_ *testing.T, cancel context.CancelFunc) (compilers.Compiler, []pass.Pass) {
-			return splitDiagCompiler{}, []pass.Pass{notePass("first"), cancelPass{cancel: cancel}}
+		{"during the last pass", func(_ *testing.T, cancel context.CancelFunc) (compilers.Compiler, []passes.Pass) {
+			return splitDiagCompiler{}, []passes.Pass{notePass("first"), cancelPass{cancel: cancel}}
 		}, `stop in pass "cancel"`},
-		{"during a pass returning no document", func(_ *testing.T, cancel context.CancelFunc) (compilers.Compiler, []pass.Pass) {
-			return splitDiagCompiler{}, []pass.Pass{cancelPass{cancel: cancel, broken: true}}
+		{"during a pass returning no document", func(_ *testing.T, cancel context.CancelFunc) (compilers.Compiler, []passes.Pass) {
+			return splitDiagCompiler{}, []passes.Pass{cancelPass{cancel: cancel, broken: true}}
 		}, `stop in pass "cancel"`},
 	}
 	for _, tt := range tests {
@@ -448,14 +448,14 @@ func TestEngine_RunStopsAtTheStageTheCancelLandsIn(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			comp, passes := tt.setup(t, cancel)
-			eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(passes...))
+			comp, runPasses := tt.setup(t, cancel)
+			eng, err := engine.New(engine.WithCompilers(comp), engine.WithPasses(runPasses...))
 			require.NoError(t, err)
 
 			res, err := eng.Run(ctx, writeSpec(t, testspec.Tiny), engine.RunOptions{})
 
 			require.ErrorIs(t, err, context.Canceled)
-			assert.NotErrorIs(t, err, pass.ErrContract, "what a pass returned once cancelled is not judged")
+			assert.NotErrorIs(t, err, passes.ErrContract, "what a pass returned once cancelled is not judged")
 			assert.Contains(t, err.Error(), tt.names)
 			assert.Nil(t, res)
 		})
@@ -504,15 +504,15 @@ func TestEngine_RunCancelledDuringVerificationFails(t *testing.T) {
 	rename := changed(func(document *ir.Document) { document.Name = "Renamed" })
 	tests := []struct {
 		name   string
-		passes func(t *testing.T) []pass.Pass
+		passes func(t *testing.T) []passes.Pass
 		at     int
 		names  string
 	}{
-		{"the compile's, before a pass", func(t *testing.T) []pass.Pass {
-			return []pass.Pass{unreachedPass{t, "first"}}
+		{"the compile's, before a pass", func(t *testing.T) []passes.Pass {
+			return []passes.Pass{unreachedPass{t, "first"}}
 		}, 1, `stop before pass "first"`},
-		{"the compile's, with no pass", func(*testing.T) []pass.Pass { return nil }, 1, "stop after the passes"},
-		{"the last pass's", func(*testing.T) []pass.Pass { return []pass.Pass{rename} }, 2, "stop after the passes"},
+		{"the compile's, with no pass", func(*testing.T) []passes.Pass { return nil }, 1, "stop after the passes"},
+		{"the last pass's", func(*testing.T) []passes.Pass { return []passes.Pass{rename} }, 2, "stop after the passes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

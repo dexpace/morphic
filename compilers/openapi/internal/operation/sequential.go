@@ -77,7 +77,7 @@ func fillSequential(serviceContext service.Ctx, loweringState operationLoweringS
 func keepItemEncoding(serviceContext service.Ctx, content *ir.Content, media *soa.MediaType, mediaPtr jsontext.Pointer) []ir.Diagnostic {
 	at := jsonpointer.Append(mediaPtr, "itemEncoding")
 	kept, diags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:itemEncoding",
-		nodeview.Child(media.GetRootNode(), "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(at))
+		nodeview.Child(media.GetRootNode(), "itemEncoding"), ir.ReasonUnimplemented, serviceContext.Place().At(at))
 	if !kept {
 		return diags
 	}
@@ -116,7 +116,7 @@ func itemsOfOneDocument(serviceContext service.Ctx, mediaType string, mediaPtr j
 // "these two in order, then the rest alike": lowering only the tail into it
 // would drop the prefixes and assert their encoding governs every item. The
 // ordinals a positional form needs are a gap the IR can close later, so the
-// entries carry ReasonNoIRHome rather than a degraded lowering.
+// entries carry ReasonUnimplemented rather than a degraded lowering.
 func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *soa.MediaType, mediaPtr jsontext.Pointer) []ir.Diagnostic {
 	root := media.GetRootNode()
 	// The announcement follows prefixEncoding, the construct that brought this
@@ -124,10 +124,10 @@ func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *
 	// suppress the message, and its own conversion failure reports separately.
 	at := jsonpointer.Append(mediaPtr, "prefixEncoding")
 	kept, diags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:prefixEncoding",
-		nodeview.Child(root, "prefixEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(at))
+		nodeview.Child(root, "prefixEncoding"), ir.ReasonUnimplemented, serviceContext.Place().At(at))
 	itemAt := jsonpointer.Append(mediaPtr, "itemEncoding")
 	itemKept, itemDiags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:itemEncoding",
-		nodeview.Child(root, "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(itemAt))
+		nodeview.Child(root, "itemEncoding"), ir.ReasonUnimplemented, serviceContext.Place().At(itemAt))
 	diags = append(diags, itemDiags...)
 	if itemKept {
 		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, itemAt)...)

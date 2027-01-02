@@ -115,7 +115,7 @@ non-object because Pydantic can't express it — **target capability leaking int
 exact anti-pattern.
 
 **Recommendation:** Morphic's
-`Discriminator{Property | PropertyName | Index, Mapping map[string] TypeID, Default, Envelope, EnvelopeValueName, Inferred}`
+`Discriminator{Property | PropertyName | Index, Mapping map[string] TypeID, Default, Envelope, EnvelopeValueName, IsInferred}`
 already covers all of this and points mappings at **TypeIDs not names** (severing
 openapi-generator's triple-name coupling). Two concrete emitter obligations the references surface:
 (1) the plan/emit layer **must be able to materialize a discriminator property that is not
@@ -308,7 +308,7 @@ discriminator-participant → `Base`; other $refs → `Mixins`; inline → `Prop
 `sourceModels[].usage: "is"|"spread"|"intersection"` provenance — **consider a `MixinKind`/provenance
 tag on each `Mixins` entry** so an emitter can tell structural-copy (`is`/spread) from compose-by-
 reference. Harvest the merge algorithms as **emitter-refiner** material (below). Any convenience
-simplification lives in `pass/` (composable, order-explicit, default OFF, provenance-recording), never
+simplification lives in `passes/` (composable, order-explicit, default OFF, provenance-recording), never
 a default compiler mutation.
 
 ## B1. Nullable normalization: fold every spelling to one bit — CONFIRMS #8/[type-graph](./ir/type-graph.md#type-references)
@@ -329,7 +329,7 @@ whose *only* member is `null` (bare-null) has no nullable-bit home — lower it 
 non-null target. Cover the full four-state matrix (required×nullable) in the conformance corpus —
 datamodel needing `strict_nullable` years late is the argument for day-one.
 
-## B2. No float64 anywhere — CONFIRMS the BigVal rule, with a subtle warning
+## B2. No float64 anywhere — CONFIRMS the DecimalLiteral rule, with a subtle warning
 
 TypeSpec's `Numeric` (`{n:bigint,e,d,s}`, `asNumber(): number|null` returning **null on precision
 loss**) is the cited source lesson — adopt its "convenience-but-never-authoritative" pattern (any float
@@ -338,7 +338,7 @@ accessor returns null/error, never silently rounds). Counterexamples: openapi-ge
 make it uniform); openapi-python parses `maximum`/`multipleOf` as Python `float`; datamodel uses
 `UnionIntFloat`; oagen stores enum/const/default as `any` (int64/float64). **Subtle warning from
 ogen:** even though it *stores* `jx.Num` (decimal) correctly, its allOf merge `minNum`/`maxNum` calls
-`Float64()` to compare bounds — **storing BigVal is necessary but not sufficient; every compare/merge/
+`Float64()` to compare bounds — **storing DecimalLiteral is necessary but not sufficient; every compare/merge/
 dedup must stay on decimal/`big.Rat`.** Also from TypeSpec: `EnumMember.value?: string|number` is a
 lossy hole *inside* an otherwise-precise system — Morphic's typed `Value` on enum members is strictly
 better; do **not** add a numeric convenience field. Corpus: bounds like `1e308` / `0.1` / int64-max
@@ -392,7 +392,7 @@ everywhere — the OpenAPI compiler sets `Enum.Closed=true` (JSON-Schema default
 for Smithy(open)/protobuf/Avro(fallback) compilers. Enum specifics: allow **duplicate member
 values** (protobuf `allow_alias`) — ogen's hard rejection is the thing NOT to copy into the shared
 validate pass; capture `x-enum-varnames` member names (openapi-python) so emitters don't invent
-`VALUE_1`. TypeSpec confirms `additionalProperties:false`→`Additional=closed`,
+`VALUE_1`. TypeSpec confirms `additionalProperties:false`→`AdditionalPropertiesMode=closed`,
 `unevaluatedProperties:false`→`closed_after_composition`, and typed map keys
 (`indexer.key: Scalar`).
 
@@ -472,7 +472,7 @@ for parameters only and loses target defaults on $ref-typed fields — the bug).
   datamodel's `_merge_conditional_properties` (folds then/else props up as optional) and
   openapi-generator's ad-hoc mix (some fields, some extensions, some dropped) both **silently change
   the shape** — Morphic's verbatim approach is cleaner. Keep the one carve-back:
-  `unevaluatedProperties:false` → `Additional=closed_after_composition`. Corpus: assert
+  `unevaluatedProperties:false` → `AdditionalPropertiesMode=closed_after_composition`. Corpus: assert
   "preserved-not-modeled".
 
 ## B10. Latent compiler bug #1 — named scalar component registering no node → dangling $ref
@@ -554,7 +554,7 @@ combinator. Two lossless representations, in preference order:
 > implementable as written and was rejected.** Folding the branches into a Model's discriminator
 > mapping requires each branch to declare that model as its `Base`, which `discriminator` + `oneOf`
 > never states — the mapping names branch schemas, not subtypes of the enclosing model. Compiled, the
-> result is rejected by `pass/validate` with `discriminator-missing-variant`, and that error is
+> result is rejected by `passes.Validate` with `discriminator-missing-variant`, and that error is
 > pre-existing rather than introduced. A declared `discriminator` beside a union therefore preserves
 > verbatim with a reason instead. See the OpenAPI compiler's rule
 > [`union-beside-structure`](compilers/openapi.md#union-beside-structure).
@@ -605,7 +605,7 @@ the merge to refine; keep the cases as fixtures):
 - `unevaluatedProperties:false` → `closed_after_composition` (the one structural carve-back).
 - discriminator object-form vs bare-string; discriminator inferred from a shared const field
   (marked `Inferred`); mapping bare-name vs JSON-pointer resolution (ogen).
-- numeric bounds `1e308` / `0.1` / int64-max (float-corruption cases for BigVal).
+- numeric bounds `1e308` / `0.1` / int64-max (float-corruption cases for DecimalLiteral).
 - `x-enum-varnames` member names; duplicate enum values (allow_alias — must NOT reject).
 - oneOf vs anyOf (`Exclusive` must survive — every Python reference collapses them).
 

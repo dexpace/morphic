@@ -456,7 +456,7 @@ func applyPathItemDocs(serviceContext service.Ctx, into carrier, pi *soa.PathIte
 			continue
 		}
 		_, fieldDiags := annotation.KeepNodeInto(into.unmodeled, annotation.EntryKey(into.scope, keyword),
-			nodeview.Child(pi.GetRootNode(), keyword), ir.ReasonNoIRHome,
+			nodeview.Child(pi.GetRootNode(), keyword), ir.ReasonUnimplemented,
 			serviceContext.Place().At(jsonpointer.Append(declPtr, keyword)))
 		diags = append(diags, fieldDiags...)
 	}
@@ -500,7 +500,7 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 		occurrence := numbering.count(parameter.GetName(), string(parameter.GetIn()))
 		key := "openapi:" + into.scope + string(ids.ParamPath(parameter.GetName(), string(parameter.GetIn()), occurrence))
 		kept, keepDiags := annotation.KeepNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
-			ir.ReasonNoIRHome, serviceContext.Place().At(entry))
+			ir.ReasonUnimplemented, serviceContext.Place().At(entry))
 		diags = append(diags, keepDiags...)
 		if kept {
 			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, entry)...)

@@ -57,7 +57,7 @@ func discriminatorOf(typeDef ir.TypeDef) (*ir.Discriminator, *ir.Union) {
 			return nil, nil
 		}
 		return node.Discriminator, nil
-	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil, nil

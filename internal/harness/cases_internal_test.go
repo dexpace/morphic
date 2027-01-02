@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // fake is a product of cases: its axes, each case a tiny spec, and write, when
@@ -91,7 +91,7 @@ func TestProject_ReplacesEachValueByItsLike(t *testing.T) {
 // three cases.
 func TestCheckCases_AShardCompilesEachCaseOnce(t *testing.T) {
 	compiles := 0
-	swapCompile(t, func(context.Context, string, []byte, []pass.Pass) (*ir.Document, []ir.Diagnostic, error) {
+	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
 		compiles++
 		return soundDoc(), nil, nil
 	})

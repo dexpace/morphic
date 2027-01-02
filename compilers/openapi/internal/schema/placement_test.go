@@ -65,7 +65,7 @@ func TestPlacement_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt(t *testi
 		require.True(t, ok, "%s is the enum, not %T", name, typeByName(doc, name))
 		kept, held := enum.Unmodeled["openapi:contentEncoding"]
 		require.True(t, held, "%s keeps what no Encoding holds", name)
-		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, name)
+		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, name)
 	}
 }
 
@@ -92,7 +92,7 @@ func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 		require.NotNil(t, typeDef, name)
 		kept, held := typeDef.Common().Unmodeled["openapi:contentMediaType"]
 		require.True(t, held, "%s keeps what no Encoding holds, on %T", name, typeDef)
-		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, name)
+		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, name)
 		assert.Equal(t, at, string(kept.Provenance.Pointer), "%s: kept where it is written", name)
 	}
 }

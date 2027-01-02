@@ -219,10 +219,10 @@ func TestEngine_ConcurrentRunDocumentSharesOneDocument(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, res.Document, "%s lowered no document", spec)
 		shared[i] = roundTrip(t, res.Document)
-		before[i] = irtest.Encoded(t, shared[i])
+		before[i] = irtest.MarshalJSON(t, shared[i])
 		alone, err := eng.RunDocument(ctx, roundTrip(t, res.Document), engine.RunOptions{})
 		require.NoError(t, err)
-		want[i] = irtest.Encoded(t, alone.Document)
+		want[i] = irtest.MarshalJSON(t, alone.Document)
 	}
 
 	got := make([]workerRun, concurrentWorkers)
@@ -242,7 +242,7 @@ func TestEngine_ConcurrentRunDocumentSharesOneDocument(t *testing.T) {
 		}
 	}
 	for i, spec := range specs {
-		assert.Empty(t, cmp.Diff(before[i], irtest.Encoded(t, shared[i])), "the shared %s changed", filepath.Base(spec))
+		assert.Empty(t, cmp.Diff(before[i], irtest.MarshalJSON(t, shared[i])), "the shared %s changed", filepath.Base(spec))
 	}
 }
 

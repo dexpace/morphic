@@ -288,7 +288,7 @@ func (t unionTags) inferUndeclared(types aliasedTypes, union *ir.Union) []ir.Dia
 		if !ok {
 			continue
 		}
-		union.Discriminator = &ir.Discriminator{PropertyName: name, Mapping: tagMapping(tags, union.Variants), Inferred: true}
+		union.Discriminator = &ir.Discriminator{PropertyName: name, Mapping: tagMapping(tags, union.Variants), IsInferred: true}
 		union.WireTagged = true
 		union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
 		return nil
@@ -298,7 +298,7 @@ func (t unionTags) inferUndeclared(types aliasedTypes, union *ir.Union) []ir.Dia
 
 // variantFlat is one variant's flattening and its members keyed by wire name.
 type variantFlat struct {
-	flat   ir.Flattening
+	flat   ir.FlattenedModel
 	byName map[string]ir.FlatProperty
 }
 

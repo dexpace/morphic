@@ -36,20 +36,20 @@ func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		a, b *ir.BigVal
+		a, b *ir.DecimalLiteral
 		want string
 	}{
-		{name: "only one side bounds", a: new(ir.BigVal("10"))},
+		{name: "only one side bounds", a: new(ir.DecimalLiteral("10"))},
 		{name: "neither side bounds"},
-		{name: "the same magnitude, spelled differently", a: new(ir.BigVal("10")), b: new(ir.BigVal("10.0"))},
-		{name: "two numbers have an order", a: new(ir.BigVal("10")), b: new(ir.BigVal("20"))},
-		{name: "one unreadable literal against itself", a: new(ir.BigVal("nan")), b: new(ir.BigVal("nan"))},
+		{name: "the same magnitude, spelled differently", a: new(ir.DecimalLiteral("10")), b: new(ir.DecimalLiteral("10.0"))},
+		{name: "two numbers have an order", a: new(ir.DecimalLiteral("10")), b: new(ir.DecimalLiteral("20"))},
+		{name: "one unreadable literal against itself", a: new(ir.DecimalLiteral("nan")), b: new(ir.DecimalLiteral("nan"))},
 		{
-			name: "unreadable operands compare exactly", a: new(ir.BigVal("nan")), b: new(ir.BigVal("other")),
+			name: "unreadable operands compare exactly", a: new(ir.DecimalLiteral("nan")), b: new(ir.DecimalLiteral("other")),
 			want: "conflicting minimum (nan and other)",
 		},
 		{
-			name: "one unreadable operand has no order either", a: new(ir.BigVal("10")), b: new(ir.BigVal("nan")),
+			name: "one unreadable operand has no order either", a: new(ir.DecimalLiteral("10")), b: new(ir.DecimalLiteral("nan")),
 			want: "conflicting minimum (10 and nan)",
 		},
 	}
@@ -76,7 +76,7 @@ func TestSameKeywordValue_SeparatesOneValueFromTwo(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
-		a, b    ir.BigVal
+		a, b    ir.DecimalLiteral
 		outside bool // one of the pair is outside the decimal grammar
 		want    bool
 	}{
@@ -131,7 +131,7 @@ func TestKeywordName_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
 // nil alone.
 func TestSameConstraints_SaysOneThingOfEveryKeyword(t *testing.T) {
 	t.Parallel()
-	forty, fortyPointZero, fortyOne := ir.BigVal("40"), ir.BigVal("40.0"), ir.BigVal("41")
+	forty, fortyPointZero, fortyOne := ir.DecimalLiteral("40"), ir.DecimalLiteral("40.0"), ir.DecimalLiteral("41")
 	for name, tc := range map[string]struct {
 		a, b *ir.Constraints
 		same bool

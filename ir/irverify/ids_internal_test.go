@@ -70,7 +70,7 @@ func TestAppendDeclaredIDViolations_AClassWithNoPrefixIsMalformed(t *testing.T) 
 func TestIDSpaceViolations_AClassWithNoPrefixIsNotPlaced(t *testing.T) {
 	t.Parallel()
 	var collected ir.IDDeclarations
-	ir.WalkValues(&unlistedNode{ID: "/x/C"}, ir.DocumentPath, &collected)
+	ir.WalkDocument(&unlistedNode{ID: "/x/C"}, ir.DocumentPath, &collected)
 	require.Len(t, collected.List(), 1, "the node declares its ID")
 	doc := &ir.Document{IDSpaces: map[string][]string{ir.IDKindType: {"y"}}}
 

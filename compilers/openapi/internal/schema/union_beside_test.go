@@ -201,7 +201,7 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	require.Len(t, required.Variants, 1)
 	model, ok := doc.Types[required.Variants[0].Type.Target].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, []string{"a", "b"}, model.Requires)
+	assert.Equal(t, []string{"a", "b"}, model.RequiredProperties)
 	require.NotNil(t, model.Base)
 	assert.Equal(t, componentID("A"), model.Base.Target)
 
@@ -227,7 +227,7 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	require.True(t, ok, "the object branch composes the body")
 	require.NotNil(t, object.Base)
 	assert.Equal(t, componentID("A"), object.Base.Target)
-	assert.Equal(t, []string{"a"}, object.Requires)
+	assert.Equal(t, []string{"a"}, object.RequiredProperties)
 	assert.False(t, strings.HasPrefix(string(besideString.Variants[1].Type.Target), "type/composed/"),
 		"no body keyword applies to the string branch, which is its own node")
 	assert.False(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
@@ -851,7 +851,7 @@ func wireNames(properties []ir.Property) []string {
 func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
 	t.Parallel()
 	const sizes = "oneOf: [{$ref: '#/components/schemas/Small'}, {$ref: '#/components/schemas/Big'}]"
-	told := slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, 4)
+	told := slices.Repeat([]string{"pass/discriminator-unmapped-variant"}, 4)
 	for _, doc := range discriminatedOrdersTold(t, "3.1.0", `    Pet:
       type: object
       properties: {kind: {type: string}}
@@ -1143,7 +1143,7 @@ func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), bounded.Base.Target)
 	assert.Nil(t, bounded.Encoding)
 	assert.Nil(t, bounded.Constraints)
-	assert.Equal(t, ir.ReasonNoIRHome, bounded.Unmodeled["openapi:maxLength"].Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, bounded.Unmodeled["openapi:maxLength"].Reason)
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
 }
 

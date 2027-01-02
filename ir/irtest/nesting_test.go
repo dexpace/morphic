@@ -44,5 +44,5 @@ func TestNestedListValue_WrapsANumberInDepthLists(t *testing.T) {
 		require.Len(t, value.List, 1)
 		value = value.List[0]
 	}
-	assert.Equal(t, ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("0")}, value)
+	assert.Equal(t, ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("0")}, value)
 }

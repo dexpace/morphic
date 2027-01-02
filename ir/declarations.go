@@ -14,16 +14,16 @@ var (
 )
 
 // idFieldName is the field through which a node declares its own identity. It is
-// spelled once here because [IDReader.DeclaredIDOf] reaches it by name, which
+// spelled once here because [IDLookup.DeclaredIDOf] reaches it by name, which
 // the Go compiler cannot check.
 const idFieldName = "ID"
 
 // IDDeclaration is one node's declaration of its own identity: the class of ID
 // and the ID itself. Where the node sits is [IDDeclarations.Paths]'s to spell.
 type IDDeclaration struct {
-	// Class is the Go type of the ID, which names the reference class the
+	// IDType is the Go type of the ID, which names the reference class the
 	// declaration settles.
-	Class reflect.Type
+	IDType reflect.Type
 	// ID is the declared identity.
 	ID string
 }
@@ -39,7 +39,7 @@ type IDDeclaration struct {
 // job for a map-keyed class and irverify.checkDeclaredIDs's for the rest. The
 // zero IDDeclarations is ready to walk with.
 type IDDeclarations struct {
-	ids   IDReader
+	ids   IDLookup
 	list  []IDDeclaration
 	paths PathLog
 }
@@ -53,8 +53,8 @@ func (*IDDeclarations) WalkFilter() WalkFilter {
 // Visit records the identity value declares, if any, and asks for value's
 // children.
 func (d *IDDeclarations) Visit(value reflect.Value, at WalkPath) bool {
-	if class, id, declares := d.ids.DeclaredIDOf(value); declares && id != "" {
-		d.list = appendGrowing(d.list, IDDeclaration{Class: class, ID: id})
+	if idType, id, declares := d.ids.DeclaredIDOf(value); declares && id != "" {
+		d.list = appendGrowing(d.list, IDDeclaration{IDType: idType, ID: id})
 		d.paths.Record(at)
 	}
 	return true
@@ -73,12 +73,12 @@ func (d *IDDeclarations) Paths() iter.Seq2[int, WalkPath] {
 	return d.paths.All()
 }
 
-// IDReader reads the identity a value declares for itself, reading where a
+// IDLookup reads the identity a value declares for itself, reading where a
 // struct type declares one only the first time it meets the type: a visitor
 // shown every value of a walk meets a few dozen struct types many times over,
 // and reading a type's fields costs far more than remembering the answer. The
-// zero IDReader is ready to use; one is not safe for concurrent use.
-type IDReader struct {
+// zero IDLookup is ready to use; one is not safe for concurrent use.
+type IDLookup struct {
 	// fields holds where each struct type met declares its identity, read
 	// through fieldOf, which is declaredIDField unless a test is counting.
 	fields  map[reflect.Type]idField
@@ -93,7 +93,7 @@ type IDReader struct {
 // An empty ID is reported with declares true, so a checker can flag it where
 // [IDDeclarations] drops it. A value that is no such struct, a pointer, a
 // non-struct and the zero [reflect.Value] included, declares nothing.
-func (r *IDReader) DeclaredIDOf(value reflect.Value) (class reflect.Type, id string, declares bool) {
+func (r *IDLookup) DeclaredIDOf(value reflect.Value) (class reflect.Type, id string, declares bool) {
 	if value.Kind() != reflect.Struct {
 		return nil, "", false
 	}
@@ -106,7 +106,7 @@ func (r *IDReader) DeclaredIDOf(value reflect.Value) (class reflect.Type, id str
 
 // field returns where struct type t declares its identity, reading t only the
 // first time r meets it.
-func (r *IDReader) field(t reflect.Type) idField {
+func (r *IDLookup) field(t reflect.Type) idField {
 	if idField, read := r.fields[t]; read {
 		return idField
 	}
@@ -198,7 +198,7 @@ func idClassRoots() []reflect.Type {
 }
 
 // appendIDClasses records the ID class t declares for itself, if any, and appends
-// the types reachable from t. The class is the one [IDReader.DeclaredIDOf] reads
+// the types reachable from t. The class is the one [IDLookup.DeclaredIDOf] reads
 // off a value, through declaredIDField. A promoted field belongs to the struct that
 // declares it, and that struct is reached in its own right.
 func appendIDClasses(dst []reflect.Type, classes map[reflect.Type]bool, t reflect.Type) []reflect.Type {

@@ -12,7 +12,7 @@ import (
 // settleCatchAlls fills k.catchAll with the encoding of the parts each
 // catch-all among the body's shapes admits
 // (docs/compilers/openapi.md#multipart-encoding): each holder memberHolders
-// gives, read by ir.CatchAllHolders as pass.Validate reads it, keyed by the
+// gives, read by ir.CatchAllHolders as passes.Validate reads it, keyed by the
 // map or model holding the catch-all. A holder whose parts say nothing gets no
 // key. A part is read as a declared part with no encoding entry is
 // (catchAllReading.part), since OpenAPI keys an Encoding Object by a property's name
@@ -53,7 +53,7 @@ type catchAllReading struct {
 // something (partEncodingEmpty). says is false where neither does.
 func (r catchAllReading) parts(holder ir.TypeDef) (parts ir.CatchAllParts, says bool) {
 	switch typed := holder.(type) {
-	case *ir.MapT:
+	case *ir.Map:
 		parts.Value = r.value(typed.Value)
 	case *ir.Model:
 		if typed.AdditionalProperties.Value != nil {

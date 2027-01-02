@@ -134,5 +134,5 @@ A list is `T[]`, a map `{ [key: string]: V }` and a tuple a labelled tuple. Gene
 `Array` or `Record`, so a type of the document's may take either name
 ([globals](naming.md#globals)).
 
-A map's keys are the names as sent, whatever `MapT.Key` types them. So `"1"` and `"1.0"` are two
+A map's keys are the names as sent, whatever `Map.Key` types them. So `"1"` and `"1.0"` are two
 entries under an integer key, where Go and Kotlin refuse the second. The golden spec types no key.

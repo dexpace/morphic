@@ -70,7 +70,7 @@ design.
 - **Rule.** An entry's count names the base and head it was measured between, each pinned to
   `main` or to the PR holding it, as every revision the entry names is
   (`.claude/skills/morphic-curating-skills/references/rule-format.md#pin-a-revision-where-it-stays`).
-  Where a commit under `compilers`, `ir` or `pass` lands after either, measure again before the PR
+  Where a commit under `compilers`, `ir` or `passes` lands after either, measure again before the PR
   leaves draft and after each merge of `main`; the test plan names the head they hold at.
 - **Why.** Six of #2354's 0.74.0 corpus counts, measured at its `0c457e650`, had drifted by its
   final head (#2436); its entries named branch revisions with no PR (#2498).
@@ -197,8 +197,8 @@ design.
   anywhere embedding a `TypeDef` concrete kind, becomes a phantom member. Check method names and
   embeds before touching `allKinds` or switch arms.
 - **Why.** A walker's `typeDef` method failed kind-list tests and miscounted payload carriers in
-  `pass` (#814); `.golangci.yml` enabled `exhaustive` on `ir.TypeDef` type switches (#2431).
-- **Probe.** `go test ./ir -run TestTypeDef`, `go test ./pass -run TestEncodingCarriers`, and
+  `passes` (#814); `.golangci.yml` enabled `exhaustive` on `ir.TypeDef` type switches (#2431).
+- **Probe.** `go test ./ir -run TestTypeDef`, `go test ./passes -run TestEncodingCarriers`, and
   `make lint`.
 
 ## Restore what the old type guaranteed when you change it

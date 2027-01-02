@@ -57,7 +57,7 @@ func filterDocument() *ir.Document {
 			"type/x/B": &ir.Scalar{
 				ID:          "type/x/B",
 				Name:        ir.Naming{Source: "B", Canonical: "b"},
-				Constraints: &ir.Constraints{Min: new(ir.BigVal("1"))},
+				Constraints: &ir.Constraints{Min: new(ir.DecimalLiteral("1"))},
 			},
 		},
 		Sources: []ir.SourceInfo{{Format: "openapi@3.1", Path: "a.yaml"}},
@@ -68,7 +68,7 @@ func filterDocument() *ir.Document {
 // order, from a visitor shown every value and pruning where prune says.
 func pathsWhere(root any, match, prune func(reflect.Value) bool) []string {
 	var paths []string
-	ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if !match(value) {
 			return true
 		}
@@ -78,10 +78,10 @@ func pathsWhere(root any, match, prune func(reflect.Value) bool) []string {
 	return paths
 }
 
-// TestWalkValues_ShowsAFilteredVisitorWhatItsFilterMatches holds each kind of
+// TestWalkDocument_ShowsAFilteredVisitorWhatItsFilterMatches holds each kind of
 // filter, and each kind of exact type, to the values a visitor shown every
 // value would read, both alone and paired in one walk.
-func TestWalkValues_ShowsAFilteredVisitorWhatItsFilterMatches(t *testing.T) {
+func TestWalkDocument_ShowsAFilteredVisitorWhatItsFilterMatches(t *testing.T) {
 	t.Parallel()
 	plain := reflect.TypeFor[string]()
 	ofType := func(target reflect.Type) func(reflect.Value) bool {
@@ -124,7 +124,7 @@ func TestWalkValues_ShowsAFilteredVisitorWhatItsFilterMatches(t *testing.T) {
 			doc := filterDocument()
 			first := &filterRecorder{filter: tc.filter}
 			second := &filterRecorder{filter: tc.filter}
-			ir.WalkValues(doc, "document", first, second)
+			ir.WalkDocument(doc, "document", first, second)
 			want := pathsWhere(doc, tc.match, nil)
 			assert.Empty(t, cmp.Diff(want, first.paths), "first (-shown every value +filtered)")
 			assert.Empty(t, cmp.Diff(want, second.paths), "second (-shown every value +filtered)")
@@ -132,10 +132,10 @@ func TestWalkValues_ShowsAFilteredVisitorWhatItsFilterMatches(t *testing.T) {
 	}
 }
 
-// TestWalkValues_AFilteredVisitorPrunesAndStopsAsUnfiltered holds a filtered
+// TestWalkDocument_AFilteredVisitorPrunesAndStopsAsUnfiltered holds a filtered
 // visitor's pruning and value limit to the same visitor shown every value: a
 // skipped value counts towards the limit and is descended into.
-func TestWalkValues_AFilteredVisitorPrunesAndStopsAsUnfiltered(t *testing.T) {
+func TestWalkDocument_AFilteredVisitorPrunesAndStopsAsUnfiltered(t *testing.T) {
 	t.Parallel()
 	doc := filterDocument()
 	property := reflect.TypeFor[ir.Property]()
@@ -146,14 +146,14 @@ func TestWalkValues_AFilteredVisitorPrunesAndStopsAsUnfiltered(t *testing.T) {
 	for limit := 1; limit <= total+1; limit++ {
 		recorder := &filterRecorder{filter: ir.WalkFilter{Types: []reflect.Type{property, namingType}}, prune: prune}
 		var unfiltered []string
-		unfilteredTruncated := ir.WalkValuesWithin(limit, doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		unfilteredTruncated := ir.WalkDocumentWithin(limit, doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 			if !match(value) {
 				return true
 			}
 			unfiltered = append(unfiltered, at.String())
 			return !prune(value)
 		}))
-		filteredTruncated := ir.WalkValuesWithin(limit, doc, "document", recorder)
+		filteredTruncated := ir.WalkDocumentWithin(limit, doc, "document", recorder)
 		assert.Equal(t, unfilteredTruncated, filteredTruncated, "limit %d: truncated", limit)
 		assert.Empty(t, cmp.Diff(unfiltered, recorder.paths), "limit %d (-unfiltered +filtered)", limit)
 	}
@@ -173,34 +173,34 @@ func TestWalkValues_AFilteredVisitorPrunesAndStopsAsUnfiltered(t *testing.T) {
 			filter: ir.WalkFilter{Types: []reflect.Type{valueType}},
 			prune:  func(reflect.Value) bool { return true },
 		}
-		unfilteredTruncated := ir.WalkValuesWithin(limit, examples, "document", &shownCounter{}, unfilteredPruner)
-		filteredTruncated := ir.WalkValuesWithin(limit, examples, "document", &shownCounter{}, filteredPruner)
+		unfilteredTruncated := ir.WalkDocumentWithin(limit, examples, "document", &shownCounter{}, unfilteredPruner)
+		filteredTruncated := ir.WalkDocumentWithin(limit, examples, "document", &shownCounter{}, filteredPruner)
 		assert.Equal(t, unfilteredTruncated, filteredTruncated, "shared examples limit %d: truncated", limit)
 		assert.Empty(t, cmp.Diff(unfilteredPaths, filteredPruner.paths), "shared examples limit %d (-unfiltered +filtered)", limit)
 	}
 }
 
-// TestWalkValues_AFilteredCycleVisitorReceivesCycles pins that a zero-filter
+// TestWalkDocument_AFilteredCycleVisitorReceivesCycles pins that a zero-filter
 // CycleVisitor skips Visit while still receiving every cycle report.
-func TestWalkValues_AFilteredCycleVisitorReceivesCycles(t *testing.T) {
+func TestWalkDocument_AFilteredCycleVisitorReceivesCycles(t *testing.T) {
 	t.Parallel()
 	loop := &ptrNode{}
 	loop.Next = loop
 
 	direct := &filterCycleRecorder{}
 	unfiltered := &recorder{}
-	ir.WalkValues(loop, "document", direct, unfiltered)
+	ir.WalkDocument(loop, "document", direct, unfiltered)
 
 	assert.Empty(t, direct.paths, "zero filter skips Visit")
 	require.Len(t, direct.cycles, 1)
 	assert.Equal(t, unfiltered.cycles, direct.cycles)
 }
 
-// TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered holds the filtered
+// TestWalkDocument_BuiltInFilteredVisitorsMatchUnfiltered holds the filtered
 // visitors package ir exports (IDDeclarations, IDReferences and
 // EmptyReferences) to matching their own unfiltered visits while being shown
 // fewer values than the walk reaches.
-func TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered(t *testing.T) {
+func TestWalkDocument_BuiltInFilteredVisitorsMatchUnfiltered(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{
 		Name: "api",
@@ -223,7 +223,7 @@ func TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered(t *testing.T) {
 	}
 
 	var reached int
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
 		reached++
 		return true
 	}))
@@ -232,8 +232,8 @@ func TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered(t *testing.T) {
 	refsFiltered, refsRaw := ir.NewIDReferences(doc), ir.NewIDReferences(doc)
 	emptyFiltered, emptyRaw := &ir.EmptyReferences{}, &ir.EmptyReferences{}
 
-	ir.WalkValues(doc, ir.DocumentPath, idsFiltered, refsFiltered, emptyFiltered)
-	ir.WalkValues(doc, ir.DocumentPath,
+	ir.WalkDocument(doc, ir.DocumentPath, idsFiltered, refsFiltered, emptyFiltered)
+	ir.WalkDocument(doc, ir.DocumentPath,
 		ir.VisitFunc(idsRaw.Visit),
 		ir.VisitFunc(refsRaw.Visit),
 		ir.VisitFunc(emptyRaw.Visit),
@@ -249,7 +249,7 @@ func TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered(t *testing.T) {
 		"EmptyReferences": emptyFiltered,
 	} {
 		probe := &filterRecorder{filter: visitor.WalkFilter()}
-		ir.WalkValues(doc, ir.DocumentPath, probe)
+		ir.WalkDocument(doc, ir.DocumentPath, probe)
 		assert.Less(t, len(probe.paths), reached, "%s must skip non-matching values", name)
 	}
 }

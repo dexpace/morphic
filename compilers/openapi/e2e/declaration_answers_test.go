@@ -51,7 +51,7 @@ func describedBy(t *testing.T, doc *ir.Document, id ir.TypeID) string {
 			}
 			id = td.Base.Target // a use of an object, as an alias is of anything else
 			continue
-		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}
 		require.NotNil(t, td, "%s", id)

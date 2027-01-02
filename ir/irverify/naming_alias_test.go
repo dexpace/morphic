@@ -301,7 +301,7 @@ func TestVerify_IssueReproducerIsReported(t *testing.T) {
 // others (docs/ir/naming.md). Across the type registry no rule decides a
 // collision: a relative alias resolves against its own namespace, and two
 // independent schemas may each declare one. Between sibling properties it is a
-// problem in the spec, which pass/validate reports.
+// problem in the spec, which passes.Validate reports.
 //
 // The first case puts one alias on two Namings, so hoisting seen into
 // checkNaming's closure, the first change a cross-Naming rule reaches for,
@@ -342,7 +342,7 @@ func TestVerify_AliasClaimedByAnotherEntityIsClean(t *testing.T) {
 }
 
 // TestVerify_AliasPathIsSpelledAsTheWalkWould ties the hand-assembled violation
-// path to ir.WalkValues' own grammar.
+// path to ir.WalkDocument' own grammar.
 //
 // checkNaming prunes at ir.Naming, so the walk never renders these paths and
 // aliasPath spells them by hand. Were ir's slice-index rendering to change,
@@ -359,7 +359,7 @@ func TestVerify_AliasPathIsSpelledAsTheWalkWould(t *testing.T) {
 	doc := modelNamed(ir.Naming{Source: "m", Canonical: "m", Aliases: aliases})
 
 	walked := map[string]string{} // alias → the path the walk renders for it
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		path := at.String()
 		if value.Kind() == reflect.String && value.String() != "" {
 			walked[value.String()] = path

@@ -26,7 +26,7 @@ rule](./annotations.md#one-structural-home-per-declaration) gives a position tha
 a node of its own, and where that position resolved to a shared target — a `$ref` to a model, a
 union, an enum — the node it owns is a `Scalar` over it. So a consumer following `Base`
 must expect a non-scalar and stop there rather than assume a restriction chain; `Constraints` and
-annotations on such a node bind the position, not the target. `pass/validate` reads composition and
+annotations on such a node bind the position, not the target. `passes.Validate` reads composition and
 discriminator subtyping through exactly this edge.
 
 A use's bit decides its null. A reference's `Nullable` is the null of the position it sits at, and
@@ -38,8 +38,8 @@ whatever its bit, the top type admitting every value
 ([type graph](./type-graph.md#type-references)).
 
 No emitter reads `Base.Nullable` yet; an emitter reads a use's null from its reference, as above.
-Three readers inspect `Base.Nullable`: `pass/validate_knots.go`, where `eachEdge` hands a
-`Scalar`'s `Base` to `typeIndex.of` so a nullable `Base` breaks a `pass/no-finite-value` cycle;
+Three readers inspect `Base.Nullable`: `passes/validate_cycles.go`, where `eachEdge` hands a
+`Scalar`'s `Base` to `typeIndex.of` so a nullable `Base` breaks a `pass/uninhabited-type` cycle;
 `ir/meaning.go` (`bareScalarAlias`), which treats only a non-nullable `Base` as adding no
 admission-bearing fact; and the OpenAPI compiler's fold (`compilers/openapi/internal/merge`), which
 carries the null a conjunction admits.

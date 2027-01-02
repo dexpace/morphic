@@ -14,14 +14,14 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/internal/testspec"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
-// passNames returns the names of passes, in order.
-func passNames(passes []pass.Pass) []string {
-	names := make([]string, 0, len(passes))
-	for _, passValue := range passes {
-		names = append(names, passValue.Name())
+// passNames returns the names of ps, in order.
+func passNames(ps []passes.Pass) []string {
+	names := make([]string, 0, len(ps))
+	for _, pass := range ps {
+		names = append(names, pass.Name())
 	}
 	return names
 }
@@ -68,7 +68,7 @@ func TestNew_LaterOptionWins(t *testing.T) {
 func TestNew_OptionsCopyTheirLists(t *testing.T) {
 	t.Parallel()
 	cs := []compilers.Compiler{splitDiagCompiler{}}
-	ps := []pass.Pass{notePass("kept")}
+	ps := []passes.Pass{notePass("kept")}
 	withCompilers, withPasses := engine.WithCompilers(cs...), engine.WithPasses(ps...)
 	cs[0], ps[0] = errCompiler{}, notePass("swapped")
 
@@ -122,7 +122,7 @@ func TestNew_RefusesWhatARunCouldNotAddress(t *testing.T) {
 		{"two passes of one name", []engine.Option{stub,
 			engine.WithPasses(notePass("x"), notePass("a"), notePass("b"), notePass("a"))},
 			`engine: passes 1 and 3 are both named "a"; turning one off would turn off both`},
-		{"a default pass twice", []engine.Option{engine.WithPasses(append(engine.Passes(), pass.Validator{})...)},
+		{"a default pass twice", []engine.Option{engine.WithPasses(append(engine.Passes(), passes.Validator{})...)},
 			fmt.Sprintf(`engine: passes %d and %d are both named "validate"`, last, last+1)},
 	}
 	for _, tt := range tests {

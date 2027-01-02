@@ -60,7 +60,7 @@ func cyclic(types ir.TypeRegistry, models map[ir.TypeID]*ir.Model) bool {
 // every model it composes, its entries followed in order, Base, Implements,
 // Mixins, depth first and each model once; one member per wire name at its
 // first reading, taken by its last, overriding each other declaration once at
-// its first reading; required where a declaration or a Requires says so,
+// its first reading; required where a declaration or a RequiredProperties says so,
 // secret where a declaration asks for it, and deprecated as the last reading
 // stating a deprecation is.
 func reference(t *testing.T, types ir.TypeRegistry, root ir.TypeID) (lines, undeclared []string, unflattened []ir.TypeID) {
@@ -125,7 +125,7 @@ func (r *referenceWalk) result() (lines, undeclared []string, unflattened []ir.T
 			}
 			reads[wire] = append(reads[wire], reading{id, &model.Properties[i]})
 		}
-		for _, name := range model.Requires {
+		for _, name := range model.RequiredProperties {
 			if !listed[name] {
 				listed[name] = true
 				requires = append(requires, name)
@@ -213,7 +213,7 @@ func dagRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 				model.Mixins = append(model.Mixins, ir.TypeRef{Target: pick(i)})
 			}
 			if rng.IntN(3) == 0 {
-				model.Requires = []string{fmt.Sprintf("w%d", rng.IntN(4))}
+				model.RequiredProperties = []string{fmt.Sprintf("w%d", rng.IntN(4))}
 			}
 		})
 	}

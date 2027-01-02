@@ -78,7 +78,7 @@ func alikeRegistry() map[ir.TypeID]ir.TypeDef {
 			value = primitiveRef(ir.PrimitiveInteger)
 		}
 		model.AdditionalProperties = &ir.AdditionalProperties{Value: &value, Key: new(primitiveRef(ir.PrimitiveString)),
-			Patterns: []ir.PatternProperties{{Pattern: "^x", Value: primitiveRef(ir.PrimitiveString)}}}
+			Patterns: []ir.PatternProperty{{Pattern: "^x", Value: primitiveRef(ir.PrimitiveString)}}}
 		model.Implements, model.Base = []ir.TypeRef{ref("type/Addr")}, new(ref("type/Addr"))
 		reg[id] = &model
 	}
@@ -212,7 +212,7 @@ func TestFold_ModelsAlikeAreOneType(t *testing.T) {
 		got := stubbed.fold(decls)
 
 		assert.Equal(t, ir.TypeID("type/Owner"), got.Type.Target, "%s: two components alike are one type, the least", tc.name)
-		assert.Equal(t, tc.codes, irtest.DiagCodes(*recorded), tc.name)
+		assert.Equal(t, tc.codes, irtest.DiagnosticCodes(*recorded), tc.name)
 		assert.Len(t, got.Unmodeled, tc.kept, "%s: the declaration naming Twin is kept verbatim", tc.name)
 	}
 }

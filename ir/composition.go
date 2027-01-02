@@ -98,7 +98,7 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 				parts = append(parts, part)
 			}
 		}
-	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+	case *Primitive, *Union, *Enum, *List, *Map, *Tuple, *Literal, *External, *Any:
 		// No other kind composes another.
 	default:
 	}
@@ -177,7 +177,7 @@ func aliasChain(lookup TypeLookup, id TypeID) iter.Seq2[TypeID, *Scalar] {
 // hierarchy.
 //
 // It is the relation's definition, walked afresh for one question. A caller
-// asking many of one document asks irfacts.DocumentFacts, which is held to it.
+// asking many of one document asks irfacts.Index, which is held to it.
 func IsSubtype(doc *Document, target, base TypeID) bool {
 	sub, _, _ := IsSubtypeWithin(doc, target, base, math.MaxInt)
 	return sub
@@ -235,7 +235,7 @@ func isSubtype(doc *Document, target, base TypeID, stepsLeft *int) (sub, ok bool
 // hierarchy.
 //
 // It is the relation's definition, walked afresh for one root. A caller asking
-// many of one document asks irfacts.DocumentFacts, which is held to it.
+// many of one document asks irfacts.Index, which is held to it.
 func ExposedProperties(doc *Document, root TypeID) map[PropertyID]bool {
 	properties := map[PropertyID]bool{}
 	stepsLeft := math.MaxInt
@@ -324,7 +324,7 @@ func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(Prope
 			return dst, false, true // an opaque scalar names nothing.
 		}
 		return append(dst, node.Base.Target), false, true
-	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+	case *Primitive, *Union, *Enum, *List, *Map, *Tuple, *Literal, *External, *Any:
 		// No other kind exposes parts.
 	default:
 	}

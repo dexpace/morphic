@@ -76,7 +76,7 @@ func (c *correlator) typeParts(key string, typeDef ir.TypeDef) {
 	case *ir.List:
 		c.ref(part(key, "elem"), &node.ElementType)
 		c.decoded(key, node.Encoding)
-	case *ir.MapT:
+	case *ir.Map:
 		c.ref(part(key, "key"), node.Key)
 		c.ref(part(key, "value"), &node.Value)
 	case *ir.Tuple:

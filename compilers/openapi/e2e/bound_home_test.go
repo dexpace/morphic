@@ -319,7 +319,7 @@ func TestCompile_AMemberTheRedeclaredPropertyFoldComposesKeepsItsBounds(t *testi
 // beside a conjunct no object can satisfy, lands in no Constraints and is kept
 // verbatim, that one beside an allOf of a schema admitting every kind is held
 // by the use of it, and that the compiled document draws no
-// bound-of-another-kind violation.
+// constraint-type-mismatch violation.
 func TestCompile_ABoundOfAnotherKindIsKeptOnItsHomeAndBreaksNoInvariant(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -339,7 +339,7 @@ func TestCompile_ABoundOfAnotherKindIsKeptOnItsHomeAndBreaksNoInvariant(t *testi
 				assert.Empty(t, boundHomes(t, doc, "maxLength"), "no node or carrier holds the other length")
 				assert.ElementsMatch(t, []string{"/components/schemas/O1/minLength"}, keptEntries(t, doc, "openapi:minLength"))
 				for _, violation := range irverify.Verify(doc) {
-					assert.NotEqual(t, "ir/bound-of-another-kind", violation.Code, "violation at %s", violation.Path)
+					assert.NotEqual(t, "ir/constraint-type-mismatch", violation.Code, "violation at %s", violation.Path)
 				}
 			})
 		})

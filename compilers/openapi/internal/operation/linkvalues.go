@@ -71,7 +71,7 @@ func substitutedString(linkValue *ir.Value) (string, bool) {
 			for i := len(top.Object) - 1; i >= 0; i-- {
 				stack = append(stack, &top.Object[i].Value)
 			}
-		case ir.ValueNull, ir.ValueBool, ir.ValueNumber, ir.ValueBytes, ir.ValueSymbol, ir.ValueRefKind,
+		case ir.ValueNull, ir.ValueBool, ir.ValueNumber, ir.ValueBytes, ir.ValueSymbol, ir.ValueReference,
 			ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 			// value.FromNode builds none of these holding a string.
 		default:
@@ -131,7 +131,7 @@ func (ex exchange) response(expression runtimeexpr.Expression) (ir.LinkValue, *l
 		if len(found) != 1 {
 			return ir.LinkValue{}, untyped("reads response header %q, which the response does not declare once", expression.Name)
 		}
-		return ir.LinkValue{Kind: ir.LinkResponse, Response: &ir.PropertyPath{In: "header", Segments: found}}, nil
+		return ir.LinkValue{Kind: ir.LinkResponse, Response: &ir.PropertyPath{Location: "header", Segments: found}}, nil
 	default:
 		return ir.LinkValue{}, invalid("reads the response's %s parameter %q, which no response carries", expression.Part, expression.Name)
 	}

@@ -29,7 +29,7 @@ func mapModel() *ir.Model {
 	}
 }
 
-// TestAsMap_CarriesWhatAMapHolds pins the conversion: the MapT keeps the
+// TestAsMap_CarriesWhatAMapHolds pins the conversion: the Map keeps the
 // model's TypeCommon and Constraints and takes the catch-all's key and value,
 // each unchanged.
 func TestAsMap_CarriesWhatAMapHolds(t *testing.T) {
@@ -39,7 +39,7 @@ func TestAsMap_CarriesWhatAMapHolds(t *testing.T) {
 	mt, ok := ir.AsMap(model)
 
 	require.True(t, ok)
-	want := &ir.MapT{
+	want := &ir.Map{
 		TypeCommon:  model.TypeCommon,
 		Key:         model.AdditionalProperties.Key,
 		Value:       *model.AdditionalProperties.Value,
@@ -50,12 +50,12 @@ func TestAsMap_CarriesWhatAMapHolds(t *testing.T) {
 
 // TestAsMap_RefusesWhatIsNoMap pins the shapes with no catch-all to convert: a
 // nil model, a model with no catch-all, one whose catch-all scopes a value to a
-// key pattern, which a MapT has no field for, and one whose catch-all types no
-// key, which ir/catch-all-empty reports and a MapT has no value for.
+// key pattern, which a Map has no field for, and one whose catch-all types no
+// key, which ir/catch-all-empty reports and a Map has no value for.
 func TestAsMap_RefusesWhatIsNoMap(t *testing.T) {
 	t.Parallel()
 	patterned := mapModel()
-	patterned.AdditionalProperties.Patterns = []ir.PatternProperties{{Pattern: "^x-", Value: ir.TypeRef{Target: "type/primitive/string"}}}
+	patterned.AdditionalProperties.Patterns = []ir.PatternProperty{{Pattern: "^x-", Value: ir.TypeRef{Target: "type/primitive/string"}}}
 	noCatchAll := mapModel()
 	noCatchAll.AdditionalProperties = nil
 	no := mapModel()

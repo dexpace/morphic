@@ -150,7 +150,7 @@ func TestTypes_RegistryIsTheLiveMap(t *testing.T) {
 
 // TestTypes_RefusesEntriesTheRegistryCannotHold covers the boundary this type
 // exists to hold. It owns the registry's invariants, so it is also the one place
-// able to manufacture the malformed states irverify and pass.Validate report —
+// able to manufacture the malformed states irverify and passes.Validate report —
 // an empty ID or a nil type definition. Neither is producible from any source, so
 // both are compiler bugs, and refusing them silently would hide the bug rather
 // than the symptom.

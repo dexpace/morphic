@@ -14,7 +14,7 @@ import (
 )
 
 // TestCompile_AVariantKeepingItsBranchBesideAMapIsThatMap holds that a variant
-// composing nothing over a body that is a map alone is the map's MapT, as the
+// composing nothing over a body that is a map alone is the map's Map, as the
 // body alone is, keeping its branch and the property count beside it, and that
 // the document passes every harness oracle at both versions, in both orders of
 // the branches: a Model holding nothing but a catch-all breaks an invariant.
@@ -42,7 +42,7 @@ func TestCompile_AVariantKeepingItsBranchBesideAMapIsThatMap(t *testing.T) {
 				union, ok := kindNode(t, doc, componentID("M")).(*ir.Union)
 				require.True(t, ok, "the body distributes over the union")
 				require.Len(t, union.Variants, 2)
-				mapT, ok := kindNode(t, doc, union.Variants[keptAt].Type.Target).(*ir.MapT)
+				mapT, ok := kindNode(t, doc, union.Variants[keptAt].Type.Target).(*ir.Map)
 				require.True(t, ok, "the variant keeping its branch is the map")
 				assert.Equal(t, ir.TypeID("type/primitive/string"), mapT.Value.Target)
 				assert.Contains(t, mapT.Unmodeled, "openapi:oneOf/"+string(rune('0'+keptAt)))

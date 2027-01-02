@@ -169,8 +169,8 @@ func TestSummaryBetween_IntersectsAChainOfDistinctPatternsToOneDisagreement(t *t
 	combined, ok := runSummaries.summaryBetween(irtest.ChainAlias(119), integerPrimitive)
 
 	require.True(t, ok)
-	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, combined.DisagreeingKeywords())
-	constraints := combined.ConstraintsKeepingReceiverOnDisagreement()
+	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, combined.ConflictingKeywords())
+	constraints := combined.ConstraintsPreferringReceiver()
 	require.NotNil(t, constraints)
 	assert.Equal(t, "^p119", constraints.Pattern, "the nearest alias's")
 	assert.Equal(t, new(int64(2)), constraints.MaxLength, "the far alias's bound combines beside")

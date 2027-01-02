@@ -87,7 +87,7 @@ which headers go to the next origin, and a key in a header of the API's own coul
 ## What a platform refuses
 
 - **`User-Agent` and `Cookie`.** Chromium 159 dropped both without an error, and Node.js 22.24.0
-  sent both. So in a browser a cookie parameter, and an `apiKey` in a cookie, are the browser's to
+  sent both. So in a browser a cookie parameter, and an `api_key` in a cookie, are the browser's to
   send, and `Telemetry.ClientHeader` names the client.
 - **A base URL holding a user and a password.** `fetch` refuses it, and its message quotes the URL
   whole. The runtime takes both out of the URL and sends them as `Authorization: Basic`, unless the

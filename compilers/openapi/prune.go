@@ -17,7 +17,7 @@ var (
 )
 
 // walkContextFunc is how pruneUnreferencedTypes walks a value:
-// ir.WalkValuesContext in production, or a stub in tests that exercises
+// ir.WalkDocumentContext in production, or a stub in tests that exercises
 // truncation and cancellation.
 type walkContextFunc func(ctx context.Context, root any, path string, visitors ...ir.Visitor) (bool, error)
 
@@ -30,7 +30,7 @@ type walkContextFunc func(ctx context.Context, root any, path string, visitors .
 // doc.Types so irverify reports accidental orphans instead of hiding them. A
 // cancelled or truncated walk removes nothing so no live type is dropped.
 func pruneUnreferencedTypes(ctx context.Context, doc *ir.Document, discarded map[ir.TypeID]bool) (*ir.Document, []ir.Diagnostic) {
-	return pruneUnreferencedTypesWith(ctx, doc, discarded, ir.WalkValuesContext)
+	return pruneUnreferencedTypesWith(ctx, doc, discarded, ir.WalkDocumentContext)
 }
 
 // pruneUnreferencedTypesWith is pruneUnreferencedTypes walking with walk.

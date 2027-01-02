@@ -145,7 +145,7 @@
                                 },
                                 "unmodeled": {
                                   "openapi:serializedValue": {
-                                    "reason": "no_ir_home",
+                                    "reason": "unimplemented",
                                     "value": "{\"title\":\"Dune\"}",
                                     "provenance": {
                                       "source": 0,
@@ -313,7 +313,7 @@
                     },
                     "unmodeled": {
                       "openapi:prefixEncoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": [
                           {
                             "contentType": "application/json"
@@ -344,7 +344,7 @@
                     },
                     "unmodeled": {
                       "openapi:encoding/cover/encoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": {
                           "page": {
                             "contentType": "image/png"
@@ -356,7 +356,7 @@
                         }
                       },
                       "openapi:encoding/cover/itemEncoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": {
                           "contentType": "image/png"
                         },
@@ -366,7 +366,7 @@
                         }
                       },
                       "openapi:encoding/cover/prefixEncoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": [
                           {
                             "contentType": "image/png"
@@ -595,7 +595,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -641,7 +641,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -688,7 +688,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -749,7 +749,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -776,7 +776,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -803,7 +803,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -853,7 +853,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -875,7 +875,7 @@
           "Novel": "type/openapi/components/schemas/Novel"
         },
         "default": "type/openapi/components/schemas/Novel",
-        "inferred": false
+        "isInferred": false
       },
       "inputOnly": false
     },
@@ -972,7 +972,7 @@
         "canonical": "production"
       },
       "urlTemplate": "https://api.example.com",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/servers/0"
@@ -995,7 +995,7 @@
   ],
   "unmodeled": {
     "openapi:components/pathItems/Health": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "get": {
           "operationId": "health",

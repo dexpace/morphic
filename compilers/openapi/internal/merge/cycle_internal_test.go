@@ -77,7 +77,7 @@ func idOf(t *testing.T, reg ir.TypeRegistry, id ir.TypeID) ir.Property {
 func decidedBy(diagnostic ir.Diagnostic) []string {
 	var out []string
 	for _, related := range diagnostic.Related {
-		if related.Role == ir.RelatedDecided {
+		if related.Role == ir.RelatedAffectedNode {
 			out = append(out, related.Provenance.Node)
 		}
 	}
@@ -134,10 +134,10 @@ func TestSettleCompositionCycle_AThreeModelCycleSettlesToItsFixpoint(t *testing.
 	bound := func(minimum, maximum string) *ir.Constraints {
 		out := &ir.Constraints{}
 		if minimum != "" {
-			out.Min = new(ir.BigVal(minimum))
+			out.Min = new(ir.DecimalLiteral(minimum))
 		}
 		if maximum != "" {
-			out.Max = new(ir.BigVal(maximum))
+			out.Max = new(ir.DecimalLiteral(maximum))
 		}
 		return out
 	}
@@ -173,9 +173,9 @@ func TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound(t *test
 	const n = 250
 	members := make([]cycleMember, n)
 	for i := range members {
-		bounds := &ir.Constraints{Max: new(ir.BigVal(fmt.Sprint(1000 - i)))}
+		bounds := &ir.Constraints{Max: new(ir.DecimalLiteral(fmt.Sprint(1000 - i)))}
 		if i%2 == 0 {
-			bounds = &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(i)))}
+			bounds = &ir.Constraints{Min: new(ir.DecimalLiteral(fmt.Sprint(i)))}
 		}
 		members[i] = cycleMember{fmt.Sprintf("C%03d", i), fmt.Sprintf("C%03d", (i+1)%n), "type/primitive/integer", bounds}
 	}
@@ -187,7 +187,7 @@ func TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound(t *test
 	assert.Equal(t, diag.BudgetExceeded, diags[0].Code)
 	assert.Equal(t, jsontext.Pointer(fmt.Sprintf("/C%03d/properties/id", maxFoldDeclarations)), diags[0].Provenance.Pointer)
 	assert.Len(t, decidedBy(diags[0]), n, "the report decides every model's member")
-	want := &ir.Constraints{Min: new(ir.BigVal("62")), Max: new(ir.BigVal("937"))}
+	want := &ir.Constraints{Min: new(ir.DecimalLiteral("62")), Max: new(ir.DecimalLiteral("937"))}
 	totalKept := 0
 	var short []string
 	for i, member := range members {
@@ -347,9 +347,9 @@ func closingRangeCycle(reg ir.TypeRegistry, count int) []*ModelPropertyDeclarati
 	members := make([]cycleMember, count)
 	for i := range members {
 		alias := ir.TypeID(fmt.Sprintf("type/bound/%d", i))
-		bounds := &ir.Constraints{Max: new(ir.BigVal(fmt.Sprint(10*count - i)))}
+		bounds := &ir.Constraints{Max: new(ir.DecimalLiteral(fmt.Sprint(10*count - i)))}
 		if i%2 == 0 {
-			bounds = &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(i)))}
+			bounds = &ir.Constraints{Min: new(ir.DecimalLiteral(fmt.Sprint(i)))}
 		}
 		reg[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: "type/primitive/integer"}, Constraints: bounds}
 		members[i] = cycleMember{name: fmt.Sprintf("C%04d", i), next: fmt.Sprintf("C%04d", (i+1)%count), target: alias}
@@ -385,7 +385,7 @@ func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T)
 		require.Equal(t, 1, stubbed.walk.minted, "%d models", n)
 		node, ok := reg[minted].(*ir.Scalar)
 		require.True(t, ok, "%d models: %s is a scalar", n, minted)
-		want := &ir.Constraints{Min: new(ir.BigVal("62")), Max: new(ir.BigVal(fmt.Sprint(10*n - 63)))}
+		want := &ir.Constraints{Min: new(ir.DecimalLiteral("62")), Max: new(ir.DecimalLiteral(fmt.Sprint(10*n - 63)))}
 		assert.True(t, sameBounds(want, node.Constraints), "%d models: %+v", n, node.Constraints)
 		totalKept := 0
 		for _, member := range members {

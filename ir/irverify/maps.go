@@ -8,7 +8,7 @@ import (
 )
 
 // checkMaps asserts no model in the type registry is a map and nothing else
-// (docs/ir/containers.md). Such a shape is a MapT whichever format spelled it,
+// (docs/ir/containers.md). Such a shape is a Map whichever format spelled it,
 // so a compiler keeping one a Model gives one construct two shapes, and every
 // emitter would have to recognize the map itself. ir.AsMap states the rule, and
 // it is the same reading a compiler converts by, so the two cannot disagree.
@@ -24,7 +24,7 @@ func checkMaps(doc *ir.Document) []Violation {
 		}
 		vs = append(vs, Violation{
 			Code:    "ir/map-as-model",
-			Message: "model is a map and nothing else, which is a MapT",
+			Message: "model is a map and nothing else, which is a Map",
 			Path:    typePath(id),
 		})
 	}
@@ -74,7 +74,7 @@ func checkCatchAlls(doc *ir.Document) []Violation {
 				Message: "catch-all types no key: it has neither a value nor a pattern",
 				Path:    typePath(id) + ".AdditionalProperties",
 			})
-		case extra.Value != nil && model.Additional == ir.AdditionalClosed:
+		case extra.Value != nil && model.AdditionalPropertiesMode == ir.AdditionalClosed:
 			vs = append(vs, Violation{
 				Code:    "ir/catch-all-closed",
 				Message: "closed model types keys beyond its declared members and patterns, which its closure forbids",
@@ -86,11 +86,11 @@ func checkCatchAlls(doc *ir.Document) []Violation {
 }
 
 // catchAllKey returns the key typeDef types its members under and the field
-// holding it, or nil when typeDef types none: a MapT's Key, or the Key of a
+// holding it, or nil when typeDef types none: a Map's Key, or the Key of a
 // Model's AdditionalProperties.
 func catchAllKey(typeDef ir.TypeDef) (*ir.TypeRef, string) {
 	switch node := typeDef.(type) {
-	case *ir.MapT:
+	case *ir.Map:
 		if node != nil {
 			return node.Key, "Key"
 		}

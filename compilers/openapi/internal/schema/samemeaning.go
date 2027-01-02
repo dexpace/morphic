@@ -234,7 +234,7 @@ func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 }
 
 // throughBareAliases returns id, or, where it names a bare alias
-// (ir.IsBareAlias), the node its chain ends on, charging each hop against
+// (ir.AsBareAlias), the node its chain ends on, charging each hop against
 // m.comparisons and returning false when the budget is exhausted.
 func (m *sameMeaning) throughBareAliases(id ir.TypeID) (ir.TypeID, bool) {
 	for {
@@ -250,7 +250,7 @@ func (m *sameMeaning) throughBareAliases(id ir.TypeID) (ir.TypeID, bool) {
 }
 
 // bareAliasChain yields id, then each node its chain of bare aliases
-// (ir.IsBareAlias) reaches, in order, ending after maxMeaningPairs steps.
+// (ir.AsBareAlias) reaches, in order, ending after maxMeaningPairs steps.
 func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
 	return func(yield func(ir.TypeID) bool) {
 		steps := budget.New(budget.AtMost(maxMeaningPairs))
@@ -265,12 +265,12 @@ func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
 }
 
 // bareAlias returns the Base target of node where it is a non-nullable Scalar
-// or Model adding nothing beyond that Base (ir.IsBareAlias).
+// or Model adding nothing beyond that Base (ir.AsBareAlias).
 func bareAlias(node ir.TypeDef, held bool) (ir.TypeID, bool) {
 	if !held {
 		return "", false
 	}
-	base, ok := ir.IsBareAlias(node)
+	base, ok := ir.AsBareAlias(node)
 	return base.Target, ok
 }
 
@@ -296,7 +296,7 @@ func keptTexts(typeDef ir.TypeDef) []ir.UnmodeledEntry {
 }
 
 // meaningText is typeDef's encoding as a stream of tokens, less each member
-// ir.PlacingJSONMember names and with each ID of edges, the nodes it names,
+// ir.IsMetadataJSONField names and with each ID of edges, the nodes it names,
 // spelled alike, so two nodes admitting alike but placed apart read alike. A
 // value kept verbatim reads as written (encodingTokens). It is false where
 // typeDef does not encode.
@@ -323,7 +323,7 @@ func meaningText(typeDef ir.TypeDef, edges []ir.TypeID) (string, bool) {
 			if depth == skipAt {
 				skipping = false
 			}
-		case place == encodedName && ir.PlacingJSONMember(text) && (text != "name" || tokens.decoder.PeekKind() == '{'):
+		case place == encodedName && ir.IsMetadataJSONField(text) && (text != "name" || tokens.decoder.PeekKind() == '{'):
 			// A name is a node's or a member's Naming, an object; an encoding's
 			// or XML hint's name, a string, says what it reads.
 			skipAt, skipping = depth, true

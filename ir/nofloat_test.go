@@ -13,7 +13,7 @@ import (
 )
 
 // TestIR_NoFloatFields walks the ir.Document type graph and fails on any float
-// field: numeric IR data must use ir.BigVal decimal strings, never float32 or
+// field: numeric IR data must use ir.DecimalLiteral decimal strings, never float32 or
 // float64 (the TypeSpec Numeric lesson). The seen set bounds the walk: each
 // distinct reflect.Type is visited exactly once, so recursive shapes terminate.
 //
@@ -31,7 +31,7 @@ func TestIR_NoFloatFields(t *testing.T) {
 		seen[rt] = true
 		switch rt.Kind() {
 		case reflect.Float32, reflect.Float64:
-			t.Errorf("float field reachable in IR at %s (%s): use ir.BigVal", path, rt)
+			t.Errorf("float field reachable in IR at %s (%s): use ir.DecimalLiteral", path, rt)
 		case reflect.Pointer, reflect.Slice, reflect.Array:
 			walk(rt.Elem(), path+"[]")
 		case reflect.Map:

@@ -42,33 +42,33 @@ func TestCoDeclaredBound_BothKeywordsReachTheCarriersConstraints(t *testing.T) {
 		name     string
 		unmod    ir.Unmodeled
 		bound    *ir.Constraints
-		read     func(*ir.Constraints) (incl, excl *ir.BigVal)
-		wantIncl *ir.BigVal
-		wantExcl *ir.BigVal
+		read     func(*ir.Constraints) (incl, excl *ir.DecimalLiteral)
+		wantIncl *ir.DecimalLiteral
+		wantExcl *ir.DecimalLiteral
 	}{
 		{
 			name:  "alias node where the minimum is the tighter",
 			unmod: typeByName(doc, "Alias").Common().Unmodeled,
 			bound: typeByName(doc, "Alias").(*ir.Scalar).Constraints,
-			read:  minSide, wantIncl: new(ir.BigVal("10")), wantExcl: new(ir.BigVal("0")),
+			read:  minSide, wantIncl: new(ir.DecimalLiteral("10")), wantExcl: new(ir.DecimalLiteral("0")),
 		},
 		{
 			name:  "alias node where the exclusive minimum is the tighter",
 			unmod: typeByName(doc, "Tight").Common().Unmodeled,
 			bound: typeByName(doc, "Tight").(*ir.Scalar).Constraints,
-			read:  minSide, wantIncl: new(ir.BigVal("0")), wantExcl: new(ir.BigVal("10")),
+			read:  minSide, wantIncl: new(ir.DecimalLiteral("0")), wantExcl: new(ir.DecimalLiteral("10")),
 		},
 		{
 			name:  "property where the exclusive maximum is the tighter",
 			unmod: propertyOf(t, doc, "Holder", "low").Unmodeled,
 			bound: propertyOf(t, doc, "Holder", "low").Constraints,
-			read:  maxSide, wantIncl: new(ir.BigVal("100")), wantExcl: new(ir.BigVal("5")),
+			read:  maxSide, wantIncl: new(ir.DecimalLiteral("100")), wantExcl: new(ir.DecimalLiteral("5")),
 		},
 		{
 			name:  "property where the maximum is the tighter",
 			unmod: propertyOf(t, doc, "Holder", "high").Unmodeled,
 			bound: propertyOf(t, doc, "Holder", "high").Constraints,
-			read:  maxSide, wantIncl: new(ir.BigVal("5")), wantExcl: new(ir.BigVal("100")),
+			read:  maxSide, wantIncl: new(ir.DecimalLiteral("5")), wantExcl: new(ir.DecimalLiteral("100")),
 		},
 	}
 	for _, testCase := range tests {
@@ -151,11 +151,11 @@ func TestCoDeclaredBound_ASingleKeywordKeepsNothing(t *testing.T) {
 
 // minSide and maxSide read one side's pair of bounds off a Constraints, so one
 // table can drive both sides through the same assertion.
-func minSide(constraints *ir.Constraints) (incl, excl *ir.BigVal) {
+func minSide(constraints *ir.Constraints) (incl, excl *ir.DecimalLiteral) {
 	return constraints.Min, constraints.ExclusiveMin
 }
 
-func maxSide(constraints *ir.Constraints) (incl, excl *ir.BigVal) {
+func maxSide(constraints *ir.Constraints) (incl, excl *ir.DecimalLiteral) {
 	return constraints.Max, constraints.ExclusiveMax
 }
 
@@ -185,8 +185,8 @@ func TestConstraints_ExclusiveBoolean30(t *testing.T) {
 	assert.Nil(t, constraints.Max)
 	require.NotNil(t, constraints.ExclusiveMin)
 	require.NotNil(t, constraints.ExclusiveMax)
-	assert.Equal(t, ir.BigVal("5"), *constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("10"), *constraints.ExclusiveMax)
+	assert.Equal(t, ir.DecimalLiteral("5"), *constraints.ExclusiveMin)
+	assert.Equal(t, ir.DecimalLiteral("10"), *constraints.ExclusiveMax)
 }
 
 func TestConstraints_ExclusiveNumeric31(t *testing.T) {
@@ -206,8 +206,8 @@ func TestConstraints_ExclusiveNumeric31(t *testing.T) {
 	assert.Nil(t, constraints.Max)
 	require.NotNil(t, constraints.ExclusiveMin)
 	require.NotNil(t, constraints.ExclusiveMax)
-	assert.Equal(t, ir.BigVal("1.5"), *constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("9.5"), *constraints.ExclusiveMax)
+	assert.Equal(t, ir.DecimalLiteral("1.5"), *constraints.ExclusiveMin)
+	assert.Equal(t, ir.DecimalLiteral("9.5"), *constraints.ExclusiveMax)
 }
 
 func TestConstraints_MalformedNumericLiterals(t *testing.T) {
@@ -247,9 +247,9 @@ func TestConstraints_NumericPrecisionSurvives(t *testing.T) {
 	constraints := model.Properties[0].Constraints
 	require.NotNil(t, constraints)
 	// Exact decimal strings — a float64 path would corrupt all three.
-	assert.Equal(t, ir.BigVal("0.30000000000000004"), *constraints.Min)
-	assert.Equal(t, ir.BigVal("9007199254740993"), *constraints.Max)
-	assert.Equal(t, ir.BigVal("0.1"), *constraints.MultipleOf)
+	assert.Equal(t, ir.DecimalLiteral("0.30000000000000004"), *constraints.Min)
+	assert.Equal(t, ir.DecimalLiteral("9007199254740993"), *constraints.Max)
+	assert.Equal(t, ir.DecimalLiteral("0.1"), *constraints.MultipleOf)
 }
 
 func TestConstraints_LosslessNumericLiterals(t *testing.T) {
@@ -257,7 +257,7 @@ func TestConstraints_LosslessNumericLiterals(t *testing.T) {
 	cases := []struct {
 		name    string
 		literal string
-		want    ir.BigVal
+		want    ir.DecimalLiteral
 	}{
 		{"beyond float64 range", "1.8e308", "1.8e308"},
 		{"far beyond float64 range", "1e400", "1e400"},
@@ -571,7 +571,7 @@ func statedBounds(t *testing.T, doc *ir.Document, wire string) bounds {
 	case *ir.Tuple:
 		out.node = n.Constraints
 		return out
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.Map, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	t.Fatalf("%s lowered to %T", wire, typeDef)
@@ -933,7 +933,7 @@ func TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray(t *testing.T) 
 	}
 }
 
-// TestCollectionBound_DecidesWhetherAnAliasDecorates pins ir.Decorated to the
+// TestCollectionBound_DecidesWhetherAnAliasDecorates pins ir.UnwrapDecorator to the
 // line the keeping of unread keywords draws: a bound the alias holds says
 // something of the value, and a description says nothing of it. A false
 // uniqueItems hoists no alias at all (TestCollectionBound_AFalseUniqueItemsSaysNothing).
@@ -951,7 +951,7 @@ func TestCollectionBound_DecidesWhetherAnAliasDecorates(t *testing.T) {
 
 			alias := doc.Types["type/anonymous/components/schemas/S/items"]
 			require.NotNil(t, alias)
-			_, decorates := ir.Decorated(alias)
+			_, decorates := ir.UnwrapDecorator(alias)
 			assert.Equal(t, testCase.decorates, decorates)
 		})
 	}
@@ -1020,7 +1020,7 @@ func nodeConstraints(typeDef ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Model:
 		return n.Constraints
-	case *ir.MapT:
+	case *ir.Map:
 		return n.Constraints
 	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
@@ -1141,7 +1141,7 @@ func TestConstraints_ACountNoFieldStatesIsKeptVerbatim(t *testing.T) {
 }
 
 // TestConstraints_ACountPastTheDecimalRangeIsRefused pins a count past what a
-// BigVal holds: no Value holds it, so it is refused as any number past that
+// DecimalLiteral holds: no Value holds it, so it is refused as any number past that
 // range kept verbatim is (docs/compilers/openapi.md#verbatim-preservation),
 // reaching no field and no entry, with an error where it is written.
 func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {

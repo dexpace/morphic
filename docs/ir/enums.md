@@ -53,7 +53,7 @@ token (`…/<key>/2`), as a repeated parameter does ([identity](./identity.md#pa
 key can be, since every key opens with its tag and a colon. The OpenAPI compiler reports each repeat
 in the list as written (`openapi/duplicate-enum-value`), whether the list lowers to an `Enum` or
 degrades to a `Union`. Which repeat holds the bare ID follows source order, so a reorder keeps the
-set of IDs and may move that one. `pass.Validate` reports an ID repeated within one enum as
+set of IDs and may move that one. `passes.Validate` reports an ID repeated within one enum as
 `pass/duplicate-enum-member-id`.
 
 ## Member values
@@ -82,24 +82,24 @@ by the row above, its `ValueType` being its root ([constraints](./constraints.md
 `Max`, `ExclusiveMin`, `ExclusiveMax`, `MultipleOf`, `Precision` and `Scale` where it is a number,
 both where it is `any`, and none where it holds booleans. An enum of a value written as text, an
 instant or a `uuid`, holds none of a length or a pattern, which bounds the text and not the value,
-and a compiler keeps one verbatim with `ReasonNoIRHome`. An enum's bound can refuse a member it
+and a compiler keeps one verbatim with `ReasonUnimplemented`. An enum's bound can refuse a member it
 lists, as `maxLength: 2` refuses `abc` of `[ab, abc]` (whether written flat, on another `allOf`
 conjunct, or on a `$ref` target), so the members alone do not say what it says, and an open enum's
 bounds the values it does not list too. Because the IR holds both the member list and `Constraints`
 losslessly, the enum retains such a member as written rather than dropping it (unlike an enum
 intersected with another value set or a union, which has no intersection node to keep both), and
-`pass.Validate` names it (`pass/enum-member-outside-bounds`,
+`passes.Validate` names it (`pass/enum-value-out-of-bounds`,
 [values](./values.md#values-held-to-their-type)), unless the enum is closed and its bounds refuse
 every member, which its compiler reports as the position admitting no value; on an open enum,
-unlisted values satisfying `Constraints` remain admitted, so `pass.Validate` still reports
-`pass/enum-member-outside-bounds`. On a `Flags` enum, `Constraints` binds the combined bitmask
-rather than individual bit constants, so `pass/enum-member-outside-bounds` does not judge individual
+unlisted values satisfying `Constraints` remain admitted, so `passes.Validate` still reports
+`pass/enum-value-out-of-bounds`. On a `Flags` enum, `Constraints` binds the combined bitmask
+rather than individual bit constants, so `pass/enum-value-out-of-bounds` does not judge individual
 `Flags` members. Bounds admitting no value of its kind at all are the cause of
-either, and draw `pass/bounds-admit-no-value` alone ([constraints](./constraints.md#constraints)). A
+either, and draw `pass/unsatisfiable-bounds` alone ([constraints](./constraints.md#constraints)). A
 bound of another kind, as a `maxItems` beside an enum of strings,
 bounds no value the enum holds, so a compiler keeps it verbatim
 ([degraded constructs](./boundaries.md#degraded-constructs)) and `irverify` reports one on the node
-(`ir/bound-of-another-kind`). A value set mixing kinds lowers to a `Union` of literals, whose
+(`ir/constraint-type-mismatch`). A value set mixing kinds lowers to a `Union` of literals, whose
 bounds are the union's own ([unions](./unions.md#bounds-beside-a-union)). The OpenAPI compiler fills
 the field, and keeps a bound beside a `const` verbatim, since a `Literal` holds none.
 

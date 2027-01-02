@@ -76,12 +76,12 @@ type Decimal struct {
 	exp    int64
 }
 
-// decimalLiteral is a numeric literal split as written: its sign, the digit
+// scannedDecimal is a numeric literal split as written: its sign, the digit
 // runs either side of the point, whether a point was written at all, which a
 // point with no digits after it leaves no other trace of, and the exponent with
-// its e or E and sign, or "" when it has none. It keeps what [BigVal] spells and
+// its e or E and sign, or "" when it has none. It keeps what [DecimalLiteral] spells and
 // [Decimal] normalizes.
-type decimalLiteral struct {
+type scannedDecimal struct {
 	intPart, frac string
 	exponent      string
 	neg           bool
@@ -94,25 +94,25 @@ type decimalLiteral struct {
 // Zero is accepted at any written exponent. The result is the zero Decimal on
 // error, which reads as the number zero, so a caller must check the error.
 func ParseDecimal(text string) (Decimal, error) {
-	decimalLiteral, exp, err := readDecimal(text)
+	scannedDecimal, exp, err := readDecimal(text)
 	if err != nil {
 		return Decimal{}, fmt.Errorf("decimal: %q: %w", text, err)
 	}
-	return decimalLiteral.decimal(exp), nil
+	return scannedDecimal.decimal(exp), nil
 }
 
 // readDecimal splits text and reads the power of ten its leading digit carries,
-// so [NewBigVal] spells the literal from the split that [ParseDecimal] reads
+// so [NewDecimalLiteral] spells the literal from the split that [ParseDecimal] reads
 // the value from. The split is substrings of text, so reading it allocates
 // nothing. Its error is bare, for each of them to name itself in.
-func readDecimal(text string) (decimalLiteral, int64, error) {
+func readDecimal(text string) (scannedDecimal, int64, error) {
 	literal, ok := scanDecimal(text)
 	if !ok {
-		return decimalLiteral{}, 0, ErrNotDecimal
+		return scannedDecimal{}, 0, ErrNotDecimal
 	}
 	exp, err := literal.leadExponent()
 	if err != nil {
-		return decimalLiteral{}, 0, err
+		return scannedDecimal{}, 0, err
 	}
 	return literal, exp, nil
 }
@@ -121,8 +121,8 @@ func readDecimal(text string) (decimalLiteral, int64, error) {
 // digits) ((e|E) sign? digits)? over ASCII and nothing else, and reports false
 // for any other text. math/big's base-10 parser reads a wider grammar, a p/P
 // binary exponent among it ("1p4" is 16), so none of it decides membership.
-func scanDecimal(text string) (decimalLiteral, bool) {
-	var literal decimalLiteral
+func scanDecimal(text string) (scannedDecimal, bool) {
+	var literal scannedDecimal
 	i := 0
 	if i < len(text) && (text[i] == '+' || text[i] == '-') {
 		literal.neg = text[i] == '-'
@@ -135,7 +135,7 @@ func scanDecimal(text string) (decimalLiteral, bool) {
 		literal.frac, literal.point, i = text[i+1:end], true, end
 	}
 	if literal.intPart == "" && literal.frac == "" {
-		return decimalLiteral{}, false // no digit anywhere: "", "+", ".", "Inf"
+		return scannedDecimal{}, false // no digit anywhere: "", "+", ".", "Inf"
 	}
 	if i < len(text) && (text[i] == 'e' || text[i] == 'E') {
 		start := i
@@ -145,12 +145,12 @@ func scanDecimal(text string) (decimalLiteral, bool) {
 		}
 		end = scanDigits(text, i)
 		if end == i {
-			return decimalLiteral{}, false // an e with no exponent digits
+			return scannedDecimal{}, false // an e with no exponent digits
 		}
 		literal.exponent, i = text[start:end], end
 	}
 	if i != len(text) {
-		return decimalLiteral{}, false // unconsumed text: "0x10", "1p4", "5 "
+		return scannedDecimal{}, false // unconsumed text: "0x10", "1p4", "5 "
 	}
 	return literal, true
 }
@@ -204,7 +204,7 @@ func exponentValue(exponent string) int64 {
 // magnitude and the digit term at most len(s), which is below Go's largest
 // allocation. Saturating an exponent never changes an answer, since a saturated
 // exponent plus any string's digit count is still past the bound.
-func (l decimalLiteral) leadExponent() (int64, error) {
+func (l scannedDecimal) leadExponent() (int64, error) {
 	zeros := l.leadingZeros()
 	if zeros == len(l.intPart)+len(l.frac) {
 		return 0, nil // zero, at any written exponent
@@ -218,7 +218,7 @@ func (l decimalLiteral) leadExponent() (int64, error) {
 
 // leadingZeros returns how many zeros open l's digits: the integer part's, and
 // when those are all zeros, the fraction's after them.
-func (l decimalLiteral) leadingZeros() int {
+func (l scannedDecimal) leadingZeros() int {
 	zeros := len(l.intPart) - len(strings.TrimLeft(l.intPart, "0"))
 	if zeros == len(l.intPart) {
 		zeros += len(l.frac) - len(strings.TrimLeft(l.frac, "0"))
@@ -229,7 +229,7 @@ func (l decimalLiteral) leadingZeros() int {
 // decimal reads l, whose leading digit carries the power of ten exp, as a
 // [Decimal]. Its digits are the two runs joined, which costs an allocation when
 // both hold one, so only [ParseDecimal] asks for them.
-func (l decimalLiteral) decimal(exp int64) Decimal {
+func (l scannedDecimal) decimal(exp int64) Decimal {
 	lead := strings.TrimLeft(l.intPart+l.frac, "0")
 	if lead == "" {
 		return Decimal{} // zero, at any written exponent

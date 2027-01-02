@@ -26,7 +26,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 	"github.com/dexpace/morphic/ir/irverify"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // tamperer lowers with the OpenAPI compiler and then breaks the document it
@@ -80,7 +80,7 @@ func requireVerifyError(t *testing.T, err, sentinel error, stage string, codes .
 		require.ErrorIs(t, err, sentinel)
 		assert.True(t, strings.HasSuffix(err.Error(), sentinel.Error()), "the message ends with the contract it broke: %v", err)
 	}
-	for _, other := range []error{compilers.ErrContract, pass.ErrContract} {
+	for _, other := range []error{compilers.ErrContract, passes.ErrContract} {
 		if !errors.Is(sentinel, other) {
 			assert.NotErrorIs(t, err, other)
 		}
@@ -126,7 +126,7 @@ func TestEngine_RunLeavesStructuralBreachesToVerify(t *testing.T) {
 		for _, via := range compileEntries {
 			t.Run(tt.name+"/"+via.name, func(t *testing.T) {
 				t.Parallel()
-				eng := engineOf(t, tamperer{Compiler: openapi.New(), tamper: tt.breakIt}, pass.Validator{})
+				eng := engineOf(t, tamperer{Compiler: openapi.New(), tamper: tt.breakIt}, passes.Validator{})
 
 				res, err := via.run(t, eng, engine.RunOptions{})
 				require.NoError(t, err, "no verification is asked for")
@@ -168,11 +168,11 @@ func TestEngine_RunVerifiesWhatTheCorpusCompilesTo(t *testing.T) {
 				assert.Nil(t, verified.Document)
 				return
 			}
-			assert.Equal(t, irtest.Encoded(t, plain.Document), irtest.Encoded(t, verified.Document))
+			assert.Equal(t, irtest.MarshalJSON(t, plain.Document), irtest.MarshalJSON(t, verified.Document))
 
 			again, err := eng.RunDocument(t.Context(), verified.Document, engine.RunOptions{Verify: true})
 			require.NoError(t, err, "a document the engine verified is one it verifies again")
-			assert.Equal(t, irtest.Encoded(t, plain.Document), irtest.Encoded(t, again.Document))
+			assert.Equal(t, irtest.MarshalJSON(t, plain.Document), irtest.MarshalJSON(t, again.Document))
 		})
 	}
 }
@@ -227,7 +227,7 @@ func (decliningCompiler) Compile(context.Context, []compilers.Source, compilers.
 }
 
 // requireFindingsBroken requires err to be a *VerifyError for stage over its
-// findings, wrapping sentinel, with the one malformed pointer at findings[at].
+// findings, wrapping sentinel, with the one malformed pointer at diagnostics[at].
 func requireFindingsBroken(t *testing.T, err, sentinel error, stage string, at int) {
 	t.Helper()
 	requireVerifyError(t, err, sentinel, stage, "ir/provenance-pointer-malformed")
@@ -235,7 +235,7 @@ func requireFindingsBroken(t *testing.T, err, sentinel error, stage string, at i
 	require.True(t, ok)
 	assert.True(t, verr.Findings, "the violation is in the findings, not the document")
 	require.Len(t, verr.Violations, 1)
-	assert.Equal(t, fmt.Sprintf("findings[%d].Provenance", at), verr.Violations[0].Path)
+	assert.Equal(t, fmt.Sprintf("diagnostics[%d].Provenance", at), verr.Violations[0].Path)
 	assert.Contains(t, err.Error(), "its findings break 1 invariants")
 }
 
@@ -254,7 +254,7 @@ func TestEngine_RunVerifiesTheFindingsAPassReports(t *testing.T) {
 			eng := engineOf(t, openapi.New(), reports, unreachedPass{t: t, name: "after"})
 
 			res, err := via.run(t, eng, engine.RunOptions{Verify: true})
-			requireFindingsBroken(t, err, pass.ErrContract, `pass "reports"`, 0)
+			requireFindingsBroken(t, err, passes.ErrContract, `pass "reports"`, 0)
 			assert.Nil(t, res)
 
 			plain := engineOf(t, openapi.New(), reports)
@@ -324,7 +324,7 @@ func TestEngine_RunVerifiesWhatAPassReturns(t *testing.T) {
 
 			res, err := via.run(t, eng, engine.RunOptions{Verify: true})
 
-			requireVerifyError(t, err, pass.ErrContract, `pass "cases"`, "ir/naming-cased")
+			requireVerifyError(t, err, passes.ErrContract, `pass "cases"`, "ir/naming-cased")
 			assert.Nil(t, res)
 		})
 	}
@@ -391,7 +391,7 @@ func TestEngine_RunLeavesAPassChangingItsInputToVerify(t *testing.T) {
 				res, err := via.run(t, eng, engine.RunOptions{Verify: true})
 
 				require.ErrorIs(t, err, engine.ErrInputChanged)
-				require.ErrorIs(t, err, pass.ErrContract)
+				require.ErrorIs(t, err, passes.ErrContract)
 				assert.Contains(t, err.Error(), `engine: run pass "mutator"`)
 				assert.Equal(t, strings.Contains(tt.name, "will not encode"), strings.Contains(err.Error(), "no longer encodes"),
 					"the message says when the document no longer encodes, and only then")
@@ -451,7 +451,7 @@ func TestEngine_RunDocumentLeavesTheDocumentItIsHandedUnverifiedByDefault(t *tes
 func TestEngine_RunVerifiesADocumentThatWillNotEncode(t *testing.T) {
 	t.Parallel()
 	eng := engineOf(t, tamperer{Compiler: openapi.New(), tamper: func(document *ir.Document) { document.Name = "not \xff UTF-8" }},
-		pass.Validator{})
+		passes.Validator{})
 
 	_, err := runFromMemory.run(t, eng, engine.RunOptions{Verify: true, DisablePasses: []string{engine.ValidatePass}})
 
@@ -533,15 +533,15 @@ func TestEngine_RunWalksADocumentOnlyWhereItChanged(t *testing.T) {
 	}}
 	tests := []struct {
 		name   string
-		passes []pass.Pass
+		passes []passes.Pass
 		verify bool
 		want   int
 	}{
 		{"no pass", nil, true, 1},
-		{"analyses only", []pass.Pass{notePass("a"), notePass("b")}, true, 1},
-		{"a transform among analyses", []pass.Pass{notePass("a"), rename, notePass("b")}, true, 2},
-		{"two transforms", []pass.Pass{rename, versioned}, true, 3},
-		{"not asked", []pass.Pass{notePass("a"), rename}, false, 0},
+		{"analyses only", []passes.Pass{notePass("a"), notePass("b")}, true, 1},
+		{"a transform among analyses", []passes.Pass{notePass("a"), rename, notePass("b")}, true, 2},
+		{"two transforms", []passes.Pass{rename, versioned}, true, 3},
+		{"not asked", []passes.Pass{notePass("a"), rename}, false, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -642,7 +642,7 @@ func TestEngine_RunAcceptsAnEditorTransformWhenVerifying(t *testing.T) {
 		}
 		return editor.Finish()
 	}}
-	eng := engineOf(t, openapi.New(), edits, pass.Validator{})
+	eng := engineOf(t, openapi.New(), edits, passes.Validator{})
 
 	res, err := runPets(t, eng, engine.RunOptions{Verify: true})
 

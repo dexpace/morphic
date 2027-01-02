@@ -181,9 +181,9 @@
         "source": "key",
         "canonical": "key"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
-      "in": "query",
+      "location": "query",
       "provenance": {
         "source": 0,
         "pointer": "/components/securitySchemes/key"
@@ -236,7 +236,7 @@
       "name": {
         "hint": "server"
       },
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/servers/0"
@@ -248,7 +248,7 @@
         "hint": "https_region_example_com_base"
       },
       "urlTemplate": "https://{region}.example.com{base}",
-      "description": {},
+      "docs": {},
       "variables": [
         {
           "name": "region",

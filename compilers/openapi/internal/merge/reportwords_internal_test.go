@@ -24,7 +24,7 @@ func TestTypeNamed_NamesATypeAsItsAuthorWroteIt(t *testing.T) {
 		"type/pet":              &ir.Model{ID: "type/pet", Name: ir.Naming{Source: "Pet"}},
 		"type/unnamed":          &ir.Model{ID: "type/unnamed"},
 		"type/object":           &ir.Model{TypeCommon: anonymous},
-		"type/map":              &ir.MapT{TypeCommon: anonymous},
+		"type/map":              &ir.Map{TypeCommon: anonymous},
 		"type/list":             &ir.List{TypeCommon: anonymous},
 		"type/tuple":            &ir.Tuple{TypeCommon: anonymous},
 		"type/union":            &ir.Union{TypeCommon: anonymous},

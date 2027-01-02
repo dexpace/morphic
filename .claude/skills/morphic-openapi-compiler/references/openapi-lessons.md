@@ -24,14 +24,14 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** A lowering changing a position's node kind, as a `Model` becoming a `Union`, has
   readers outside the changed package that no getter search finds. List them, `<Kind>` the old one
-  as `ir.Kind<Kind>` names it, `T?` reaching `MapT`:
-  `git grep -nE '\*(ir\.)?<Kind>T?([^A-Za-z0-9_]|$)|Kind<Kind>([^A-Za-z0-9_]|$)' -- '*.go' ':!*_test.go' ':(exclude,glob)compilers/openapi/internal/<package>/*'`;
+  as `ir.Kind<Kind>` names it:
+  `git grep -nE '\*(ir\.)?<Kind>([^A-Za-z0-9_]|$)|Kind<Kind>([^A-Za-z0-9_]|$)' -- '*.go' ':!*_test.go' ':(exclude,glob)compilers/openapi/internal/<package>/*'`;
   a hit in `ir` serves a fact, as `IsSubtype`, whose callers read it too. Ask each what the new
   kind gives it, compile as each consumer names it
   (`references/openapi-lessons.md#changed-kind-at-each-consumer`), and take
   `references/openapi-lessons.md#readers-of-a-moved-base` for a moved scalar base.
 - **Why.** A union distributed across a form body's `allOf` made it a `Union`, which the multipart
-  reader and `pass`'s `encoding` check read for properties, though no getter search named them
+  reader and `passes`'s `encoding` check read for properties, though no getter search named them
   (#1688, #1687). A mapped subtype made a `Union` failed `IsSubtype` (#1696).
 - **Probe.** List each hit and answer in the PR body.
 
@@ -57,7 +57,7 @@ canary. A behaviour found that the page lacks is added there.
   (`references/lossless-and-diagnostics.md#compile-and-read-every-finding`). A consumer the branch
   fails is a finding even where `main` fails a sibling spelling, filed or not.
 - **Why.** Distributing a union on an `allOf` branch made a mapped subtype a `Union`, which
-  `pass.Validate` refused as no variant of its base. `main` failed the same for `$ref` branches,
+  `passes.Validate` refused as no variant of its base. `main` failed the same for `$ref` branches,
   unfiled, so the tracker searches found nothing (#1688, #1696).
 - **Probe.** List in the PR body each position and consumer, with both builds' exit codes.
 
@@ -360,7 +360,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
   `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
   one-hop twin was kept (#2372).
-- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
+- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additionalPropertiesMode` and
   `unmodeled` members.
 
 ## Run a heuristic default over what the golden spec writes

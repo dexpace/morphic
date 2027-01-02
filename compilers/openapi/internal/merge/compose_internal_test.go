@@ -45,7 +45,7 @@ func composeRegistry() map[ir.TypeID]ir.TypeDef {
 		"type/tagged": &ir.Union{ID: "type/tagged", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/A"}}}, Discriminator: &ir.Discriminator{}},
 		"type/byTag":  &ir.Model{ID: "type/byTag", Provenance: ptrAt("/components/schemas/ByTag"), Properties: own("type/byTag"), Base: &ir.TypeRef{Target: "type/tagged"}},
 		"type/guessed": &ir.Union{ID: "type/guessed", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/B"}}},
-			Discriminator: &ir.Discriminator{Inferred: true}},
+			Discriminator: &ir.Discriminator{IsInferred: true}},
 		"type/in0":    inline("type/in0", declaredAt(0)),
 		"type/in1":    inline("type/in1", declaredAt(1)),
 		"type/in2":    inline("type/in2", declaredAt(2)),
@@ -53,7 +53,7 @@ func composeRegistry() map[ir.TypeID]ir.TypeDef {
 		"type/str":    &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString},
 		"type/top":    &ir.Primitive{ID: "type/top", PrimitiveKind: ir.PrimitiveAny},
 		"type/any":    &ir.Any{ID: "type/any"},
-		"type/map":    &ir.MapT{ID: "type/map"},
+		"type/map":    &ir.Map{ID: "type/map"},
 		"type/union":  &ir.Union{ID: "type/union", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/A"}}, {Type: ir.TypeRef{Target: "type/B"}}}},
 		"type/apart":  &ir.Union{ID: "type/apart", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/B"}}, {Type: ir.TypeRef{Target: "type/map"}}}},
 		"type/list":   &ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/str"}},
@@ -292,7 +292,7 @@ func TestFold_AComposedFieldHoldsTheBoundsOfEachDeclarationsOwnNode(t *testing.T
 }
 
 // TestOwnBounds_ReadsTheNodeADeclarationOwns pins which bounds a declaration's
-// own node gives a composed field: a Model's, a MapT's, a Scalar's or a Union's
+// own node gives a composed field: a Model's, a Map's, a Scalar's or a Union's
 // hoisted at the declaration, and none of a List, which no property held, of a
 // node written elsewhere, or of a type the registry lacks.
 func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
@@ -305,7 +305,7 @@ func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
 	stringType := ir.TypeRef{Target: "type/str"}
 	reg := map[ir.TypeID]ir.TypeDef{
 		"type/model":  &ir.Model{TypeCommon: common("type/model"), Constraints: bound},
-		"type/map":    &ir.MapT{TypeCommon: common("type/map"), Value: stringType, Constraints: bound},
+		"type/map":    &ir.Map{TypeCommon: common("type/map"), Value: stringType, Constraints: bound},
 		"type/scalar": &ir.Scalar{TypeCommon: common("type/scalar"), Base: &stringType, Constraints: length},
 		"type/union":  &ir.Union{TypeCommon: common("type/union"), Variants: []ir.Variant{{Type: stringType}}, Constraints: length},
 		"type/enum":   &ir.Enum{TypeCommon: common("type/enum"), ValueType: ir.PrimitiveString, Constraints: length},
@@ -353,7 +353,7 @@ func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 	object := func(names ...string) ir.Value {
 		value := ir.Value{Kind: ir.ValueObject}
 		for _, name := range names {
-			value.Object = append(value.Object, ir.Field{Name: name, Value: text("s")})
+			value.Object = append(value.Object, ir.ObjectField{Name: name, Value: text("s")})
 		}
 		return value
 	}

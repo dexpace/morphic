@@ -116,13 +116,13 @@ func (c converter) mapping(node *yaml.Node, depth int) (ir.Value, error) {
 	if c.view.Exhausted() {
 		return ir.Value{}, errMergedPastBound
 	}
-	fields := make([]ir.Field, 0, len(pairs))
+	fields := make([]ir.ObjectField, 0, len(pairs))
 	for _, pair := range pairs {
 		val, err := c.value(pair.Val, depth+1)
 		if err != nil {
 			return ir.Value{}, err
 		}
-		fields = append(fields, ir.Field{Name: pair.Key, Value: val})
+		fields = append(fields, ir.ObjectField{Name: pair.Key, Value: val})
 	}
 	return ir.Value{Kind: ir.ValueObject, Object: fields}, nil
 }

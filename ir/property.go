@@ -61,13 +61,13 @@ const (
 // lifecycles.
 type Visibility struct {
 	// Only lists the lifecycles the property is visible in; empty = visible in
-	// all (unless InvisibleInEveryLifecycle). It is a set: no entry is blank or
+	// all (unless None). It is a set: no entry is blank or
 	// repeated.
 	Only []Lifecycle `json:"only,omitempty"`
-	// InvisibleInEveryLifecycle marks a property visible in NO lifecycle,
+	// None marks a property visible in NO lifecycle,
 	// excluded from every projection (TypeSpec @invisible); distinct from the
 	// zero value.
-	InvisibleInEveryLifecycle bool `json:"invisibleInEveryLifecycle"`
+	None bool `json:"none"`
 }
 
 // Property is one member of a Model (docs/ir/properties.md). Required (wire

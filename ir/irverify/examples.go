@@ -73,7 +73,7 @@ func appendExampleViolations(vs []Violation, ex *ir.Example, scenario bool, site
 	}
 	if ex.Output != nil && ex.Error != nil {
 		vs = append(vs, Violation{
-			Code:    "ir/example-outcome-twice",
+			Code:    "ir/multiple-example-outcomes",
 			Message: "example ends in both an output and an error",
 			Path:    site.path("Error"),
 		})

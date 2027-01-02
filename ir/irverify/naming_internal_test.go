@@ -64,7 +64,7 @@ func TestNameExempt_IsTheOptionalNodesOwnNameAlone(t *testing.T) {
 	}
 	optional := map[reflect.Type]bool{reflect.TypeFor[twoNamings](): true}
 	got := map[string]bool{}
-	ir.WalkValues(holder{}, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(holder{}, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if value.Type() == namingType {
 			got[at.String()] = nameExempt(at, optional)
 		}
@@ -102,7 +102,7 @@ func TestCheckNaming_ExemptsAPrimitiveInAFieldNotOneEmbedded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			check := checkNaming(nil)
-			ir.WalkValues(tc.root, ir.DocumentPath, check.visitor())
+			ir.WalkDocument(tc.root, ir.DocumentPath, check.visitor())
 			var absent []string
 			for _, violation := range check.report(declarations{}) {
 				if violation.Code == "ir/naming-absent" {

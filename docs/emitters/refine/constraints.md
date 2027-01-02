@@ -21,7 +21,7 @@ holding itself (go-playground/validator v10.30.2, Go 1.27.3). Validation is ther
 boilerplate (the checks depend on the spec) nor free-form template logic: refine decides the set of
 checks, and the individual check primitives (`checkMinLength`, `checkMultipleOf` on `big.Rat`) are
 runtime helpers, by the line between [structure and boilerplate](../emit/templates.md). Numeric
-bounds flow through `BigVal`, **never float64**, so any constraint intersection the plan or a
+bounds flow through `DecimalLiteral`, **never float64**, so any constraint intersection the plan or a
 refiner performs (a scalar chain's bounds, `allOf` bounds) compares them by `ir.Decimal`, never by a
 float or a rational, which cannot build `1e1000001`. A `Pattern` a target's regex engine cannot
 honor is dropped with a `warning` diagnostic, never silently mistranslated, and a constraint on a

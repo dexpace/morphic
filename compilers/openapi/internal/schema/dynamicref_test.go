@@ -419,7 +419,7 @@ func TestDynamicRef_ReadsWhatASchemaDeclares(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
-			assert.Contains(t, irtest.DiagCodes(diags), "openapi/dynamic-ref-expanded")
+			assert.Contains(t, irtest.DiagnosticCodes(diags), "openapi/dynamic-ref-expanded")
 			for _, typeDef := range doc.Types {
 				assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef")
 			}
@@ -444,7 +444,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 	sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, ir.ReasonDegradedLowering, sc.Unmodeled["openapi:$dynamicRef"].Reason)
-	assert.NotContains(t, irtest.DiagCodes(diags), "openapi/dynamic-ref-expanded")
+	assert.NotContains(t, irtest.DiagnosticCodes(diags), "openapi/dynamic-ref-expanded")
 	messages := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
 		messages = append(messages, diagnostic.Message)
@@ -459,7 +459,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 // expansions is preserved whole rather than broken at whichever edge lowered
 // first. Each member reaches the answer from its own position, so no Scalar
 // ends up with a Base chain that never terminates — the shape a loop of pure
-// $refs lowers to the top type to avoid, and which neither pass.Validate nor
+// $refs lowers to the top type to avoid, and which neither passes.Validate nor
 // irverify checks for aliases.
 func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 	t.Parallel()
@@ -897,7 +897,7 @@ func TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias(t *testing.T) {
 			return reachedAs[*ir.List](t, doc, tree+"items").ElementType.Target
 		},
 		tree + "map/additionalProperties": func(doc *ir.Document) ir.TypeID {
-			return reachedAs[*ir.MapT](t, doc, tree+"map").Value.Target
+			return reachedAs[*ir.Map](t, doc, tree+"map").Value.Target
 		},
 		tree + "tuple/prefixItems/0": func(doc *ir.Document) ir.TypeID {
 			return reachedAs[*ir.Tuple](t, doc, tree+"tuple").ElementTypes[0].Target

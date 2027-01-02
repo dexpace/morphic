@@ -24,10 +24,10 @@ IR bug (INV9), not a compiler change.
 | `Model` (Base/Implements/Mixins) | `WireID` order; over a union it narrows, each variant's members and tag beside the model's own ([inheritance](models.md#inheritance)) |
 | anonymous decorator: a `Model` with only a `Base`, or a `Scalar` with neither `Constraints` nor `Encoding`, beside annotations ([decorators](decorators.md)) | — |
 | `Model` whose `Base` is no model, not a decorator | over a union it narrows, each variant's members and tag beside the model's own ([inheritance](models.md#inheritance)) |
-| `AdditionalProperties` / `Additional` | pattern channel |
+| `AdditionalProperties` / `AdditionalPropertiesMode` | pattern channel |
 | `Union` (four wire shapes, [unions](unions.md)) | `WireName`/`WireID` per variant; an unknown variant's value; every variant an inclusive union's value admits |
 | `Enum` open/closed/flags | member `WireName`; each member's wire form, compared as JSON compares values ([a member on the wire](enums.md#a-member-on-the-wire)) |
-| `List`/`MapT`/`Tuple` | packed/expanded |
+| `List`/`Map`/`Tuple` | packed/expanded |
 | `Literal` | — |
 | `External` | — |
 | `Property.Secret`, `Parameter.Secret`, `TypeCommon.Sensitive` ([redaction](redaction.md)) | the value on the wire, untouched |
@@ -46,5 +46,5 @@ IR bug (INV9), not a compiler change.
 | `ErrorCase{Fault, Retryable}` | status→kind map; an error's raw body |
 | `Response` beside the primary (`OpPlan.OtherResponses`) | the status; the body as it arrived |
 | `Auth` OR-of-ANDs | — |
-| `Value{Number BigVal, Constructor, Ref, symbol}` | — |
+| `Value{Number DecimalLiteral, Constructor, Ref, symbol}` | — |
 | `Naming{Canonical}` | `WireName`/`WireID` never cased |

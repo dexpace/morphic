@@ -316,7 +316,7 @@ func TestModelOnlyObject_KindsSharingNoneAreTheBottom(t *testing.T) {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		if assert.True(t, ok, "%s is the bottom: got %T", name, typeByName(doc, name)) {
 			assert.Empty(t, model.Properties, name)
-			assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 			assert.Len(t, model.Unmodeled, 2, "%s keeps each conjunct: %v", name, model.Unmodeled)
 		}
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), name)

@@ -233,11 +233,11 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 // them: ir.Parameter is the one annotation carrier with no XML field, and the
 // hint has an effect at this position — a content-style parameter can bind
 // application/xml, the media type OpenAPI §4.8.26 conditions xml on, and the
-// binding records that content type. ReasonNoIRHome, since the IR can close the
+// binding records that content type. ReasonUnimplemented, since the IR can close the
 // gap by adding the field (GitHub #124).
 func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	at := jsonpointer.Append(pointer, "xml")
-	kept, diags := annotation.KeepSchemaKeyword(written, statementSchema, "xml", ir.ReasonNoIRHome, pointer, serviceContext.Place())
+	kept, diags := annotation.KeepSchemaKeyword(written, statementSchema, "xml", ir.ReasonUnimplemented, pointer, serviceContext.Place())
 	if kept {
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"parameter schema xml hints have no ir.Parameter home; kept verbatim under Unmodeled"))
@@ -265,7 +265,7 @@ func (keeper paramXMLKeeper) KeepCarrierKeyword(keyword string, unmodeled *ir.Un
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property has (ir/operation.go) — so at a
 // parameter they reach no field, and nothing else on this path reads them.
-// ReasonNoIRHome, since the IR can close the gap by adding the field, exactly
+// ReasonUnimplemented, since the IR can close the gap by adding the field, exactly
 // as the xml hints beside them are kept.
 //
 // The list is asked of the schema package rather than restated here, so a
@@ -278,7 +278,7 @@ func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, stat
 			continue
 		}
 		at, key := jsonpointer.Append(pointer, keyword), annotation.EntryKey("", keyword)
-		kept, keptDiags := annotation.KeepSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
+		kept, keptDiags := annotation.KeepSchemaKeyword(written, statementSchema, keyword, ir.ReasonUnimplemented, pointer, serviceContext.Place())
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		if !kept {
 			continue

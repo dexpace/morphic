@@ -24,8 +24,8 @@ import (
 func TestBoundOf_FillsAFieldForEveryValueBound(t *testing.T) {
 	t.Parallel()
 	full := &ir.Constraints{
-		Min: new(ir.BigVal("1")), ExclusiveMin: new(ir.BigVal("1")), Max: new(ir.BigVal("9")),
-		ExclusiveMax: new(ir.BigVal("9")), MultipleOf: new(ir.BigVal("2")), MinLength: new(int64(1)),
+		Min: new(ir.DecimalLiteral("1")), ExclusiveMin: new(ir.DecimalLiteral("1")), Max: new(ir.DecimalLiteral("9")),
+		ExclusiveMax: new(ir.DecimalLiteral("9")), MultipleOf: new(ir.DecimalLiteral("2")), MinLength: new(int64(1)),
 		MaxLength: new(int64(9)), MinProperties: new(int64(1)), MaxProperties: new(int64(9)), Pattern: "^a$",
 	}
 	for _, keyword := range valueConstraintKeywords {
@@ -49,7 +49,7 @@ func TestAgreement_ReadsABoundInTheDialectOfItsSchemas(t *testing.T) {
 		require.Empty(t, valErrs, "the fixture parses cleanly")
 		return jsonSchema.GetSchema()
 	}
-	for version, intersection := range map[string]*ir.Constraints{"3.0.3": nil, "3.1.0": {ExclusiveMin: new(ir.BigVal("6"))}} {
+	for version, intersection := range map[string]*ir.Constraints{"3.0.3": nil, "3.1.0": {ExclusiveMin: new(ir.DecimalLiteral("6"))}} {
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer(version, "    A: {type: string}\n"))
 		entryAgreement := newAgreement(lowerer.Ctx)
 		entryAgreement.write(StandaloneSchema(conjunct("{exclusiveMinimum: 5}")))

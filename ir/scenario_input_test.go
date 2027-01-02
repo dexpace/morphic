@@ -146,7 +146,7 @@ func TestExample_ScenarioInput_NullBodyIsNotAbsent(t *testing.T) {
 func TestExample_ScenarioInput_TypeEdgesReadItInTheWalksOrder(t *testing.T) {
 	t.Parallel()
 	ref := func(id ir.TypeID) ir.Value {
-		return ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: id, Member: "m"}}
+		return ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{Type: id, Member: "m"}}
 	}
 	body := ir.Value{Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{Scalar: "type/x/C", Name: "now"}}
 	model := &ir.Model{ID: "type/x/M", Name: ir.Naming{Source: "m", Canonical: "m"}, Examples: []ir.Example{{

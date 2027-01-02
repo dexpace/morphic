@@ -33,7 +33,7 @@ type composedClosure struct {
 // requireClosedModel holds a model to be closed with no catch-all.
 func requireClosedModel(t *testing.T, model *ir.Model, at jsontext.Pointer) {
 	t.Helper()
-	assert.Equal(t, ir.AdditionalClosed, model.Additional, "closed at %s", at)
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "closed at %s", at)
 	assert.Nil(t, model.AdditionalProperties, "no catch-all at %s", at)
 }
 
@@ -134,7 +134,7 @@ func TestAdditionalProperties_AClosureRefusingARequiredMemberIsUnsatisfiable(t *
 			for _, name := range []string{"Plain", "Refd"} {
 				model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
 				require.True(t, ok, "%s is the model the rest gives", name)
-				assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+				assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 				assert.Equal(t, ir.ReasonDegradedLowering, keptOn(model)["openapi:oneOf"], name)
 				assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/"+name), name)
 				assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/"+name), "%s: at the schema", name)

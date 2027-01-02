@@ -95,7 +95,7 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 	if err := project.CheckUpgradeReport(diagnostics); err != nil {
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
-	if violations := irverify.VerifyFindings(diagnostics, nil); len(violations) > 0 {
+	if violations := irverify.VerifyDiagnostics(diagnostics, nil); len(violations) > 0 {
 		return targetRun{}, &VerifyError{Stage: "project diagnostics", Violations: violations, Findings: true}
 	}
 	if err := project.Validate(*options.Project); err != nil {

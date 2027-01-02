@@ -11,7 +11,7 @@ import (
 )
 
 // sourcesPath and servicesPath are where a violation about the two document
-// tables is reported, spelled as ir.WalkValues would reach each field.
+// tables is reported, spelled as ir.WalkDocument would reach each field.
 const (
 	sourcesPath  = ir.DocumentPath + ".Sources"
 	servicesPath = ir.DocumentPath + ".Services"

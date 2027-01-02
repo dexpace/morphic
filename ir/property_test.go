@@ -14,26 +14,26 @@ import (
 )
 
 // TestVisibility_ZeroValueShape pins Visibility's contract that
-// InvisibleInEveryLifecycle carries no omitempty: the zero value means "visible
-// in all lifecycles", and InvisibleInEveryLifecycle marks a distinct fourth
+// None carries no omitempty: the zero value means "visible
+// in all lifecycles", and None marks a distinct fourth
 // state ("visible in none", TypeSpec @invisible) that must be observable even
-// when Only is also empty. Collapsing InvisibleInEveryLifecycle into omitempty
+// when Only is also empty. Collapsing None into omitempty
 // would make the zero value and "explicitly invisible with no lifecycle list"
 // indistinguishable on the wire.
 func TestVisibility_ZeroValueShape(t *testing.T) {
 	t.Parallel()
-	assertZeroValueShape(t, ir.Visibility{}, `{"invisibleInEveryLifecycle":false}`)
+	assertZeroValueShape(t, ir.Visibility{}, `{"none":false}`)
 }
 
 // TestVisibility_PopulatedRoundTrip pins that a populated Visibility (a
-// non-empty Only list, and separately InvisibleInEveryLifecycle set true)
+// non-empty Only list, and separately None set true)
 // round-trips.
 func TestVisibility_PopulatedRoundTrip(t *testing.T) {
 	t.Parallel()
 	tests := map[string]ir.Visibility{
 		"only":     {Only: []ir.Lifecycle{ir.LifecycleCreate, ir.LifecycleUpdate}},
-		"none":     {InvisibleInEveryLifecycle: true},
-		"combined": {Only: []ir.Lifecycle{ir.LifecycleRead}, InvisibleInEveryLifecycle: false},
+		"none":     {None: true},
+		"combined": {Only: []ir.Lifecycle{ir.LifecycleRead}, None: false},
 	}
 	for name, want := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -53,7 +53,7 @@ func TestProperty_JSONContract(t *testing.T) {
 	t.Parallel()
 	assertJSONContract(t, ir.Property{},
 		`{"id":"","name":{},"type":{"target":"","nullable":false},"required":false,`+
-			`"clientOptional":false,"defaultAdded":false,"visibility":{"invisibleInEveryLifecycle":false},`+
+			`"clientOptional":false,"defaultAdded":false,"visibility":{"none":false},`+
 			`"flatten":false,"eventHeader":false,"eventPayload":false,"secret":false,`+
 			`"docs":{},"provenance":{"source":0}}`,
 		populatedProperty(), eventPayloadLeftZero())
@@ -66,7 +66,7 @@ func TestProperty_JSONContract(t *testing.T) {
 func TestHeader_JSONContract(t *testing.T) {
 	t.Parallel()
 	const property = `{"id":"","name":{},"type":{"target":"","nullable":false},"required":false,` +
-		`"clientOptional":false,"defaultAdded":false,"visibility":{"invisibleInEveryLifecycle":false},` +
+		`"clientOptional":false,"defaultAdded":false,"visibility":{"none":false},` +
 		`"flatten":false,"eventHeader":false,"eventPayload":false,"secret":false,` +
 		`"docs":{},"provenance":{"source":0}`
 	assertJSONContract(t, ir.Header{}, property+`}`, populatedHeader())

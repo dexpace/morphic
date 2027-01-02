@@ -17,7 +17,7 @@ import (
 
 // valueDoc embeds value as the one property default of an otherwise sound
 // document — a model referencing itself as its one property's type, the way
-// bigValCarriers does, so nothing but value is open to question.
+// decimalLiteralCarriers does, so nothing but value is open to question.
 func valueDoc(value ir.Value) *ir.Document {
 	model := &ir.Model{
 		ID:   "type/x/M",
@@ -218,7 +218,7 @@ func valueCarrierCases() []valueCarrierCase {
 // valueCodes are the three codes checkValues can report (ir/irverify/values.go).
 // Filtering to them is what lets a fixture in this file skip re-proving it
 // satisfies every other structural rule Verify runs: its answer about naming,
-// references or bigvals is not this file's business.
+// references or decimal literals is not this file's business.
 var valueCodes = map[string]bool{
 	"ir/unknown-value-kind":    true,
 	"ir/value-missing-payload": true,
@@ -265,7 +265,7 @@ func TestVerify_StrayValuePayloadIsAViolation(t *testing.T) {
 		},
 		{
 			name:  "bool carrying a number",
-			value: ir.Value{Kind: ir.ValueBool, Bool: true, Number: ir.BigVal("1")},
+			value: ir.Value{Kind: ir.ValueBool, Bool: true, Number: ir.DecimalLiteral("1")},
 			field: "Number",
 		},
 		{
@@ -273,18 +273,18 @@ func TestVerify_StrayValuePayloadIsAViolation(t *testing.T) {
 			value: ir.Value{
 				Kind:   ir.ValueList,
 				List:   []ir.Value{{Kind: ir.ValueNull}},
-				Object: []ir.Field{{Name: "a", Value: ir.Value{Kind: ir.ValueNull}}},
+				Object: []ir.ObjectField{{Name: "a", Value: ir.Value{Kind: ir.ValueNull}}},
 			},
 			field: "Object",
 		},
 		{
 			name:  "ref carrying a constructor call",
-			value: ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{}, Constructor: &ir.ConstructorValue{}},
+			value: ir.Value{Kind: ir.ValueReference, Ref: &ir.ValueRef{}, Constructor: &ir.ConstructorValue{}},
 			field: "Constructor",
 		},
 		{
 			name:  "number carrying a bool",
-			value: ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("1"), Bool: true},
+			value: ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1"), Bool: true},
 			field: "Bool",
 		},
 		{
@@ -296,7 +296,7 @@ func TestVerify_StrayValuePayloadIsAViolation(t *testing.T) {
 			name: "object carrying bytes",
 			value: ir.Value{
 				Kind:   ir.ValueObject,
-				Object: []ir.Field{{Name: "a", Value: ir.Value{Kind: ir.ValueNull}}},
+				Object: []ir.ObjectField{{Name: "a", Value: ir.Value{Kind: ir.ValueNull}}},
 				Bytes:  []byte{0x01},
 			},
 			field: "Bytes",
@@ -375,7 +375,7 @@ func TestVerify_MissingValuePayloadIsAViolation(t *testing.T) {
 		field string
 	}{
 		{name: "number with no digits", value: ir.Value{Kind: ir.ValueNumber}, field: "Number"},
-		{name: "ref with no reference", value: ir.Value{Kind: ir.ValueRefKind}, field: "Ref"},
+		{name: "ref with no reference", value: ir.Value{Kind: ir.ValueReference}, field: "Ref"},
 		{name: "ctor with no call", value: ir.Value{Kind: ir.ValueConstructor}, field: "Constructor"},
 	}
 	for _, tc := range tests {
@@ -481,7 +481,7 @@ func TestVerify_NestedStrayPayloadIsReportedAtItsPath(t *testing.T) {
 		},
 		{
 			name:     "inside an object member",
-			outer:    ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "m", Value: stray}}},
+			outer:    ir.Value{Kind: ir.ValueObject, Object: []ir.ObjectField{{Name: "m", Value: stray}}},
 			wantPath: valueDocPath + ".Object[0].Value.String",
 		},
 		{

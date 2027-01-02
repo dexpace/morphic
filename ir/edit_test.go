@@ -124,7 +124,7 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc := editedDoc()
-			before, nodes := irtest.Encoded(t, doc), maps.Clone(doc.Types)
+			before, nodes := irtest.MarshalJSON(t, doc), maps.Clone(doc.Types)
 
 			editor := ir.NewEditor(doc)
 			tt.write(editor)
@@ -132,7 +132,7 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 
 			assert.Empty(t, diags)
 			tt.want(t, out.Types)
-			assert.Equal(t, before, irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, before, irtest.MarshalJSON(t, doc), "the edited document changed")
 			require.Len(t, doc.Types, len(nodes), "the edited document holds other types")
 			for id, typeDef := range nodes {
 				assert.Same(t, typeDef, doc.Types[id], "the edited document holds another node at %s", id)
@@ -290,8 +290,8 @@ func TestEditor_RefusesWritesOnlyABugMakes(t *testing.T) {
 			got := refusals(t, diags)
 			require.Len(t, got, 1, "one refused write, one refusal: %v", got)
 			assert.Contains(t, got[0], "internal: edit: "+tt.want)
-			assert.Equal(t, irtest.Encoded(t, want), irtest.Encoded(t, out), "the refused write changed the edit")
-			assert.Equal(t, irtest.Encoded(t, editedDoc()), irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, irtest.MarshalJSON(t, want), irtest.MarshalJSON(t, out), "the refused write changed the edit")
+			assert.Equal(t, irtest.MarshalJSON(t, editedDoc()), irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }
@@ -345,8 +345,8 @@ func TestEditor_UpdateRefusesAChangeWritingOrEndingTheEdit(t *testing.T) {
 			assert.Contains(t, got[1], "internal: edit: "+tt.want)
 			assert.Equal(t, `internal: edit: update rejected: the change of "type/model" wrote to the edit `+
 				`or ended it; a change alters its node alone`, got[2])
-			assert.Equal(t, irtest.Encoded(t, want), irtest.Encoded(t, out), "the change or a call it made changed the edit")
-			assert.Equal(t, irtest.Encoded(t, editedDoc()), irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, irtest.MarshalJSON(t, want), irtest.MarshalJSON(t, out), "the change or a call it made changed the edit")
+			assert.Equal(t, irtest.MarshalJSON(t, editedDoc()), irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }
@@ -426,7 +426,7 @@ func TestEditor_EveryUpdateRefusesAChangeWritingOrEndingTheEdit(t *testing.T) {
 					"internal: edit: update rejected: the change of " + outer.at + " wrote to the edit or ended it; " +
 						"a change alters its node alone",
 				}, refusals(t, diags))
-				assert.Equal(t, irtest.Encoded(t, doc), irtest.Encoded(t, out), "the change or a call it made changed the edit")
+				assert.Equal(t, irtest.MarshalJSON(t, doc), irtest.MarshalJSON(t, out), "the change or a call it made changed the edit")
 			})
 		}
 	}
@@ -439,7 +439,7 @@ func TestEditor_RefusesEveryWriteAfterFinish(t *testing.T) {
 	editor := ir.NewEditor(filledDoc(t))
 	out, diags := editor.Finish()
 	require.Empty(t, diags)
-	before := irtest.Encoded(t, out)
+	before := irtest.MarshalJSON(t, out)
 	calls := writes()
 	calls = calls[:len(calls)-1]
 	want := make([]string, 0, len(calls))
@@ -452,7 +452,7 @@ func TestEditor_RefusesEveryWriteAfterFinish(t *testing.T) {
 
 	assert.Equal(t, want, refusals(t, diags))
 	assert.Same(t, out, again)
-	assert.Equal(t, before, irtest.Encoded(t, again), "a write after Finish changed its document")
+	assert.Equal(t, before, irtest.MarshalJSON(t, again), "a write after Finish changed its document")
 }
 
 // TestEditor_FinishInsideAChangeEndsNothing pins what Finish returns from
@@ -593,7 +593,7 @@ func TestEditor_FinishRefusesANodeMovedAfterTheEditTookIt(t *testing.T) {
 			for id, typeDef := range out.Types {
 				assert.Equal(t, id, typeDef.Common().ID, "a node sits at a key its ID does not name")
 			}
-			assert.Equal(t, irtest.Encoded(t, editedDoc()), irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, irtest.MarshalJSON(t, editedDoc()), irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }
@@ -630,7 +630,7 @@ func TestEditor_FinishReportsEachRefusalOnce(t *testing.T) {
 	editor := ir.NewEditor(editedDoc())
 	editor.RemoveType("type/absent")
 	first, firstDiags := editor.Finish()
-	before := irtest.Encoded(t, first)
+	before := irtest.MarshalJSON(t, first)
 
 	editor.RemoveType("type/scalar")
 	editor.ReplaceType(&ir.Any{ID: "type/list"})
@@ -648,7 +648,7 @@ func TestEditor_FinishReportsEachRefusalOnce(t *testing.T) {
 	assert.Empty(t, thirdDiags)
 	assert.Same(t, first, second)
 	assert.Same(t, first, third)
-	assert.Equal(t, before, irtest.Encoded(t, first), "a write after Finish changed its document")
+	assert.Equal(t, before, irtest.MarshalJSON(t, first), "a write after Finish changed its document")
 }
 
 // TestNewEditor_NilDocumentIsRefused pins that an edit of no document still
@@ -686,7 +686,7 @@ func TestNewEditor_NilDocumentIsRefused(t *testing.T) {
 // reaches, each with the path it was first reached at.
 func references(v any) map[uintptr]string {
 	refs := map[uintptr]string{}
-	ir.WalkValues(v, "node", ir.VisitFunc(func(rv reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(v, "node", ir.VisitFunc(func(rv reflect.Value, at ir.WalkPath) bool {
 		path := at.String()
 		switch rv.Kind() {
 		case reflect.Pointer, reflect.Map:
@@ -978,7 +978,7 @@ func TestEditor_UpdateRefusesANodeTooDeepToCopy(t *testing.T) {
 			editor.UpdateType("type/deep", func(typeDef ir.TypeDef) { typeDef.Common().Access = "internal" })
 			out, diags := editor.Finish()
 
-			walkCut := ir.WalkValues(node, "node", ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
+			walkCut := ir.WalkDocument(node, "node", ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
 			require.Equal(t, tc.refused, walkCut, "the fixture is not on the cap the walk keeps")
 			if !tc.refused {
 				assert.Empty(t, diags)

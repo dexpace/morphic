@@ -207,7 +207,7 @@ func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 				assert.Empty(t, sc.Unmodeled)
 				return
 			}
-			assert.Equal(t, ir.ReasonNoIRHome, sc.Unmodeled["openapi:"+testCase.kept].Reason, "a bound of its written form kept with no home")
+			assert.Equal(t, ir.ReasonUnimplemented, sc.Unmodeled["openapi:"+testCase.kept].Reason, "a bound of its written form kept with no home")
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.UnhomedConstruct, diags[0].Code)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/A/"+testCase.kept), diags[0].Provenance.Pointer)
@@ -286,7 +286,7 @@ func TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes(t *testing.T) {
 				assert.Equal(t, testCase.value, n.ValueType, "typed by the JSON type")
 			case *ir.Literal:
 				assert.Equal(t, testCase.value, n.ValueType, "typed by the JSON type")
-			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 				t.Fatalf("unexpected node %T", n)
 			default:
 			}
@@ -361,7 +361,7 @@ func TestScalar_ANumberAsTextIsItsNumberOnAString(t *testing.T) {
 // TestScalar_ANumberAsTextKeepsItsBoundsVerbatim pins the value bounds beside a
 // number carried as text. Its Constraints speak of the number, and none of them
 // does: a length or a pattern bounds the text, and a numeric bound no string
-// instance. Each is kept verbatim on the Scalar under no_ir_home, with an
+// instance. Each is kept verbatim on the Scalar under unimplemented, with an
 // unhomed-construct info at it, neither the Scalar nor a property or
 // parameter carrying it holds a bound, and the carrier keeps no copy. A length
 // beside a date, whose value is no text either, its carrier keeps verbatim,
@@ -406,7 +406,7 @@ components:
 		for _, keyword := range keywords {
 			entry, kept := sc.Unmodeled["openapi:"+keyword]
 			if assert.True(t, kept, "%s: %s is kept", at, keyword) {
-				assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+				assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 				assert.Equal(t, at+jsontext.Pointer("/"+keyword), entry.Provenance.Pointer)
 			}
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, string(at)+"/"+keyword),
@@ -417,7 +417,7 @@ components:
 	assert.Empty(t, properties["p"].Unmodeled, "the property keeps no copy of what its node keeps")
 	assert.Empty(t, params[0].Unmodeled, "the parameter keeps no copy of what its node keeps")
 	assert.Nil(t, properties["d"].Constraints, "a date holds no length of its text")
-	assert.Equal(t, ir.ReasonNoIRHome, properties["d"].Unmodeled["openapi:maxLength"].Reason, "its carrier keeps it verbatim")
+	assert.Equal(t, ir.ReasonUnimplemented, properties["d"].Unmodeled["openapi:maxLength"].Reason, "its carrier keeps it verbatim")
 
 	scalar, ok := typeByName(doc, "R").(*ir.Scalar)
 	require.True(t, ok, "the refinement owns an alias")
@@ -658,7 +658,7 @@ func TestContentVocabulary_KeptWhereNoEncodingHolds(t *testing.T) {
 			entry, ok := typeDef.Common().Unmodeled[testCase.key]
 			require.True(t, ok, "%s must be kept verbatim under Unmodeled", testCase.key)
 			assert.JSONEq(t, testCase.wantJSON, string(entry.Value))
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 		})
 	}
@@ -695,7 +695,7 @@ func TestContentVocabulary_KeptOnACarrierWithNoNode(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/primitive/any"), property.Type.Target, "an untyped schema stays schemaless")
 	entry, ok := property.Unmodeled["openapi:contentMediaType"]
 	require.True(t, ok, "the carrier is the only home when the schema hoisted no node")
-	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 }
 

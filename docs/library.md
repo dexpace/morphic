@@ -76,7 +76,7 @@ spec itself, including a spec no compiler can lower, is a diagnostic in the resu
 
 A compiler breaking its contract, say by returning a document whose source table does not describe
 the spec, or by panicking, fails the run with an error wrapping `compilers.ErrContract`; a pass
-doing so fails it with one wrapping `pass.ErrContract`; and a target doing so fails it with one
+doing so fails it with one wrapping `passes.ErrContract`; and a target doing so fails it with one
 wrapping `emitters.ErrContract`. A panic arrives as a `*panicguard.PanicError` in the chain, which
 keeps the value and the stack beside the one-line message. A stage that ignores `ctx` holds `Run`
 until it returns, and the run then fails with the context's error, whatever the stage returned.

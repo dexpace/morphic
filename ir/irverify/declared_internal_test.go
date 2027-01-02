@@ -66,7 +66,7 @@ func pick[T ~string](present bool, want T) T {
 
 // TestCheckDeclaredIDs_ReachesEveryIDDeclaringNode is the guard on this check's
 // reach. ir.IDDeclarations answers only for the non-empty identities, so the
-// check reads the value graph itself, through an ir.IDReader, and a change to
+// check reads the value graph itself, through an ir.IDLookup, and a change to
 // what that recognizes has to move both sides together or this test fails.
 //
 // The two are compared on the same fixture read two ways: every declaration
@@ -77,15 +77,15 @@ func TestCheckDeclaredIDs_ReachesEveryIDDeclaringNode(t *testing.T) {
 	t.Parallel()
 	filled := idBearingDoc(true)
 	var found ir.IDDeclarations
-	require.False(t, ir.WalkValues(filled, ir.DocumentPath, &found))
+	require.False(t, ir.WalkDocument(filled, ir.DocumentPath, &found))
 	decls := found.List()
 	require.NotEmpty(t, decls)
 
-	keyed := ir.KeyedClasses()
+	keyed := ir.RegistryIDTypes()
 	var want []string
 	for i, path := range found.Paths() {
-		if idDeclaration := decls[i]; !keyed[idDeclaration.Class] {
-			want = append(want, "ir/empty-"+ir.RefNoun(idDeclaration.Class)+"-id "+path.String())
+		if idDeclaration := decls[i]; !keyed[idDeclaration.IDType] {
+			want = append(want, "ir/empty-"+ir.EntityKindName(idDeclaration.IDType)+"-id "+path.String())
 		}
 	}
 	require.NotEmpty(t, want, "the fixture must declare a class Document keys no map by")
@@ -191,7 +191,7 @@ func TestVerify_ReportsEmptyDeclaredIDs(t *testing.T) {
 
 // TestCheckDeclaredIDs_VisitingCostsNoAllocation holds the check's per-value
 // cost at nothing for a value it has nothing to report on, of a type met before:
-// it reads each struct type's rule once, through one ir.IDReader, rather than
+// it reads each struct type's rule once, through one ir.IDLookup, rather than
 // for every value. Each value is handed the walk's own path, so rendering one
 // for a value not reported would count. It is not run in parallel: AllocsPerRun
 // measures the process.

@@ -15,7 +15,7 @@ import (
 // TestAuthScheme_JSONContract pins AuthScheme's omitempty contract — Name,
 // Docs, and Provenance carry no omitempty (every scheme has a naming, a
 // possibly-empty docs object, and provenance), while every scheme-kind-
-// specific field (In, KeyName, Flows, …) stays optional since only the fields
+// specific field (Location, KeyName, Flows, …) stays optional since only the fields
 // relevant to Kind are ever populated — and that a fully populated AuthScheme
 // — covering the OAuth2 shape with multiple flows — round-trips.
 func TestAuthScheme_JSONContract(t *testing.T) {
@@ -27,9 +27,9 @@ func TestAuthScheme_JSONContract(t *testing.T) {
 			Kind:         ir.AuthKindOAuth2,
 			Docs:         populatedDocs(),
 			Deprecation:  populatedDeprecation(),
-			In:           "header",
+			Location:     "header",
 			KeyName:      "Authorization",
-			Scheme:       "bearer",
+			HTTPScheme:   "bearer",
 			BearerFormat: "JWT",
 			Flows: []ir.OAuthFlow{
 				{
@@ -62,7 +62,7 @@ func TestAuthScheme_JSONContract(t *testing.T) {
 func TestAuthKind_Constants(t *testing.T) {
 	t.Parallel()
 	assertConstantSpellings(t, map[ir.AuthKind]string{
-		ir.AuthKindAPIKey:               "apiKey",
+		ir.AuthKindAPIKey:               "api_key",
 		ir.AuthKindHTTPBasic:            "http_basic",
 		ir.AuthKindHTTPBearer:           "http_bearer",
 		ir.AuthKindOAuth2:               "oauth2",
@@ -107,7 +107,7 @@ func TestAuthKind_TiesToConstBlock(t *testing.T) {
 func TestAuthKind_UnknownIsInvalid(t *testing.T) {
 	t.Parallel()
 	assert.False(t, ir.AuthKind("").Valid())
-	assert.False(t, ir.AuthKind("api_key").Valid())
+	assert.False(t, ir.AuthKind("apiKey").Valid())
 	assert.False(t, ir.AuthKind("OAuth2").Valid())
 }
 
