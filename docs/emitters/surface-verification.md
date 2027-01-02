@@ -105,14 +105,22 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | An operation removed, or a media type the SDK sends or reads | breaking |
 | A binding changed: method, path, a parameter's location, style or wire name | breaking |
 | A request member or parameter added, or made required | breaking if required, none if optional |
-| A response member added | breaking where its model holds a typed catch-all the member's value does not fit, or is a [recognized variant](refine/unions.md#the-tag-a-variants-value-carries) or held by one at any depth, where another such variant of the union names the member at that position; on a target that decodes, as TypeScript does not, also where `plan.Type.Closed` marks the model, which then decodes strictly ([unknown members](refine/models.md#unknown-members)); none otherwise |
+| A response member added | breaking where its model holds a typed catch-all the member's value does not fit; on a target that decodes, as TypeScript does not, also where `plan.Type.Closed` marks the model, which then decodes strictly ([unknown members](refine/models.md#unknown-members)); none otherwise |
 | A response member's type changed | breaking |
 | A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [TypeScript](targets/typescript/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
-| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; on a target that decodes, also where the enum or the union is held at any depth by a [recognized variant](refine/unions.md#the-tag-a-variants-value-carries), which then [refuses the value](refine/unions.md#variant-admission); in TypeScript, also where the enum was its one member's literal, or the union is untagged and the new variant is no object whose members no other names, which a deployed `in` or `typeof` takes for another; none elsewhere where its `AllowsUnknown` is set, as the default policy sets it on each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
+| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; in TypeScript, also where the enum was its one member's literal, or the union is untagged and the new variant is no object whose members no other names, which a deployed `in` or `typeof` takes for another; none elsewhere where its `AllowsUnknown` is set, as the default policy sets it on each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
 | An enum or a union gaining a member, only sent | none |
 | A success status added | none where it carries the body the operation returns, since a 2xx the document does not list is read as the return ([return shapes](operations/returns.md)); breaking where it carries another |
 | A failure status added | none: a status no declared case matches is the error taxonomy's to classify ([failures](operations/errors.md)) |
 | A default changed | none: a default is documented and never sent ([values](refine/values.md#a-default-is-documented-never-sent)), so the record is shown and breaks nothing |
+
+**A change is breaking too, whatever its row says, where a deployed union's variant then [refuses a
+value](refine/unions.md#variant-admission) it took**, on a target that decodes: the value reaches
+the caller as another variant or unrecognized. For a [recognized
+variant](refine/unions.md#the-tag-a-variants-value-carries), and a type one holds at any depth, that
+is an enum or a union gaining a member, a required member removed or made optional or nullable, and
+a member added that another variant names there, where that one could hold a value of the first.
+TypeScript decodes nothing and takes the last alone, since a caller's `in` tells its variants apart.
 
 The tables are seeds. Which further changes of the API the behavioral channel reports is [open
 question 6](open-questions.md), decided against real cross-revision diffs.

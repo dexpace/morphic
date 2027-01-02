@@ -107,36 +107,39 @@ In an envelope or under a key, `null` is a variant's payload rather than the uni
 
 A variant **reads** a value that fits it at every position it reaches, as the JSON wire lays it out
 ([plan.Type](../plan/types.md#variants-that-can-share-a-value)). Its JSON kind is one the position's
-type admits, or, where text carries it, the type reads that text, as each scalar's codec does. Each
-literal and closed enum holds it, an enum's values counted as
-[plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them. A model carries each
-member its `plan.Type.RequiredProperties` and `UndeclaredRequired` list that the shape it travels in
-holds and keeps required ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)),
-and a tuple the positions its `MinItems` requires and none past its `ElementTypes` without a `Rest`
-([tuples](../../ir/containers.md#tuples)). What a model does not declare it passes over, a closed
-one under `OpenModels` as well. A `null` fits where the position admits it, and at an optional
-member it reads as absent, as [outside a union](models.md#optionality--nullability--presence-inv8).
-A polymorphic base reads what its own decode order [below](#a-value-no-variant-recognizes) holds in
-a variant, its fallback aside.
+type admits, but where text carries it, and a scalar's codec reads it. Each literal and closed enum
+holds it, an enum's values counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value)
+counts them. A model carries each member its `plan.Type.RequiredProperties` and `UndeclaredRequired`
+list that the shape it travels in holds and keeps required
+([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), a `ClientOptional` one
+aside, and a tuple the positions its `MinItems` requires and none past its `ElementTypes` without a
+`Rest` ([tuples](../../ir/containers.md#tuples)). What a model does not declare it passes over, a
+closed one under `OpenModels` as well. A `null` fits where the position admits it, and at an
+optional member it reads as absent, as [outside a
+union](models.md#optionality--nullability--presence-inv8). A polymorphic base reads what its own
+decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fallback aside.
 
-**A variant admits a value it reads, unless it would drop a member, at any depth, that another
-variant names there and could hold.** Another could hold it where the value has each member that
-variant requires, whatever it holds, and at each member both name for which that variant lists a
-single value, as a `type` often does, that value. Both are asked of the variant's own members alone,
-a list's of each element. In an inclusive union, a member another variant holds beside it is not
-dropped.
+**A variant admits a value it reads, unless it would drop a member, at any depth, that it does not
+name and another variant names there and could hold.** Another could hold it where the value has
+each member that variant requires, whatever it holds, and where, at each member both name for which
+either lists a single value, as a `type` often does, that variant takes the one the value holds.
+Both are asked of the variant's own members alone, a list's of each element. **An inclusive union
+asks this once, of the variants that read the value together**, which drop what none of them holds,
+and sets all of them or none.
 
-So a value an API changed stays with its own variant, or is unrecognized and kept whole. Changing
-one place of a full value of each variant of the golden spec's untagged unions had 1,073 of 5,802
-values lose a member to the first variant that read them, and 2 under this rule, of a new kind no
-variant lists; a user of a new `type` was read as a team, and a host of two addresses as one of the
-first alone (spec @490dda2e). T-29 holds this section.
+So a value an API changed stays with its own variant, or is unrecognized and kept whole, as one its
+own document leaves no variant for is: Okta's example of a signing key holds a `use` that the
+encryption key beside it alone declares. Changing one place of a full value of each variant of the
+golden spec's untagged unions had 1,073 of 5,802 values lose a member to the first variant that read
+them, and 2 under this rule, of a new kind no variant lists; a user of a new `type` was read as a
+team, and a host of two addresses as one of the first alone (spec @490dda2e). T-29 holds this
+section.
 
-A model names what it declares, what it requires with no property declared and, where it has a
-catch-all, every other member. A map and an `any` name every member, and a [free-form
-object](../plan/types.md#a-free-form-object) only what it requires. A union, a polymorphic base and
-a model narrowing a union each name what any of their variants does, require what one of them does,
-and are first read by this rule over them.
+A model names what it declares and what it requires with no property declared. A union, a
+polymorphic base and a model narrowing a union each name what any of their variants does, require
+what one of them does, and are first read by this rule over them. A map, an `any`, a catch-all and a
+[free-form object](../plan/types.md#a-free-form-object) hold what they are given and name nothing
+more.
 
 Bar what a scalar's codec reads, all this is a fact of the value and the IR, so targets set the same
 variants wherever their codecs read the same texts, and a target's check decides it from the IR
