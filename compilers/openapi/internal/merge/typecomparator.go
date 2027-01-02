@@ -1306,7 +1306,7 @@ func formatAgainst(format string, kindInfo valueKind) relation {
 // (valueKind), reporting false when the target does not end in a single
 // primitive kind (a model, union, list, tuple, literal, external, or a
 // base-less opaque scalar). A Scalar leads to the type its values travel as
-// (travelsAs), and the first Encoding met decides how the kind reached is
+// (instanceTypeOf), and the first Encoding met decides how the kind reached is
 // read. Each type a walk passes is read once a run. An Enum resolves via its
 // ValueType (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber
 // literal spans integer, number, float and decimal.
