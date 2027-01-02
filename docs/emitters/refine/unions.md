@@ -361,13 +361,13 @@ does.** Encoding writes that variant's tag into the value, so a guess among seve
 nobody gave it: of the golden spec's rules, one that arrived with no `action` was read as the first
 its union lists, a rule that blocks, and went back out as one. Where several take it, by the rules
 for [a closed model's undeclared members](../plan/policy.md#undeclared-members-of-a-closed-model),
-it is the first of those that own no tag, a polymorphic base's own shape among them, and where none
-does, a value no variant recognizes. A union with a `Default` gives it that variant before any that
-owns a tag, as OpenAPI 3.2 has a missing tag read. Of 328 values of the golden spec's tagged
-variants that leave the tag optional, one full and one minimal in the shape a response takes and in
-the one a create request does, 18 fit one variant alone without it. Each of the seven users GitHub's
-description gives with no `user_view_type` does, and reads as the variant it is (spec @490dda2e).
-T-56 holds this section.
+it is the first of those that own no tag, a polymorphic base's own shape counted among them whatever
+routes to it and written back with no tag added, and where none does, a value no variant recognizes.
+A union with a `Default` gives it that variant before any that owns a tag, as OpenAPI 3.2 has a
+missing tag read. Of 328 values of the golden spec's tagged variants that leave the tag optional,
+one full and one minimal in the shape a response takes and in the one a create request does, 18 fit
+one variant alone without it. Each of the seven users GitHub's description gives with no
+`user_view_type` does, and reads as the variant it is (spec @490dda2e). T-56 holds this section.
 
 ## A discriminated union
 

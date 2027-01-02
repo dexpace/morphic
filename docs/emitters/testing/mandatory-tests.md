@@ -582,8 +582,10 @@ them.
     answer that comes first returned; an upload from a source its caller gives that outlasts
     `Timeout.Request` completes; where the target's transport speaks HTTP/2, an upload ends once its
     server resets the stream, and a cancel and `Timeout.Idle` each end one whose server has answered
-    and takes no more of it; in Go 50 calls timed out at a host that never answers a TLS handshake
-    leave no goroutine once the longest `Timeout.Request` has passed, and a call whose
+    and takes no more of it; an upload to a host that never answers a TLS handshake ends at
+    `Timeout.Request`, and in Go 50 such leave no goroutine once the transport's own bound has
+    passed; in Go a file that grows while it is sent arrives at the length it had and its call
+    succeeds, and the writer of a pipe a refused upload read from is unblocked; a call whose
     `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
     made with each thread of the common pool held returns its response, as do 16 at once whose
     `Authenticator`s each block on a call of the SDK's, and an `Authenticator`'s own `withTimeout`
@@ -608,51 +610,51 @@ them.
     is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
     a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
     in Kotlin/JVM, and either, an `OPTIONS` or a `TRACE` in Go on a connection an earlier call left
-    open, where a `POST` carrying an `Idempotency-Key` is sent once; 150 calls made at once to one
-    server over TLS, each answered after 150 ms, each return their response, a `POST`'s among them,
-    on a server that allows 100 streams on a connection; a call its caller cancels, in Go through
-    its context, in TypeScript through its signal and in Kotlin through its job, before the head,
-    within the body, while a body is being written, its source giving bytes and giving none, and in
-    a wait between attempts, and one a deadline of the caller's own ends, in Go under a context
-    cancelled with a cause that is another call's failure too, each ends at once, in Go within the
-    100 ms a source's `Read` is waited for, as the language has it, `context.Canceled` or
-    `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
-    `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
-    runtime's, in Kotlin/JVM with each thread of `Dispatchers.Default` held in a `runBlocking`
-    around a call as on a free one, and with an upload's source whose `close()` blocks, is sent
-    again by nothing, starts no further read of the source of a body it was writing, and, where a
-    request was open, closes its connection, or over HTTP/2 its stream, but on Java 11 to a server
-    that has sent no byte of an answer, which a cancelled `GET` or `HEAD` may reach twice there;
-    under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is
-    not; a `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and
-    with `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
-    `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
-    `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
-    entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
-    a pager waits `AutoPageDelay` before each page after the first, and a poller each wait of
-    `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is longer; a key the
-    runtime generates goes on each attempt of one call and differs between calls, a caller's own
-    goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`, while one
-    declaring a header parameter of that name sends what its caller gave it, once, and no key where
-    the caller gave none, and under `never` none goes; the `User-Agent` is the template's expansion
-    with the caller's application as one more product and then the product of each `AgentEnvVars`
-    variable set, in their names' byte order whichever the list names first, an application name
-    that is no token refusing the client, a client under `AppInfo` false having no setting for an
-    application and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is
-    handed only the kinds `Logging.Events` lists, and an empty list leaves the client no hook to
-    take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
-    `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
-    cannot apply; and each member a caller sets when it runs ([runtime
-    policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
-    operation does, one an operation's own layer sets included, set on a client `WithOptions`
-    derives changes that client's calls alone, as a transport given there does, and outside its
-    range, or as a duration of 1500µs, refuses the client; on Multiplatform a Swift caller naming no
-    member of the runtime's `Duration` but `ofMilliseconds`, `parse` and `toMilliseconds` sets each
-    duration and backoff, the client reading 60000 ms for a `requestTimeout` parsed from `PT60S`,
-    reads an event's `wait` as the wait made, and catches, as a `RefusedException` naming the
-    setting, the refusal of `P1M` and of `PT0.0015S` at `build()` and of a `maxPages` of 0 at
-    `withOptions`, which a setter over `kotlin.time.Duration` or a `build()` with no `@Throws`
-    fails.
+    open and any request there over an HTTP/2 stream refused unread, where a `POST` carrying an
+    `Idempotency-Key` is sent once; 150 calls made at once to one server over TLS, each answered
+    after 150 ms, each return their response, a `POST`'s among them, on a server that allows 100
+    streams on a connection; a call its caller cancels, in Go through its context, in TypeScript
+    through its signal and in Kotlin through its job, before the head, within the body, while a body
+    is being written, its source giving bytes and giving none, and in a wait between attempts, and
+    one a deadline of the caller's own ends, in Go under a context cancelled with a cause that is
+    another call's failure too, each ends at once, in Go within the 100 ms a source's `Read` is
+    waited for, as the language has it, `context.Canceled` or `context.DeadlineExceeded` under
+    `errors.Is`, the signal's `reason`, and a `CancellationException`, or null from the caller's
+    `withTimeoutOrNull`, and as no timeout of the runtime's, in Kotlin/JVM with each thread of
+    `Dispatchers.Default` held in a `runBlocking` around a call as on a free one, and with an
+    upload's source whose `close()` blocks, is sent again by nothing, starts no further read of the
+    source of a body it was writing, and, where a request was open, closes its connection, or over
+    HTTP/2 its stream, but on Java 11 to a server that has sent no byte of an answer, which a
+    cancelled `GET` or `HEAD` may reach twice there; under `RetryOnUncertain` `always` a `POST`'s
+    500 is sent again and under `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is
+    waited for as the seconds it names would be, and with `RetryAfter` false the backoff's wait
+    alone is; a response whose headers arrive past `Timeout.Request`, after a redirect or not, fails
+    with a timeout at that bound; a client whose `Timeout.RequestEnvVar` variable holds a duration
+    in range gives it to each operation whose own entry sets no `Request`, and one holding none is
+    refused, naming the variable and not its value; a pager waits `AutoPageDelay` before each page
+    after the first, and a poller each wait of `Polling.Backoff` before each poll, or a poll's
+    `Retry-After` where it is longer; a key the runtime generates goes on each attempt of one call
+    and differs between calls, a caller's own goes as given, under `unsafe` a `POST` declaring no
+    token gets one in `Header`, while one declaring a header parameter of that name sends what its
+    caller gave it, once, and no key where the caller gave none, and under `never` none goes; the
+    `User-Agent` is the template's expansion with the caller's application as one more product and
+    then the product of each `AgentEnvVars` variable set, in their names' byte order whichever the
+    list names first, an application name that is no token refusing the client, a client under
+    `AppInfo` false having no setting for an application and sending none, and
+    `Telemetry.ClientHeader`, set, carries the same; a hook is handed only the kinds
+    `Logging.Events` lists, and an empty list leaves the client no hook to take; an event carries
+    the value of the `Telemetry.RequestIDHeader` header; a `RequestGuard.ForbiddenOptionKeys` naming
+    a key is reported on each first target as a setting it cannot apply; and each member a caller
+    sets when it runs ([runtime policy](../contract/runtime-policy.md#what-a-layer-writes)), set on
+    a client, changes what every operation does, one an operation's own layer sets included, set on
+    a client `WithOptions` derives changes that client's calls alone, as a transport given there
+    does, and outside its range, or as a duration of 1500µs, refuses the client; on Multiplatform a
+    Swift caller naming no member of the runtime's `Duration` but `ofMilliseconds`, `parse` and
+    `toMilliseconds` sets each duration and backoff, the client reading 60000 ms for a
+    `requestTimeout` parsed from `PT60S`, reads an event's `wait` as the wait made, and catches, as
+    a `RefusedException` naming the setting, the refusal of `P1M` and of `PT0.0015S` at `build()`
+    and of a `maxPages` of 0 at `withOptions`, which a setter over `kotlin.time.Duration` or a
+    `build()` with no `@Throws` fails.
 38. **T-38 · Enums over every value type** — on every target, an enum of each primitive a
     `ValueType` can name, `bool`, `integer`, `number`, `decimal`, `date`, `uuid` and `bytes` among
     them, closed and open, but an open one over `bool`, which declares no constant (T-36), encodes

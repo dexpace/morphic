@@ -164,8 +164,8 @@ the step again. So a credential reaches the transport and nothing else, wherever
   its body's bytes wherever the runtime holds them, every body but a stream its caller writes, so a
   signer reads what it signs. One that fails, or a function giving a credential, ends the call as a
   transport's failure, nothing sent and nothing sent again. Go's is `Authenticate(req *http.Request)
-  error`, the body read through `req.GetBody`, and Kotlin's `suspend fun authenticate(request:
-  TransportRequest)` over the runtime's `TransportRequest`
+  error`, the body read through `req.GetBody`, nil where the runtime holds none, and Kotlin's
+  `suspend fun authenticate(request: TransportRequest)` over the runtime's `TransportRequest`
   ([Go](../targets/go/operations.md#the-client),
   [TypeScript](../targets/typescript/operations.md#auth), whose function is handed the method, the
   URL, the headers and the body, [Kotlin](../targets/kotlin/operations.md#the-client)). A

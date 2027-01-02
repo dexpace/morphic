@@ -200,11 +200,11 @@ events go to ([what an event holds](../../contract/runtime-policy.md#what-an-eve
 unset it sends its own. A [client setting](../../operations/client.md#client-settings) is one more,
 `WithAccountID("…")`, and the request type's field for it a pointer, `AccountID *string`, nil taking
 the client's. `WithTransport(t http.RoundTripper)` replaces what sends a request, by default what
-`runtime.NewTransport(bound time.Duration)` returns, given the bound of a dial and of a handshake
-(below), so a wrapper is a `RoundTripper` over one of those, and a scheme's option that takes the
-caller's code takes an `Authenticator`, `interface{ Authenticate(req *http.Request) error }`
-([auth](../../operations/auth.md#where-a-credential-can-be-read)). The policy's members a caller
-sets ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)) are options as well,
+`runtime.NewTransport()` returns (below), so a wrapper is a `RoundTripper` over one of those, and a
+scheme's option that takes the caller's code takes an `Authenticator`, `interface{ Authenticate(req
+*http.Request) error }` ([auth](../../operations/auth.md#where-a-credential-can-be-read)). The
+policy's members a caller sets ([runtime
+policy](../../contract/runtime-policy.md#what-a-layer-writes)) are options as well,
 `WithMaxAttempts`, `WithBackoff`, `WithThrottledBackoff`, `WithMaxRedirects`, `WithRequestTimeout`,
 `WithIdleTimeout`, `WithMaxBody`, `WithAutoPageDelay`, `WithMaxPages`, `WithPollBackoff` and
 `WithMaxPolls`, a duration a `time.Duration` and a backoff the runtime's `Backoff{Initial, Max
@@ -219,18 +219,19 @@ What follows is what `net/http` does otherwise than the shared rules ask, and a 
 
 **`net/http` sends a request again by itself** where a connection an earlier call left open closes
 with no byte of a response: a `GET`, a `HEAD`, an `OPTIONS` and a `TRACE`, and a request of any
-method whose header map holds `Idempotency-Key` or `X-Idempotency-Key`. Only `http.Transport`'s
-`DisableKeepAlives` turns it off, at the cost of a connection for each request, so `MaxAttempts` and
-an `attempt` event count what the runtime asked for, which the package's documentation says. A key
-does not make a `POST` safe to send again where the document declares none ([runtime
-policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), and a server that had acted on
-one would be asked twice. `net/http` looks for the two names as `http.Header` spells them, so the
-runtime moves such a header to its name in lower case, `req.Header["idempotency-key"]`, as the last
-thing before the transport, which every server reads as the same field, and after the auth step,
-whose `Authenticator` may sign it or write it and finds it by `Get`. The package's documentation
-tells a `Transport` wrapper of it: a `POST` so written arrived once, and under `Header.Set` twice
-(Go 1.27.5). One that closed before anything was written is still sent again, as it should be. T-37
-holds this.
+method whose header map holds `Idempotency-Key` or `X-Idempotency-Key`. Over HTTP/2 it also sends
+again a stream the server refused unread (`REFUSED_STREAM`). Only `http.Transport`'s
+`DisableKeepAlives` turns the first off, at the cost of a connection for each request, so
+`MaxAttempts` and an `attempt` event count what the runtime asked for, which the package's
+documentation says. A key does not make a `POST` safe to send again where the document declares none
+([runtime policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), and a server that had
+acted on one would be asked twice. `net/http` looks for the two names as `http.Header` spells them,
+so the runtime moves such a header to its name in lower case, `req.Header["idempotency-key"]`, as
+the last thing before the transport, which every server reads as the same field, and after the auth
+step, whose `Authenticator` may sign it or write it and finds it by `Get`. The package's
+documentation tells a `Transport` wrapper of it: a `POST` so written arrived once, and under
+`Header.Set` twice (Go 1.27.5). One that closed before anything was written is still sent again, as
+it should be. T-37 holds this.
 
 **The runtime reads a body's source on a goroutine of its own.** `net/http` ends a call only once
 the body's `Read` has returned, so a caller's cancel, its deadline, a bound of the runtime's and a
@@ -248,34 +249,37 @@ on what the goroutine read and whose `Read` returns at the first of these (Go 1.
   back the mark an interim response made, say which one the attempt uses and whether it was
   answered. Over a caller's own `Transport` that close is seen once the source gives a byte.
 
-**Ending a call closes its response's body too.** Over HTTP/2, once the response's head has arrived,
-an upload waiting for the server to take more holds the response's reader whatever its context says:
-a read still waited 3 s after the cancel, and ended at once where the body was closed on it
-(`context.AfterFunc`).
+**Ending a call closes its response's body too**, on a goroutine the call does not wait for. Over
+HTTP/2, once the response's head has arrived, an upload waiting for the server to take more holds
+the response's reader whatever its context says: a read still waited 3 s after the cancel, and ended
+at once where the body was closed on it (`context.AfterFunc`).
 
 **A length the source tells is sent.** The runtime sets `ContentLength` from a source's `Len() int`,
 as a `*bytes.Buffer` has, or else from an `io.Seeker`'s end and place, as an `*io.SectionReader` or
 a regular `*os.File` gives, which `net/http` cannot see behind the runtime's reader and mostly never
-asks. One told as 0 is checked by a first read, since a file of `/proc` tells 0 and holds bytes, and
-is sent as `http.NoBody` where that gives none.
+asks. It sends no more than the source told, since `net/http` sent the told bytes of a log still
+being written, was answered 200 and then failed the call. One told as 0 is checked by a first read,
+since a file of `/proc` tells 0 and holds bytes, and is sent as `http.NoBody` where that gives none.
 
 **A call waits up to 100 ms for a `Read` under way before it returns.** The goroutine ends with the
-source's own `Read`, which nothing else can end, and starts none once the call has ended. So a
-caller can rewind a source and send it again: with no wait, 103 of 300 files rewound after a 503
-arrived with a part missing and were answered 200, 137 over HTTP/2, and with it none. A call whose
-source gives nothing thus returns 100 ms after what ended it. The package's documentation says that
-a source slower than that may still be read once the call has returned.
+source's own `Read`, and starts none once the call has ended. A source that is an `io.Closer` and no
+`io.Seeker`, as a pipe is, is closed then, which ends its `Read` and its writer's `Write`, as
+`net/http` closes one; a file is its caller's to rewind or close. So a caller can rewind a source
+and send it again: with no wait, 103 of 300 files rewound after a 503 arrived with a part missing
+and were answered 200, 137 over HTTP/2, and with it none. A call whose source gives nothing thus
+returns 100 ms after what ended it. The package's documentation says that a source slower than that
+may still be read once the call has returned.
 
 **The runtime writes `Accept-Encoding` itself**, on each request whose caller gave none, and undoes
 the coding of a body it decodes ([a compressed response](../../operations/returns.md)). Left to ask,
 `net/http` undoes one and takes `Content-Encoding` and `Content-Length` out of the response, so a
 header the document declares read as absent.
 
-**The default transport is a clone of `http.DefaultTransport` whose bounds on a dial and on a TLS
-handshake are the client's longest `Timeout.Request`.** At their own 30 s and 10 s each would end a
-call before that timeout, as a transport's failure. Off, they end nothing at all, and `net/http`
-goes on with a dial whose request has given up: 50 calls to a host that never answered the handshake
-left 100 goroutines and their sockets for good. Where a program has put another type in that
-variable, which has no `Clone`, it is a new `http.Transport` with the environment's proxy, the
-default's pool settings and `ForceAttemptHTTP2`, without which one given a `DialContext` speaks
-HTTP/1.1 alone.
+**The default transport is a clone of `http.DefaultTransport`**, its `DialContext` wrapping the one
+it had, and keeps that one's own bounds, 30 s on a dial and 10 s on a TLS handshake: a connection
+not made by then is a transport's failure. Off, `net/http` goes on with a dial whose request has
+given up, and 50 calls to a host that never answered the handshake left 100 goroutines and their
+sockets for good; at the client's `Timeout.Request`, the two race for which failure the caller gets.
+Where a program has put another type in that variable, which has no `Clone`, it is a new
+`http.Transport` with the same bounds, the environment's proxy and `ForceAttemptHTTP2`, without
+which one given a `DialContext` speaks HTTP/1.1 alone.

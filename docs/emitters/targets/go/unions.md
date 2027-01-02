@@ -127,14 +127,15 @@ The pair is `encoding/json/v2`'s `MarshalerTo`/`UnmarshalerFrom`, not v1's `Mars
 `UnmarshalJSON`, because only the v2 methods see the caller's encoder and decoder. `MarshalJSONTo`
 writes the variant straight to the caller's `jsontext.Encoder`. A tag may sit anywhere in its
 object, so `UnmarshalJSONFrom` buffers the one value it dispatches (`dec.ReadValue()`), scans it for
-the tag without decoding the rest, and decodes the variant from that buffer under `dec.Options()`:
-the options the caller decoded under reach the body of a variant the tag picks. A v1 `UnmarshalJSON`
-receives only bytes, so it decodes the variant under options of its own choosing, never the
-caller's, and a type-specific decoder the caller registered with `json.WithUnmarshalers` stops
-applying at the first union. The client's integer readers reach a variant so
-([integers](types.md#integers)). `ir/json.go` is the worked example:
-`(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds the `kind` tag by token
-scan, and `decodeTypeDef` decodes the concrete kind under the decoder's options.
+the tag without decoding the rest, and decodes the variant from that buffer under `dec.Options()`,
+but in a union one of whose variants recognition finds ([above](#an-inclusive-union)): the options
+the caller decoded under reach the body of a variant the tag picks. A v1 `UnmarshalJSON` receives
+only bytes, so it decodes the variant under options of its own choosing, never the caller's, and a
+type-specific decoder the caller registered with `json.WithUnmarshalers` stops applying at the first
+union. The client's integer readers reach a variant so ([integers](types.md#integers)). `ir/json.go`
+is the worked example: `(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds
+the `kind` tag by token scan, and `decodeTypeDef` decodes the concrete kind under the decoder's
+options.
 
 `MarshalJSONTo` picks tags from `Mapping` alone, never writes a `DecodeOnlyRoutes` tag (a
 `DecodeOnlyRoutes` entry is never an own tag), and writes a variant's tag as [the shared
