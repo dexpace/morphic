@@ -43,7 +43,7 @@ type Content struct {
                                   // here and stays in Unmodeled — see docs/ir/unmodeled.md
     Encoding  map[PropertyID]PartEncoding // multipart/form: per-property (part) wire config, keyed by the
                                   // part property's PropertyID — a position inside the body model, so
-                                  // `pass` resolves a key against that model rather than a
+                                  // `passes` resolves a key against that model rather than a
                                   // registry; of a part several declarations name, the one the
                                   // model's flattening takes (docs/ir/models.md). A body that is a
                                   // union, as one a composition is distributed across is, has its

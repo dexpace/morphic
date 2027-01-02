@@ -21,7 +21,7 @@ import (
 // completion regardless, adopting the passed-over declaration's default,
 // constraints and examples onto the chosen declaration. That leaves the
 // document asserting two contradictory things about one field — an integer
-// carrying a string default — and nothing in pass/validate or irverify compares
+// carrying a string default — and nothing in passes.Validate or irverify compares
 // a Value's kind to its property's type, so an emitter renders it into
 // non-compiling code.
 func TestFold_AConflictingTypeTakesNothingWithIt(t *testing.T) {

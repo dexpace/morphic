@@ -269,7 +269,7 @@ func (rec *members) mergerFor(registry ir.TypeRegistry, fields modelFields, sour
 		rec.aliasChainMemos = merge.NewAliasChainMemos(registry.Lookup, rec.aliases, fields)
 	}
 	if rec.valueAdmission == nil {
-		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
+		rec.valueAdmission = merge.NewFoldValueChecker(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
 	}
 	trackers := runTrackersOf(fields.loweringContext)
 	return merge.Merger{

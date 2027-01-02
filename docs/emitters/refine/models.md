@@ -118,7 +118,7 @@ admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
 
 ## Unknown members
 
-`Additional` decides for its own model alone, whatever decodes around it: a closed model nested in
+`AdditionalPropertiesMode` decides for its own model alone, whatever decodes around it: a closed model nested in
 an open one stays strict, and an open one nested in a closed one stays open, under a strict caller
 too. Each target says how ([Go](../targets/go/models.md#user-in-go),
 [Kotlin](../targets/kotlin/models.md#unknown-members)).

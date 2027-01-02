@@ -203,7 +203,7 @@ func TestVerify_ScenarioParamValueIsHeldAsAnyValue(t *testing.T) {
 
 // TestVerify_ScenarioKeyOfAnotherOperationIsNotIrverifys pins the boundary
 // between the two checkers: a key naming a parameter that another operation
-// declares resolves, so irverify reports nothing; pass.Validate owns the claim
+// declares resolves, so irverify reports nothing; passes.Validate owns the claim
 // that it belongs to this operation.
 func TestVerify_ScenarioKeyOfAnotherOperationIsNotIrverifys(t *testing.T) {
 	t.Parallel()

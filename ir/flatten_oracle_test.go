@@ -19,7 +19,7 @@ import (
 // TestFlattenedProperties_AgreesWithAnOrderFreeReading holds every flattening
 // of random registries to what a reading that orders nothing says it must
 // hold: the declarations ExposedProperties reaches, grouped by wire name; a
-// requirement wherever a declaration or a Requires states one; a redaction
+// requirement wherever a declaration or a RequiredProperties states one; a redaction
 // wherever a declaration asks for one; the names and entries left over; and no
 // member taken by a declaration of a model that the overridden declaration's
 // model composes, unless each composes the other.
@@ -82,7 +82,7 @@ func holds(model *ir.Model, property *ir.Property) bool {
 }
 
 // requireRequirements holds each member's Required to its declarations and the
-// Requires of the composed models, and Undeclared to the names those list that
+// RequiredProperties of the composed models, and Undeclared to the names those list that
 // no member carries, once each.
 func requireRequirements(t *testing.T, flattening ir.FlattenedModel, models map[ir.TypeID]*ir.Model, what string) {
 	t.Helper()

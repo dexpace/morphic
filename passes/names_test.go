@@ -76,9 +76,9 @@ func withTypes(types ...ir.TypeDef) *ir.Document {
 	return doc
 }
 
-// TestNames_ReportsEachScope runs each case many times: a scope read from a map
+// TestNameCollisions_ReportsEachScope runs each case many times: a scope read from a map
 // in the map's order rather than by ID differs only in some runs.
-func TestNames_ReportsEachScope(t *testing.T) {
+func TestNameCollisions_ReportsEachScope(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name string
@@ -196,11 +196,11 @@ func TestNames_ReportsEachScope(t *testing.T) {
 	}
 }
 
-// TestNames_ReportsAScopesSharedNamesInTheOrderEachIsRepeated holds the order
+// TestNameCollisions_ReportsAScopesSharedNamesInTheOrderEachIsRepeated holds the order
 // of a scope's findings to where each name is first repeated: the members are
 // declared so that the name read first is repeated last, which an order by
 // first party would report first.
-func TestNames_ReportsAScopesSharedNamesInTheOrderEachIsRepeated(t *testing.T) {
+func TestNameCollisions_ReportsAScopesSharedNamesInTheOrderEachIsRepeated(t *testing.T) {
 	t.Parallel()
 	doc := withTypes(&ir.Enum{ID: "type/e", Name: named("E"), Members: []ir.EnumMember{
 		{ID: "enum-member/0", Name: named("a")}, {ID: "enum-member/1", Name: named("b")}, {ID: "enum-member/2", Name: named("B")},
@@ -213,7 +213,7 @@ func TestNames_ReportsAScopesSharedNamesInTheOrderEachIsRepeated(t *testing.T) {
 	}, namesOf(t, doc)))
 }
 
-func TestNames_LeavesWhatNoTargetRendersAlikeAlone(t *testing.T) {
+func TestNameCollisions_LeavesWhatNoTargetRendersAlikeAlone(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name string
@@ -282,11 +282,11 @@ func TestNames_LeavesWhatNoTargetRendersAlikeAlone(t *testing.T) {
 	}
 }
 
-// TestNames_RunReportsNothingOnceItsContextIsDone cancels a Run at every check
+// TestNameCollisions_RunReportsNothingOnceItsContextIsDone cancels a Run at every check
 // of its context a whole one makes and requires the document back with no
 // finding and no ask after the refusal, so a cancel waits out one family of
 // scopes at most and a family cut short is never reported.
-func TestNames_RunReportsNothingOnceItsContextIsDone(t *testing.T) {
+func TestNameCollisions_RunReportsNothingOnceItsContextIsDone(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Auth: map[ir.AuthID]ir.AuthScheme{"auth/a": {ID: "auth/a", Name: named("a")},
 		"auth/b": {ID: "auth/b", Name: named("A")}}}
@@ -306,7 +306,7 @@ func TestNames_RunReportsNothingOnceItsContextIsDone(t *testing.T) {
 	}
 }
 
-func TestNames_NameIsStable(t *testing.T) {
+func TestNameCollisions_NameIsStable(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "names", passes.NameCollisions{}.Name())
 	assert.Equal(t, passes.NameCollisionsPassName, passes.NameCollisions{}.Name())
@@ -339,13 +339,13 @@ func soundNames(count int) *ir.Document {
 	return doc
 }
 
-// TestNames_ASoundDocumentCostsNoAllocationPerEntity holds a Run over a
+// TestNameCollisions_ASoundDocumentCostsNoAllocationPerEntity holds a Run over a
 // document with nothing to report to fewer allocations more, when the document
 // gains n units of soundNames, than n, so no scope allocates for a name it
 // reads: a message or a list of IDs is made only for a finding. What the run
 // sorts, and the buffers and map it reuses, grow in steps. It is not run in
 // parallel: AllocsPerRun measures the process.
-func TestNames_ASoundDocumentCostsNoAllocationPerEntity(t *testing.T) {
+func TestNameCollisions_ASoundDocumentCostsNoAllocationPerEntity(t *testing.T) {
 	const units = 50
 	few, many := soundNames(units), soundNames(2*units)
 	require.Empty(t, namesOf(t, many), "the document is sound, or what is measured is a report")

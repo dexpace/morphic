@@ -24,9 +24,9 @@ func (r *IDReferences) Kept() []IDReference {
 	return kept
 }
 
-// CountingIDReader returns an IDLookup that counts in reads each time it reads
+// CountingIDLookup returns an IDLookup that counts in reads each time it reads
 // where a struct type declares its identity.
-func CountingIDReader(reads *int) *IDLookup {
+func CountingIDLookup(reads *int) *IDLookup {
 	return &IDLookup{fieldOf: func(t reflect.Type) idField {
 		*reads++
 		return declaredIDField(t)
@@ -89,7 +89,7 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 
 // FlattenSteps returns how many steps one FlattenedProperties walk of root
 // takes: each composition entry and model end it reads, each alias scalar it
-// reads through, each property and Requires name it reads, and each type it
+// reads through, each property and RequiredProperties name it reads, and each type it
 // reads a redaction off.
 func FlattenSteps(types TypeRegistry, root TypeID) int {
 	walk := flattener{
@@ -131,9 +131,9 @@ func (r *SensitivityLookup) Steps() int { return r.steps }
 // can hold repeated flattens across models to linear growth in the registry.
 func (r *FlattenedView) Steps() int { return r.steps }
 
-// WalkValuesWithin is WalkDocument showing each visitor at most limit values.
-func WalkValuesWithin(limit int, root any, path string, visitors ...Visitor) bool {
-	return walkValues(nil, limit, root, path, visitors).truncated
+// WalkDocumentWithin is WalkDocument showing each visitor at most limit values.
+func WalkDocumentWithin(limit int, root any, path string, visitors ...Visitor) bool {
+	return walkDocument(nil, limit, root, path, visitors).truncated
 }
 
 // ForEachGroupWithin is ForEachGroup within limit steps.

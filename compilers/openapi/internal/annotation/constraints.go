@@ -164,8 +164,8 @@ func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 		if node == nil {
 			continue
 		}
-		if bigVal, err := value.NumericLiteral(node); err == nil {
-			*bound.dst = &bigVal
+		if decimalLiteral, err := value.NumericLiteral(node); err == nil {
+			*bound.dst = &decimalLiteral
 		}
 	}
 }
@@ -192,8 +192,8 @@ func applyExclusive(constraints *ir.Constraints, schema *statement.Schema, side 
 	if flag {
 		return applyExclusiveFlag(constraints, schema, side, keeping, form == statement.ExclusiveTrue)
 	}
-	if bigVal, err := value.NumericLiteral(node); err == nil {
-		setExclusiveBound(constraints, side, &bigVal)
+	if decimalLiteral, err := value.NumericLiteral(node); err == nil {
+		setExclusiveBound(constraints, side, &decimalLiteral)
 	}
 	return nil
 }
@@ -275,12 +275,12 @@ func unmodifiableExclusiveDiag(inclProperty, exclProperty string) ir.Diagnostic 
 // are declared, and overwriting one with the other published a bound the source
 // never wrote (GitHub #33) and hid a change to the overwritten one (GitHub
 // #425).
-func setExclusiveBound(constraints *ir.Constraints, side boundSide, bigVal *ir.DecimalLiteral) {
+func setExclusiveBound(constraints *ir.Constraints, side boundSide, decimalLiteral *ir.DecimalLiteral) {
 	if side == minBound {
-		constraints.ExclusiveMin = bigVal
+		constraints.ExclusiveMin = decimalLiteral
 		return
 	}
-	constraints.ExclusiveMax = bigVal
+	constraints.ExclusiveMax = decimalLiteral
 }
 
 // emptyConstraints reports whether constraints carries no scalar constraint set

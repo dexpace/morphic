@@ -21,7 +21,7 @@ import (
 // tables themselves rather than through the walk.
 var registryChecks = []func(*ir.Document) []Violation{
 	checkRegistryKeys, checkIDs, checkMemberIDs, checkPrimitiveIDs, checkPrimitiveKinds, checkAuthKinds, checkModelEnums, checkVersions, checkEnumMemberKinds,
-	checkUnresolvedSchemes, checkOAuthScopes, checkUnions, checkDiscriminatorRoutes, checkDecidedNodes, checkMaps, checkMapKeys, checkCatchAlls,
+	checkUnresolvedSchemes, checkOAuthScopes, checkUnions, checkDiscriminatorRoutes, checkAffectedNodes, checkMaps, checkMapKeys, checkCatchAlls,
 	checkBoundKinds, checkRequires, checkVersion, checkDocument,
 }
 
@@ -90,7 +90,7 @@ func TestRegistryChecks_ACleanEntryCostsNothing(t *testing.T) {
 
 // cleanRegistry returns a sound document holding n of each entry a registry
 // check ranges over, beside a few primitives and named scalars: a model with
-// more properties and Requires entries than a map holds unallocated, unions, a
+// more properties and RequiredProperties entries than a map holds unallocated, unions, a
 // map, a model, a map and an enum each holding a bound of its kind, an enum
 // whose members sit beneath a path longer than a string built on the stack
 // holds, discriminators spelling no route twice, one over more type names than

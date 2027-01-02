@@ -59,7 +59,7 @@ func (judged admissionAnswer) yesToUnknown() admissionAnswer {
 }
 
 // keptEntryAnswer judges value against the entries unmodeled keeps, in key
-// order: a validation-only or degraded entry makes a yes unknown, a unimplemented
+// order: a validation-only or degraded entry makes a yes unknown, an unimplemented
 // entry is sourceFormats' to judge, and any other asserts nothing of a value.
 func keptEntryAnswer(unmodeled Unmodeled, sourceFormats FormatChecker, value *Value) admissionAnswer {
 	judged := admitted()

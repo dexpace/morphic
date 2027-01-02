@@ -676,7 +676,7 @@ Dependency rules, enforced by an architecture test as in oagen:
   `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay
   with and its own alias scan. No other package recovers a panic outside its tests, as
   `.golangci.yml` enforces.
-- `scratchmap` imports only the standard library: the map `ir/irverify` and `pass` each empty
+- `scratchmap` imports only the standard library: the map `ir/irverify` and `passes` each empty
   between collections, one type rather than a copy in each, and no morphic concept, so it sits below
   `ir`.
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
@@ -693,7 +693,7 @@ Dependency rules, enforced by an architecture test as in oagen:
   The library's own message names the Go type decoded into, quotes a member's name however long and
   words one fault in two ways, one picked as a process starts.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
-- `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
+- `compilers/*` and `passes` import `ir` (and their own format libraries), and `passes` also
   `ir/irfacts` and `scratchmap` — never each other, never `emitters` or `engine`. A compiler also
   names the contract package, `compilers/compile` and `jsonerror`; each is allowed in its own right,
   so no sibling compiler rides in beside them.

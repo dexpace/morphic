@@ -30,10 +30,10 @@ func TestPrimitiveShapes_EveryPrimitiveKindHasARow(t *testing.T) {
 	assert.Equal(t, shapeNotChecked, primitiveShape("no-such-kind"))
 }
 
-// TestKindWords_NamesEveryKind holds the words a value is described in to
+// TestValueKindDescription_NamesEveryKind holds the words a value is described in to
 // the kinds ir declares, those the checks judge before they are asked
 // included.
-func TestKindWords_NamesEveryKind(t *testing.T) {
+func TestValueKindDescription_NamesEveryKind(t *testing.T) {
 	t.Parallel()
 	loadedPackage, err := decls.Load("github.com/dexpace/morphic/ir")
 	require.NoError(t, err)

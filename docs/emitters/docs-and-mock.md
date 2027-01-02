@@ -160,7 +160,7 @@ synthesized; an SDK's tests and the mock still send it. A sample's placeholder i
 to write, since the call is its code and the docs never edit it.
 
 A description is the spec author's text, CommonMark that may hold raw HTML: `Docs.Description`,
-which the IR states is CommonMark, and `Example.Description` and `Link.Description`, which the docs
+which the IR states is CommonMark, and `Example.Description` and `ExternalDoc.Description`, which the docs
 read as CommonMark too, since OpenAPI writes them so. A generated site that passed that HTML through
 would publish whatever markup or script the document holds, and one that rendered all of it as text
 would show a Smithy model's `<p>` and `<code>` on every page. So pages and agent documents

@@ -22,7 +22,7 @@ import (
 // TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody pins that every
 // variant model a union is distributed into takes the whole body's required
 // list: a declared name is Required on the variant's copy of the property, and
-// one nothing declares is in the variant's Requires. Each variant is a model of
+// one nothing declares is in the variant's RequiredProperties. Each variant is a model of
 // its own, so a variant that lowered the body's properties but not its
 // required list would leave a name required on one reading and not the other.
 func TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody(t *testing.T) {

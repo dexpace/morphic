@@ -188,11 +188,13 @@ the rule here rather than reading it across.
   satisfying one of `optionalInterfaces` in `internal/archtest/assertion_test.go` without its
   assertion.
 
-## Keep a name long and literal at any scope
+## Identifier length and abbreviations
 `names-long-at-any-scope`
 
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
-  lines. Here names stay long, literal and unabbreviated at any scope, bar the one-letter names
+  lines. Here a name is the domain's term
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+  written out at any scope, bar the one-letter names
   `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows
   (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), `pkg`/`pkgs`
   (Go package) and `typ` (a type), since `package` and `type` are keywords. Rule 2.18's point 5
@@ -271,8 +273,8 @@ the rule here rather than reading it across.
 `rules-the-tree-still-breaks`
 
 - **Rule.** Rule 10.6 bars the `http.DefaultClient` `engine/docloader/disk.go` falls back to (#1036),
-  6.15 `cmp.Diff` failures printing no direction key (#1206), 6.24 test doubles with no behaviour
-  prefix (#1279), and 5.28 enums with an unexplained ordinary zero (#2378,
+  6.15 `cmp.Diff` failures printing no direction key (#1206), 6.24 test doubles with no
+  stub/spy/fake/mock prefix (#1279), and 5.28 enums with an unexplained ordinary zero (#2378,
   `references/departures.md#enum-zero-states-its-meaning`). New lines are held to each rule, since
   surrounding code is no defence (`CLAUDE.md`, "Correctness comes first"). A row leaves when its
   issue's fix lands.

@@ -13,7 +13,7 @@ import (
 // included, resolves in its registry, reporting each unresolved one as dangling.
 // Most keys are an entry's own ID, but Service.Renames's are references.
 //
-// ir.IDReferences, which pass.Validate resolves through too, decides what is a
+// ir.IDReferences, which passes.Validate resolves through too, decides what is a
 // reference and what it resolves against. A class with no map on Document, such
 // as ir.OperationID, resolves against the identities the walk reads (GitHub #50),
 // unless the walk truncated.

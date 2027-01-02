@@ -49,10 +49,10 @@ func TestIndex_PartsReadAFieldArgumentsEncoding(t *testing.T) {
 	assert.ElementsMatch(t, []ir.TypeID{"u", "t"}, args)
 }
 
-// TestCorrelation_KeysWhatAParametersEncodingDecodesTo pins that the type a
+// TestCorrelationKey_KeysWhatAParametersEncodingDecodesTo pins that the type a
 // parameter's encoding decodes to is keyed under the parameter, as a response
 // header's is, and the type it is written as is not.
-func TestCorrelation_KeysWhatAParametersEncodingDecodesTo(t *testing.T) {
+func TestCorrelationKey_KeysWhatAParametersEncodingDecodesTo(t *testing.T) {
 	t.Parallel()
 	operation := namedOperation("operation/test/a", "getA", "/a")
 	operation.Params = []ir.Parameter{{
@@ -71,10 +71,10 @@ func TestCorrelation_KeysWhatAParametersEncodingDecodesTo(t *testing.T) {
 		})
 }
 
-// TestCorrelation_KeysWhatAFieldArgumentsEncodingDecodesTo pins that the type a
+// TestCorrelationKey_KeysWhatAFieldArgumentsEncodingDecodesTo pins that the type a
 // field argument's encoding decodes to is keyed under the argument, as an
 // operation parameter's is, and the type it is written as is not.
-func TestCorrelation_KeysWhatAFieldArgumentsEncodingDecodesTo(t *testing.T) {
+func TestCorrelationKey_KeysWhatAFieldArgumentsEncodingDecodesTo(t *testing.T) {
 	t.Parallel()
 	arg := ir.Parameter{
 		ID: "parameter/test/q", Name: ir.Naming{Source: "q"}, Type: useRef("type/anonymous/u"),

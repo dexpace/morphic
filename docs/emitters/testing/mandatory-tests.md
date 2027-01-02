@@ -54,7 +54,7 @@ throughout these documents.
    `emitters/runtimepolicy/class-respelled`
    naming both, whatever order the rows are read in. A `Telemetry.ClientHeader`, and under `unsafe` an
    `Idempotency.Header`, naming in another letter case a header an operation declares as a parameter
-   or an `apiKey` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
+   or an `api_key` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
    `Generate` `declared` and draws the warning `emitters/runtimepolicy/header-taken` naming the member, the
    operation and the parameter or scheme, every other operation resolving as written, a `PUT`
    declaring that header under `unsafe` among them, which as an idempotent operation is given no
@@ -491,7 +491,7 @@ throughout these documents.
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
     enum declared open has `AllowUnknown` set wherever it is used, with no `Inferred` mark. On a
     non-flags enum carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
-    `ir.ValueChecker.ConstraintsAdmit` are dropped from generated constants while members returning
+    `ir.ValueChecker.CheckConstraints` are dropped from generated constants while members returning
     `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is refused keeps
     `plan.Type.AllowUnknown` false under `OpenEnums` and lowers as an enum with no members; an open
     one with every listed member refused stays open and holds unlisted values to `Constraints`;
@@ -756,7 +756,7 @@ throughout these documents.
     as the golden spec's `<img src="cid:logo">` is, an `&#106;avascript:` destination refused once
     decoded and an image's `mailto:` source refused, and a `<td>` or `<li>` with no parent on the
     description's stack rendered as text so a description in a cell adds no cell to the page's
-    table, `Example.Description` and `Link.Description` read as CommonMark like `Docs.Description`,
+    table, `Example.Description` and `ExternalDoc.Description` read as CommonMark like `Docs.Description`,
     and an attribute outside the list, a comment and a placeholder such as `<key>` as text, a
     summary escaped as text; a link from spec text written only under `http`, `https` or `mailto`
     or, in a description, as a relative path resolved against the configured base, a relative URL in
@@ -1445,7 +1445,7 @@ throughout these documents.
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
-    credential is a value the test can search for, configured in turn for an `apiKey` in a header,
+    credential is a value the test can search for, configured in turn for an `api_key` in a header,
     in the query and in a cookie, for `http_basic` and `http_bearer`, and through an `Authenticator`
     writing a header, a query parameter and a cookie no document names, over a base URL holding a
     user, a password, a path segment and a query of that value, and over a server whose host holds a
@@ -1634,7 +1634,7 @@ throughout these documents.
     MiB body sent to a bound of 1,024 bytes no more than 1,025 are read or held, by Go's parse
     method and by a JVM server reading to the Kotlin receiver's `maxBodyBytes`, a body of exactly
     the bound parses, and a parse method refuses a body past its own operation's bound where another
-    operation's is larger; an `apiKey` in a header, a query parameter and a cookie, and basic and
+    operation's is larger; an `api_key` in a header, a query parameter and a cookie, and basic and
     bearer credentials, are each refused, a request carrying none among them, by a receiver given no
     value for that scheme and no check; an operation declaring no security, and an alternative of no
     scheme, are refused by a receiver given neither a check nor the unauthenticated setting and

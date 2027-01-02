@@ -311,7 +311,7 @@ func TestUntied_LeavesOutWhatATieDecided(t *testing.T) {
 
 // fixtureMinted: both entries declare r as an object of their own, each with a
 // member of its own beside two whose names share a neutral form, so the fold
-// mints a model composing both at the entry written later, and pass.Validate
+// mints a model composing both at the entry written later, and passes.Validate
 // reports the collision on each.
 var fixtureMinted = schemas("AB: {allOf: [{type: object, properties: {r: {type: object, " +
 	"properties: {'+1': {type: integer}, '-1': {type: integer}, alpha: {type: string}}}}}, " +

@@ -16,7 +16,7 @@ type FlattenedModel struct {
 	// Properties are the members, one per wire name, each at the place the walk
 	// first reads its wire name.
 	Properties []FlatProperty
-	// Undeclared are the names a Requires along the walk lists that no member
+	// Undeclared are the names a RequiredProperties along the walk lists that no member
 	// carries, once each, in the order the walk reads them: members only a
 	// catch-all governs.
 	Undeclared []string
@@ -46,7 +46,7 @@ type FlatProperty struct {
 	Deprecation *Deprecation
 	// Required reports that an instance must carry the member: one of its
 	// declarations is Required, or a model along the walk lists its wire name
-	// in Requires.
+	// in RequiredProperties.
 	Required bool
 	// Secret reports that the member's value is redacted: one of its
 	// declarations is Secret, or is of a type that is Sensitive or whose Base
@@ -92,7 +92,7 @@ type FlattenedView struct {
 	aliasReads  *int
 	sensitivity SensitivityLookup
 	// steps counts what every Flatten call has read: each composition entry
-	// and model end, alias scalar, property, Requires name, and type a
+	// and model end, alias scalar, property, RequiredProperties name, and type a
 	// redaction is read off.
 	steps int
 }
@@ -139,7 +139,7 @@ type flattener struct {
 	// places each name among them.
 	members []member
 	index   map[string]int
-	// requires are the names a Requires lists, once each, in layout order.
+	// requires are the names a RequiredProperties lists, once each, in layout order.
 	requires []string
 	required map[string]bool
 	// unflattened are the entry targets naming no model, in walk order.
@@ -147,7 +147,7 @@ type flattener struct {
 	// sensitivity caches sensitivity reads across one walk or one reader.
 	sensitivity SensitivityLookup
 	// steps counts what the walk reads: each entry and model end, alias
-	// scalar, property and Requires name, and each type a redaction is read
+	// scalar, property and RequiredProperties name, and each type a redaction is read
 	// off.
 	steps int
 	// narrow is what a [NarrowedShapes] walk reads beside the flattening, nil
@@ -325,7 +325,7 @@ func registryAliasIndex(types TypeRegistry) (*AliasChainIndex, *int) {
 }
 
 // emit reads the model id names: each of its own properties, in source order,
-// as a declaration of its wire name, and each name its Requires lists. A
+// as a declaration of its wire name, and each name its RequiredProperties lists. A
 // [PropertyLookup] walk reads the declaration of its one wire name alone.
 func (f *flattener) emit(id TypeID, model *Model) {
 	if f.query != nil {
@@ -358,7 +358,7 @@ func (f *flattener) emit(id TypeID, model *Model) {
 	}
 }
 
-// result assembles the walk's members, the Requires names no member declares,
+// result assembles the walk's members, the RequiredProperties names no member declares,
 // and the entries naming no model.
 func (f *flattener) result() FlattenedModel {
 	out := FlattenedModel{Unflattened: f.unflattened}

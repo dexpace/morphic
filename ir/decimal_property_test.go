@@ -38,7 +38,7 @@ func FuzzParseDecimal_ReadsWhatNewBigValKeeps(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, text string) {
-		bigVal, newErr := ir.NewDecimalLiteral(text)
+		decimalLiteral, newErr := ir.NewDecimalLiteral(text)
 		decimal, parseErr := ir.ParseDecimal(text)
 		if (newErr == nil) != (parseErr == nil) {
 			t.Fatalf("NewDecimalLiteral(%q) error %v, ParseDecimal error %v", text, newErr, parseErr)
@@ -51,13 +51,13 @@ func FuzzParseDecimal_ReadsWhatNewBigValKeeps(f *testing.F) {
 			}
 			return
 		}
-		kept, err := ir.ParseDecimal(string(bigVal))
+		kept, err := ir.ParseDecimal(string(decimalLiteral))
 		if err != nil || kept != decimal {
-			t.Fatalf("NewDecimalLiteral(%q) = %q reads to %v (%v), but the input reads to %v", text, bigVal, kept, err, decimal)
+			t.Fatalf("NewDecimalLiteral(%q) = %q reads to %v (%v), but the input reads to %v", text, decimalLiteral, kept, err, decimal)
 		}
-		again, err := ir.NewDecimalLiteral(string(bigVal))
-		if err != nil || again != bigVal {
-			t.Fatalf("NewDecimalLiteral(%q) = %q, and storing it again gives %q (%v)", text, bigVal, again, err)
+		again, err := ir.NewDecimalLiteral(string(decimalLiteral))
+		if err != nil || again != decimalLiteral {
+			t.Fatalf("NewDecimalLiteral(%q) = %q, and storing it again gives %q (%v)", text, decimalLiteral, again, err)
 		}
 	})
 }
@@ -146,9 +146,9 @@ func rationalOf(x string, decimal ir.Decimal) (*big.Rat, bool) {
 	if decimal.Exponent() > maxRationalExp || decimal.Exponent() < -maxRationalExp {
 		return nil, false
 	}
-	bigVal, err := ir.NewDecimalLiteral(x)
+	decimalLiteral, err := ir.NewDecimalLiteral(x)
 	if err != nil {
 		return nil, false
 	}
-	return new(big.Rat).SetString(string(bigVal))
+	return new(big.Rat).SetString(string(decimalLiteral))
 }

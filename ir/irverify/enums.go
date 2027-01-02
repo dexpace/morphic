@@ -116,7 +116,7 @@ func checkEnums(*ir.Document) walkCheck {
 	}
 }
 
-// checkModelEnums asserts every model's Additional and each of its properties'
+// checkModelEnums asserts every model's AdditionalPropertiesMode and each of its properties'
 // Presence is a value ir declares. A model is a registry entry, not a field
 // the walk prunes to, so these are read from the registry.
 func checkModelEnums(doc *ir.Document) []Violation {

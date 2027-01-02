@@ -10,7 +10,7 @@ package ir
 type FormatChecker interface {
 	// CheckEncoding judges value against an encoding ir does not read.
 	CheckEncoding(encoding *Encoding, value Value) MatchResult
-	// CheckUnmodeled judges value against a unimplemented Unmodeled
+	// CheckUnmodeled judges value against an unimplemented Unmodeled
 	// entry a node keeps.
 	CheckUnmodeled(key string, entry UnmodeledEntry, value Value) MatchResult
 }
@@ -21,12 +21,12 @@ type FormatChecker interface {
 const maxAdmitsDepth = 64
 
 // ValueChecker judges values against the types one lookup finds, each
-// answer an [MatchResult] (docs/ir/values.md#admission-answers). It reads each
+// answer a [MatchResult] (docs/ir/values.md#admission-answers). It reads each
 // node, alias chain, model composition, union's variants and enum's members
 // once for its life, so a change to one it has read goes unread: a caller
 // whose types change between calls judges each span of them through its own
-// (Fresh). A nil or zero value behaves like one over an empty registry. It is
-// not safe for concurrent use, nor are two readers Fresh relates.
+// (WithoutModelCache). A nil or zero value behaves like one over an empty registry. It is
+// not safe for concurrent use, nor are two readers WithoutModelCache relates.
 type ValueChecker struct {
 	lookup        TypeLookup
 	aliasChains   *AliasChainIndex
@@ -89,11 +89,11 @@ func NewValueChecker(lookup TypeLookup, aliasChains *AliasChainIndex,
 	return reader
 }
 
-// ResetModels returns a checker over the same types that has read no node and no
+// WithoutModelCache returns a checker over the same types that has read no node and no
 // model, for the next span of calls of a caller whose models change between
 // spans. It shares what reader holds of alias chains, enums' members and
 // patterns, which settling no model changes.
-func (reader *ValueChecker) ResetModels() *ValueChecker {
+func (reader *ValueChecker) WithoutModelCache() *ValueChecker {
 	if reader == nil || reader.patterns == nil {
 		return NewValueChecker(nil, nil, nil, nil)
 	}

@@ -99,6 +99,41 @@ Style concerns resolve in the styleguide's order: clarity, simplicity, concision
 consistency. Consistency is the last tiebreaker and never overrides the others, so matching the
 surrounding code is no defence of what is unclear or wrong there.
 
+## Domain terminology
+
+An engineer who builds compilers or SDK generators must know what a name means on sight, before
+opening the code or a document here. So a name is the source format's specification's term first,
+else the term compilers, type systems, SDK generators or Go already use in that sense. The rule is
+strict, and holds for whatever is named: a declaration, package, file, test, fixture, diagnostic
+code, option, Makefile target, document heading, skill or rule key, and each term a design, issue,
+commit or pull request introduces. It holds in all work, whether planning, writing code, documents
+or skills, shipping or reviewing.
+
+A coined word fails, and so do two kinds of name, however clear they read:
+
+- **A human name**: a word for people or what people do, a metaphor or an everyday phrase (`voice`,
+  `keeper`).
+- **A behaviour name**: plain English for what a thing does or what happens to it, where a name says
+  what it is (`Handed`, `interrupted`).
+
+A heading, a rule key and a test's scenario, a table case's name included, are each judged as one
+phrase, not word by word. A heading or a key names its subject, and a scenario the input, condition
+or property under test, as `EmptyPropertyID` does in `TestCheckDeclaredIDs_EmptyPropertyID`. One
+written as a sentence, saying what to do or what happens, fails even where each of its words is a
+domain term. An identifier keeps the form Go gives its kind, such as a verb for a function that acts
+(`Resolve`) or a question for a bool (`HasFilename`), in the domain's words. A commit subject and an
+issue or pull request title are sentences by their own rules below, so they are held to their terms
+alone.
+
+Where the domain has no single term, compose one from its established terms (`panicguard`). A word
+in a document here is no evidence that it is the domain's: where it is not, the document changes to
+the name in the same change. A name the IR already ships is no exception: a change that touches one
+renames it in `docs/ir` and `ir` together, with the `IRVersion` bump a renamed JSON key takes
+(`docs/ir/ir-version.md`). A failing name is renamed before it is committed, and in review is an
+`issue:` that no justification closes; one a change does not touch is filed, not renamed in it
+(`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+`TestSkills_DomainTerminologyCitation` holds every skill to citing that rule.
+
 ## Invariants that must not be violated
 
 These are load-bearing design decisions, not preferences. Breaking one defeats the project's core
@@ -528,27 +563,24 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. A name or term is strictly the
-  word a compiler or SDK-generator engineer would use for what it names: the source format's
-  specification's term first, else an established compiler, SDK-generation or Go term, never a
-  coined word, and a package, type or term names what it is, never what the code does with it
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
-  The code takes a normative document's term even if figurative, and a document adds or changes a
-  term under the same rule first. Names are long, literal and plain: no other figurative or
-  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package and
-  `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
-  counter, a receiver, a comparison pair or a standard-library convention such as `t *testing.T`
+  names short lowercase nouns; never shadow builtins or imports. Which word a name takes is
+  "Domain terminology" above
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+  and it is written out: no abbreviated name (bar `ctx`, `err`, `tc` for a table-test case,
+  `pkg`/`pkgs` for a Go package and `typ` for a type, where `package` and `type` are keywords), and
+  one letter only for a loop counter, a receiver, a comparison pair or a standard-library convention
+  such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
-- **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
-  preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
-  no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
-  expected output; `t.Helper()` in helpers; `t.Cleanup()` over `defer`; external test packages
-  (`package foo_test`) preferred, reaching internals through the package's `export_test.go`, and an
-  in-package test file named `foo_internal_test.go` (CONTRIBUTING's "Where a test goes"); where
-  goroutines exist, the goroutine leak check under Testing strategy above (the styleguide names
-  `goleak`; #568).
+- **Testing:** table-driven and flat; `TestFunc_Scenario` names, the scenario naming the input,
+  condition or property under test; `testify/require` for preconditions, `assert` for values;
+  compare with `cmp.Diff`, or `assert.Equal` on a value holding no unexported field or `Equal`
+  method, never `reflect.DeepEqual`; golden files for complex expected output; `t.Helper()` in
+  helpers; `t.Cleanup()` over `defer`; external test packages (`package foo_test`) preferred,
+  reaching internals through the package's `export_test.go`, and an in-package test file named
+  `foo_internal_test.go` (CONTRIBUTING's "Where a test goes"); where goroutines exist, the goroutine
+  leak check under Testing strategy above (the styleguide names `goleak`; #568).
 - **Packages:** one package per directory; `internal/` aggressively for implementation detail;
   no `utils`/`helpers`/`common`; `doc.go` for package docs; imports in three `gci` groups
   (stdlib, external, local); no dot imports.
@@ -629,10 +661,10 @@ context-switch between repos.
 
 - **Zero nits, zero flaws — correctness before shipping.** A PR is not ready because it works; it is
   ready when there is nothing left to find. Every known defect is fixed or explicitly justified in
-  writing before the PR opens — never deferred silently, never left for the reviewer to catch. This
-  applies to the small things too: a doc comment that is imprecise, a commit subject over the
-  72-char cap, a test that passes without asserting what its name claims. "Minor" is a severity, not
-  a permission to ship it.
+  writing before the PR opens, bar a name that fails "Domain terminology" above, which is renamed —
+  never deferred silently, never left for the reviewer to catch. This applies to the small things
+  too: a doc comment that is imprecise, a commit subject over the 72-char cap, a test that passes
+  without asserting what its name claims. "Minor" is a severity, not a permission to ship it.
   - Review the **final** state, not an intermediate one. If commits land after a review, that review
     is stale — re-review the branch as it will be merged.
   - Prefer proving a claim over asserting it — see "verify by executing" below.
@@ -679,7 +711,7 @@ context-switch between repos.
     omit it. If a claim about code must be written down, name the revision it was true at.
 - **Conventional Commits**: `type(scope): subject`, imperative mood, subject line only (no period,
   ≤72 chars). Common types: `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `chore`, `ci`,
-  `perf`. Scope is the touched package (`ir`, `compilers/openapi`, `pass`, `emitters/go`, `engine`)
+  `perf`. Scope is the touched package (`ir`, `compilers/openapi`, `passes`, `emitters/go`, `engine`)
   when it narrows things down — omit it when the change is repo-wide.
 - **Breaking changes** mark the type with `!` (`feat!:`, `refactor!:`) and explain the break in the
   commit body — don't bury it in the subject line alone.
@@ -764,7 +796,7 @@ the filer sets them.
 
 ### Title and body
 
-The title is `area: statement`. `area` is the package or document (`openapi`, `ir`, `pass`, `cli`,
+The title is `area: statement`. `area` is the package or document (`openapi`, `ir`, `passes`, `cli`,
 `engine`, `test`, `docs/emitters`); `gh issue list --state open --limit 1000 --json title`
 shows the prefixes in use, so reuse one. After the colon: lowercase, no trailing period. A defect
 states what happens (`a nested inline allOf lowers to an empty model`), a proposal is an imperative,

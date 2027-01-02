@@ -136,7 +136,7 @@ kept rather than refused ([enums](../refine/enums.md)). An enum the IR declares 
 through a promoted `x-extensible-enum` among others, has `AllowUnknown` set too, unmarked since the
 IR states it, so the SDK, the docs and a mock each read one field. Before `OpenEnums` decides
 `plan.Type.AllowUnknown`, the plan evaluates each member's `Value` of a non-flags `Enum` carrying
-`Enum.Constraints` against those bounds through `ir.ValueChecker.ConstraintsAdmit` ([admission
+`Enum.Constraints` against those bounds through `ir.ValueChecker.CheckConstraints` ([admission
 answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.MatchInvalid`
 and keeping `ir.MatchUnknown` ([a member the enum's bounds
 refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`

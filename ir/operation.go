@@ -164,7 +164,7 @@ type Payload struct {
 	// format that does, an unstated body is optional, and collapsing that onto
 	// nil would make "the format says nothing" indistinguishable from "the
 	// document says no". A response or message payload leaves it nil: only a
-	// request body can be omitted, and pass/validate reports one that is set
+	// request body can be omitted, and passes.Validate reports one that is set
 	// anywhere else (ir/payload-required-outside-request).
 	Required *bool `json:"required,omitzero"`
 	// Docs is the body's own documentation, as against any one media type's:

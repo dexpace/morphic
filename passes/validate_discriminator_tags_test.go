@@ -148,7 +148,7 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition,
 			}}, "type/v")
 		}, true},
-		{"closed after composition composing a unimplemented Unmodeled base model still warns", func() *ir.Document {
+		{"closed after composition composing an unimplemented Unmodeled base model still warns", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{
 				&ir.Model{ID: "type/v", AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/part"}},
 				&ir.Model{

@@ -200,7 +200,7 @@ func settleAcross(cycleModels []*ModelPropertyDeclarations, merger Merger, decla
 
 // memberNeedsSettled reports whether member must place wire on its own
 // Properties: it declares wire itself, directly composes an outside part
-// bringing wire, lists wire in Requires, or has a discriminator naming it.
+// bringing wire, lists wire in RequiredProperties, or has a discriminator naming it.
 func memberNeedsSettled(member *ModelPropertyDeclarations, wire, sourceName string, brought map[ir.TypeID]bool) bool {
 	if _, declares := member.byWire[wire]; declares || brought[member.model.ID] || slices.Contains(member.model.RequiredProperties, wire) {
 		return true

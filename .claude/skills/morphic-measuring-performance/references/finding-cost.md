@@ -286,14 +286,14 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
   benchmark on both trees.
 - **Why.** A refactor to reflect iterators raised validation's allocations by more than half and
   made every walk's visitor escape (#825).
-- **Probe.** `TestWalkValues_StructsAndMapsCostNoAllocation` is the form.
+- **Probe.** `TestWalkDocument_StructsAndMapsCostNoAllocation` is the form.
 
 ## Bound a reused map: `clear` never shrinks it
 `clear-never-shrinks`
 
 - **Rule.** Clearing a non-empty map costs more the more it ever held. Clear a map reused across
   collections until one fills it past a bound, then replace it, through `scratchmap.Map`, which
-  `ir/irverify` and `pass` share, and a source test in each refusing any other `clear` and every
+  `ir/irverify` and `passes` share, and a source test in each refusing any other `clear` and every
   `delete`: the map's length check reads what the last collection left, which a collection that
   deletes can hide (#1155, #1152).
 - **Why.** Reuse with no bound passed every cost test, while one model listing a million names

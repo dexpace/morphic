@@ -28,7 +28,7 @@ type Type struct {
     AllowUnknown bool               // a union, polymorphic base, model narrowing a union or enum
                                     // keeps a value no variant or member recognizes rather than
                                     // refusing it; on a non-flags enum carrying Enum.Constraints,
-                                    // decided after ConstraintsAdmit filters members and any
+                                    // decided after CheckConstraints filters members and any
                                     // refused FallbackMember (policy.md, ../refine/unions.md,
                                     // ../refine/enums.md)
     Inclusive  bool                 // an any_of union two of whose variants can admit one value in
@@ -165,7 +165,7 @@ bound a single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinIte
 floor both stay, as the IR keeps them ([constraints](../../ir/constraints.md#constraints));
 `UniqueItems` holds where any scalar sets it. A numeric bound is compared by `ir.Decimal` and kept
 as written, the nearer's on a tie ([constraints](../refine/constraints.md)); one that does not parse
-is passed over, as `pass`'s are, since `irverify` reports it, and the nearest is kept only where
+is passed over, as `passes`'s are, since `irverify` reports it, and the nearest is kept only where
 none on the chain parses. Entry 0's `Pattern`, with its `PatternMessage`, and its `MultipleOf`,
 `Precision` and `Scale` are the nearest the chain states. Each later entry holds one further
 `Pattern` with its `PatternMessage`, or one further `MultipleOf`, `Precision` or `Scale`, and
@@ -338,7 +338,7 @@ admitting no value in common, by these rules, and a pair none of them separates 
   of an integer and of a string alike, so there only values separate variants, compared by their
   texts, with every spelling of a number its one value: `1.0` is also the text of `1`.
 - **Values.** Each admits finitely many values, as a closed enum (its surviving members' wire forms,
-  after `ir.ValueChecker.ConstraintsAdmit` filters a non-flags enum's `Enum.Constraints`,
+  after `ir.ValueChecker.CheckConstraints` filters a non-flags enum's `Enum.Constraints`,
   [plan policy](policy.md#an-enum-keeps-a-value-it-does-not-list)), a literal or a union of them
   does, and no value is in both, compared as JSON Schema compares instances: `1` and `1.0` are one.
   A `Flags` enum's values are its members' combinations, and one with an effective `FallbackMember`
@@ -648,7 +648,7 @@ when a `POST` joins. T-60 holds the rule.
 ## A model with lifecycle visibility
 
 IR: `Model{ Properties:[id (readOnly), name (required), email, password (writeOnly, Secret)],
-Additional:"closed" }`.
+AdditionalPropertiesMode:"closed" }`.
 
 `ProjectedShape(User, {read})` = {id,name,email}; `ProjectedShape(User, {create})` = {name,email,password}.
 `FlattenedProperties` walks `Base`, `Implements` and `Mixins` (none here). That `User` is both

@@ -65,9 +65,9 @@ func bigValCarriers(literal string) map[string]*ir.Document {
 	}
 }
 
-// assertBigValCode plants literal at every ir.DecimalLiteral carrier in turn and asserts
+// assertDecimalLiteralCode plants literal at every ir.DecimalLiteral carrier in turn and asserts
 // each document yields exactly the one violation, at that carrier's path.
-func assertBigValCode(t *testing.T, literal, code string) {
+func assertDecimalLiteralCode(t *testing.T, literal, code string) {
 	t.Helper()
 	for path, doc := range bigValCarriers(literal) {
 		t.Run(path, func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestVerify_NonNumericBigValIsAViolation(t *testing.T) {
 	for _, literal := range []string{"abc", "1.2.3", "0x1f", "NaN", "1e", "1 ; DROP TABLE"} {
 		t.Run(literal, func(t *testing.T) {
 			t.Parallel()
-			assertBigValCode(t, literal, "ir/bigval-not-numeric")
+			assertDecimalLiteralCode(t, literal, "ir/decimal-literal-not-numeric")
 		})
 	}
 }
@@ -101,7 +101,7 @@ func TestVerify_NonNumericBigValIsAViolation(t *testing.T) {
 // "not a decimal literal" would be false of text that is one.
 func TestVerify_OutOfRangeBigValIsAViolation(t *testing.T) {
 	t.Parallel()
-	assertBigValCode(t, "1e1000000000000000000", "ir/bigval-out-of-range")
+	assertDecimalLiteralCode(t, "1e1000000000000000000", "ir/decimal-literal-out-of-range")
 }
 
 // TestVerify_NonCanonicalBigValIsAViolation drives the half ir.NewDecimalLiteral
@@ -113,7 +113,7 @@ func TestVerify_NonCanonicalBigValIsAViolation(t *testing.T) {
 	for _, literal := range []string{"+5", "007", ".5", "5.", "00.5"} {
 		t.Run(literal, func(t *testing.T) {
 			t.Parallel()
-			assertBigValCode(t, literal, "ir/bigval-not-canonical")
+			assertDecimalLiteralCode(t, literal, "ir/decimal-literal-not-canonical")
 		})
 	}
 }
@@ -165,7 +165,7 @@ func TestVerify_UnusedNumberIsNotABound(t *testing.T) {
 	}}}
 	got := verifyDeclared(empty)
 	require.Len(t, got, 1)
-	assert.Equal(t, "ir/bigval-not-numeric", got[0].Code)
+	assert.Equal(t, "ir/decimal-literal-not-numeric", got[0].Code)
 	assert.Equal(t, "document.Types[type/x/S].Constraints.Min", got[0].Path)
 }
 
