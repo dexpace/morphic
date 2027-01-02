@@ -25,11 +25,13 @@ through the pointer, so a `*time.Time` a caller set to the zero time, and a poin
 decimal set to 0, were each left out of the request with nothing said. `runtime.Opt[T]`, built by
 `runtime.OptOf(v)`, answers `IsZero` for whether it was set, and wrote both and read them back equal
 (Go 1.27.5). Both wrappers declare `Equal`, since go-cmp refuses a struct with an unexported field
-and no such method (`cannot handle unexported field`), and hold the blank field that refuses `==`
-([nesting](#nesting)). `Opt` holds a `datetime_offset`, whose row is `time.Time`, and every type
-only a user's row names, since a target cannot read what that type declares. No other type of the
-runtime's declares `IsZero` but `OptNil` and `Secret`, and a redacted optional member holds the form
-itself (below). On the golden spec 598 of the members so typed are timestamps (spec @490dda2e).
+and no such method (`cannot handle unexported field`), which asks `T`'s own `Equal` where it has
+one, as `time.Time` does of one instant in two zones, and compares by content otherwise, and hold
+the blank field that refuses `==` ([nesting](#nesting)). `Opt` holds a `datetime_offset`, whose row
+is `time.Time`, and every type only a user's row names, since a target cannot read what that type
+declares. No other type of the runtime's declares `IsZero` but `OptNil` and `Secret`, and a redacted
+optional member holds the form itself (below). On the golden spec 598 of the members so typed are
+timestamps (spec @490dda2e).
 
 **An `any` holds its own null.** A reference to the top type admits null whatever its bit ([the
 shared rule](../../refine/models.md#optionality--nullability--presence-inv8)), and a
@@ -97,7 +99,7 @@ plain struct is wrong, and the codec pair has three conditions. A tuple's positi
 | Method | On a model |
 |---|---|
 | `LogValue` | holding a redacted position, itself or below it ([a redacted member](#a-redacted-member)) |
-| `Format` | that can hold itself through a list or a map ([nesting](#nesting)) |
+| `Format` | that can hold itself through a list, a map or a closed union ([nesting](#nesting)) |
 | `String`, `GoString`, `Format`, `LogValue` | whose type is sensitive, in place of the two above: each shows `[REDACTED]`, as [a sensitive enum's](types.md#enums) does |
 | `MarshalJSONTo`, `UnmarshalJSONFrom` | whose catch-all has a `Key`, that is `Positional`, or with a member whose wire name no tag can state |
 | `UnmarshalJSONFrom` | any, where `plan.Policy.OpenModels` is off |
@@ -227,15 +229,15 @@ field by field, whatever codec it declares: each under its member's wire name, w
 gives, or a tag of the runtime's, `wire:"a,b"`, where no `json` tag can; under the field's own where
 it has neither, as of a request type; and a catch-all's entries beside them, one with a `Key` under
 its keys' text. A positional model and a tuple, which the blank field's own `wire:"[]"` marks, are
-written as a list. A list and a map are written entry by entry, as is a JSON text, an `any`'s or a
-fallback's, and an `Opt`, an `OptNil`, a closed union and its wrapper as what they hold. A `Secret`
-is the marker, and so is a value whose type is sensitive. An inclusive union's set variants are
-walked together, matched by those names and places, one held [in a
-`Secret`](unions.md#an-inclusive-union) as the others are, so a position any of them marks is the
-marker, whether another holds it as a member, a list's element or within an `any`, and a value two
-of them share is walked once. Any other value is what its codec writes, or its type's name where it
-has none, as a file's reader has. The walk counts its levels and its values, and writes `...` for
-one past either limit.
+written as a list, and `wire:"|"` marks an inclusive union's struct. A list and a map are written
+entry by entry, as is a JSON text, an `any`'s or a fallback's, and an `Opt`, an `OptNil`, a closed
+union and its wrapper as what they hold. A `Secret` is the marker, and so is a value whose type is
+sensitive. An inclusive union's set variants are walked together, matched by those names and places,
+one held [in a `Secret`](unions.md#an-inclusive-union) as the others are, so a position any of them
+marks is the marker, whether another holds it as a member, a list's element or within an `any`, and
+a value two of them share is walked once. Any other value is what its codec writes, or its type's
+name where it has none, as a file's reader has. The walk counts its levels and its values, and
+writes `...` for one past either limit.
 
 Rendering through the wire codecs was built first and lost. An encoder hands its writer nothing
 until it flushes, so a value holding itself through a list reached json/v2's own limit and printed
@@ -282,8 +284,9 @@ variant set being written each time. Built so, the same value was refused at the
 nested 31 unions deep in two variants each encoded at once, and one holding a child twice at each of
 30 levels was refused at a count of 100,000 in 15 ms (Go 1.27.5).
 
-So a model, a tuple's positional struct or a union that can hold itself through a list or a map, and
-no other, declares `Format(fmt.State, rune)`, one line calling the runtime, which writes the value
+So a model, a tuple's positional struct or a union that can hold itself through a list, a map or a
+closed union, which one value may reach twice at each level, and no other, declares
+`Format(fmt.State, rune)`, one line calling the runtime, which writes the value
 [rendered](#rendering). With no `Format`, such a value ended the process (Go 1.27.5). `fmt` asks no
 method under a verb it reports as bad, `%w` outside `Errorf` among them, nor of a value in an
 unexported field, and there follows such a value until the process ends, under `%v` too. `Opt` and
@@ -297,16 +300,16 @@ operation's `<Operation>Params`, a response's headers type, a receiver's respons
 each open with a blank field `[0]func()` tagged `json:"-"`, which holds nothing and which `==` and a
 map's key refuse. Untagged, it would be the one field of a model with no member, as a closed one or
 a create shape can be, and json/v2 refuses such a struct both ways, and with it each value holding
-one (`Go struct has no exported fields`, Go 1.27.5). A union's wrappers and the interface they
-implement are the exception: `==` over two of them compiles, and ends in a panic over a model, as it
-does over any Go interface. A struct that was comparable stops being so when it gains a list or a
-map, the commonest change an API makes, and a caller's `==` then fails to build, a break for a
-member added. Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one string gaining a
-`[]string` member was reported incompatible by `apidiff` (`old is comparable, new is not`), and
-compatible with the field in place, as a `Params` struct gaining a list parameter was; the field
-left that struct's size as it was, raising only the alignment of one narrower than a pointer, and
-`reflect.DeepEqual` as it answers; and it refuses a literal written without field names, whose
-callers a member added would break as well.
+one (`Go struct has no exported fields`, Go 1.27.5). A union's interface and its wrappers are the
+exception: `==` over two values of the interface compiles, and ends in a panic where they hold a
+model, as over any Go interface, and a wrapper compares as its variant does. A struct that was
+comparable stops being so when it gains a list or a map, the commonest change an API makes, and a
+caller's `==` then fails to build, a break for a member added. Measured with Go 1.27.3 and x/exp
+`a52e3aef5920`: a struct of one string gaining a `[]string` member was reported incompatible by
+`apidiff` (`old is comparable, new is not`), and compatible with the field in place, as a `Params`
+struct gaining a list parameter was; the field left that struct's size as it was, raising only the
+alignment of one narrower than a pointer, and `reflect.DeepEqual` as it answers; and it refuses a
+literal written without field names, whose callers a member added would break as well.
 
 T-63 holds these.
 

@@ -22,10 +22,10 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   meant, undoes a `gzip` whoever asked for it, and holds the decoded bytes to the bounds a body has,
   and the raw body a failure or an `OtherResponse` holds is those bytes. The response's headers stay
   as they arrived, `Content-Encoding` and `Content-Length` among them. A `HEAD` asks for `identity`,
-  so its `Content-Length` is the body's, and so does a file's request and a stream's of bytes, whose
-  bytes are handed on as they arrive, but in TypeScript, whose `fetch` undoes a coding whatever was
-  asked, Deno's aside. Kotlin Multiplatform asks for `identity` alone and undoes none ([its
-  transport](../targets/kotlin/multiplatform.md#the-transport)).
+  so its `Content-Length` is the body's, and so does a stream's request, whose frames a coding would
+  hold back, and a file's, whose bytes are handed on as they arrive, but in TypeScript, whose
+  `fetch` undoes a coding whatever was asked, Deno's aside. Kotlin Multiplatform asks for `identity`
+  alone and undoes none ([its transport](../targets/kotlin/multiplatform.md#the-transport)).
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.
 - **A lone default** (`POST /purge`, whose only response is `default`). **plan.** The IR lowers it

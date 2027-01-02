@@ -185,14 +185,16 @@ union types:
 
 1. **Where any variant admits the value as declared**, the union reads it as it would with no
    policy. An inclusive union sets beside those each variant kept out only by members no variant
-   names at their position, in a closed model at any depth of it. So an API adding a member unsets
-   none, but where a catch-all, a map or an `any` names it.
-2. **Where none does**, each variant is asked with its closed models reading past what they do not
-   list, but one that would read none of an object's members, and counts each member so passed over,
-   at any depth, that another variant names at that position. Where some count none, an inclusive
-   union takes every one. Any other takes those of them that pass over the fewest members, named or
-   not, and chooses among these as it does among variants that admit a value as declared, by their
-   constraints too.
+   names at their position, in a closed model at any depth of it, or by a `null` the next step reads
+   past. So an API adding a member unsets none, but where a catch-all, a map or an `any` names it.
+2. **Where none does**, each variant is asked with a `null` at an optional member that admits none
+   read as the member absent, as it is [outside a
+   union](../refine/models.md#optionality--nullability--presence-inv8), and with its closed models
+   reading past what they do not list, but one that would read none of an object's members, and
+   counts each member so passed over, at any depth, that another variant names at that position.
+   Where some count none, an inclusive union takes every one. Any other takes those of them that
+   pass over the fewest members, named or not, and chooses among these as it does among variants
+   that admit a value as declared, by their constraints too.
 3. **Where every variant counts some**, the one that counts fewest alone admits the value. Where
    several count as few, the value is unrecognized, in an inclusive union and in one the plan proves
    disjoint too.
@@ -201,9 +203,9 @@ union types:
 does not admit a value holding a member it would drop, at any depth, that another variant names
 there, where that other reads the value as the step does, or would were its closed enums and its
 unions open and a `null` at an optional member absent. Two exceptions hold. In an inclusive union,
-another that admits the value as it is keeps none out, since it is set beside them and holds the
-member. And a member the other lists one value for, where the value holds a different one, counts
-for nothing, since it says the value is not the other's: a signing key's `use: sig` beside an
+another that reads the value as step 2 does keeps none out, since it is set beside them and holds
+the member. And a member the other lists one value for, where the value holds a different one,
+counts for nothing, since it says the value is not the other's: a signing key's `use: sig` beside an
 encryption key whose `use` is `enum: [enc]`. A value each variant is so kept from is unrecognized,
 its JSON whole.
 

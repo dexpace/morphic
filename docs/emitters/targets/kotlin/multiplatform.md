@@ -43,7 +43,7 @@ in their JVM callers' signatures, and publishes it as a new artifact.
 | `BodySource.of` | a `ByteArray` or an `InputStream` | a `ByteArray` alone, for the same reason; a caller implements `BodySource` for the rest | a template |
 | an operation's exceptions | none declared | `@Throws` ([Swift](swift.md)) | an annotation |
 | `InboundRequest.peerCertificates` | `List<X509Certificate>` | `List<ByteArray>`, each its DER bytes, since a JVM type reaches no other platform | a template |
-| a value nested past a stack | the overflow is caught | the runtime measures the stack first ([nesting](#nesting)) | a template, and a cost for each type |
+| a value nested past a stack | the runtime codes it on a thread it starts ([nesting](models.md#nesting)) | the runtime measures the stack first ([nesting](#nesting)) | a template, and a cost for each type |
 | a name | one scope for each unit | a second scope, every unit's Objective-C names ([Swift](swift.md)) | explicit names |
 
 What the two share, though each has a reason of its own for it, is that no enum is a value class
@@ -98,15 +98,16 @@ is one that does not decode. The runtime follows redirects itself, with the clie
 off: by default Ktor follows one only for a `GET` or a `HEAD`, so it would return a 307 to a `POST`
 that [runtime policy](../../contract/runtime-policy.md#the-canonical-vocabulary) sends again.
 
-It sets none of Ktor's timeouts ([timeouts](operations.md#timeouts)). Measured with Ktor 3.2.3's CIO
-engine on Kotlin 2.4.0: the library's request timeout of 300 ms ended a server stream 300 ms after
-its request, a frame already read, so it cannot take the place of `Timeout.Request`, which ends with
-the headers; a read of that stream under `withTimeout(300)` failed at 300 ms with nothing of the
-request in its text, which is `Timeout.Idle`; and the messages of the library's request, connect and
-socket timeouts each held the URL with its key
-(`Request timeout has expired [url=http://…?limit=5&api_key=…`), as each one's stack trace did. The
-socket timeout's class is `java.net.SocketTimeoutException`, the platform's own, so which exceptions
-quote a URL cannot be told from their class.
+It sets none of Ktor's timeouts ([timeouts](operations.md#timeouts)), and its timers run under
+`Dispatchers.Default`, the one dispatcher JS and Wasm have, so a program that blocks each thread of
+it stops them too. Measured with Ktor 3.2.3's CIO engine on Kotlin 2.4.0: the library's request
+timeout of 300 ms ended a server stream 300 ms after its request, a frame already read, so it cannot
+take the place of `Timeout.Request`, which ends with the headers; a read of that stream under
+`withTimeout(300)` failed at 300 ms with nothing of the request in its text, which is
+`Timeout.Idle`; and the messages of the library's request, connect and socket timeouts each held the
+URL with its key (`Request timeout has expired [url=http://…?limit=5&api_key=…`), as each one's
+stack trace did. The socket timeout's class is `java.net.SocketTimeoutException`, the platform's
+own, so which exceptions quote a URL cannot be told from their class.
 
 Common code's `Throwable` declares no way to set frames, so where the platform gives none, a
 `LibraryCause` carries the runtime's own. `@Transient` is `kotlin.jvm.Transient`, which common code
@@ -185,18 +186,18 @@ in place with 59 KB left, which ended the process in the debug build, and on the
 started a thread for that hash, 23 µs where the hash took 0.43 µs (optimized).
 
 Each platform the target is built for ([the first targets](../../README.md#the-first-targets)) has
-what it gives. Its JVM catches an overflow, as [Kotlin/JVM](models.md#nesting) does. Native gives
-the reading on Apple's platforms, the ones named, and was run on macOS arm64 alone, iOS not. JS and
-Wasm give no reading and no thread to start, so every call runs where it is made. On JS an overflow
-is a `RangeError`, which the runtime catches as it does the JVM's. On Wasm `catch (e: Throwable)`
-did not catch it and it ended the program, so there the limit is the one bound, and a model wide
-enough overflows within it. Built for production and run under node 26.13.0 (Kotlin 2.4.0,
-kotlinx-serialization-json 1.11.0), a model nested through a member, a list, a map and an `any`, one
-whose member is a union read through a `JsonElement` and one of 200 members each decoded, encoded,
-printed, hashed and compared at every depth from 1 to 64 on both; the 200-member model overflowed
-first, at 229 levels on JS and 266 on Wasm, each depth in a process of its own, and a JS decode
-overflowing below a caller deep in its own stack was caught, the next call decoding. A browser's
-stack was not run.
+what it gives. Its JVM starts a thread for what nests deep, as [Kotlin/JVM](models.md#nesting) does.
+Native gives the reading on Apple's platforms, the ones named, and was run on macOS arm64 alone, iOS
+not. JS and Wasm give no reading and no thread to start, so every call runs where it is made. On JS
+an overflow is a `RangeError`, which the runtime catches as it does the JVM's. On Wasm `catch (e:
+Throwable)` did not catch it and it ended the program, so there the limit is the one bound, and a
+model wide enough overflows within it. Built for production and run under node 26.13.0 (Kotlin
+2.4.0, kotlinx-serialization-json 1.11.0), a model nested through a member, a list, a map and an
+`any`, one whose member is a union read through a `JsonElement` and one of 200 members each decoded,
+encoded, printed, hashed and compared at every depth from 1 to 64 on both; the 200-member model
+overflowed first, at 229 levels on JS and 266 on Wasm, each depth in a process of its own, and a JS
+decode overflowing below a caller deep in its own stack was caught, the next call decoding. A
+browser's stack was not run.
 
 Multiplatform reports a `MaxDepth` above 64 ([runtime
 policy](../../contract/runtime-policy.md#how-deep-a-value-nests)), no deeper value having been run

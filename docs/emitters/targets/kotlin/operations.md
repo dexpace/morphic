@@ -68,9 +68,9 @@ of one holding the body ([the body](../../refine/requests.md#the-body)). A body 
 `BodySource`, which the runtime builds from a `ByteArray` or an `InputStream`,
 `BodySource.of(bytes)`, and a caller may implement. One of bytes is a body the runtime holds, sent
 with its length and sent again as any such body is, as is a multipart body whose parts are all held,
-and any other is a stream its caller writes. A file part is the runtime's `FilePart(source, name,
-contentType)`, the last two nullable. A choice among parameters adds no property and no type, and
-`validate()` checks it.
+and any other is a stream its caller writes, a `FileInputStream`'s sent with the length its channel
+has left. A file part is the runtime's `FilePart(source, name, contentType)`, the last two nullable.
+A choice among parameters adds no property and no type, and `validate()` checks it.
 
 ## Pagination
 
@@ -164,11 +164,19 @@ and, where it names them, 11 and 17:
   `await()` does, or each would show that class first. A response handed over as the wait is
   cancelled is closed too, by the wait and by the runtime once it is back on its caller's
   dispatcher: a head arriving in the moment before a cancel otherwise left its connection open. A
-  head that arrives after that reaches the client's `BodyHandler` and no longer the future, so it is
-  the handler that cancels its subscription once the wait is over, which closed four such
-  connections at once on Java 11 and 21, where closing the response the future gives left them open.
-  A body still being written is stopped the same way, its publisher failing its subscriber
-  (`onError`): on Java 11 the client otherwise read a cancelled upload's source to its end.
+  head that arrives after that reaches the client's `BodyHandler` and no longer the future, so the
+  handler's subscriber keeps its `Subscription` and the end of the wait cancels that one, whichever
+  comes first, which closed four such connections at once on Java 11 and 21, where closing the
+  response the future gives left them open. A body still being written is stopped the same way, its
+  publisher failing its subscriber (`onError`): on Java 11 the client otherwise read a cancelled
+  upload's source to its end.
+- **It completes the future `sendAsync` gives on the common pool**, whatever executor it has. With
+  that pool busy, as with each of its threads in a Java caller's `supplyAsync` or a parallel stream,
+  a response that came in 4 ms completed nothing, and the call timed out (Java 11, 17 and 21). So
+  the transport takes the status, the headers and the body's publisher where the client calls the
+  `BodyHandler`, on its own executor, and reads the future for a failure and a 407 alone. On Java 17
+  a client given an executor calls the handler from that pool too, and a failure waits for the pool
+  on each, both of which the package's documentation says.
 - **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
   `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
   publisher states, so one that disagrees with a body the runtime holds is refused unsent, a stream
@@ -186,8 +194,8 @@ and, where it names them, 11 and 17:
   (11, 17 and 21). A caller behind a proxy that asks for a password gives the client a `Transport`
   over another library.
 - **A base URL's user and password are sent by the runtime.** The client drops them (Java 11 and
-  21), so the runtime takes both out of the URL and writes `Authorization: Basic`, unless the auth
-  step writes that header.
+  21), so the runtime takes both out of the URL, percent-decodes each as UTF-8, as `getUserInfo`
+  does, and writes `Authorization: Basic`, unless the auth step writes that header.
 - **A host `java.net.URI` does not read as one is refused**, such as `api_v1.example.com`, whose `_`
   it takes for a registry's name ("unsupported URI"). So on this target a base URL or a redirect
   naming such a host is a `TransportException`, as is one whose host ends in a `.` over `https`
@@ -212,16 +220,20 @@ and, where it names them, 11 and 17:
   ends the body: of `ab`, an empty array and `c`, a server read `ab`, answered 200, and took the
   rest for its connection's next request (Java 11 and 17; 21 sends it whole). So the publisher asks
   the source again, and its `null` alone ends the body. The runtime closes a source once the call
-  has ended, however it ends, and with it the `InputStream` it was built over.
+  has ended, however it ends, and with it the `InputStream` it was built over, on a coroutine the
+  call does not wait for, since a `URL`'s stream waits in `close()` for a read under way: 2.8 s,
+  until its server sent more (Java 11, 17 and 21). What `close()` throws decides nothing and is
+  shown nowhere.
 - **What it gives back is not all a response.** Where a proxy answers a tunnel with a 407 the
   response's body is null, which the runtime reads as empty; any other refusal, a chunked response
   with trailers, a 204 stating a length past 0 or chunks, and a head past 384 KB is a transport's
   failure on every version. Java 11 hands over a header's byte past ASCII as U+FF00 and the byte,
   `é` sent as UTF-8 reading as U+FFC3 U+FFA9, where 17 and 21 give U+00C3 U+00A9, so the runtime
   keeps each character's low byte.
-- **It neither asks for a coding nor undoes one**, so the runtime does both, over `GZIPInputStream`
-  ([a compressed response](../../operations/returns.md)): a body sent gzipped reached the decoder as
-  it was without that.
+- **It neither asks for a coding nor undoes one**, so the runtime does both ([a compressed
+  response](../../operations/returns.md)), over `GZIPInputStream` for a body it holds whole and, for
+  a stream sent so unasked, an `Inflater` fed each chunk as it arrives, since the first reads by
+  blocking a thread: a body sent gzipped reached the decoder as it was without that.
 - **It takes a header value it cannot write**: `é` in a credential was sent as `?`. So the runtime
   refuses a credential no header takes, naming the scheme alone, and an empty `User-Agent` is sent
   as an empty field, so `UserAgent.Template` set to `""` is [a setting that cannot
@@ -252,13 +264,17 @@ a clock of its own, as a test's virtual one does, and a shared one may have no t
 each of the 4 threads of `Dispatchers.Default` held in the `runBlocking` that [a Java
 caller](#java-callers) writes, calls timed under it neither returned nor timed out, and of 80 so
 made from `Dispatchers.IO` and timed under it 10 returned, where each returned under the runtime's
-(kotlinx.coroutines 1.10.2). Catching `withTimeout`'s `TimeoutCancellationException` would take a
-caller's bound for the runtime's: a caller's own `withTimeoutOrNull(200) { … }` around a call then
-threw the runtime's `TimeoutException` and gave no null (kotlinx.coroutines 1.10.2). The JDK's own
-`HttpRequest.timeout` ends with the response's headers: under one of 200 ms a body that never ended
-was still being read two minutes later. A read of an open body under `withTimeout(300)` failed at
-303 ms, and the server saw the connection close 3 ms after the runtime closed it (Java 21). T-37
-holds this section.
+(kotlinx.coroutines 1.10.2). **Only its timers and its own reads run there.** What the caller wrote,
+an `Authenticator`, a `Transport`, a `BodySource` and the hook, runs in the context the hook
+returned, its dispatcher included and its `Job` not, and an `InputStream` is read on
+`Dispatchers.IO`: 16 `Authenticator`s that each blocked on a token call of the SDK's held all 16
+threads, so nothing returned and nothing timed out, and run in their callers' context each returned.
+Catching `withTimeout`'s `TimeoutCancellationException` would take a caller's bound for the
+runtime's: a caller's own `withTimeoutOrNull(200) { … }` around a call then threw the runtime's
+`TimeoutException` and gave no null (kotlinx.coroutines 1.10.2). The JDK's own `HttpRequest.timeout`
+ends with the response's headers: under one of 200 ms a body that never ended was still being read
+two minutes later. A read of an open body under `withTimeout(300)` failed at 303 ms, and the server
+saw the connection close 3 ms after the runtime closed it (Java 21). T-37 holds this section.
 
 ## The client
 

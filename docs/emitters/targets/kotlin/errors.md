@@ -37,7 +37,11 @@ for what the runtime refuses, a client when it is built and a request a receiver
 unsent but where a body is not of its stated length, which names the setting, the member or the
 input refused and never a value. So one `catch` holds them, and one the runtime gains later. A
 caller's own cancelling is no failure of the runtime's, and passes through as the
-`CancellationException` it is, one its own `withTimeout` raised among them. T-37 holds it.
+`CancellationException` it is, one its own `withTimeout` raised around the call among them. The
+runtime tells it by the call's `Job`, which is then no longer active (`ensureActive()`), and never
+by the exception's class: an `Authenticator`'s own `withTimeout` raises the same class, and passed
+on it ended a caller's `launch` in silence. Any such is a `TransportException` naming the class.
+T-37 holds it.
 
 `SdkException` is a `RuntimeException` and no operation declares `@Throws`, for Java's sake. javac
 refuses to catch a checked exception that nothing in the block declares ("exception Checked is never
@@ -83,18 +87,18 @@ which Gson reads. `kotlinx.serialization` encodes none of them, since a class wi
 ## A transport's failure
 
 An exception a library raises, in a send, while a request is built for it, in a decoder or in an
-`Authenticator`, never reaches a caller and is never a `cause`
-([redaction](../../refine/redaction.md#nothing-a-library-wrote-is-shown)). The runtime throws its
-own, whose `cause` is a chain of `LibraryCause`, one per exception of the library's chain, outermost
-first, its first 32 and no more, as Go's `Causes` ([Go](../go/errors.md#a-transports-failure)): on
-the JVM `initCause` let two exceptions each be the other's cause, a chain no walk without a bound
-leaves.
+`Authenticator`, never reaches a caller and is never a `cause`, nor a suppressed exception, as `use`
+adds one ([redaction](../../refine/redaction.md#nothing-a-library-wrote-is-shown)). The runtime
+throws its own, whose `cause` is a chain of `LibraryCause`, one per exception of the library's
+chain, outermost first, its first 32 and no more, as Go's `Causes`
+([Go](../go/errors.md#a-transports-failure)): on the JVM `initCause` let two exceptions each be the
+other's cause, a chain no walk without a bound leaves.
 
 ```kotlin
 class TransportException(val method: String, val url: String,   // the URL as shown
                          cause: LibraryCause?) : SdkException("$method $url", cause)
 class DecodeException(val type: String,                         // the type read or written
-                      cause: LibraryCause?) : SdkException("body does not decode as $type", cause)
+                      cause: LibraryCause?) : SdkException("coding $type failed", cause)
 class LibraryCause internal constructor(className: String,     // the message: the class's name
                                         cause: LibraryCause?) : Exception(className, cause)
 ```

@@ -33,8 +33,8 @@ type PaymentBankTransfer struct{ Value BankTransfer }
   does when a caller's own call meets it alone.
 - **The struct and each wrapper redact.** A variant the union redacts is held in its wrapper's
   `Value` as a `runtime.Secret[T]`, and the struct and the wrapper declare `LogValue` as a model
-  does, and `Format` where the union can hold itself through a list or a map ([the methods a model
-  has](models.md#model-methods)).
+  does, and `Format` where the union can hold itself through a list, a map or a closed union ([the
+  methods a model has](models.md#model-methods)).
 - **A polymorphic base lowers the same way** ([the shared
   rule](../../refine/unions.md#a-polymorphic-base)). `Pet` is a struct holding `PetVariant`, with a
   wrapper per subtype and, for the base's own shape, `PetBase`, one more, `PetPetBase`.
@@ -59,7 +59,7 @@ every variant a value admits, so it is a struct with a pointer per variant and n
 
 ```go
 type Target struct {        // anyOf: [Zone, Account], which one value can fit
-    _       [0]func() `json:"-"`
+    _       [0]func() `json:"-" wire:"|"`
     Zone    *Zone           // set when Zone admits the value
     Account *Account        // set when Account admits it, beside Zone or alone
     Unknown jsontext.Value  // an open union's fallback, never set beside a variant
@@ -93,13 +93,14 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   under the runtime's options and the caller's `json.Deterministic`, which `encoding/json` sets to
   keep a map's names sorted: the caller's `json.StringifyNumbers`, `json.RejectUnknownMembers`,
   marshalers and unmarshalers and what `encoding/json` v1 sets stop at it, where they reach into a
-  model's members and a variant a tag picks, and its indentation still shapes the text. The struct's
-  documentation says so. Passed on, a number parameter came back from a cache as a string under
-  `StringifyNumbers`, an empty list went out as `null` under `encoding/json` and its variant was not
-  found again, a marshaler writing a time as Unix seconds had the check refuse the union's own
-  merge, `RejectUnknownMembers` refused a member one variant declares and another does not, and a
-  caller's unmarshaler that buffers a model, as the SDK's own unions do, handed one price the
-  product of another. A `Holder` of such a union read back equal under each (Go 1.27.5).
+  model's members and a variant a tag picks, and its indentation still shapes the text, as
+  `jsontext.CanonicalizeRawInts` does, which rounds an integer past 2^53 in text a union has encoded
+  apart. The struct's documentation says so. Passed on, a number parameter came back from a cache as
+  a string under `StringifyNumbers`, an empty list went out as `null` under `encoding/json` and its
+  variant was not found again, a marshaler writing a time as Unix seconds had the check refuse the
+  union's own merge, `RejectUnknownMembers` refused a member one variant declares and another does
+  not, and a caller's unmarshaler that buffers a model, as the SDK's own unions do, handed one price
+  the product of another. A `Holder` of such a union read back equal under each (Go 1.27.5).
 - **A check passes when one set field's does** ([when a check
   runs](../../refine/constraints.md#check-timing)), reports every set field's failures when
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,

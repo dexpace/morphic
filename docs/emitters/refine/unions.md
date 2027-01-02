@@ -135,14 +135,16 @@ A variant admits a value when the value fits it at every position it reaches, re
 lays it out ([plan.Type](../plan/types.md#variants-that-can-share-a-value)), a polymorphic base
 admitting what its own decode order [below](#a-value-no-variant-recognizes) holds in a variant, its
 fallback aside: its JSON kind is one the position's type admits, or, where text carries it, the
-position's type reads that text; `null` only where the position admits `null`; each closed model,
-literal and closed enum holds it, a closed model reading past what it does not list only as the
-union's rule for one says ([plan policy](../plan/policy.md#undeclared-members-of-a-closed-model)),
-an enum's values counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value) counts
-them, and a tuple with no `Rest` holds no element past its `ElementTypes`; each scalar's codec reads
-its text; every model it reaches reads its members as the shape it travels in declares them, a
-member that shape leaves out being undeclared, and carries each member its
-`plan.Type.RequiredProperties` and `UndeclaredRequired` list that the shape holds and keeps required
+position's type reads that text; `null` only where the position admits `null`, or at an optional
+member where [the policy's second step](../plan/policy.md#undeclared-members-of-a-closed-model)
+reads it as absent; each closed model, literal and closed enum holds it, a closed model reading past
+what it does not list only as the union's rule for one says ([plan
+policy](../plan/policy.md#undeclared-members-of-a-closed-model)), an enum's values counted as
+[plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them, and a tuple with no
+`Rest` holds no element past its `ElementTypes`; each scalar's codec reads its text; every model it
+reaches reads its members as the shape it travels in declares them, a member that shape leaves out
+being undeclared, and carries each member its `plan.Type.RequiredProperties` and
+`UndeclaredRequired` list that the shape holds and keeps required
 ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape
 making them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the
 positions its `MinItems` requires ([tuples](../../ir/containers.md#tuples)). Bar what each scalar's
@@ -309,7 +311,8 @@ A decode-only route is no tag a variant owns, since no encoder writes it.
   value as held, and a value whose tag routes to another variant is a coded encode error, since
   decoding would hand it to that one, as is a value of `Default`'s that another variant owning no
   tag admits. So a value encoded with its variant's own tag decodes back to the variant that wrote
-  it. A factory takes the variant's value and sets nothing.
+  it, where the target writes that tag as the mapping spells it, as it may not `1.0` beside `1`. A
+  factory takes the variant's value and sets nothing.
 - **Examples.** A value the plan synthesizes for a variant, and a member `plan.ProjectExample` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.

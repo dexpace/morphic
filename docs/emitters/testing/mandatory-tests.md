@@ -402,47 +402,47 @@ them.
     another variant declares leaves it there too where that variant does not admit the value and no
     other passes over as few of the others' members, and moves it where it does admit it; a value of
     a variant, open or closed, holding an enum value or a nested union's value the document does not
-    list, or a `null` at an optional member that admits none, at any depth, is unrecognized where a
-    sibling would admit it and drop a member the variant names, and is never read as that sibling;
-    of two variants of a `oneOf` admitting a value, the one that drops a member the other names is
-    never read, and where each drops one of the other's neither is; a value holding `use: sig` is
-    read as the variant that declares no `use`, though a sibling lists `enc` alone for it; any other
-    value an open variant alone admits is read as it whatever closed variant is listed first; a
-    value holding the members two closed variants each require, each as many of the other's, is
-    unrecognized in an `anyOf` as in a `oneOf`; in Go, a struct of a caller's holding an inclusive
-    union and a closed one of a number, a string and a model with a list reads back equal to what it
-    wrote, through `encoding/json` too, with one text however often it is written, under
-    `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a
-    time and one that buffers a model, each element of a list of such unions keeping its own value,
-    two of them their fallbacks; and two closed variants each requiring a member of its own that
-    neither declares are told apart by it, as a free-form object requiring one is from a closed
-    model without it. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as
-    the text it arrived as. A value one set variant holds within its bounds validates though
-    another's bound fails, where the target checks a constraint, and a member one variant marks
-    `Secret` is redacted in the union's rendering though the other declares it plainly. A union of
-    two models that both hold a list of the union decodes a value nested 64 deep, each position once
-    per type, and does so under a caller's own json/v2 options, which stop at the union, or a
-    caller's own `Json`, whose settings keep applying inside the variants; two elements of a list,
-    each an inclusive union reached through a closed one at the same place, each decode to their own
-    value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and by a member one
-    model requires and the other cannot hold, lowers as a closed sum and decodes each value into the
-    one variant admitting it, by trying each where the ladder tells none apart or names one that
-    does not admit it, while a closed model with a catch-all governing that member separates
-    nothing, nor does a `ClientOptional` member, a member compared under any name but its JSON one,
-    or, where the union is read, a `writeOnly` member or one an open model declares at another type
-    only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is
-    the same in either order the unions are planned. An `anyOf` of `string` and `integer` that a
-    query parameter carries is inclusive, and a mock reads `since=-10` into both. A union of two
-    models a required member separates, sent in a merge-patch body and read in a response, is
-    inclusive in its patch shape and a closed sum where it is read, and adding the `PATCH` operation
-    changes no other declaration; sent as that body's list, its elements keep the member and it
-    stays closed. A required member no shape holds (`Visibility.None`) is required of no value, and
-    of two tuple variants, one with two required positions and one with one and no `Rest`, each
-    admits only its own length. A `null` that two nullable variants admit, one of them a nullable
-    reference to an enum with no member, or a variant that is such a union does, is held by the
-    reference, as a nullable one's is. A value no variant admits takes the fallback on an open union
-    and is a coded error on a closed one
-    ([unions](../refine/unions.md#a-value-several-variants-admit),
+    list, at any depth, is unrecognized where a sibling would admit it and drop a member the variant
+    names, and is never read as that sibling, while one holding a `null` at an optional member that
+    admits none is read as the variant, the member absent; of two variants of a `oneOf` admitting a
+    value, the one that drops a member the other names is never read, and where each drops one of
+    the other's neither is; a value holding `use: sig` is read as the variant that declares no
+    `use`, though a sibling lists `enc` alone for it; any other value an open variant alone admits
+    is read as it whatever closed variant is listed first; a value holding the members two closed
+    variants each require, each as many of the other's, is unrecognized in an `anyOf` as in a
+    `oneOf`; in Go, a struct of a caller's holding an inclusive union and a closed one of a number,
+    a string and a model with a list reads back equal to what it wrote, through `encoding/json` too,
+    with one text however often it is written, under `json.StringifyNumbers`,
+    `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a time and one that
+    buffers a model, each element of a list of such unions keeping its own value, two of them their
+    fallbacks; and two closed variants each requiring a member of its own that neither declares are
+    told apart by it, as a free-form object requiring one is from a closed model without it. A
+    `string` variant beside a `datetime_offset` one re-encodes a timestamp as the text it arrived
+    as. A value one set variant holds within its bounds validates though another's bound fails,
+    where the target checks a constraint, and a member one variant marks `Secret` is redacted in the
+    union's rendering though the other declares it plainly. A union of two models that both hold a
+    list of the union decodes a value nested 64 deep, each position once per type, and does so under
+    a caller's own json/v2 options, which stop at the union, or a caller's own `Json`, whose
+    settings keep applying inside the variants; two elements of a list, each an inclusive union
+    reached through a closed one at the same place, each decode to their own value. An `anyOf` the
+    plan proves disjoint, by JSON kind, by enum values and by a member one model requires and the
+    other cannot hold, lowers as a closed sum and decodes each value into the one variant admitting
+    it, by trying each where the ladder tells none apart or names one that does not admit it, while
+    a closed model with a catch-all governing that member separates nothing, nor does a
+    `ClientOptional` member, a member compared under any name but its JSON one, or, where the union
+    is read, a `writeOnly` member or one an open model declares at another type only `writeOnly`; an
+    `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is the same in either
+    order the unions are planned. An `anyOf` of `string` and `integer` that a query parameter
+    carries is inclusive, and a mock reads `since=-10` into both. A union of two models a required
+    member separates, sent in a merge-patch body and read in a response, is inclusive in its patch
+    shape and a closed sum where it is read, and adding the `PATCH` operation changes no other
+    declaration; sent as that body's list, its elements keep the member and it stays closed. A
+    required member no shape holds (`Visibility.None`) is required of no value, and of two tuple
+    variants, one with two required positions and one with one and no `Rest`, each admits only its
+    own length. A `null` that two nullable variants admit, one of them a nullable reference to an
+    enum with no member, or a variant that is such a union does, is held by the reference, as a
+    nullable one's is. A value no variant admits takes the fallback on an open union and is a coded
+    error on a closed one ([unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
     and a map of models with a `readOnly` and a `writeOnly` member each, sent in a `POST`, a `PUT`
@@ -577,19 +577,22 @@ them.
     completes; over HTTP/2 a cancel and `Timeout.Idle` each end a stream whose server has answered
     and takes no more of the upload; in Go 50 calls timed out at a host that never answers a TLS
     handshake leave no goroutine once the longest `Timeout.Request` has passed, and a call whose
-    `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; a `Retry-After` is
-    waited for up to the `Max` of the backoff that applies, `Throttled`'s after a 429 no error case
-    marks and `Backoff`'s after a 503, one past it returns the response, one shorter than the wait
-    the backoff drew waits that, a `Retry-After: 0` under a `Jitter` of 1 waiting the wait drawn and
-    not the schedule's, and one that is no count of seconds and no date is read as absent. Under a
-    `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429, 429 waits 500ms, 1s, 4s
-    and 8s, the step being the attempt's number. A stream held open with no byte for `Timeout.Idle`
-    fails its reader with a timeout, which in Go `errors.Is` matches to neither `context.Canceled`
-    nor `context.DeadlineExceeded`, and one sent a comment line within it reads on, a writer whose
-    bytes the server stops taking fails the same way, and neither is ended by `Timeout.Request`; a
-    walk refuses the fetch past `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`,
-    each failing by naming its member, the poller pollable again. A 307 and a 308 each send the
-    method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
+    `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin a call made
+    with each thread of the common pool held returns its response, as do 16 at once whose
+    `Authenticator`s each block on a call of the SDK's, and an `Authenticator`'s own `withTimeout`
+    passing is a `TransportException`; a `Retry-After` is waited for up to the `Max` of the backoff
+    that applies, `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one
+    past it returns the response, one shorter than the wait the backoff drew waits that, a
+    `Retry-After: 0` under a `Jitter` of 1 waiting the wait drawn and not the schedule's, and one
+    that is no count of seconds and no date is read as absent. Under a `MaxAttempts` of 5 and a
+    `Jitter` of 0, a call failing 503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the
+    attempt's number. A stream held open with no byte for `Timeout.Idle` fails its reader with a
+    timeout, which in Go `errors.Is` matches to neither `context.Canceled` nor
+    `context.DeadlineExceeded`, and one sent a comment line within it reads on, a writer whose bytes
+    the server stops taking fails the same way, and neither is ended by `Timeout.Request`; a walk
+    refuses the fetch past `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each
+    failing by naming its member, the poller pollable again. A 307 and a 308 each send the method
+    and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
     `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`, a 307 whose body was
     a stream, a redirect from `https` to `http` and the redirect past `Redirects.Max` are returned
     as the response; a redirect to another origin carries none of the client's credentials ([runtime
@@ -608,27 +611,28 @@ them.
     `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
     `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
     runtime's, in Kotlin with each thread of `Dispatchers.Default` held in a `runBlocking` around a
-    call as on a free one, is sent again by nothing, starts no further read of the source of a body
-    it was writing, and, where a request was open, closes its connection, or over HTTP/2 its stream,
-    but on Java 11 to a server that has sent no byte of an answer, which a cancelled `GET` or `HEAD`
-    may reach twice there; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under
-    `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds
-    it names would be, and with `RetryAfter` false the backoff's wait alone is; a response whose
-    headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that
-    bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to
-    each operation whose own entry sets no `Request`, and one holding none is refused, naming the
-    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
-    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
-    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
-    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
-    while one declaring a header parameter of that name sends what its caller gave it, once, and no
-    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
-    expansion with the caller's application as one more product and then the product of each
-    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
-    application name that is no token refusing the client, a client under `AppInfo` false having no
-    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
-    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
-    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    call as on a free one, and with an upload's source whose `close()` blocks, is sent again by
+    nothing, starts no further read of the source of a body it was writing, and, where a request was
+    open, closes its connection, or over HTTP/2 its stream, but on Java 11 to a server that has sent
+    no byte of an answer, which a cancelled `GET` or `HEAD` may reach twice there; under
+    `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a
+    `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and with
+    `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
+    `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
+    `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
+    entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
+    a pager waits `AutoPageDelay` before each page after the first, and a poller each wait of
+    `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is longer; a key the
+    runtime generates goes on each attempt of one call and differs between calls, a caller's own
+    goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`, while one
+    declaring a header parameter of that name sends what its caller gave it, once, and no key where
+    the caller gave none, and under `never` none goes; the `User-Agent` is the template's expansion
+    with the caller's application as one more product and then the product of each `AgentEnvVars`
+    variable set, in their names' byte order whichever the list names first, an application name
+    that is no token refusing the client, a client under `AppInfo` false having no setting for an
+    application and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is
+    handed only the kinds `Logging.Events` lists, and an empty list leaves the client no hook to
+    take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
