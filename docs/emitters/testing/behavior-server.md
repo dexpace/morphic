@@ -33,3 +33,6 @@ nothing would notice a target that left one out.
   for each, that it runs it or skips it with a reason. The gate fails when a registered ID is
   neither, when an ID a target names is not registered, and when a skipped test passes: skipped
   tests still run, and one that would pass has outlived its reason.
+- **Built from the revision under test.** A gate run builds the server from the revision it checked
+  out, so the server and its workflows are of one revision. Each target's suite, whatever its
+  language, starts the server as a child process and reads its address from what it prints.

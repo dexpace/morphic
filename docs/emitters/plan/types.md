@@ -105,7 +105,7 @@ Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs 
 not case anything, does not resolve reserved words, and does not copy a fact the IR states outright
 ([plan or refine](plan-or-refine.md)). `Flattened` is the *computed* flattening; the IR keeps
 `Base`, `Implements` and `Mixins` distinct beside it, so a class-based target can map `Base→extends`
-/ `Implements→interfaces` / `Mixins→inline` where the three first targets flatten
+/ `Implements→interfaces` / `Mixins→inline` where the first targets flatten
 ([inheritance](../refine/models.md#inheritance)). The plan does not decide which — that is
 per-language ([refine](../refine/pipeline.md)).
 
@@ -120,7 +120,7 @@ required on the composed model. A name `Requires` lists that no flattened proper
 `Patterns`, since which pattern governs a name is ECMA-262's to say and no target's matcher is held
 to it. A conjunct that is no model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref: Tags}]` when
 `Tags` is a list, is in `Unflattened` as the entry names it: the declaration over `Flattened` does
-not hold what it admits, so each refiner lowers it or degrades with a code of its own; the three
+not hold what it admits, so each refiner lowers it or degrades with a code of its own; the first
 targets lower a union there as [inheritance](../refine/models.md#inheritance) says.
 
 ## A discriminator's routes
