@@ -351,7 +351,7 @@
       "requiredProperties": [
         "property/openapi/components/schemas/Shape/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/openapi/components/schemas/Sided"
       ]
     },

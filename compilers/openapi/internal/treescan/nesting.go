@@ -24,7 +24,7 @@ import (
 // real-world sweep read in October 2026 nests 21 levels. Anything the lowering
 // lowers in full fits beneath it (TestMaxNesting_AdmitsWhatTheLoweringLowersInFull).
 // It bounds levels, not their keys' bytes, which every node's pointer repeats
-// and PointerAmplification bounds (GitHub #931). It is a limit on a shape, not
+// and CheckPointerAmplification bounds (GitHub #931). It is a limit on a shape, not
 // a budget.
 const MaxNesting = 1024
 
@@ -42,15 +42,15 @@ func CheckNestingDepth(ctx context.Context, tree provenance.NodeLocator, idx Tre
 	return nestingWithin(ctx, tree, idx, MaxNesting)
 }
 
-// nestingWithin is Nesting under a bound of limit levels, so a test can cross
+// nestingWithin is CheckNestingDepth under a bound of limit levels, so a test can cross
 // it without a document a thousand levels deep.
 func nestingWithin(ctx context.Context, tree provenance.NodeLocator, idx TreeSummary, limit int) (ir.Diagnostic, bool) {
-	if idx.CheckNestingDepth() <= limit || len(idx.AnchorCycles()) > 0 {
+	if idx.Nesting() <= limit || len(idx.AnchorCycles()) > 0 {
 		return ir.Diagnostic{}, false
 	}
 	root := idx.Root()
 	return diag.Newf(ir.SeverityError, diag.SourceTooDeep, tree.Node(MinPointerNode(ctx, root, deepSites(ctx, root, limit))),
-		"document nests %d levels deep with its aliases expanded, past the %d-level bound", idx.CheckNestingDepth(), limit), true
+		"document nests %d levels deep with its aliases expanded, past the %d-level bound", idx.Nesting(), limit), true
 }
 
 // placed is one node of the walk deepSites takes, and the levels from the top

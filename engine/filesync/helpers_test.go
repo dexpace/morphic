@@ -85,7 +85,7 @@ func manifestOf(t *testing.T, files map[string]string) string {
 	return string(raw)
 }
 
-// pendingOf returns a pending manifest of testTarget recording each path at the
+// pendingOf returns a write journal of testTarget recording each path at the
 // digests of its contents.
 func pendingOf(t *testing.T, known map[string][]string) string {
 	t.Helper()
@@ -100,9 +100,9 @@ func pendingOf(t *testing.T, known map[string][]string) string {
 	return string(raw)
 }
 
-// planOn plans held over memory, failing t on a Go error, and holds each finding
-// to its severity.
-func planOn(t *testing.T, memory *fakeMemoryVolume, held emitters.TargetOutput) (filesync.Description, []ir.Diagnostic) {
+// reconcileOn plans held over memory, failing t on a Go error, and holds each
+// finding to its severity.
+func reconcileOn(t *testing.T, memory *fakeMemoryVolume, held emitters.TargetOutput) (filesync.Description, []ir.Diagnostic) {
 	t.Helper()
 	planned, findings, err := filesync.ReconcileOn(t.Context(), memory.opener(), testRoot, held, inputs)
 	require.NoError(t, err)

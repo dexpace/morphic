@@ -29,7 +29,7 @@ func readMapping(t *testing.T, text string) *yaml.Node {
 }
 
 // TestUnread_ReadsAsNullAndWrittenReturnsWhatTheSourceWrote holds a node turned
-// by Unread to every reading a null has, and Written to the node as it was.
+// by MaskAsNull to every reading a null has, and UnmaskOriginal to the node as it was.
 func TestUnread_ReadsAsNullAndWrittenReturnsWhatTheSourceWrote(t *testing.T) {
 	t.Parallel()
 	root := readMapping(t, "a: {x: [1, hello], y: !local z}\nb: !local t\n")
@@ -56,7 +56,7 @@ func TestUnread_ReadsAsNullAndWrittenReturnsWhatTheSourceWrote(t *testing.T) {
 	}
 }
 
-// TestWritten_ANodeNobodyUnreadIsItself holds Written to its argument for a node
+// TestWritten_ANodeNobodyUnreadIsItself holds UnmaskOriginal to its argument for a node
 // that was left as written.
 func TestWritten_ANodeNobodyUnreadIsItself(t *testing.T) {
 	t.Parallel()
@@ -67,7 +67,7 @@ func TestWritten_ANodeNobodyUnreadIsItself(t *testing.T) {
 	assert.Nil(t, yamltree.UnmaskOriginal(nil))
 }
 
-// TestUnread_TheDecoderAndEncoderReadNull holds the tree after Unread to what
+// TestUnread_TheDecoderAndEncoderReadNull holds the tree after MaskAsNull to what
 // the library does with a null: it encodes one, and decodes into a struct and a
 // map as nil.
 func TestUnread_TheDecoderAndEncoderReadNull(t *testing.T) {
@@ -123,7 +123,7 @@ func TestUnread_AWalkVisitsTheNullAndNothingBehindIt(t *testing.T) {
 
 // TestAliasField_OnlyNodeviewReadsItOnAScalar holds every read of a node's
 // Alias field in the compiler's production code to one under a check that the
-// node is an alias, or to nodeview's Written and Unread: the field of a turned
+// node is an alias, or to this package's UnmaskOriginal and MaskAsNull: the field of a turned
 // scalar holds what the source wrote, which no other reader may follow.
 func TestAliasField_OnlyNodeviewReadsItOnAScalar(t *testing.T) {
 	t.Parallel()
@@ -230,7 +230,7 @@ func TestMergeSources_NamesTheMappingsAMergeKeyNames(t *testing.T) {
 	assert.Equal(t, "b", got[1].Content[0].Value)
 }
 
-// TestUnread_LeavesAnAbsentNodeAndATurnedNodeAsTheyAre holds Unread to nothing
+// TestUnread_LeavesAnAbsentNodeAndATurnedNodeAsTheyAre holds MaskAsNull to nothing
 // for nil, and to the node as written for one it turned already: a second turn
 // must not make the null's own text the written node.
 func TestUnread_LeavesAnAbsentNodeAndATurnedNodeAsTheyAre(t *testing.T) {

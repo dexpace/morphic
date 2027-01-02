@@ -45,7 +45,7 @@ type reporter struct {
 	declared string
 	diags    []ir.Diagnostic
 	// readAt says whether a finding placed elsewhere than it was read names
-	// where it was read (Options.ReadAt), under rootAt (Options.Root).
+	// where it was read (Options.AnnotateReadPointer), under rootAt (Options.Root).
 	readAt bool
 	rootAt jsontext.Pointer
 	// said holds each finding made, as placed, before readAt adds to it.
@@ -104,10 +104,10 @@ func (r *reporter) placed(ptr jsontext.Pointer) jsontext.Pointer {
 	return r.rootAt + ptr
 }
 
-// readAtClause begins what Options.ReadAt adds to a message.
+// readAtClause begins what Options.AnnotateReadPointer adds to a message.
 const readAtClause = "; read at "
 
-// StripReadAtSuffix returns diagnostic without the position Options.ReadAt names: the
+// StripReadAtSuffix returns diagnostic without the position Options.AnnotateReadPointer names: the
 // finding as it is placed, which is the same whichever position read the node
 // it is about.
 func StripReadAtSuffix(diagnostic ir.Diagnostic) ir.Diagnostic {

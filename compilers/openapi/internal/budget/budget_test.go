@@ -108,7 +108,7 @@ func TestBudget_ExhaustLeavesNothing(t *testing.T) {
 	assert.False(t, free.Spend(1))
 }
 
-// TestBudget_ACopyCountsOnItsOwn pins a Budget as a value: a charge on a copy
+// TestBudget_ACopyCountsOnItsOwn pins a Counter as a value: a charge on a copy
 // leaves the original as it was.
 func TestBudget_ACopyCountsOnItsOwn(t *testing.T) {
 	t.Parallel()

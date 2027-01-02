@@ -1,5 +1,5 @@
 # A chain of unions of strings, each naming the next once through $defs, is one
-# closed set of strings: pass.ConstUnions rewrites the first as the enum of
+# closed set of strings: passes.ConstUnions rewrites the first as the enum of
 # every value the chain holds and removes the rest
 # (docs/compilers/openapi.md#string-const-union). Chain names its next link
 # first and Ladder last, and Shared names a branch of several values Other names

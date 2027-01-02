@@ -150,7 +150,7 @@ func TestResolvesAt_AnswersAsResolvePointerDoes(t *testing.T) {
 		lowerer, _ := LoweredFor(t, string(data))
 		table := lowerer.Ctx.Bindings().Table()
 		positions := []reftable.DocumentPointer{}
-		for _, landing := range table.ExternalSchemaTargets() {
+		for _, landing := range table.RawSchemaTargets() {
 			positions = append(positions, landing.At)
 		}
 		for _, referenceSite := range table.SchemaRefs() {
@@ -238,6 +238,6 @@ func TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead(t *testing.T)
 	require.True(t, ok)
 	require.True(t, resolvesAt(read.Ctx, referenceSite.Hop.Target), "sanity: the document the compile read resolves")
 	none := *doc
-	none.ExternalDocs = load.ExternalDocs{}
+	none.ExternalDocuments = load.ExternalDocuments{}
 	assert.False(t, resolvesAt(LowererOver(servicectx.New(0, &none, servicectx.Policy{})).Ctx, referenceSite.Hop.Target))
 }

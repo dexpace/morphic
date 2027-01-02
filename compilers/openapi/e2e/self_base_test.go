@@ -64,7 +64,7 @@ func TestCompile_ASelfURIIsTheNameOfTheDocumentAndItsBase(t *testing.T) {
 
 // TestCompile_ARelativeReferenceUnderAnHTTPSelfNamesAURL holds a reference to a
 // document beside the source to the URL the $self puts it at: refused, it is an
-// error that names the locate option; allowed and served, it is read from the
+// error that names the ref-map option; allowed and served, it is read from the
 // URL and lists it in Document.Sources.
 func TestCompile_ARelativeReferenceUnderAnHTTPSelfNamesAURL(t *testing.T) {
 	t.Parallel()

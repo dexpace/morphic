@@ -71,7 +71,7 @@ func TestEncodingRules_FollowTheDocumentTheContextReads(t *testing.T) {
 	}
 	there, ok := servicectx.InDocument(serviceContext, extDoc(t, serviceContext))
 	require.True(t, ok)
-	if servicectx.EncodingRules(there) != doc.ExternalDocs.List()[0].RuleSet.Encoding {
+	if servicectx.EncodingRules(there) != doc.ExternalDocuments.List()[0].RuleSet.Encoding {
 		t.Error("an encoding ext.yaml declares reads another document's rows")
 	}
 }
@@ -83,7 +83,7 @@ func TestOtherIDs_NamesEachDocumentReadBesideTheSource(t *testing.T) {
 	t.Parallel()
 	serviceContext, _ := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
 
-	assert.Equal(t, []ids.DocNamespace{ids.ForDocument("ext.yaml")}, servicectx.ExternalDocNamespaces(serviceContext))
+	assert.Equal(t, []ids.DocNamespace{ids.ForDocument("ext.yaml")}, servicectx.ExternalDocumentNamespaces(serviceContext))
 }
 
 // TestDeclared_LowersAReferencedObjectWhereItIsDeclared pins where a reference
@@ -111,7 +111,7 @@ func TestDeclared_LowersAReferencedObjectWhereItIsDeclared(t *testing.T) {
 			assert.Equal(t, tc.name, p.GetName())
 			assert.Equal(t, ids.ForDocument("ext.yaml"), there.IDs())
 			assert.Equal(t, "/P", string(at))
-			assert.True(t, there.RefScope().IsExternalDoc, "read in ext.yaml's scope")
+			assert.True(t, there.RefScope().IsExternalDocument, "read in ext.yaml's scope")
 		})
 	}
 }
@@ -124,7 +124,7 @@ func TestDeclared_LowersNothingInADocumentTheContextDidNotList(t *testing.T) {
 	t.Parallel()
 	serviceContext, doc := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
 	none := *doc
-	none.ExternalDocs = load.ExternalDocs{}
+	none.ExternalDocuments = load.ExternalDocuments{}
 	unread := servicectx.New(0, &none, servicectx.Policy{})
 	a, ok := serviceContext.Doc.Paths.Get("/a")
 	require.True(t, ok)
@@ -157,7 +157,7 @@ func TestDeclared_ReadsTheEndOfTheDocumentWritingTheReference(t *testing.T) {
 	assert.Equal(t, ids.ForDocument("ext.yaml"), there.IDs())
 }
 
-// TestDeclared_KeepsTheUseSiteOfAReferenceThatResolvedNothing pins Declared
+// TestDeclared_KeepsTheUseSiteOfAReferenceThatResolvedNothing pins ResolveObjectRef
 // for a reference with no end: ext.yaml declares no P, so nothing is lowered,
 // and the use site is kept in the source's coordinates, where the load phase
 // reported it.

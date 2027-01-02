@@ -34,7 +34,7 @@ const KeptMappingKey = "openapi:discriminator/mapping"
 // edge.
 type modelDiscriminators struct {
 	stored map[ir.TypeID]*storedDiscriminator
-	// admission is the settlement's value admission reader, built lazily at
+	// admission is the settlement's value checker, built lazily at
 	// the first constrained tag refusal check and reset if a model swaps to a
 	// Map.
 	admission *ir.ValueChecker
@@ -175,7 +175,7 @@ type modelRouteSettlement struct {
 	store           *modelDiscriminators
 }
 
-// Settle settles each held discriminator in model ID order against one index
+// Apply settles each held discriminator in model ID order against one index
 // of the document's facts, swapping a model it leaves a map for its Map.
 func (s modelRouteSettlement) Apply(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.loweringContext)++
@@ -493,7 +493,7 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 // refusesTag reports whether any constrained declaration of id's tag member
 // along id's composition refuses name, memoized per (id, property, name) across
 // routeTable and subtypeTagReading settlements. It skips allocating a value
-// admission reader when no constrained declaration exists.
+// checker when no constrained declaration exists.
 func (s *modelDiscriminators) refusesTag(loweringContext schemactx.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex,
 	id ir.TypeID, property, name string,
 ) bool {
@@ -861,11 +861,11 @@ func unconstrainedStringOrAny(property *ir.Property) bool {
 	return property.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveString) || property.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveAny)
 }
 
-// valueAdmission returns the run's shared value admission reader, building it
+// valueAdmission returns the run's shared value checker, building it
 // lazily against registry and aliases on first constrained tag check.
 func (s *modelDiscriminators) valueAdmission(loweringContext schemactx.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueChecker {
 	if s.admission == nil {
-		s.admission = merge.NewFoldValueAdmissionReader(registry.Lookup, aliases, patternCacheOf(loweringContext))
+		s.admission = merge.NewFoldValueChecker(registry.Lookup, aliases, patternCacheOf(loweringContext))
 	}
 	return s.admission
 }

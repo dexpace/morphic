@@ -82,19 +82,19 @@ func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPa
 		return vs
 	}
 	return append(vs, Violation{
-		Code:    "ir/empty-related-provenance",
+		Code:    "ir/affected-node-absent",
 		Message: "diagnostic's related entry says the finding decided a node and names none",
 		Path:    at.String() + ".Provenance",
 	})
 }
 
-// checkDecidedNodes asserts each related entry of a document's findings saying
+// checkAffectedNodes asserts each related entry of a document's findings saying
 // the finding decided a node names one the document holds: a type of its
 // registry, or a property one of its models declares
 // (docs/ir/provenance.md#related-places). A node pruning removed or no stage
 // minted leaves a consumer listing what a finding decided with nothing to
-// read. An entry naming no node is ir/empty-related-provenance's.
-func checkDecidedNodes(doc *ir.Document) []Violation {
+// read. An entry naming no node is ir/affected-node-absent's.
+func checkAffectedNodes(doc *ir.Document) []Violation {
 	var vs []Violation
 	var held map[string]bool
 	for i, diagnostic := range doc.Diagnostics {
@@ -110,7 +110,7 @@ func checkDecidedNodes(doc *ir.Document) []Violation {
 				continue
 			}
 			vs = append(vs, Violation{
-				Code:    "ir/dangling-decided-node",
+				Code:    "ir/dangling-affected-node",
 				Message: "diagnostic says it decided node " + strconv.Quote(node) + ", which the document does not hold",
 				Path:    ir.DocumentPath + ".Diagnostics[" + strconv.Itoa(i) + "].Related[" + strconv.Itoa(j) + "].Provenance",
 			})

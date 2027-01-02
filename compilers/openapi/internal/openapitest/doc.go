@@ -11,6 +11,6 @@
 // That keeps parseFull and the lowerer fixture with their drivers.
 //
 // componentID and typeByName stay in test files: the idderivations rule
-// refuses a spelled-out ID in production code, and deriving one through compile
+// refuses a spelled-out ID in production code, and deriving one through compilerkit
 // would make the lookup a tautology.
 package openapitest

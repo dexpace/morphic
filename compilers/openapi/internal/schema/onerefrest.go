@@ -174,6 +174,6 @@ func refConjoinedVariant(loweringContext schemactx.Context, types *compilerkit.T
 	position := composed.comp.pointer
 	conjunction := loweringContext.Statements().Conjoined(composed.schema, slices.Concat(notRestKeywords(loweringContext, composed.schema), valueConstraintKeywords), rest.unionEntryRel, branch,
 		variantPointer[len(position):])
-	minting := schemactx.WithSyntheticID(loweringContext, position, composedVariantKey(composed, variantPointer), variantPointer)
+	minting := schemactx.WithComposedKey(loweringContext, position, composedVariantKey(composed, variantPointer), variantPointer)
 	return LowerTypeRef(minting, types, depth, conjunction, position)
 }

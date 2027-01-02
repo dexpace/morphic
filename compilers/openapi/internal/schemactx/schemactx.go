@@ -291,7 +291,7 @@ type store[S any] struct{}
 func (c Context) DeclaresSchema(name string) bool { return c.schemas.Has(name) }
 
 // SchemaRules returns the Schema Object's rows of the document whose content c
-// reads, where no root names a dialect (dialect.Table.In). A
+// reads, where no root names a dialect (dialect.Table.DocumentDefaultRules). A
 // reading only a minor decides, such as a required `items` or the effect
 // `nullable` has, asks these rather than the version; a keyword's shape, which
 // a schema's dialect decides, asks Rules.
@@ -313,7 +313,7 @@ func (c Context) RefScope() refmodel.Scope {
 	scope := refmodel.Scope{SelfPath: baseScope.SelfPath, FileResolver: baseScope.FileResolver, Declares: c.schemas, VisitedPointers: c.reached,
 		Bindings: baseScope.Bindings}
 	if c.doc != reftable.Source {
-		scope.IsExternalDoc, scope.CurrentDocURI = true, c.shared.documents[c.doc].Name
+		scope.IsExternalDocument, scope.ExternalDocumentName = true, c.shared.documents[c.doc].Name
 	}
 	return scope
 }

@@ -36,7 +36,7 @@ const (
 	spelledID    = "spells an ir.%s as a constant outside compilers/compilerkit; %s"
 	gluedID      = "glues an ir.%s together outside compilers/compilerkit; %s"
 	spaceMessage = "builds a compilerkit.Space from something other than one string literal; a namespace is a literal, or the path glued onto it loses its separator"
-	paramMessage = "builds a value of the type parameter %s, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compile function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
+	paramMessage = "builds a value of the type parameter %s, which an ir ID or a compilerkit.Space satisfies, outside compilers/compilerkit; derive each ID with the compilerkit function of its kind, such as compilerkit.TypeID(space, path), and take it as an argument"
 )
 
 // derivation says what to do instead of building the ir ID type named kind:

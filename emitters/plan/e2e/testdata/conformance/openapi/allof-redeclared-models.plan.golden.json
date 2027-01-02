@@ -121,7 +121,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/MapThenModel/allOf/0/properties/data"
       ]
     },
@@ -136,7 +136,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/ModelThenMap/allOf/1/properties/data"
       ]
     },
@@ -144,7 +144,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data"
       ]
     },
@@ -232,7 +232,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data"
       ]
     },

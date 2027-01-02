@@ -20,13 +20,13 @@ import (
 	"github.com/dexpace/morphic/compilers"
 )
 
-// TestDisk_AHopRedirectedPastTheProxyIsJudgedAtTheDial pins that the route a
+// TestDefault_AHopRedirectedPastTheProxyIsJudgedAtTheDial pins that the route a
 // proxy function chooses is chosen per request: a first hop sent through a
 // proxy that redirects to a host the function answers nil for (as a NO_PROXY
 // match does) is dialled directly, and judged at that dial. Read to public
 // addresses it is refused with the target asked nothing; read as far as
 // loopback it is answered, so the redirect was followed.
-func TestDisk_AHopRedirectedPastTheProxyIsJudgedAtTheDial(t *testing.T) {
+func TestDefault_AHopRedirectedPastTheProxyIsJudgedAtTheDial(t *testing.T) {
 	t.Parallel()
 	target := newProbeServer(t, false, nil)
 	proxy := newProbeServer(t, false, func(w http.ResponseWriter, r *http.Request) {
@@ -56,12 +56,12 @@ func TestDisk_AHopRedirectedPastTheProxyIsJudgedAtTheDial(t *testing.T) {
 	assert.Equal(t, compilers.AddressSpaceLoopback, got.AddressSpace, "the last hop was dialled, so it states where it answered from")
 }
 
-// TestDisk_AProxiedHostWithATrailingDotIsRankedAsWithout pins that a host
+// TestDefault_AProxiedHostWithATrailingDotIsRankedAsWithout pins that a host
 // written with a trailing dot, which names the same host, states through a
 // proxy what its dotless spelling does: a literal address its space, both as
 // space and bound, bounded or not, and a name no space and, bounded, the
 // bound its resolved addresses give.
-func TestDisk_AProxiedHostWithATrailingDotIsRankedAsWithout(t *testing.T) {
+func TestDefault_AProxiedHostWithATrailingDotIsRankedAsWithout(t *testing.T) {
 	t.Parallel()
 	disk, proxy := proxied(t)
 	tests := []struct {
@@ -99,13 +99,13 @@ func TestDisk_AProxiedHostWithATrailingDotIsRankedAsWithout(t *testing.T) {
 	assert.EqualValues(t, len(tests)-1, proxy.requests.Load(), "every read but the refused one reached the proxy")
 }
 
-// TestDisk_ADefaultTransportWithALegacyTLSDialerIsNotHooked pins that the
+// TestDefault_ADefaultTransportWithALegacyTLSDialerIsNotHooked pins that the
 // process-wide default transport carrying a TLS dialer of the legacy
 // DialTLS kind, which net/http dials https through in preference to the
 // guard's, is one the guard cannot judge: a bounded read through the default
 // client fails with ErrUnverifiableAddressSpace before anything is dialled. It runs
 // alone, as it swaps http.DefaultTransport.
-func TestDisk_ADefaultTransportWithALegacyTLSDialerIsNotHooked(t *testing.T) {
+func TestDefault_ADefaultTransportWithALegacyTLSDialerIsNotHooked(t *testing.T) {
 	srv := newProbeServer(t, true, nil)
 	base, ok := srv.Client().Transport.(*http.Transport)
 	require.True(t, ok, "the test server's client trusts its certificate through an *http.Transport")

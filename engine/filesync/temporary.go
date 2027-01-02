@@ -29,9 +29,9 @@ func temporaryPaths(paths iter.Seq[string]) []string {
 
 // pruneLeftoverTemporaryFiles plans removed each file an interrupted write left
 // (docs/emitters/write-integrate.md): the regular file stored under
-// manifest.TemporaryName in a directory of a path the pending manifest records,
+// manifest.TemporaryName in a directory of a path the write journal records,
 // whose temporary paths leftovers are. A run makes a temporary file only once a
-// pending manifest recording a path beside it has landed, and each one after
+// write journal recording a path beside it has landed, and each one after
 // that records the path too until a run has finished. A file stored under
 // another case of the name, which a volume can resolve it to, no run made.
 func (r *reconciler) pruneLeftoverTemporaryFiles(leftovers []string) {
@@ -44,7 +44,7 @@ func (r *reconciler) pruneLeftoverTemporaryFiles(leftovers []string) {
 }
 
 // refuseTemporaryNamesInUse refuses the plan for what its owner holds at a path
-// of temporaries, the temporary path in each directory its pending manifest
+// of temporaries, the temporary path in each directory its write journal
 // records a path in: anything, where the plan writes there, and a file, where
 // it does not, since the run after an interrupted one would take it for a
 // leftover.

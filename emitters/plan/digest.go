@@ -49,7 +49,7 @@ func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
 }
 
 // digestOf returns the plan digest of document under policy
-// (docs/emitters/plan/overview.md#the-plans-version): the SHA-256, in
+// (docs/emitters/plan/overview.md#the-plans-digest): the SHA-256, in
 // hexadecimal, of the 32 bytes document's digest names followed by policy's
 // canonical JSON. The digest's fixed length ends it where the policy's bytes
 // begin. It fails for a document that does not encode.

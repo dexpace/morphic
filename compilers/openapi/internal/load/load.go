@@ -130,15 +130,16 @@ func noKey(key, _ *yaml.Node) bool {
 	return !own && !yamltree.IsMergeKey(key)
 }
 
-// ErrParse marks a hard failure to read a source document: bytes that are not
-// YAML, or that fault the parser. It is exported because the compiler above
-// converts it into a diagnostic — a document that will not parse is a problem
-// with the document, and engine.Run turns a Go error from a compiler into one of
-// its own, which the CLI reports on the channel it uses for being invoked wrong.
+// The hard failures to read a source document. They are exported because the
+// compiler above converts either into a diagnostic — a document that will not
+// parse is a problem with the document, and engine.Run turns a Go error from a
+// compiler into one of its own, which the CLI reports on the channel it uses for
+// being invoked wrong.
 var (
-	// ErrDecode marks a source document whose bytes could not be decoded as YAML or JSON.
-	ErrDecode = errors.New("decode source")
-	// ErrParserPanic marks a panic recovered from the parser library while building a document.
+	// ErrDecode marks a source whose bytes do not decode as YAML or JSON.
+	ErrDecode = errors.New("source is not valid YAML or JSON")
+	// ErrParserPanic marks a panic recovered from the parser library while it
+	// built a document from a tree that did decode.
 	ErrParserPanic = errors.New("parser panicked")
 )
 
@@ -153,9 +154,9 @@ type Document struct {
 	Doc    *soa.OpenAPI  // parsed document, whose references Bindings resolve
 	Source ir.SourceInfo // the entry ir.Document.Sources records for this source
 	// Location is where the source lies, as its references are read against
-	// (see Location), and PathResolver where every file the compile names lies.
+	// (see Location), and FileResolver where every file the compile names lies.
 	Location     string
-	PathResolver *docpath.FileResolver
+	FileResolver *docpath.FileResolver
 	// Bindings answers where each $ref lands and where its chain ends, a
 	// schema's or a Reference Object's, as the compiler resolved it (bindAll),
 	// and the models there.
@@ -168,11 +169,11 @@ type Document struct {
 	// it reuses, which the parser does not model.
 	PathItemSiblings PathItemSiblings
 	MediaTypes       MediaTypes
-	// ExternalDocs is every document a reference read beside the source, in the order
+	// ExternalDocuments is every document a reference read beside the source, in the order
 	// ir.Document.Sources lists them after the source and its
 	// overlay, and Dialects the rows each schema of them is read with.
-	ExternalDocs ExternalDocs
-	Dialects     dialect.Table
+	ExternalDocuments ExternalDocuments
+	Dialects          dialect.Table
 	// RuleSet is what the table says at the minor the source declares, in the
 	// dialect its jsonSchemaDialect names, which its Encoding Objects and its
 	// schemas where none names its own (Dialects) are read with, from the table
@@ -306,7 +307,7 @@ func defaultIndex(ctx context.Context, root *yaml.Node) treescan.TreeSummary {
 // its own when the document is too large to index in full, each at the node
 // tree places or at whole.
 //
-// The size refusal is here, not in scan: a truncated index answers only in
+// The size refusal is here, not in treescan: a truncated index answers only in
 // part, and an alias allowance derived from a partial node count would refuse
 // documents on a bound they never crossed.
 func refusals(ctx context.Context, tree provenance.NodeLocator, whole ir.Provenance, root *yaml.Node, opts Options,
@@ -406,7 +407,7 @@ func unmarshal(ctx context.Context, data []byte, root *yaml.Node) (*soa.OpenAPI,
 // buildRecovered runs build, the parser's build of a document, behind
 // diag.Catch. The parser faults on degenerate input such as a whitespace-only
 // document (docs/parser-library.md#recoverable-panic,
-// docs/parser-library.md#nil-populate-panic), and a fault is an ErrParse error
+// docs/parser-library.md#nil-populate-panic), and a fault is an ErrParserPanic error
 // quoting it, which the compiler reports as a source it cannot read.
 //
 // A fault on a goroutine the decoder starts is beyond any barrier, so the one
@@ -419,7 +420,7 @@ func buildRecovered(build func() (*soa.OpenAPI, error)) (*soa.OpenAPI, error) {
 		err error
 	)
 	if text, panicked := diag.Catch(func() { doc, err = build() }); panicked {
-		return nil, fmt.Errorf("parser panicked (%s): %w", text, ErrParserPanic)
+		return nil, fmt.Errorf("%s: %w", text, ErrParserPanic)
 	}
 	return doc, err
 }

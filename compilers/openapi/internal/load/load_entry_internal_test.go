@@ -45,7 +45,7 @@ func TestLoad_ADegenerateCycleLoadsAndIsReportedOnce(t *testing.T) {
 // TestLoad_UnparseableSourceIsAGoError pins the other side of that split: bytes
 // that are not a document at all are an I/O-level failure, so they leave as a Go
 // error naming the source rather than as a diagnostic about the spec. (The
-// ErrDecode sentinel is narrower — it marks only a recovered parser panic, which
+// ErrParserPanic sentinel is narrower — it marks only a recovered parser panic, which
 // TestUnmarshal_RecoversParserPanic covers.)
 func TestLoad_UnparseableSourceIsAGoError(t *testing.T) {
 	t.Parallel()
@@ -105,7 +105,7 @@ func TestLoad_AnObjectTheParserFaultsOnIsReportedOnce(t *testing.T) {
 	assert.Zero(t, countErrorsAt(diags, diag.UnresolvedRef), "%+v", diags)
 	var at []jsontext.Pointer
 	for _, diagnostic := range diags {
-		assert.NotEqual(t, diag.Validation, diagnostic.Code, "no build failed: %+v", diagnostic)
+		assert.NotEqual(t, diag.Validation+"/unreadable-object", diagnostic.Code, "no build failed: %+v", diagnostic)
 		if diagnostic.Code == diag.Validation+"/type-mismatch" && diagnostic.Provenance.Pointer == "/B/$ref" {
 			at = append(at, diagnostic.Provenance.Pointer)
 		}

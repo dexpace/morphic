@@ -113,7 +113,7 @@ func fixtureApartReport(site ConjunctSite, apart []string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, fixturePlace(site.Pointer), "kept apart, naming %q", apart)
 }
 
-// fixtureKeepingHandler holds caller-side callbacks for one OwnerID in tests.
+// fixtureKeepingHandler holds caller-side callbacks for one WriterID in tests.
 type fixtureKeepingHandler struct {
 	keep           func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
 	keepAtPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
@@ -129,7 +129,7 @@ type fixtureEntryHandler struct {
 // in tests, mirroring how the schema package executes plans without passing
 // closures into unmodeled.
 type fixtureHandlers struct {
-	keepings map[OwnerID]fixtureKeepingHandler
+	keepings map[WriterID]fixtureKeepingHandler
 	entries  map[EntryID]fixtureEntryHandler
 	mutes    map[MuteGroup]func(ir.Diagnostic) bool
 }
@@ -137,16 +137,16 @@ type fixtureHandlers struct {
 // newFixtureHandlers returns an empty caller-side handler registry.
 func newFixtureHandlers() *fixtureHandlers {
 	return &fixtureHandlers{
-		keepings: map[OwnerID]fixtureKeepingHandler{},
+		keepings: map[WriterID]fixtureKeepingHandler{},
 		entries:  map[EntryID]fixtureEntryHandler{},
 		mutes:    map[MuteGroup]func(ir.Diagnostic) bool{},
 	}
 }
 
 // addKeeping registers a keeping writing values under openapi:<key> and returns
-// its OwnerID.
-func (h *fixtureHandlers) addKeeping(values map[string]string, atPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic) OwnerID {
-	id := OwnerID(len(h.keepings) + 1)
+// its WriterID.
+func (h *fixtureHandlers) addKeeping(values map[string]string, atPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic) WriterID {
+	id := WriterID(len(h.keepings) + 1)
 	h.keepings[id] = fixtureKeepingHandler{
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			for _, key := range keys {
@@ -276,7 +276,7 @@ func executeSettlementPlan(keepSettlement *Collector, handlers *fixtureHandlers)
 		switch step.Kind {
 		case ResolutionDiagnostics:
 			stepDiags = step.Diagnostics
-		case ResolutionOwnerWrite:
+		case ResolutionWrite:
 			handler := handlers.keepings[step.Keeping]
 			run := handler.keep
 			if step.AtPosition && handler.keepAtPosition != nil {
@@ -539,7 +539,7 @@ func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T
 		return []ir.Diagnostic{beside}
 	})
 	unworded := handlers.addKeeping(values, nil)
-	keptBy := func(site ConjunctSite, keeping OwnerID) PendingUnmodeled {
+	keptBy := func(site ConjunctSite, keeping WriterID) PendingUnmodeled {
 		pendingKeep := fixturePendingKeep(site, "minimum", "1")
 		pendingKeep.Report, pendingKeep.Keeping = nil, keeping
 		return pendingKeep
@@ -746,7 +746,7 @@ func TestSettle_AnEntryBesideNotKeptWholeHoldsWhatItKeepsApart(t *testing.T) {
 // TestSettle_EntriesNoneAroundAnotherWritingOneValueOtherwiseKeepItEachUnderItsKey
 // pins two entries nothing lowers from and no JSON holds, writing one value
 // otherwise than the position: each keeps it under its own entry key with its
-// report, as Settle says of each conjunct but the outermost.
+// report, as Resolve says of each conjunct but the outermost.
 func TestSettle_EntriesNoneAroundAnotherWritingOneValueOtherwiseKeepItEachUnderItsKey(t *testing.T) {
 	t.Parallel()
 	position := fixturePositionSite()

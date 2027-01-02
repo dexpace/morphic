@@ -169,7 +169,7 @@ func usesAlias(loweringContext schemactx.Context, schema *schemaast.Schema, ref 
 // home would hold, one too wide costs only the dry run.
 func declaresPositionScoped(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	dialect := dialectIn(loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer)), schema)
-	return annotation.HasUnmodeledKeywords(schema, dialect) || // attachDeclaredAnnotations
+	return annotation.HasAnnotations(schema, dialect) || // attachDeclaredAnnotations
 		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, useBoundKeywords) || // recordUseBound
 		declaresContentVocabulary(schema) || // recordUnplacedContent
@@ -463,7 +463,7 @@ func recordUseBoundKeyword(loweringContext schemactx.Context, keptMap *ir.Unmode
 
 // useBoundScope says where the use-bound keyword schema writes reaches: each
 // referencing carrier with a field for it, but for a default no ir.Value
-// holds, which no carrier takes (Use.Default, which reports it).
+// holds, which no carrier takes (UseSite.Default, which reports it).
 func useBoundScope(schema *schemaast.Schema, keyword string) string {
 	if keyword == "default" {
 		if _, err := value.FromNode(schema.Default()); err != nil {

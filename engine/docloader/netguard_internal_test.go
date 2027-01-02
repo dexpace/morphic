@@ -86,12 +86,12 @@ func guarded(client *http.Client, spaces map[uint16]compilers.AddressSpace) Defa
 	return Default{Client: client, classify: placing(spaces)}
 }
 
-// TestDisk_ABoundedReadIsJudgedBeforeAnythingIsRequested pins the dial bound:
+// TestDefault_ABoundedReadIsJudgedBeforeAnythingIsRequested pins the dial bound:
 // a read whose reach is public to a server placed at a private address fails
 // with ErrDisallowedAddressSpace and the server is asked nothing; read as far as private,
 // or with no bound, it returns the bytes and the space the address answered
 // from, which an unbounded read states too.
-func TestDisk_ABoundedReadIsJudgedBeforeAnythingIsRequested(t *testing.T) {
+func TestDefault_ABoundedReadIsJudgedBeforeAnythingIsRequested(t *testing.T) {
 	t.Parallel()
 	srv := newProbeServer(t, false, nil)
 	disk := guarded(nil, map[uint16]compilers.AddressSpace{srv.port(t): compilers.AddressSpacePrivate})
@@ -115,12 +115,12 @@ func TestDisk_ABoundedReadIsJudgedBeforeAnythingIsRequested(t *testing.T) {
 	assert.EqualValues(t, 2, srv.requests.Load())
 }
 
-// TestDisk_ARedirectIsADialJudgedAtItsOwnAddress pins that each hop is judged:
+// TestDefault_ARedirectIsADialJudgedAtItsOwnAddress pins that each hop is judged:
 // a public server redirecting to a private one is refused at the second hop
 // with the second server asked nothing, and a private one redirecting to a
 // public one, read as far as private, states the space of the address that
 // answered and the private one as its bound.
-func TestDisk_ARedirectIsADialJudgedAtItsOwnAddress(t *testing.T) {
+func TestDefault_ARedirectIsADialJudgedAtItsOwnAddress(t *testing.T) {
 	t.Parallel()
 	var target atomic.Pointer[string]
 	a := newProbeServer(t, false, func(w http.ResponseWriter, r *http.Request) {
@@ -152,13 +152,13 @@ func TestDisk_ARedirectIsADialJudgedAtItsOwnAddress(t *testing.T) {
 	assert.Equal(t, compilers.AddressSpacePrivate, got.MaxDialedSpace, "the most private address a hop dialled")
 }
 
-// TestDisk_ARedirectedReadIsBoundedByEveryHop pins what a read redirected
+// TestDefault_ARedirectedReadIsBoundedByEveryHop pins what a read redirected
 // from a more private address states: the space of the address that answered,
 // and as its bound the most private address any hop dialled, so a document a
 // loopback server redirects to a public one is never ranked as a public
 // target. A hop a proxy dialled by a name, unjudged, leaves the read stating
 // neither, as its bound is then out of sight.
-func TestDisk_ARedirectedReadIsBoundedByEveryHop(t *testing.T) {
+func TestDefault_ARedirectedReadIsBoundedByEveryHop(t *testing.T) {
 	t.Parallel()
 	public := newProbeServer(t, false, nil)
 	local := newProbeServer(t, false, func(w http.ResponseWriter, r *http.Request) {
@@ -190,11 +190,11 @@ func TestDisk_ARedirectedReadIsBoundedByEveryHop(t *testing.T) {
 	assert.Equal(t, compilers.AddressSpaceUnspecified, got.MaxDialedSpace, "a hop out of sight leaves the read unbounded")
 }
 
-// TestDisk_NoConnectionIsKeptBetweenReads pins that the guard judges every
+// TestDefault_NoConnectionIsKeptBetweenReads pins that the guard judges every
 // read at its own dial: two bounded reads of one server open two connections,
 // and a bounded read after an unbounded one of a private server is refused
 // without riding the connection the first opened.
-func TestDisk_NoConnectionIsKeptBetweenReads(t *testing.T) {
+func TestDefault_NoConnectionIsKeptBetweenReads(t *testing.T) {
 	t.Parallel()
 	pub := newProbeServer(t, false, nil)
 	disk := guarded(nil, map[uint16]compilers.AddressSpace{pub.port(t): compilers.AddressSpacePublic})
@@ -249,11 +249,11 @@ func proxied(t *testing.T) (Default, *probeServer) {
 	return Default{Client: &http.Client{Transport: tr}, resolver: dns.resolver()}, proxy
 }
 
-// TestDisk_AReadThroughAProxyIsJudgedByTheHostTheURLWrites pins that the
+// TestDefault_AReadThroughAProxyIsJudgedByTheHostTheURLWrites pins that the
 // dial being the proxy's, the host is judged, in every spelling of an address
 // a URL parser takes, and a name by the addresses it resolves to. A refused
 // host is never sent to the proxy.
-func TestDisk_AReadThroughAProxyIsJudgedByTheHostTheURLWrites(t *testing.T) {
+func TestDefault_AReadThroughAProxyIsJudgedByTheHostTheURLWrites(t *testing.T) {
 	t.Parallel()
 	disk, proxy := proxied(t)
 	for _, refused := range []string{
@@ -302,12 +302,12 @@ type roundTripperFunc func(*http.Request) (*http.Response, error)
 // RoundTrip implements http.RoundTripper.
 func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// TestDisk_AReadThroughATransportItCannotHookFailsBeforeDialling pins that a
+// TestDefault_AReadThroughATransportItCannotHookFailsBeforeDialling pins that a
 // caller's own dialer, of any of the four kinds, or a transport that is not an
 // *http.Transport, is one the guard cannot judge: a bounded read through it
 // fails with ErrUnverifiableAddressSpace with nothing called and nothing dialled, and
 // an unbounded read goes through it as it would, stating no space.
-func TestDisk_AReadThroughATransportItCannotHookFailsBeforeDialling(t *testing.T) {
+func TestDefault_AReadThroughATransportItCannotHookFailsBeforeDialling(t *testing.T) {
 	t.Parallel()
 	srv := newProbeServer(t, true, nil)
 	base, ok := srv.Client().Transport.(*http.Transport)
@@ -363,13 +363,13 @@ func TestDisk_AReadThroughATransportItCannotHookFailsBeforeDialling(t *testing.T
 	}
 }
 
-// TestDisk_ADefaultTransportWithATLSDialerOfItsOwnIsNotHooked pins that a
+// TestDefault_ADefaultTransportWithATLSDialerOfItsOwnIsNotHooked pins that a
 // process-wide default transport carrying a TLS dialer of the process's own,
 // which net/http dials https through in preference to the guard's, is one the
 // guard cannot judge: a bounded read through the default client fails with
 // ErrUnverifiableAddressSpace, and the dialer and the server are not reached. It runs
 // alone, as it swaps http.DefaultTransport.
-func TestDisk_ADefaultTransportWithATLSDialerOfItsOwnIsNotHooked(t *testing.T) {
+func TestDefault_ADefaultTransportWithATLSDialerOfItsOwnIsNotHooked(t *testing.T) {
 	srv := newProbeServer(t, true, nil)
 	base, ok := srv.Client().Transport.(*http.Transport)
 	require.True(t, ok, "the test server's client trusts its certificate through an *http.Transport")
@@ -391,12 +391,12 @@ func TestDisk_ADefaultTransportWithATLSDialerOfItsOwnIsNotHooked(t *testing.T) {
 	assert.Zero(t, srv.requests.Load(), "the server was asked nothing")
 }
 
-// TestDisk_AProxiedReadStatesNoSpaceItCannotSee pins what a read through a
+// TestDefault_AProxiedReadStatesNoSpaceItCannotSee pins what a read through a
 // proxy states: a name's dialled address is out of sight, so no space, the
 // rank of the document as a referrer; a bounded read the bound it judged the
 // name at; an unbounded one, which asks the resolver nothing, no bound; and a
 // literal address, which the proxy dials as written, its space as both.
-func TestDisk_AProxiedReadStatesNoSpaceItCannotSee(t *testing.T) {
+func TestDefault_AProxiedReadStatesNoSpaceItCannotSee(t *testing.T) {
 	t.Parallel()
 	disk, _ := proxied(t)
 	disk.resolver = (&fakeDNS{answers: map[string][][]netip.Addr{

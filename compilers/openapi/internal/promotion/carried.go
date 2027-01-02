@@ -46,10 +46,10 @@ func ScopedExtensions(promoter Promoter, own ir.Unmodeled, scopes ...string) ir.
 
 // Shadowed returns, for each of scopes holding one, the entries own holds
 // beneath it for a key promoter reads that the carrier's own key or a nearer
-// scope states too, keyed unscoped: the statements Carried passes over. A
-// carrier reads each for its findings alone, so a extValueInvalid behind a nearer
+// scope states too, keyed unscoped: the statements ScopedExtensions passes over. A
+// carrier reads each for its findings alone, so an extValueInvalid behind a nearer
 // statement of its key is reported once, at its own key. It returns nil where
-// Carried passes over nothing.
+// ScopedExtensions passes over nothing.
 func Shadowed(promoter Promoter, own ir.Unmodeled, scopes ...string) []ir.Unmodeled {
 	var out []ir.Unmodeled
 	for i, scope := range scopes {

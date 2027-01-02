@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubT is a test that records what Bind and CompareTree report to it. Its
+// stubT is a test that records what Configure and CompareTree report to it. Its
 // Fatalf returns, since neither does anything after one. A caller sets failed
 // for a test that has already failed.
 type stubT struct {

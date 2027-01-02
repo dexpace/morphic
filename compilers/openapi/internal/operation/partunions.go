@@ -17,7 +17,7 @@ import (
 // #1460): its members (unionMembers), the flags they give a part
 // (partTypeFlags), the values an encoding applies to (partValues) and the
 // default content type (defaultContentType). The deferred settlements of part
-// keys and item defaults (partKeys.Settle, itemDefault.Settle) alone fill it.
+// keys and item defaults (partKeys.Apply, itemDefault.Apply) alone fill it.
 // It reads a type's alias chain and its kind, a union's variants and a list's
 // or tuple's elements, which no settlement rewrites: a fold, a completion,
 // rewrites a model's members before every deferred one

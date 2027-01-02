@@ -50,12 +50,12 @@ func docWithRef(target ir.TypeID) *ir.Document {
 	return &ir.Document{Types: ir.TypeRegistry{holder.ID: holder}}
 }
 
-// TestKeyedClasses_DerivedFromDocumentShape pins the derivation that replaces a
+// TestRegistryIDTypes_DerivedFromDocumentShape pins the derivation that replaces a
 // hand-written registry table in each checker: every ID-keyed map on Document is
 // a registry, labelled by the field that declares it, and a map keyed by plain
 // string — Unmodeled keys on a source construct's name, not an identity — is
 // not.
-func TestKeyedClasses_DerivedFromDocumentShape(t *testing.T) {
+func TestRegistryIDTypes_DerivedFromDocumentShape(t *testing.T) {
 	t.Parallel()
 	want := map[reflect.Type]string{
 		reflect.TypeFor[ir.TypeID]():    "types",
@@ -381,12 +381,12 @@ func TestNewIDReferences_ReadsKeysWithoutAllocatingEach(t *testing.T) {
 	assert.Less(t, allocs(types)-allocs(0), float64(types)/16, "reading %d keys allocates per key", types)
 }
 
-// TestRefNoun_NamesTheReferenceClass pins the singular both checkers spell a
+// TestEntityKindName_NamesTheReferenceClass pins the singular both checkers spell a
 // dangling-reference code with, so one defect reads under one code whichever of
 // them reports it. PropertyID is included though it addresses no registry: the
-// noun is derived from the type, and pass.Validate reports
+// noun is derived from the type, and passes.Validate reports
 // ir/dangling-property-ref with it.
-func TestRefNoun_NamesTheReferenceClass(t *testing.T) {
+func TestEntityKindName_NamesTheReferenceClass(t *testing.T) {
 	t.Parallel()
 	for want, idType := range map[string]reflect.Type{
 		"type":     reflect.TypeFor[ir.TypeID](),

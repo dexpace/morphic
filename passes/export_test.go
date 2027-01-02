@@ -83,7 +83,7 @@ var ValidateWith = validate
 // context.
 func Families() int { return len(families(context.Background(), &ir.Document{}, walked{}, nil)) }
 
-// NameFamilies is how many families of scopes Names reads, each after a check
+// NameFamilies is how many families of scopes NameCollisions reads, each after a check
 // of its context.
 func NameFamilies() int {
 	var check nameCheck
@@ -194,11 +194,11 @@ func NarrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropertyID, l
 var WithoutEmptyKeys = withoutEmptyKeys
 
 // MaxValueJudgments is maxValueJudgments, the judgments a Validate run's value
-// admission reader may take.
+// checker may take.
 const MaxValueJudgments = maxValueJudgments
 
-// ValueFindingsWithin is checkValues over doc with the run's value admission
-// reader held to judgments, for the external tests that spend them.
+// ValueFindingsWithin is checkValues over doc with the run's value
+// checker held to judgments, for the external tests that spend them.
 func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	chains := newAliasChains(doc)
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)

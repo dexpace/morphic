@@ -98,9 +98,9 @@ func TestPromoter_WritesSeesAKeyWhateverItSays(t *testing.T) {
 		"a disabled policy reads no key")
 }
 
-// TestPromoter_WritesKnowsEveryTarget pins Writes to the vocabulary: a key a
+// TestPromoter_WritesKnowsEveryTarget pins HasExtension to the vocabulary: a key a
 // mapping names for any target, whatever it says, is the document speaking to
-// that target and to no other. An inference asking of a target Writes did not
+// that target and to no other. An inference asking of a target HasExtension did not
 // know would fill over what a promotion fills.
 func TestPromoter_WritesKnowsEveryTarget(t *testing.T) {
 	t.Parallel()

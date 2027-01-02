@@ -23,7 +23,7 @@ type DocScope struct {
 	ids   ids.DocNamespace
 	doc   reftable.DocID
 	// mintedFrom places and names the node ids mints in place of a
-	// position's own (WithSyntheticID).
+	// position's own (WithComposedKey).
 	mintedFrom jsontext.Pointer
 }
 
@@ -52,23 +52,23 @@ func (s DocScope) DiagAt(sev ir.Severity, code string, pointer jsontext.Pointer,
 // IDs returns how the IDs of what the site's document declares name it.
 func (s DocScope) IDs() ids.DocNamespace { return s.ids }
 
-// WithSyntheticID returns loweringContext lowering the schema at pointer, of its
+// WithComposedKey returns loweringContext lowering the schema at pointer, of its
 // document, to a node minted in the composed namespace at key in place of its
-// own (ids.DocNamespace.WithSyntheticID), placed and named by from, where the
+// own (ids.DocNamespace.WithComposedKey), placed and named by from, where the
 // source writes what that node names. Every other position lowers as in
 // loweringContext, and so does the schema at pointer once another document is
 // entered.
-func WithSyntheticID(loweringContext Context, pointer, key, from jsontext.Pointer) Context {
-	loweringContext.ids = loweringContext.ids.WithSyntheticID(pointer, key)
+func WithComposedKey(loweringContext Context, pointer, key, from jsontext.Pointer) Context {
+	loweringContext.ids = loweringContext.ids.WithComposedKey(pointer, key)
 	loweringContext.mintedFrom = from
 	return loweringContext
 }
 
-// SyntheticIDAt returns the key the node of the schema at pointer is minted at
-// (WithSyntheticID) and the pointer placing and naming it, and false where that node
+// ComposedKeyAt returns the key the node of the schema at pointer is minted at
+// (WithComposedKey) and the pointer placing and naming it, and false where that node
 // is hoisted at pointer.
-func (s DocScope) SyntheticIDAt(pointer jsontext.Pointer) (key, from jsontext.Pointer, minted bool) {
-	key, minted = s.ids.SyntheticID(pointer)
+func (s DocScope) ComposedKeyAt(pointer jsontext.Pointer) (key, from jsontext.Pointer, minted bool) {
+	key, minted = s.ids.ComposedKey(pointer)
 	if !minted {
 		return "", "", false
 	}

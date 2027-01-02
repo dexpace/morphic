@@ -303,7 +303,7 @@ func (r *rewriter) metadataOf(o map[string]any, depth int) []byte {
 
 // childPlace is the place of the member name of an object at current, whose
 // provenance's pointer is own: within a verbatim value, or the verbatim value
-// an object keeps beside its provenance; mixins and requires, which mirror
+// an object keeps beside its provenance; mixins and requiredProperties, which mirror
 // allOf and required whatever the source's order; or the unmodeled map.
 func childPlace(name string, current place, own string) place {
 	child := place{how: current.how & noIdentity}

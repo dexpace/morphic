@@ -181,7 +181,7 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 		{"marked and unmarked, untracked, nested", append(rewritten(first, marked("0")), fileAt("x/y/z/mine.txt", "mine"), fileAt("x/y/old.go", marked("0")))},
 		{"marked, older, at a colliding path of each", each(first, func(entry modelFile) modelFile { return fileAt(swapCase(entry.path), marked("0")) })},
 		{"marked, up to date, at a colliding path of each", each(first, func(entry modelFile) modelFile { return fileAt(swapCase(entry.path), entry.content) })},
-		{"another target's pending manifest", []modelFile{fileAt(manifest.PendingName, encoded.foreignPending), fileAt("k/a.kt", marked("k"))}},
+		{"another target's write journal", []modelFile{fileAt(manifest.PendingName, encoded.foreignPending), fileAt("k/a.kt", marked("k"))}},
 		{"another target's manifest", []modelFile{fileAt(manifest.FileName, encoded.foreignManifest), fileAt("k/a.kt", marked("k"))}},
 		{"an owner's empty directory in each directory", consistent(append(each(directories, func(directoryPath string) modelFile { return directoryAt(directoryPath + "/EMPTY/x") }), directoryAt("keep/empty")))},
 		{"an owner's empty directories at every path", consistent(each(every, func(entry modelFile) modelFile { return directoryAt(entry.path + "/sub") }))},
@@ -199,7 +199,7 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 	roots = append(roots,
 		modelRoot{"marked, older, at every path, an owner's file in each directory", consistent(append(rewritten(every, marked("0")), each(directories, func(directoryPath string) modelFile { return fileAt(directoryPath+"/OWNER.txt", "mine") })...))},
 		modelRoot{"marked, older, in directories nobody holds, three deep", []modelFile{fileAt("old/deep/er/gone.go", marked("0")), fileAt("old/deep/mine.txt", "mine"), fileAt("old/x.go", marked("0"))}},
-		modelRoot{"this target's pending manifest alone, recording a file there and one gone", []modelFile{fileAt(manifest.PendingName, encoded.ownPending), fileAt("p/q/left.go", marked("9")), directoryAt("p/r")}},
+		modelRoot{"this target's write journal alone, recording a file there and one gone", []modelFile{fileAt(manifest.PendingName, encoded.ownPending), fileAt("p/q/left.go", marked("9")), directoryAt("p/r")}},
 		modelRoot{"an empty directory at every path", each(sortedFiles(every), func(entry modelFile) modelFile { return directoryAt(entry.path) })},
 		modelRoot{"an empty directory at a colliding path of each generated path", each(sortedFiles(first), func(entry modelFile) modelFile { return directoryAt(swapCase(entry.path)) })},
 		modelRoot{"an owner's file at a colliding path of each generated path", consistent(each(first, func(entry modelFile) modelFile { return fileAt(swapCase(entry.path), "mine") }))},
@@ -209,7 +209,7 @@ func rootsOf(generations [3]modelGeneration, encoded encodings) []modelRoot {
 		roots = append(roots, modelRoot{"an owner's file at the first's temporary name", []modelFile{fileAt(temporary, "mine")}})
 	}
 	roots = append(roots,
-		modelRoot{"a pending manifest's temporary file left, no manifest", []modelFile{fileAt(manifest.PendingTemporaryName, `{"sche`)}},
+		modelRoot{"a write journal's temporary file left, no manifest", []modelFile{fileAt(manifest.PendingTemporaryName, `{"sche`)}},
 		modelRoot{"a newer manifest", []modelFile{fileAt(manifest.FileName, encoded.newer)}})
 	if firstPath != "" {
 		roots = append(roots, modelRoot{"unmarked at the first's path", []modelFile{fileAt(firstPath, "mine")}})

@@ -158,7 +158,7 @@ func cachedEngine(t *testing.T, store engine.Cache, build string, opts ...engine
 var sameRun = cmp.Options{
 	cmpopts.IgnoreFields(engine.Result{}, "CacheErr"),
 	cmpopts.EquateEmpty(),
-	// A write plan is opaque data (filesync.Changeset): compared as what it
+	// A changeset is opaque data (filesync.Changeset): compared as what it
 	// holds, every field of every engine/filesync type it reaches.
 	cmp.Exporter(func(held reflect.Type) bool {
 		return held.PkgPath() == "github.com/dexpace/morphic/engine/filesync"
@@ -264,10 +264,10 @@ func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 		"Run": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.Run(ctx, onDisk, engine.RunOptions{})
 		},
-		"RunSpec": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+		"RunOverlay": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.RunOverlay(ctx, src, engine.RunOptions{})
 		},
-		"RunSources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+		"RunMemorySources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.RunMemorySources(ctx, []compilers.Source{src}, engine.RunOptions{})
 		},
 	} {
@@ -576,8 +576,9 @@ func TestWithCache_ARemoteDocumentIsFetchedAgain(t *testing.T) {
 }
 
 // TestWithCache_EachRunRereadsThroughItsOwnReader shares a key between two runs
-// that see different documents: Run reaches the one on disk, and RunSources,
-// reading nothing but what it holds, does not. The entry must not answer it.
+// that see different documents: Run reaches the one on disk, and
+// RunMemorySources, reading nothing but what it holds, does not. The entry must
+// not answer it.
 func TestWithCache_EachRunRereadsThroughItsOwnReader(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
@@ -704,10 +705,10 @@ func TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold(t *testing.T) {
 		"the format a hit did not detect")
 }
 
-// TestWithCache_AHitIsRatedByTheRunsOwnRules shares one entry between two
+// TestWithCache_AHitIsTriagedByTheRunsOwnRules shares one entry between two
 // triages, which the key leaves out for this reason: the entry holds the
-// findings as reported, and each run rates them by its own rules.
-func TestWithCache_AHitIsRatedByTheRunsOwnRules(t *testing.T) {
+// findings as reported, and each run triages them by its own rules.
+func TestWithCache_AHitIsTriagedByTheRunsOwnRules(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	counter := &countingCompiler{Compiler: warningCompiler{}}
@@ -874,7 +875,7 @@ func TestWithCache_EveryRunOptionIsAnswered(t *testing.T) {
 		"Project":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"ProjectDiagnostics":   "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"Targets":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"Triage":               "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
+		"Triage":               "applied afresh on a hit: TestWithCache_AHitIsTriagedByTheRunsOwnRules",
 		"Verify":               "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
 	}
 	assert.Empty(t, cmp.Diff(slices.Sorted(maps.Keys(answered)), declaredFields(t, "RunOptions")),

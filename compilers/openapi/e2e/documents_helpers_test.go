@@ -147,7 +147,7 @@ func (failingReader) ReadDocument(_ context.Context, req compilers.DocumentReque
 // loopbackDisk reads files as docloader.Default does, and URLs only on the loopback
 // address: an unconfined request for any other host fails here, so a compile
 // whose mapping or spelling is wrong cannot reach the network from a test. A
-// confined request is Disk's to refuse, which it does before any dial.
+// confined request is Default's to refuse, which it does before any dial.
 type loopbackDisk struct{}
 
 // ReadDocument reads req through docloader.Default unless it names a host other than

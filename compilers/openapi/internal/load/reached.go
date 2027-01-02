@@ -41,7 +41,7 @@ type reached struct {
 	// tree places a finding about a node of the source (see reachedLocator),
 	// and others one about another document's (see locatorFor).
 	tree   provenance.NodeLocator
-	others ExternalDocs
+	others ExternalDocuments
 	// dialects gives the rows each schema checked is read with.
 	dialects dialect.Table
 	// seen holds the objects read as their kind, by the source's own check
@@ -80,10 +80,10 @@ func (t reachedTarget) inSource() bool { return t.at.Doc == reftable.Source }
 // or a node of another document (GitHub #545, #759, #872, #1928). Each finding
 // is reported once, where it is placed (see locatorFor), and none the source's
 // own check made. It returns the findings and what it judged, the acceptances
-// of the source's check counted, for settle to read the tree by. A cancel
+// of the source's check counted, for maskInvalidNodes to read the tree by. A cancel
 // before or during the checks returns the context's error, judging nothing.
 func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, opts Options,
-	self sourceDocument, others ExternalDocs, dialects dialect.Table,
+	self sourceDocument, others ExternalDocuments, dialects dialect.Table,
 ) ([]ir.Diagnostic, judgment, error) {
 	// The checks copy the source's judgments, and a target costs a walk to its
 	// node, so a cancel builds none of them.
@@ -96,11 +96,11 @@ func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTa
 	written := func(documentPointer reftable.DocumentPointer) *yaml.Node {
 		return writtenIn(view, table, documentPointer)
 	}
-	targets := landingTargets(table.ExternalSchemaTargets(), written)
-	targets = append(targets, objectTargets(table.ExternalObjectTargets(), written)...)
+	targets := landingTargets(table.RawSchemaTargets(), written)
+	targets = append(targets, objectTargets(table.RawObjectTargets(), written)...)
 	found := checkReached(ctx, sites, targets, reftable.PositionOrder(table), checks)
 	if checks.cut != nil {
-		// What a cut judging saw is no judgment of the tree, so settle is
+		// What a cut judging saw is no judgment of the tree, so maskInvalidNodes is
 		// given none to turn or set aside anything by.
 		return nil, judgment{}, checks.cut
 	}
@@ -113,7 +113,7 @@ func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTa
 // One no position reaches, which only a budget cutting the reading leaves, is
 // no target, and nor is one written as no mapping, which no reference resolves
 // to.
-func objectTargets(landings []reftable.ExternalObjectTarget, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
+func objectTargets(landings []reftable.RawObjectTarget, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
 	var out []reachedTarget
 	for _, objectLanding := range landings {
 		kind, known := objectKinds[objectLanding.Kind]
@@ -143,7 +143,7 @@ var objectKinds = map[reftable.RefKind]specrules.Kind{
 // schema, such as a number, is one, which the check reports, but a tuple's
 // rest that is no mapping is judged by its own row where the schema writing
 // it is read.
-func landingTargets(landings []reftable.ExternalSchemaTarget, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
+func landingTargets(landings []reftable.RawSchemaTarget, written func(reftable.DocumentPointer) *yaml.Node) []reachedTarget {
 	var out []reachedTarget
 	for _, landing := range landings {
 		node := written(landing.At)
@@ -166,9 +166,9 @@ func writtenIn(view *yamltree.View, table *reftable.ReferenceTargetTable, docume
 }
 
 // isTupleRest reports whether landing is the `additionalItems` of the tuple its
-// site writes (reftable.ExternalSchemaTarget), the one landing a schema holds as its own
+// site writes (reftable.RawSchemaTarget), the one landing a schema holds as its own
 // field.
-func isTupleRest(landing reftable.ExternalSchemaTarget) bool {
+func isTupleRest(landing reftable.RawSchemaTarget) bool {
 	return landing.At.Doc == landing.Site.Doc && landing.At.Pointer == jsonpointer.Append(landing.Site.Pointer, "additionalItems")
 }
 
@@ -293,7 +293,7 @@ func (v *reached) checkAll(ctx context.Context, sites places, targets map[object
 
 // check judges target's object and reports each finding where
 // locatorFor places it, naming the pointer it was read at where that is
-// elsewhere, as the source's own check does (specrules.Options.ReadAt). One
+// elsewhere, as the source's own check does (specrules.Options.AnnotateReadPointer). One
 // already reported is not reported again, as the source reports a finding once
 // however many references share its node; one about a node of a document no
 // entry lists goes to site, the $ref that reached it.

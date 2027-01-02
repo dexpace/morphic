@@ -205,7 +205,7 @@ func TestConfigure_ListsTheTargetsACallerMayName(t *testing.T) {
 
 // behind returns the upgrade report a fake keyed key's Configure returns.
 func behind(key emitters.TargetKey) ir.Diagnostic {
-	return ir.NewDiagnostic(ir.SeverityInfo, "emitters/"+string(key)+"/options-behind", "moved",
+	return ir.NewDiagnostic(ir.SeverityInfo, "emitters/"+string(key)+"/outdated-options-version", "moved",
 		ir.Provenance{Source: ir.NoSource})
 }
 

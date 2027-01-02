@@ -4,7 +4,9 @@ The angle that reads the change as the next contributor meets it: whether its na
 comments and messages let a reader find, follow and extend it without asking. It loads
 `morphic-checking-style`, which holds the Go the change adds to the styleguide.
 
-1. **Names.** Each new identifier says what it holds or does, long and literal at any scope
+1. **Names.** Each new name of any kind, and each name a finding proposes, is a domain term
+   (`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`), an
+   identifier written out
    (`.claude/skills/morphic-checking-style/references/departures.md#names-long-at-any-scope`);
    whether it matches its neighbours is Consistency's.
 2. **Placement.** Each declaration sits in the package and file its responsibility names, never a
@@ -25,8 +27,9 @@ comments and messages let a reader find, follow and extend it without asking. It
 5. **Messages.** Each new diagnostic or error names what is wrong, where, and what the writer can
    do.
 
-The matrix is each new identifier, declaration, comment and message, by count, with the rule each
-finding breaks.
+The matrix is each new name of any kind, with the source that uses it, or each term it composes, so
+(`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+and each new declaration, comment and message, by count, with the rule each finding breaks.
 
 ## Moved code carries stale comments
 `moved-comments`

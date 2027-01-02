@@ -31,39 +31,41 @@ of the artifact that uses it — how an untagged union's variant is recognized o
 The procedure decided every existing field:
 
 1. **Choices under `plan.Policy`** stay: `PrimaryResponse`, `RequestContent` and the content each
-   `ResponsePlan` chooses, the unwrap behind `Return.Type`, `Open` on a union, on a model narrowing
-   one and on an enum, `Strict`, `Effects`, which a binding sets where the IR states nothing,
-   `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one included.
+   `ResponsePlan` chooses, the unwrap behind `Return.Type`, `AllowUnknown` on a union, on a model
+   narrowing one and on an enum, `StrictOneOf`, `Effects`, which a binding sets where the IR states
+   nothing, `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one
+   included.
 2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`, `Bindings`,
-   `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `Flattened`, `Required`,
-   `Undeclared`, `Redacted`, `Deprecated`, `Sensitive`, `Unflattened`, `Composed`, `Union`,
-   `Discrim`, `Inclusive`, `Scalar`, `Shapes`, `Alias` and `ReachableFrom`. `Required`, `Undeclared`,
-   `Redacted`, `Deprecated` and `Unflattened` are read along the flattening walk
-   ([TypePlan](types.md)), `Composed` along it once for each entry, with a variant in each union's
-   place, as `ir.NarrowedShapes` lists them ([TypePlan](types.md#a-model-narrowing-a-union)),
-   `Sensitive` along a `Base` chain, `Inclusive` closes over every pair of unions' positions
-   ([TypePlan](types.md#variants-that-can-share-a-value)), `Alias` classifies a decorator over
-   several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and `ReachableFrom`
-   walks every operation ([output units](../refine/output-units.md)); SDKs and docs that disagreed
-   on any of them would mark a member optional, leave a deprecated one unmarked, print a secret,
-   name a field's type, hold one variant where another holds several, document a shape no SDK
-   declares, or place a type differently.
+   `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `FlattenedProperties`,
+   `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated`, `Sensitive`,
+   `Unflattened`, `Composed`, `Union`, `Discriminator`, `Inclusive`, `Scalar`, `Shapes`, `Alias`
+   and `ReachableFrom`. `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated` and
+   `Unflattened` are read along the flattening walk ([plan.Type](types.md)), `Composed` along it
+   once for each entry, with a variant in each union's place, as `ir.NarrowedShapes` lists them
+   ([plan.Type](types.md#a-model-narrowing-a-union)), `Sensitive` along a `Base` chain, `Inclusive`
+   closes over every pair of unions' positions
+   ([plan.Type](types.md#variants-that-can-share-a-value)), `Alias` classifies a decorator over
+   several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and
+   `ReachableFrom` walks every operation ([output units](../refine/output-units.md)); SDKs and docs
+   that disagreed on any of them would mark a member optional, leave a deprecated one unmarked,
+   print a secret, name a field's type, hold one variant where another holds several, document a
+   shape no SDK declares, or place a type differently.
 3. **Copies of what the IR states** are gone: whether there is a body, one-way-ness and the
-   idempotency token ([OpPlan](operations.md)), a model's `Base`, `Implements` and `Mixins`, an
-   enum's declared openness, value type, flags and fallback member, a union's variant list, and the
-   operation-group tree ([BindingView](bindings.md)). `Union` replaces a classification that copied
-   the variant list and a second discriminator beside the tag mode it derived, and `Scalar` replaces
-   a bare root that left the constraints it merged nowhere. `NeedShapes` is gone too: it listed
-   again the shapes `Shapes` holds ([ProjectedShape](types.md#projectedshape--visibility-projection)). A
-   client's servers are stated by the IR as well, so they get no field ([the
-   client](../operations/client.md)).
+   idempotency token ([plan.Operation](operations.md)), a model's `Base`, `Implements` and `Mixins`,
+   an enum's declared openness, value type, flags and fallback member, a union's variant list, and
+   the operation-group tree ([BindingView](bindings.md)). `Union` replaces a classification that
+   copied the variant list and a second discriminator beside the tag mode it derived, and `Scalar`
+   replaces a bare root that left the constraints it merged nowhere. `NeedShapes` is gone too: it
+   listed again the shapes `Shapes` holds
+   ([ProjectedShape](types.md#projectedshape--visibility-projection)). A client's servers are stated
+   by the IR as well, so they get no field ([the client](../operations/client.md)).
 4. **The parameter-passing shape** fails the first test and moved to refine ([request
    shaping](../refine/requests.md)): a dynamic target's keyword arguments are additive as they are,
    where a positional parameter added to a Go or Kotlin function breaks its callers, so the best
    default differs by language.
 5. **What the derived-fact index states** gets no field either. How a type is used, whether it is
    recursive and which types share its strongly connected component are `irfacts.Index`
-   facts, read through `EmitterInput.Facts`, and a plan copy would be their second home, which is
+   facts, read through `emitters.Input.Facts`, and a plan copy would be their second home, which is
    why `Usage`, copied into the plan before the index derived it, is gone. Which references of a
    component a target must break fails the first test, since what breaks a cycle — a slice, a
    pointer, a class reference — is the target's ([recursive

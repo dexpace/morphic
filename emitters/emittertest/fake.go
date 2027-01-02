@@ -119,9 +119,9 @@ func configure(recorder testingT, fake Fake, raw []byte) emitters.ConfiguredTarg
 		recorder.Fatalf("emittertest: configure: %v", err)
 		return emitters.ConfiguredTarget{}
 	}
-	bound, _, err := registry.Configure(target.Target(), raw)
+	configured, _, err := registry.Configure(target.Target(), raw)
 	if err != nil {
 		recorder.Fatalf("emittertest: configure: %v", err)
 	}
-	return bound
+	return configured
 }

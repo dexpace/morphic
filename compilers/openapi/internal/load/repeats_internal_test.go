@@ -24,7 +24,7 @@ const paramRepeatComponents = `components:
   parameters:
     Limit: {name: limit, in: query, schema: {type: integer}}
     Limit2: {name: limit, in: query, schema: {type: string}}
-    ExternalDoc: {name: other, in: query, schema: {type: string}}
+    Other: {name: other, in: query, schema: {type: string}}
 `
 
 // repeatsAt loads src and returns each openapi/duplicate-parameter it draws,
@@ -95,7 +95,7 @@ func TestParameterRepeats_ReportsEveryListTheSourceWrites(t *testing.T) {
         - {name: a, in: header, schema: {type: string}}
       get:
         parameters:
-          - $ref: "#/components/parameters/ExternalDoc"
+          - $ref: "#/components/parameters/Other"
           - $ref: "#/components/parameters/Limit"
           - $ref: "#/components/parameters/Limit2"
           - $ref: "#/components/parameters/Limit"

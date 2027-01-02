@@ -101,7 +101,7 @@ type coldValues struct {
 	user           ident.Name
 	extension      []string
 	members        []ident.Member
-	meeting        ident.Collision
+	collision      ident.Collision
 }
 
 // The sources of two names that differ in their words and render alike under
@@ -113,19 +113,19 @@ const (
 
 // newColdValues builds one set of cold values. What the members render comes
 // from Render over twins of their names, over tables of their own, and the
-// meeting is written out from members of its own, so no value of the set was
+// collision is written out from members of its own, so no value of the set was
 // handed to a function of the package.
 func newColdValues(t *testing.T) coldValues {
 	t.Helper()
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 16)
+	role.MaxPathBytes = byteLimitOf(t, 16)
 	return coldValues{
 		cases: caseTables(t), tables: tablesWithNames(t), acronyms: newAcronyms(),
 		characterNames: ident.CharacterNamesVersion1(), categories: []ident.Category{ident.Mark},
 		ranges: []ident.RuneRange{{First: 'x', Last: 'z'}, {First: 'a', Last: 'c'}}, unwritable: marks(t),
 		role: role, path: pathRole(t, "pkg", 16), reserved: []string{"default"},
 		scope: scopeOf(t, ident.Folded, "default"), user: nameFrom(t, userSource), extension: []string{"create"},
-		members: newMembers(t), meeting: newMeeting(t),
+		members: newMembers(t), collision: newCollision(t),
 	}
 }
 
@@ -143,7 +143,7 @@ func tablesWithNames(t *testing.T) ident.Tables {
 	return tables
 }
 
-// nameFrom returns the name NameOf reads source to, over tables of its own.
+// nameFrom returns the name FromIR reads source to, over tables of its own.
 func nameFrom(t *testing.T, source string) ident.Name {
 	t.Helper()
 	name, err := ident.FromIR(ir.NamingFor(source), tablesWithNames(t))
@@ -164,9 +164,9 @@ func newMembers(t *testing.T) []ident.Member {
 	return members
 }
 
-// newMeeting returns a meeting of two fresh members whose names render alike,
+// newCollision returns a collision of two fresh members whose names render alike,
 // the second given the suffix Resolve would give it.
-func newMeeting(t *testing.T) ident.Collision {
+func newCollision(t *testing.T) ident.Collision {
 	t.Helper()
 	members := newMembers(t)
 	return ident.Collision{
@@ -185,7 +185,7 @@ var concurrentCalls = map[string]func(values coldValues) (string, error){
 	"CaseTables.ToUpper":     func(values coldValues) (string, error) { return fmt.Sprint(values.cases.ToUpper('\u0264')), nil },
 	"CharacterNamesVersion1": func(coldValues) (string, error) { return fmt.Sprint(ident.CharacterNamesVersion1()), nil },
 	"CollisionDiagnostic": func(values coldValues) (string, error) {
-		return fmt.Sprint(ident.CollisionDiagnostic(values.meeting, ir.Provenance{}, ir.Provenance{})), nil
+		return fmt.Sprint(ident.CollisionDiagnostic(values.collision, ir.Provenance{}, ir.Provenance{})), nil
 	},
 	"FromIR": func(values coldValues) (string, error) {
 		name, err := ident.FromIR(ir.NamingFor(userSource), values.tables)

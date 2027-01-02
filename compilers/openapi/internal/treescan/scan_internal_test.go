@@ -29,7 +29,7 @@ import (
 )
 
 // aliasCycleReproducers are the cycle fixtures whose loop is a YAML anchor
-// naming its own ancestor, which the parser cannot decode, so Aliases refuses
+// naming its own ancestor, which the parser cannot decode, so CheckAliases refuses
 // them before it is asked to.
 var aliasCycleReproducers = []struct{ name, file string }{
 	{"yaml-anchor", "cycle_yaml_anchor"},
@@ -225,7 +225,7 @@ func TestAliases_EmptyDocumentIsNoCycle(t *testing.T) {
 const defaultSurplus = 1 << 18
 
 // scanBytes decodes source bytes and runs the refusals over the index built from
-// them — what load does around Aliases, with the compile's one decode — under
+// them — what load does around CheckAliases, with the compile's one decode — under
 // the default alias budget.
 func scanBytes(t *testing.T, data []byte) []ir.Diagnostic {
 	t.Helper()
@@ -430,7 +430,7 @@ func TestAliases_AnchorsThroughTheTree(t *testing.T) {
 	}
 }
 
-// TestAliases_RefusesTheYAMLShapesAndNotTheOpenAPIOnes pins what Aliases
+// TestAliases_RefusesTheYAMLShapesAndNotTheOpenAPIOnes pins what CheckAliases
 // refuses and what it leaves. It refuses an anchor naming its own ancestor and
 // an alias expansion far past the document's size, because those are
 // properties of YAML and any document carries them, an overlay included. It
@@ -456,7 +456,7 @@ func TestAliases_RefusesTheYAMLShapesAndNotTheOpenAPIOnes(t *testing.T) {
 	assert.Empty(t, aliases("a: &x {p: 1}\nb: *x\nc: *x\n"), "ordinary anchor reuse is not a refusal")
 }
 
-// TestAliases_DegradesAScanFaultToAWarning pins that Aliases runs under
+// TestAliases_DegradesAScanFaultToAWarning pins that CheckAliases runs under
 // scanRecovered: a fault in the walk is reported as an incomplete scan, at the
 // document as a whole, never raised through a caller that has not yet refused
 // anything. The tree's pointers fault when the walk asks about the node it
@@ -476,7 +476,7 @@ func TestAliases_DegradesAScanFaultToAWarning(t *testing.T) {
 		got[0].Message)
 }
 
-// pointersFixture holds each shape of node whose pointer Pointers answers:
+// pointersFixture holds each shape of node whose pointer NewPointerIndex answers:
 // keys that need escaping, a sequence, an anchor with an alias to it, and a
 // `<<` merge spelled inline and through an alias.
 const pointersFixture = `plain: 1
@@ -511,7 +511,7 @@ func decodeTree(t *testing.T) *yaml.Node {
 }
 
 // memberOf returns the key and value nodes of the member of mapping node named
-// key, read straight off Content so the lookup shares nothing with Pointers.
+// key, read straight off Content so the lookup shares nothing with NewPointerIndex.
 func memberOf(t *testing.T, node *yaml.Node, key string) (keyNode, valueNode *yaml.Node) {
 	t.Helper()
 	require.Equal(t, yaml.MappingNode, node.Kind, "looking up %q in a non-mapping", key)

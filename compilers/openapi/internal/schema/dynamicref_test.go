@@ -459,7 +459,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 // expansions is preserved whole rather than broken at whichever edge lowered
 // first. Each member reaches the answer from its own position, so no Scalar
 // ends up with a Base chain that never terminates — the shape a loop of pure
-// $refs lowers to the top type to avoid, and which neither pass.Validate nor
+// $refs lowers to the top type to avoid, and which neither passes.Validate nor
 // irverify checks for aliases.
 func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 	t.Parallel()
@@ -556,7 +556,7 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 // mergeBoundOrderSpec writes one document whose resource boundary is reachable
 // only through a YAML merge chain, with the two schemas that walk it declared
 // in the given order. P's chain is 51 hops and expands whole; Q's rides on P's
-// tail for 72, past nodeview's MergeDepthLimit of 64.
+// tail for 72, past yamltree's MergeDepthLimit of 64.
 func mergeBoundOrderSpec(pFirst bool) string {
 	var builder strings.Builder
 	builder.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")

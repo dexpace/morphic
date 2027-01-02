@@ -31,7 +31,7 @@ func (s *Schema) ObjectKeywords() Object {
 	return *s.Object
 }
 
-// StringKeywords returns what s's string keywords say, the zero Text where it
+// StringKeywords returns what s's string keywords say, the zero String where it
 // writes none.
 func (s *Schema) StringKeywords() String {
 	if s == nil || s.String == nil {

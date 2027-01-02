@@ -31,7 +31,7 @@ canary. A behaviour found that the page lacks is added there.
   (`references/openapi-lessons.md#changed-kind-at-each-consumer`), and take
   `references/openapi-lessons.md#readers-of-a-moved-base` for a moved scalar base.
 - **Why.** A union distributed across a form body's `allOf` made it a `Union`, which the multipart
-  reader and `pass`'s `encoding` check read for properties, though no getter search named them
+  reader and `passes`'s `encoding` check read for properties, though no getter search named them
   (#1688, #1687). A mapped subtype made a `Union` failed `IsSubtype` (#1696).
 - **Probe.** List each hit and answer in the PR body.
 
@@ -120,7 +120,7 @@ canary. A behaviour found that the page lacks is added there.
 ## Trust a comparison of text only as far as text decides
 `text-decides-under-one-base`
 
-- **Rule.** Text alike writing a relative `$ref` or `$dynamicRef` (`annotation.WritesReference`)
+- **Rule.** Text alike writing a relative `$ref` or `$dynamicRef` (`unmodeled.WritesReference`)
   names one schema only under one base URI; text writing none, or only absolute ones, says the same
   under any. Text apart can name one schema, as a `$ref` and its target do. So trust an "equal" of
   text writing a relative one only under one base, and an "unequal" only where a false one errs
@@ -360,7 +360,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
   `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
   one-hop twin was kept (#2372).
-- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
+- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additionalPropertiesMode` and
   `unmodeled` members.
 
 ## Run a heuristic default over what the golden spec writes

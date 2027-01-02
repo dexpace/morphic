@@ -154,7 +154,7 @@ func TestMemory_ReadDocumentConfined(t *testing.T) {
 	}
 }
 
-// TestMemory_ReadDocumentHoldsTheLimit pins the size limit as Disk holds it:
+// TestMemory_ReadDocumentHoldsTheLimit pins the size limit as Default holds it:
 // exactly the limit is read, one byte more fails with ErrDocumentTooLarge
 // naming the limit, and zero, a negative limit and math.MaxInt read the
 // document whole.
@@ -301,7 +301,7 @@ func TestNewMemory_ServesNothingFromNoSources(t *testing.T) {
 }
 
 // TestMemory_ReadsAFileURIAsTheHostSystemDoes pins that a Memory reads file
-// URIs by the rules of the system it runs on, as Disk does: where a backslash
+// URIs by the rules of the system it runs on, as Default does: where a backslash
 // is an ordinary name character, a source and a request may each spell one as
 // %5C, and a request by path finds it.
 func TestMemory_ReadsAFileURIAsTheHostSystemDoes(t *testing.T) {

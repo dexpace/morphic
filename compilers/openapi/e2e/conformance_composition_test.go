@@ -150,7 +150,7 @@ func assertAllOfRequiredOnly(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 
 // assertRequiredMembers pins where a `required` name lands when no property of
 // the object it is written for declares it
-// (docs/ir/models.md#required-members): in Model.Requires, once, beside the
+// (docs/ir/models.md#required-members): in Model.RequiredProperties, once, beside the
 // Required on the properties it does name. The four shapes are four ways an
 // object lowers: a plain object, an allOf making a property its base declares
 // required, an object whose catch-all governs the name, which stays a Model

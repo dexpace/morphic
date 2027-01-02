@@ -20,7 +20,7 @@ import (
 
 // builtObject is an object landing no object could be built for, and why.
 type builtObject struct {
-	landing reftable.ExternalObjectTarget
+	landing reftable.RawObjectTarget
 	err     error
 }
 
@@ -72,7 +72,7 @@ func buildObjects(ctx context.Context, bd *refmodel.Builder, table *reftable.Ref
 ) []builtObject {
 	builder := objectBuild{bd: bd, table: table, media: media, faults: faults, view: yamltree.New(),
 		tried: map[objectSite]bool{}, sibs: sibs}
-	for _, objectLanding := range table.ExternalObjectTargets() {
+	for _, objectLanding := range table.RawObjectTargets() {
 		if !builder.build(ctx, objectLanding) {
 			return builder.failed
 		}
@@ -86,7 +86,7 @@ func buildObjects(ctx context.Context, bd *refmodel.Builder, table *reftable.Ref
 			at = append(at, reference.Chain.End)
 		}
 		for _, documentPointer := range at {
-			if !builder.build(ctx, reftable.ExternalObjectTarget{At: documentPointer, Kind: reference.Kind, Name: table.Document(documentPointer.Doc).Name, Site: reference.Site,
+			if !builder.build(ctx, reftable.RawObjectTarget{At: documentPointer, Kind: reference.Kind, Name: table.Document(documentPointer.Doc).Name, Site: reference.Site,
 				Reached: true}) {
 				return builder.failed
 			}
@@ -121,7 +121,7 @@ type objectSite struct {
 // a build was tried there before, and reports whether the building goes on:
 // false once ctx is done, which it asks first, so a cancel a build saw ends
 // the loop at its next landing rather than one it would build.
-func (o *objectBuild) build(ctx context.Context, objectLanding reftable.ExternalObjectTarget) bool {
+func (o *objectBuild) build(ctx context.Context, objectLanding reftable.RawObjectTarget) bool {
 	if ctx.Err() != nil {
 		return false
 	}
@@ -146,7 +146,7 @@ func (o *objectBuild) build(ctx context.Context, objectLanding reftable.External
 // (PathItemSiblings), and indexes each model's walk where it is written, in
 // objectLanding's document. A model the parser faults on is reported as the
 // object landing's failure, once.
-func (o *objectBuild) besideRefs(ctx context.Context, objectLanding reftable.ExternalObjectTarget, items iter.Seq[soa.WalkItem]) {
+func (o *objectBuild) besideRefs(ctx context.Context, objectLanding reftable.RawObjectTarget, items iter.Seq[soa.WalkItem]) {
 	first, err := o.sibs.addLanding(ctx, items, objectLanding.At.Pointer)
 	for i := first; i < len(o.sibs.list); i++ {
 		indexWalk(o.bd, o.media.within(ctx, o.sibs.modelWalk(ctx, i)), reftable.DocumentPointer{Doc: objectLanding.At.Doc}, o.faults)

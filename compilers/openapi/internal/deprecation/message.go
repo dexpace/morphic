@@ -19,7 +19,7 @@ import (
 // Infer fills, under the replacement policy, what the message of each
 // deprecated operation, parameter and model member names as its replacement,
 // where its own keys name none (message), and reports each message naming one
-// that it cannot settle. It runs after Resolve, as an inference reads after
+// that it cannot settle. It runs after Promote, as an inference reads after
 // every promotion (docs/compilers/openapi.md#policies), and reads nothing while
 // policy is off. promoter is the run's promoter, and compiledDocumentView the
 // document, which is whole.

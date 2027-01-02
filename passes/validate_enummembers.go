@@ -108,7 +108,7 @@ func findRefusedMembers(ctx context.Context, admission *valueAdmission, id ir.Ty
 	return named, refused, nil
 }
 
-// memberRefused reports whether the run's budgeted value admission reader
+// memberRefused reports whether the run's budgeted value checker
 // refuses enumMember's value against constraints alone.
 func memberRefused(admission *valueAdmission, constraints *ir.Constraints, enumMember *ir.EnumMember, node string, from ir.Provenance) bool {
 	return admission.constraintsAdmit(constraints, enumMember.Value, node, from) == ir.MatchInvalid

@@ -318,10 +318,10 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 }
 
 // TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem holds the bytes guard
-// (structure.oneItemList) to its reason in docs/ir/values.md, with a row for
+// (wireShapeInfo.singleItemList) to its reason in docs/ir/values.md, with a row for
 // each keyword of ir.Constraints at raw and at base64 bytes: as a list value, a
 // number or a bool goes unrefused wherever the keyword binds no value of its kind
-// (ConstraintKeyword.Binds), whatever its text, and anything else is refused
+// (ConstraintKeyword.AppliesTo), whatever its text, and anything else is refused
 // exactly where ir.CheckConstraints refuses it; as the one item, every number
 // and bool is reported (#2574).
 func TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem(t *testing.T) {
@@ -966,7 +966,7 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 
 // TestValidate_ANumbersOneItemCostsWhatItsListDoes holds a number accepted as
 // a list's one item to take no more value admission judgments than the list
-// holding it written as a value: oneItem judges the site's own type once, not
+// holding it written as a value: matchesSingleItemList judges the site's own type once, not
 // again as the list it names or the alias of one, and at a union the union and
 // its list variant, not its map, which no list value is. A number whose type
 // names no list costs what it does where no style writes it.
@@ -1010,7 +1010,7 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 }
 
 // oneItemOutcome is where a form of a number or a bool, as itself or as its
-// text, ends in oneItem: refused by the type, admitted by a list oneItem names,
+// text, ends in matchesSingleItemList: refused by the type, admitted by a list matchesSingleItemList names,
 // unknown at one, whose item carries an assertion the reader does not read, or
 // unrefused only by a list of bytes, which it names none of.
 type oneItemOutcome int
@@ -1030,7 +1030,7 @@ func (outcome oneItemOutcome) String() string {
 }
 
 // TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused sweeps
-// oneItem's branches: the outcome each form of the item, as itself or as its
+// matchesSingleItemList's branches: the outcome each form of the item, as itself or as its
 // text, ends in, each pair a type gives; whether the type is ambiguous, by a
 // count at the position refusing one item or an exclusive union of two lists
 // alike; the slot the item fills; the lists named directly or through aliases;

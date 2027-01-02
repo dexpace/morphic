@@ -1257,7 +1257,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				return doc, out, nil
 			},
 			found:    true,
-			contains: []string{"diagnostics depend on sequence order", `precedent\x00/components/schemas/beta/properties/p`},
+			contains: []string{"diagnostics depend on sequence order", `prevailing\x00/components/schemas/beta/properties/p`},
 			not:      []string{"document depends on sequence order"},
 		},
 		{
@@ -1282,7 +1282,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				return doc, out, nil
 			},
 			found:    true,
-			contains: []string{"diagnostics depend on sequence order", `precedent\x00/components/schemas/gamma/properties/p`},
+			contains: []string{"diagnostics depend on sequence order", `prevailing\x00/components/schemas/gamma/properties/p`},
 			not:      []string{"document depends on sequence order"},
 		},
 		{

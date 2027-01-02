@@ -62,8 +62,8 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   budgets failed `order-invariance`, while sweeping the command's limits passed (#2493).
 - **Probe.** Over 24 string schemas, each holding a `pattern` of its own, 15-fold `a{900}` then
   its name, and `enum: ["x"]`,
-  `order-invariance` finds nothing at `3146099`, and one finding with `ReserveBudget` in
-  `ir/admission_pattern.go` returning at once.
+  `order-invariance` finds nothing at `3146099`, and one with `ReserveBudget`, then
+  `PreAdmit`, returning at once.
 
 ## Sort any map that a budget-charged walk ranges over
 `charged-walk-sorts-its-map`

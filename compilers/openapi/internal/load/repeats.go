@@ -71,7 +71,7 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs PathItemSiblings,
 // compile records once (compilerkit.Diags).
 func landingRepeats(ctx context.Context, sites places, sibs PathItemSiblings, b *refmodel.Bindings) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for _, objectLanding := range b.Table().ExternalObjectTargets() {
+	for _, objectLanding := range b.Table().RawObjectTargets() {
 		// A cancelled load reports nothing it found, so it reads no further.
 		if ctx.Err() != nil {
 			return nil

@@ -44,11 +44,12 @@ emitter's:
 - a key whose first segment names a kernel package, by the last element of its path: a package the
   `Tier` column of the [layer table](../packages.md#the-layers) places in tier 0, 1 or 2, which
   `TestEmitterDocs_KernelPackagesAreReservedKeys` holds the reserved segments to. A shared package
-  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `runtimepolicy` and `vendorextensions` do
-  today, so a target keyed `plan` would report under `emitters/plan/…`, and a reader of a code could
-  not tell the plan's finding from the target's ([codes](emitter.md#the-codes-a-target-reports)).
-  The packages that report no code yet are reserved too: a key is a durable public name, and a
-  package that starts reporting must not refuse a key a project already names;
+  reports its codes under `emitters/<package>/…`, as `plan`, `ident`, `runtimepolicy` and
+  `vendorextensions` do today, so a target keyed `plan` would report under `emitters/plan/…`, and a
+  reader of a code could not tell the plan's finding from the target's
+  ([codes](emitter.md#the-codes-a-target-reports)). The packages that report no code yet are
+  reserved too: a key is a durable public name, and a package that starts reporting must not refuse
+  a key a project already names;
 - capabilities that state no lifecycle, or one outside the four; a `Successor` on a target that is
   not `sunset`; and a `Successor` that breaks the key rule above or is the target's own key. A
   successor need not be registered: that would make registration order matter, and an embedder's
@@ -67,9 +68,9 @@ thing that touches the filesystem, prunes, and renders diagnostics. It configure
 key through `Registry.Configure`, which binds the key and capabilities `Register` read, reading
 neither again, and refuses a key no target is registered under as the caller's mistake,
 `emitters.ErrUnknownTarget`. It inspects and runs a target only through the checked calls over the
-opaque `Bound` that returns, and no other way ([the contract](emitter.md#the-checked-calls)).
-Emitters are I/O-free. Reading, rendering and
-writing the IR document have homes already: `engine/docloader` reads what a run's references name,
+opaque `ConfiguredTarget` that returns, and no other way ([the
+contract](emitter.md#the-checked-calls)). Emitters are I/O-free. Reading, rendering and writing the
+IR document have homes already: `engine/docloader` reads what a run's references name,
 `engine/report` renders, and `engine/irwrite` writes, replacing a file through the atomic replace in
 `engine/internal/atomicfile`. Writing artifacts and pruning are [write /
 integrate](../write-integrate.md)'s, under the [emit rules](../emit/rules.md). A run naming a target
@@ -79,8 +80,8 @@ configures every target the run needs then, since `Configure` reads nothing but 
 configuration's fault is reported by the first run whatever the spec holds, and never only by the
 run after the one a spec error failed. The engine generates only where the findings the passes
 leave have not failed the run (architecture.md §4): at the default threshold a document carrying a
-finding rated an error that no rule accepted reaches no emitter, and a caller that wants one built
-from it anyway says so with the `none` threshold or a rule accepting the finding.
+finding of error severity that no rule suppressed reaches no emitter, and a caller that wants one
+built from it anyway says so with the `none` threshold or a rule suppressing the finding.
 
 ## Capabilities
 
@@ -96,7 +97,7 @@ and what it lowers are one list.
 
 ```go
 type Capabilities struct {
-    WritesSamples   bool            // returns EmitterOutput.Samples, so a docs target may name it
+    WritesSamples   bool            // returns emitters.Output.Samples, so a docs target may name it
     BuildChecks     BuildChecks     // the toolchains and checks that build its output
                                     // (../verification.md#the-output-builds)
     Protocols       []plan.Protocol // the protocols whose bindings it lowers (../plan/bindings.md)

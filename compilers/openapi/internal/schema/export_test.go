@@ -192,7 +192,7 @@ func (l *Lowerer) Document(t *testing.T) *ir.Document {
 
 // Standalone returns the statement of jsonSchema read alone, by a table of its
 // own that knows no bindings and reads no rows: for a test handing a schema it
-// decoded to a reader that takes a schemaast.
+// decoded to a reader that takes a normalized schema.
 func Standalone(jsonSchema *oas3.JSONSchema[oas3.Referenceable]) *schemaast.NormalizedSchema {
 	return schemaast.NewSchemaCache(schemaast.Source{}).Of(jsonSchema)
 }

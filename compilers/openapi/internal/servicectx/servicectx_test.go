@@ -91,7 +91,7 @@ func TestDeclared_ReadsEachReferenceKind(t *testing.T) {
 	}
 }
 
-// declaredAt is the pointer Declared declares what ref, written at /use,
+// declaredAt is the pointer ResolveObjectRef declares what ref, written at /use,
 // names at.
 func declaredAt[T, S any, R interface {
 	*S
@@ -207,7 +207,7 @@ func TestNew_DerivesTheDeclaredSchemaNames(t *testing.T) {
 	}
 }
 
-// appliedOverlay returns a real Origin by applying ov to a tree of doc. Origin's
+// appliedOverlay returns a real ApplyResult by applying ov to a tree of doc. ApplyResult's
 // fields are unexported, so a context carrying one can only be built the way the
 // loader builds it — which is also what keeps this test honest about the shape
 // the compiler actually hands over.
@@ -284,8 +284,8 @@ func overlayDoc(t testing.TB, ov string) *yaml.Node {
 	return doc.Root
 }
 
-// TestCtx_HasNoExportedMap holds Ctx to "immutable by value", as
-// lowering.Context is held: a struct copy shares a map or a slice's backing
+// TestCtx_HasNoExportedMap holds Context to "immutable by value", as
+// schemactx.Context is held: a struct copy shares a map or a slice's backing
 // array. The exported document pointer is exempt: it is shared by design and
 // no lowering writes through it, which TestNew_KeepsTheDocumentItWasGiven
 // pins.

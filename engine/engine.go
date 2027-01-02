@@ -117,8 +117,8 @@ type Result struct {
 	// written for, or whose pass is off. A run that produced no document lists
 	// none, and one that generated nothing, or not every target its project
 	// configures, leaves out what only the rest would report. A target counts
-	// as one it did not run where an error reported for it left nothing
-	// reconciled under its root (filesync.Changeset.Blocked).
+	// as one it did not run where an error reported for it left its
+	// changeset blocked (filesync.Changeset.Blocked).
 	UnusedRules []triage.Rule `json:"unusedRules,omitempty"`
 	// Failed is the engine's verdict: the run produced no document, or a
 	// finding is at or above RunOptions.FailOn that no rule suppressed. A

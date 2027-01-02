@@ -36,7 +36,7 @@ const (
 	// value of another kind: an instant's seconds since the epoch.
 	rootNumberOfValue
 	// Kind bits recording which IR value kind(s) the text or number encodes,
-	// so unhomed-construct diagnostics name the kind rather than saying "a
+	// so unmodeled-construct diagnostics name the kind rather than saying "a
 	// value of another kind".
 	rootKindDate
 	rootKindTime
@@ -350,7 +350,7 @@ func writtenKept(schema *schemaast.Schema, keys keySet) []string {
 	return slices.DeleteFunc(declaredConstraints(schema), func(keyword string) bool { return !keys.has(keyword) })
 }
 
-// valueKindPhrase names the IR value kind(s) recorded on r for unhomed-construct
+// valueKindPhrase names the IR value kind(s) recorded on r for unmodeled-construct
 // reports.
 func (r boundRoot) valueKindPhrase() string {
 	var names []string

@@ -102,7 +102,7 @@ func refSpelling(schemaStatement *schemaast.NormalizedSchema) (keyword, value st
 
 // unresolvedWhy is the reason the $ref at schemaStatement reports when it
 // resolves to no type here: why its own hop lands on no schema
-// (reftable.Hop.Why), or why the table never read it (unreadWhy). It is empty
+// (reftable.Hop.FailureReason), or why the table never read it (unreadWhy). It is empty
 // for any other, a target declaring nothing to lower. The position may well
 // exist, so without it the report reads as though it named nothing.
 func unresolvedWhy(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) string {
@@ -114,7 +114,7 @@ func unresolvedWhy(loweringContext schemactx.Context, schemaStatement *schemaast
 
 // unreadWhy is why the table holds nothing for a schema or a discriminator it
 // read: the budget or the merge bound stopped the reading
-// (reftable.ReferenceTargetTable.Unread).
+// (reftable.ReferenceTargetTable.IncompleteReason).
 func unreadWhy(refs *refmodel.Bindings) string {
 	if why := refs.Table().IncompleteReason(); why != "" {
 		return ": " + why
@@ -258,7 +258,7 @@ type refReserver struct {
 // ReserveNodesAtReferenceTargets promises a node at each position a reachable
 // schema $ref of the bindings' table lands on, hop by hop, so positions named
 // only by verbatim keywords (`not`, `if`) or alias chains lower where their
-// hops land (reftable.SchemaRef.Lands). Reachability starts from positions
+// hops land (reftable.SchemaRef.Resolves). Reachability starts from positions
 // visited or kept verbatim by lowering and propagates along a linear worklist
 // without entering unreferenced $defs or definitions tables, so unvisited
 // reusable components and unreferenced definitions never mint orphan nodes.
@@ -343,7 +343,7 @@ type UnmodeledTargetSite struct {
 	Pointer jsontext.Pointer
 }
 
-// UnmodeledTarget is one resolved type target written at a UnmodeledTargetSite: ID is the
+// UnmodeledTarget is one resolved type target written at an UnmodeledTargetSite: ID is the
 // lowered ir.TypeID, Path is the RFC 6901 JSON Pointer from UnmodeledTargetSite.Pointer
 // to the reference string (such as "/$ref", "/mapping/cat", "/defaultMapping"),
 // Ref is the reference string written in the source, and Discriminator marks
@@ -503,7 +503,7 @@ func hoistSubSchema(loweringContext schemactx.Context, types *compilerkit.TypeIn
 		return diags
 	}
 	// As in lowerComponentSchema: this node is the first the pointer owns, so
-	// the annotations Ref had nowhere to put now have a home, which its build
+	// the annotations LowerTypeRef had nowhere to put now have a home, which its build
 	// gives them.
 	built, ownDiags := internOwnNode(loweringContext, types, decl, pointer, ref)
 	diags = append(diags, ownDiags...)

@@ -235,7 +235,7 @@ func failedRefUnreadKeywords(loweringContext schemactx.Context, entryStatement *
 // nothing, and a key the rows do not define is kept where written.
 func scopedConstraint(rules specrules.SchemaRules) func(string) bool {
 	return func(keyword string) bool {
-		switch specrules.ParamKeyOf(keyword) {
+		switch specrules.SlotOf(keyword) {
 		case specrules.SlotResource, specrules.SlotNotes, specrules.SlotUnknown:
 			return false
 		default:
@@ -699,7 +699,7 @@ func wholeWhy(entryKept keptEntry) string {
 
 // wholeCode is the code a report of kept, kept whole, takes: the one
 // a validation-only keyword's takes where its reason is that, as each of its
-// keywords would draw, else the one of a degraded schemactx.
+// keywords would draw, else the one of a degraded lowering.
 func wholeCode(kept keptEntry) string {
 	if kept.reason == ir.ReasonValidationOnly {
 		return diag.ValidationOnlyKeyword

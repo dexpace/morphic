@@ -54,9 +54,9 @@ func buildUnder(t *testing.T, doc *ir.Document, policy plan.Policy) *plan.Plan {
 	return built
 }
 
-// TestGolden_OneOperationForEachOperation holds Operations, over every corpus
+// TestGolden_OneEntryForEachOperation holds Operations, over every corpus
 // document, to one entry for each operation ID the walk visits.
-func TestGolden_OneOperationForEachOperation(t *testing.T) {
+func TestGolden_OneEntryForEachOperation(t *testing.T) {
 	t.Parallel()
 	eachCorpusDocument(t, func(t *testing.T, doc *ir.Document) {
 		built := buildUnder(t, doc, plan.Policy{})

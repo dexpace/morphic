@@ -112,7 +112,7 @@ var layers = map[string]layer{
 
 // layerLibraries is what each layer may import from outside the module, as
 // allowlist entries. A layer with no entry, service, may import any library;
-// one with a nil entry, inference, none.
+// one with a nil entry, ir, none.
 var layerLibraries = map[layer][]string{
 	layerIR:      nil,
 	layerSource:  {"go.yaml.in/yaml/v3"},

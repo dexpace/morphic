@@ -39,7 +39,7 @@
       "allowUnknown": true
     },
     "type/openapi/components/schemas/Bird": {
-      "nonModelBases": [
+      "unflattened": [
         "type/composed/components/schemas/Bird/oneOf"
       ]
     },

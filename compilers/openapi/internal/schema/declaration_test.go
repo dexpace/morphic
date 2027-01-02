@@ -265,7 +265,7 @@ func TestInlinePosition_BareRefStaysDirect(t *testing.T) {
 // one are pinned by the LeavesANodeStillBeingBuiltToItsBuilder tests.
 //
 // Each row is written reference first and must match the declaration-first
-// order: the node keeps the description, unhomed format and, at a HomeOwnNode
+// order: the node keeps the description, unhomed format and, at a OwnerTypeNode
 // position, readOnly it declares.
 func TestInlinePosition_ReachedAgainWhileBuildingIsLeftToItsBuilder(t *testing.T) {
 	t.Parallel()

@@ -20,11 +20,11 @@ import (
 
 // Merger is what folding the declarations of one field reads besides them, as
 // values, so a test drives a fold with a map and a stub walk rather than a
-// document. ModelPropertyDeclarations.Settle runs it once every node exists.
+// document. ModelPropertyDeclarations.Reconcile runs it once every node exists.
 type Merger struct {
-	// Walk is the walk that declared the field.
+	// Context is the walk that declared the field.
 	Context FieldDeclarationContext
-	// Reg is the registry every lowering left. The judgment compares what two
+	// Registry is the registry every lowering left. The judgment compares what two
 	// references point at there, not the references themselves.
 	Registry ir.TypeRegistry
 	// AliasChainMemos holds merge's answers about the run's alias
@@ -32,7 +32,7 @@ type Merger struct {
 	// run, so a chain many models' folds read is read once.
 	AliasChainMemos *AliasChainMemos
 	// ValueChecker judges whether a type admits a value
-	// (NewFoldValueAdmissionReader), over the registry the run's memos
+	// (NewFoldValueChecker), over the registry the run's memos
 	// read: a fold judges each value a declaration gives with it (adopts).
 	ValueChecker *ir.ValueChecker
 	// Discarded, when non-nil, records every TypeID carried by a declaration
@@ -57,7 +57,7 @@ type Merger struct {
 // FieldDeclarationContext is what a fold asks of the walk that declared the
 // field.
 type FieldDeclarationContext interface {
-	// Mint registers node, which represents the declarations of the field
+	// SynthesizeType registers node, which represents the declarations of the field
 	// pointer names (fieldSpan), or what their types hold at a position below
 	// it, and returns its ID, filling what in node's TypeCommon names and
 	// places it and an enum's member IDs. The fold reads what it mints, so it
@@ -99,7 +99,7 @@ type FieldDeclarationContext interface {
 	// external link and deprecation, at the same place, or for one an alias
 	// says, anywhere on the chain.
 	CompareTypeAnnotations(kept, other ir.TypeID) AnnotationCarriage
-	// Admits reports what the schema written at a node's provenance, read in
+	// InstanceTypeAcceptance reports what the schema written at a node's provenance, read in
 	// its own document and dialect, admits of the instances of kind: every
 	// one, as `properties` alone admits a string
 	// (docs/compilers/openapi.md#allof-redeclared-property); none, as `not`
@@ -840,8 +840,8 @@ const maxFoldAdmissionJudgments = 1 << 18
 // adopts reports whether the field adopts value, which declarations[index]
 // wrote, and whether declarations[index]'s own type and constraints already
 // refuse value. A value is refused only where a bound another declaration
-// carried, an entry another kept verbatim, or the fold's value admission
-// reader says no; an unknown answer refuses nothing.
+// carried, an entry another kept verbatim, or the fold's value
+// checker says no; an unknown answer refuses nothing.
 func (f *fieldFold) adopts(index declarationIndex, value ir.Value) (admitted, ownRefuses bool) {
 	own := &f.reports.declarations[index].property
 	registry := f.reports.merger.registryReader()
@@ -1210,12 +1210,12 @@ func (reports *foldReports) keepPassedOver(merged *ir.Property, index declaratio
 
 // appendNoteDiagnostics appends to diags what notes say, each where it sits
 // (note.at), naming where the declaration it chose is written where it is
-// about a pair (ir.RelatedPrecedent).
+// about a pair (ir.RelatedPrevailing).
 func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
 	for _, current := range notes {
 		diagnostic := diag.Newf(current.severity, current.code, current.at, "%s", current.message)
 		if current.chosenAt != nil {
-			diagnostic.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: *current.chosenAt}}
+			diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: *current.chosenAt}}
 		}
 		diags = append(diags, diagnostic)
 	}

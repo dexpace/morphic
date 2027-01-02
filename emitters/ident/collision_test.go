@@ -13,19 +13,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func TestCollision_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
+func TestCollisionDiagnostic_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
 	t.Parallel()
-	_, meetings, err := ident.Resolve(scopeOf(t, ident.Folded, "Straße"), tablesOf(t),
+	_, collisions, err := ident.Resolve(scopeOf(t, ident.Folded, "Straße"), tablesOf(t),
 		[]ident.Member{member("type/a", "Straße", "straße"), member("type/b", "Strasse_", "strasse_x")})
 	require.NoError(t, err)
-	require.Len(t, meetings, 1)
+	require.Len(t, collisions, 1)
 	at := ir.Provenance{Source: 0, Node: "type/b"}
-	met := ir.Provenance{Source: 0, Node: "type/a"}
-	diagnostic := ident.CollisionDiagnostic(meetings[0], at, met)
+	existing := ir.Provenance{Source: 0, Node: "type/a"}
+	diagnostic := ident.CollisionDiagnostic(collisions[0], at, existing)
 	assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
 	assert.Equal(t, ident.CodeCollision, diagnostic.Code)
 	assert.Equal(t, at, diagnostic.Provenance)
-	assert.Equal(t, []ir.Related{{Role: ir.RelatedPrecedent, Provenance: met}}, diagnostic.Related)
+	assert.Equal(t, []ir.Related{{Role: ir.RelatedPrevailing, Provenance: existing}}, diagnostic.Related)
 	assert.Equal(t, `two names collide in one scope: "type/b" renders "Strasse_" and is given "Strasse_2", `+
 		`beside "type/a", which renders "Straße" and is given "Straße_"`, diagnostic.Message,
 		"the other member's symbol, an escape, is not what it rendered")

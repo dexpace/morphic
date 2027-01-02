@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestConstraintKeyword_BindsTheKindsOfItsTable pins which values each keyword
+// TestConstraintKeyword_AppliesToTheKindsOfItsTable pins which values each keyword
 // bounds, the arms no conflict reaches among them, since a length or a count
 // intersects any other: a conflicting one would cap only a value of its own
 // kind. Every keyword has a row, and a value no constant names has none.
-func TestConstraintKeyword_BindsTheKindsOfItsTable(t *testing.T) {
+func TestConstraintKeyword_AppliesToTheKindsOfItsTable(t *testing.T) {
 	t.Parallel()
 	numbers := []ValueKind{ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN}
 	text := []ValueKind{ValueString, ValueSymbol, ValueBytes}
@@ -174,7 +174,7 @@ func TestEnumMembers_AnswerAsEachMemberComparedInTurn(t *testing.T) {
 // TestLacksOwnRequired_AnswersAsTheFlatteningRequires holds a model composing
 // nothing, its members read alone, to its flattening's required members, over
 // objects holding each member and none: a property each declaration requires,
-// one redeclared and required by one declaration of it, and names Requires
+// one redeclared and required by one declaration of it, and names RequiredProperties
 // lists, declared and not.
 func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 	t.Parallel()
@@ -223,10 +223,10 @@ func TestPatternCache_CachesOverBudgetPatternAsScanned(t *testing.T) {
 	assert.Equal(t, 100, cache.BudgetLeft())
 }
 
-// TestPatternCache_BoundsCachedMatchersAndPreAdmit pins that PatternCache.store
+// TestPatternCache_BoundsCachedMatchersAndReserveBudget pins that PatternCache.store
 // caps map growth at maxCachedMatchers while still upgrading existing entries,
 // and that ReserveBudget stops at zero budget, scan budget, and maxCachedMatchers.
-func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
+func TestPatternCache_BoundsCachedMatchersAndReserveBudget(t *testing.T) {
 	t.Parallel()
 	// Zero compile budget ReserveBudget is an immediate no-op with nil matchers map.
 	zeroCache := NewPatternCache(0)
@@ -278,10 +278,10 @@ func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
 	assert.Len(t, scanCache.matchers, maxCachedMatchers, "store caps matchers map at maxCachedMatchers")
 }
 
-// TestValueAdmissionReader_CapsMemberDeclarationCache pins that
+// TestValueChecker_CapsMemberDeclarationCache pins that
 // ValueChecker.memberDeclarations never grows past
 // maxMemberDeclarationCache while continuing to judge properties accurately.
-func TestValueAdmissionReader_CapsMemberDeclarationCache(t *testing.T) {
+func TestValueChecker_CapsMemberDeclarationCache(t *testing.T) {
 	t.Parallel()
 	const propCount = maxMemberDeclarationCache + 20
 	properties := make([]Property, propCount)

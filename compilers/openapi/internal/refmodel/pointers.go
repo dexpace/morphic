@@ -58,13 +58,13 @@ func (s Scope) InternalPointer(ref string) (jsontext.Pointer, bool) {
 // document part does in the source's own content, and in no other. Otherwise
 // its document part is read against the document holding the reference
 // (docpath.Locate), and names the source when that is the source. The source's
-// own content and a IsExternalDoc scope differ in that base only: SelfPath, or
-// CurrentDocURI.
+// own content and an external document scope differ in that base only: SelfPath, or
+// ExternalDocumentName.
 func (s Scope) namesSelf(ref references.Reference) bool {
 	self := s.selfURI()
 	base := cmp.Or(self, s.SelfPath)
-	if s.IsExternalDoc {
-		base = s.CurrentDocURI
+	if s.IsExternalDocument {
+		base = s.ExternalDocumentName
 	} else if ref.GetURI() == "" {
 		return true
 	}

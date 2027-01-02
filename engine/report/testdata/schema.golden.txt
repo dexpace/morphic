@@ -50,7 +50,7 @@ type github.com/dexpace/morphic/ir.Related struct
 
 type github.com/dexpace/morphic/ir.RelatedRole string
 	const "affected_node"
-	const "precedent"
+	const "prevailing"
 
 type github.com/dexpace/morphic/ir.Severity string
 	const "error"

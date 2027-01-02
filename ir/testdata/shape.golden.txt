@@ -748,7 +748,7 @@ type Related struct
 
 type RelatedRole string
 	const "affected_node"
-	const "precedent"
+	const "prevailing"
 
 type Reply struct
 	"address" *PropertyPath omitzero

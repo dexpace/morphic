@@ -67,7 +67,7 @@ func addPendingKeeping(loweringContext schemactx.Context, pendingKeeps *unmodele
 // pendingKeepOf is the pending keep of what site keeps of keyword under key,
 // kept by keepingID, a reader's keep (unmodeled.KeptByReader).
 func pendingKeepOf(loweringContext schemactx.Context, site unmodeled.ConjunctSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
-	keepingID unmodeled.OwnerID,
+	keepingID unmodeled.WriterID,
 ) unmodeled.PendingUnmodeled {
 	return unmodeled.PendingUnmodeled{
 		Key:                     key,
@@ -264,9 +264,9 @@ type pendingSettlementHandlers struct {
 	muteFilters  []func(ir.Diagnostic) bool
 }
 
-func (handlers *pendingSettlementHandlers) addKeeping(keepSpec keeping) unmodeled.OwnerID {
+func (handlers *pendingSettlementHandlers) addKeeping(keepSpec keeping) unmodeled.WriterID {
 	handlers.keepings = append(handlers.keepings, keepSpec)
-	return unmodeled.OwnerID(len(handlers.keepings))
+	return unmodeled.WriterID(len(handlers.keepings))
 }
 
 func (handlers *pendingSettlementHandlers) addWholeReport(report func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic) unmodeled.EntryID {
@@ -332,7 +332,7 @@ func runSettlementStep(handlers *pendingSettlementHandlers, kept *ir.Unmodeled, 
 	switch step.Kind {
 	case unmodeled.ResolutionDiagnostics:
 		stepDiags = step.Diagnostics
-	case unmodeled.ResolutionOwnerWrite:
+	case unmodeled.ResolutionWrite:
 		chosen := handlers.keepings[step.Keeping-1]
 		keep := chosen.keep
 		if step.AtPosition && chosen.keepAtPosition != nil {

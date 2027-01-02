@@ -45,7 +45,7 @@ var LookupError = lookupError
 // ReconcileOn is Reconcile reaching the root through open.
 func ReconcileOn(ctx context.Context, open func(root string) (Volume, error), root string, generation emitters.TargetOutput,
 	inputs manifest.Inputs) (Changeset, []ir.Diagnostic, error) {
-	return planOn(ctx, open, root, generation, inputs)
+	return reconcileOn(ctx, open, root, generation, inputs)
 }
 
 // ReadDirOfRoot lists name under an os.Root opened at root, as planning does,

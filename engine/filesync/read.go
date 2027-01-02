@@ -21,8 +21,8 @@ import (
 const (
 	// maxListedEntries bounds the entries one directory's listing holds.
 	maxListedEntries = 1 << 20
-	// maxManifestBytes bounds what planning reads of either manifest, and so
-	// what decoding one and reconciling its paths holds
+	// maxManifestBytes bounds what planning reads of the manifest or the
+	// journal, and so what decoding one and reconciling its paths holds
 	// (docs/emitters/write-integrate.md#what-the-manifest-records).
 	maxManifestBytes = 64 << 20
 )
@@ -360,7 +360,7 @@ func (r *reader) visit(ctx context.Context, at directoryVisit) ([]directoryVisit
 		// What is at a temporary path collides with no path, since neither a
 		// generation nor a manifest holds the name. It is asked for in every
 		// colliding directory, as the plan may prune a file of one, and its
-		// pending manifest then records a path beside the name there.
+		// write journal then records a path beside the name there.
 		if key == manifest.TemporaryName {
 			if err = r.resolveOnVolume(ctx, listed, manifest.TemporaryName); err != nil {
 				return nil, err
@@ -464,7 +464,7 @@ type readerFunc func(p []byte) (int, error)
 func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
 
 // contextReader returns source asking ctx before each read, so a read of any
-// size stops within one read of a cancel. The OpenAPI compiler's doctree holds
+// size stops within one read of a cancel. The OpenAPI compiler's sourceparse holds
 // the same reader for its parser; neither package may import the other, and a
 // type this small earns no package beneath both.
 func contextReader(ctx context.Context, source io.Reader) io.Reader {

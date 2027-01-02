@@ -85,7 +85,7 @@ func (m *Memory) holds(location string) bool {
 // held at a URL states the space its host's text says, as the guard reads it
 // (textSpace), a name public, as both its space and its bound: the caller
 // hands it as what that URL holds, and every read of it states the same,
-// whichever asks first. It ignores Reach, as it dials nothing.
+// whichever asks first. It ignores MaxAddressSpace, as it dials nothing.
 func (m *Memory) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 	data, at, err := m.read(ctx, req)
 	if err != nil {

@@ -48,7 +48,7 @@ than by the SDK.
 ## The body
 
 The body is what its content's `Type` lowers to, save for a form or multipart one's fields, below,
-or a string where `OpPlan.RequestText` marks that content itself ([values as
+or a string where `plan.Operation.RequestText` marks that content itself ([values as
 text](text.md#a-value-no-style-arranges)), as an input `ParamBind.AsText` marks is its caller's text,
 a string in a path, a host label or a header and a list of pairs of strings in a query or a cookie,
 unless that content is a file (`Content.File`): then it is a byte source among the request's inputs,
@@ -57,7 +57,7 @@ as a `bytes` side a client writes is ([streaming](../operations/streaming.md)), 
 be bytes, as a type array lowers to a union, so a target reads `File` first here as `raw` does for a
 response ([body shapes](../plan/responses.md#body-shapes)).
 
-A form or multipart content whose type, read through `TypePlan.Alias` and its scalar chain, is a
+A form or multipart content whose type, read through `plan.Type.Alias` and its scalar chain, is a
 model or a map holds its fields and parts in the body's place, whether or not `RequestText` names
 one: the request type has a field for each member the body's shape holds and one for its catch-all,
 or one for a map's entries, each declared as that shape declares it ([the declaration a shape

@@ -21,7 +21,7 @@ import (
 // TestNarrowedShapes_MatchesACopyOfTheRegistry holds every narrowing of random
 // registries holding unions to narrowingReference, which builds each shape as a
 // copy of the registry with every composition entry naming a union rewritten to
-// the variant read there, and flattens the copy: the union, each shape's Over
+// the variant read there, and flattens the copy: the union, each shape's SelectedVariants
 // and flattening in order, and why none is listed. It covers each way the rules
 // end, and every root of each registry.
 func TestNarrowedShapes_MatchesACopyOfTheRegistry(t *testing.T) {
@@ -115,7 +115,7 @@ func narrowRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 }
 
 // randomModel is a model id with up to three properties of flatRandom's eight
-// IDs, Required on two, Secret on one and deprecated on two, a Requires on
+// IDs, Required on two, Secret on one and deprecated on two, a RequiredProperties on
 // one name, and entries pick names.
 func randomModel(rng *rand.Rand, id ir.TypeID, pick func() ir.TypeID) *ir.Model {
 	return irtest.ModelOf(id, func(model *ir.Model) {
@@ -185,7 +185,7 @@ func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.Di
 	require.Less(nr.t, depth, 32, "no union repeats along a distribution")
 	unionNode := nr.types[union].(*ir.Union)
 	if unionNode.WireTagged && (unionNode.Discriminator == nil || unionNode.Discriminator.Envelope != "" || unionNode.Discriminator.TupleElementIndex != nil) {
-		return ir.DistributionTaggedUnion
+		return ir.DistributionWrappedVariant
 	}
 	for _, variant := range unionNode.Variants {
 		if variant.Type.Target == "" {

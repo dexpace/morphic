@@ -235,7 +235,7 @@ func TestDialectAt_AttributesTheKeywordRatherThanTheSchema(t *testing.T) {
 // schemaFromYAML unmarshals body as a bare schema through the same marshaller
 // the compiler's loader parses documents with, so the raw nodes the verbatim
 // readers read off are present. A schema built in Go carries none, which
-// TestValidationOnlyAt_NeedsTheRawNode covers separately.
+// unmodeled.TestValidationOnlyAt_NeedsTheRawNode covers separately.
 // pastMergeBound writes body as a flow mapping merged in through a chain of
 // `<<` one level deeper than yamltree.MergeDepthLimit, which the parser reads
 // and the compiler's view does not reach.
@@ -678,7 +678,7 @@ func overlaid(pointers ...jsontext.Pointer) provenance.DocLocator {
 
 // standalone returns the statement of js read alone, by a table of its own
 // that knows no bindings and reads no rows: for a test handing a schema it
-// decoded to a reader that takes a schemaast.
+// decoded to a reader that takes a normalized schema.
 func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *schemaast.NormalizedSchema {
 	return schemaast.NewSchemaCache(schemaast.Source{}).Of(js)
 }
@@ -692,7 +692,7 @@ func standaloneSchema(schema *oas3.Schema) *schemaast.Schema {
 	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
 }
 
-// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins HasUnmodeledKeywords to each kind
+// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins HasAnnotations to each kind
 // of thing Read keeps of a schema written at a declaration, and to false for
 // one writing only what Read reads none of.
 func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
@@ -714,7 +714,7 @@ func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, HasUnmodeledKeywords(standaloneSchema(schemaFromYAML(t, tc.body)), unmodeled.Dialect{}))
+			assert.Equal(t, tc.want, HasAnnotations(standaloneSchema(schemaFromYAML(t, tc.body)), unmodeled.Dialect{}))
 		})
 	}
 }

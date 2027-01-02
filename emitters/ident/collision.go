@@ -24,6 +24,6 @@ func CollisionDiagnostic(collision Collision, at, existing ir.Provenance) ir.Dia
 		collision.Renamed.ID, collision.Renamed.Rendered.Identifier, collision.AssignedSymbol,
 		collision.Existing.ID, collision.Existing.Rendered.Identifier, collision.ExistingSymbol)
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, CodeCollision, message, at)
-	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: existing}}
+	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: existing}}
 	return diagnostic
 }

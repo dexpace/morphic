@@ -31,7 +31,7 @@ func settleDefaulted(t *testing.T, merger Merger, reg ir.TypeRegistry, id ir.Typ
 }
 
 // TestFold_AReadingDoesNotOutliveTheSettlementAfterIt pins each fold's value
-// admission reader to that fold: a fold before a model's settlement adopts a
+// checker to that fold: a fold before a model's settlement adopts a
 // default the model then admits, and a fold after it, through the same
 // Merger, refuses that default once the settlement has placed a member
 // required by one declaration of it, which a reading held from the first

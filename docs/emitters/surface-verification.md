@@ -1,8 +1,8 @@
 # Surface verification / compat
 
-Post-milestone. `EmitterOutput.Surface` is the neutral API-surface projection — classes, interfaces,
-enums, methods, fields as neutral records — built by the **same walk** over `Origin`-tagged AST nodes
-that emit performs.
+Post-milestone. `emitters.Output.Surface` is the neutral API-surface projection — classes,
+interfaces, enums, methods, fields as neutral records — built by the **same walk** over
+`Origin`-tagged AST nodes that emit performs.
 
 - **Neutral projection with IR IDs.** Both the freshly-generated SDK and an extracted existing SDK
   (via a per-language extractor) project into one `surface.Surface`; each record carries its **IR
@@ -45,12 +45,12 @@ Two channels answer two questions, and a record belongs to the channel whose que
   refuses, or carry keys of another derivation ([correlation
   keys](../ir/derived-facts.md#correlation-keys)). The old revision is compiled, passed, sliced and
   planned as the new one is, under this run's options, and a sliced document is compared label by
-  label. So a verdict reading a plan fact, whether an enum is `Open`, describes an SDK deployed
-  under the configuration this run has, and where the prior manifest's `Config` shows another the
-  report says so. The channel reports nothing, under an info `engine/no-prior-revision`, for a run
-  naming no prior revision, for one whose prior revision does not compile under these options, as
-  an overlay written for the new one can refuse the old, and for a label only one side has. A
-  record carries the facts its verdict turns on:
+  label. So a verdict reading a plan fact, whether an enum's `AllowUnknown` is set, describes an SDK
+  deployed under the configuration this run has, and where the prior manifest's `ConfigDigest` shows
+  another the report says so. The channel reports nothing, under an info `engine/no-prior-revision`,
+  for a run naming no prior revision, for one whose prior revision does not compile under these
+  options, as an overlay written for the new one can refuse the old, and for a label only one side
+  has. A record carries the facts its verdict turns on:
   - **Direction.** For an enum or a union, the usages `Facts.Usage` gives its type
     ([derived facts](../ir/derived-facts.md#usage)): a member gained matters to a deployed SDK
     reading the type and not to one only sending it. For a model's member, its lifecycles too
@@ -105,7 +105,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A response member added | breaking where its model is closed, which decodes strictly ([unknown members](refine/models.md#unknown-members)), or holds a typed catch-all the member's value does not fit; none otherwise |
 | A response member's type changed | breaking |
 | A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
-| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; none where it is `Open`, as the default policy makes each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
+| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; none where its `AllowUnknown` is set, as the default policy makes each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
 | An enum or a union gaining a member, only sent | none |
 | A success status added | none where it carries the body the operation returns, since a 2xx the document does not list is read as the return ([return shapes](operations/returns.md)); breaking where it carries another |
 | A failure status added | none: a status no declared case matches is the error taxonomy's to classify ([failures](operations/errors.md)) |

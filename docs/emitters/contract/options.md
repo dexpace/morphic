@@ -34,8 +34,8 @@ type Version[T any] struct {
 }
 
 // Decode reads raw, a JSON object stating "version", and returns the value in the current shape,
-// the version it stated, and the upgrade report under behindCode.
-func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, stated int, diagnostics []ir.Diagnostic, err error)
+// the version it stated, and the upgrade report under upgradeCode.
+func Decode[T any](schema Schema[T], raw []byte, upgradeCode string) (value T, version int, diagnostics []ir.Diagnostic, err error)
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of defaults, by Decode's
 // rules but that it refuses every null it decodes. One inside a member held as raw JSON it keeps,
@@ -90,11 +90,11 @@ func Canonical[T any](value T) (string, error)
   version, so no migration can carry the wrong ones forward.
 - **The upgrade report.** Decoding a configuration behind the current version reports, as info
   diagnostics (`ir.SeverityInfo`, `ir.NoSource`, since decoding reads no IR document) under
-  `behindCode`, which a target gives as `emitters/<target>/options-behind`, each setting it leaves
-  unset whose default differs between its version and the current one, under the name the current
-  shape gives it, so an owner sees what moving changes. The report is the difference of two decodes
-  of one configuration: the migrated members over the stated version's `Defaults`, which is the
-  value `Decode` returns, and again over the current version's. Both are encoded, and the two
+  `upgradeCode`, which a target gives as `emitters/<target>/outdated-options-version`, each setting
+  it leaves unset whose default differs between its version and the current one, under the name the
+  current shape gives it, so an owner sees what moving changes. The report is the difference of two
+  decodes of one configuration: the migrated members over the stated version's `Defaults`, which is
+  the value `Decode` returns, and again over the current version's. Both are encoded, and the two
   encodings are walked together with the migrated members, by these rules:
   - **A setting the configuration writes is never reported.** A place it writes a scalar, a list or
     a `null` at is set whole, with everything beneath it. One it writes an object at is set as far
@@ -105,7 +105,7 @@ func Canonical[T any](value T) (string, error)
     other leaves at theirs.
   - **An entry of a map, or what a pointer points to, that one version alone holds** is reported by
     each member it holds that is not at its zero, or once, as `{}` or its value, where it holds none:
-    so each default entry added, changed or removed is reported, as `typemap.Moved` does for a type
+    so each default entry added, changed or removed is reported, as `typemap.Diff` does for a type
     table.
   - **Anything else is compared whole**: a scalar, a list, and an object where the other version
     holds a value of another kind. A struct's member left a nil list or map differs from an empty
@@ -163,7 +163,7 @@ What an options version fixes is of three kinds, and `Defaults` holds only the f
   (json/v2, Go 1.27.3), a type beside another type's import. So the configuration holds the user's
   entries alone, and the target merges them over the stated version's built-in table by that
   table's own rule, as `typemap.Merge` replaces a row whole ([type table](type-table.md)). The
-  upgrade report for such a table is the table's too: `typemap.Moved` lists the built-in rows that
+  upgrade report for such a table is the table's too: `typemap.Diff` lists the built-in rows that
   differ between the stated version and the current one and that the user's table does not
   replace.
 - **A table no configuration replaces** is not in the options type at all: the reserved names, the

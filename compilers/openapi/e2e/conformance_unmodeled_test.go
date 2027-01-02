@@ -1312,7 +1312,7 @@ func assertResponseLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 	assert.JSONEq(t, `{"operationId":"getOrder","parameters":{"orderId":"$response.body#/tags/0"}}`, string(kept.Value))
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-		diagsAt(diags, "openapi/unmodeled-link-expression", "/paths/~1orders/post/responses/201/links/ByTag"))
+		diagsAt(diags, "openapi/unmodeled-link", "/paths/~1orders/post/responses/201/links/ByTag"))
 
 	require.Len(t, create.Errors, 1)
 	require.Len(t, create.Errors[0].Links, 1, "an error response's links lower by the same rule")

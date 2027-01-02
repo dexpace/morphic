@@ -20,7 +20,7 @@ import (
 
 // Source is what a Table reads: the bindings holding each schema of the
 // documents and where it was read, and the rows each position's schema is read
-// with, those of the dialect in force there (dialect.Table.At).
+// with, those of the dialect in force there (dialect.Table.RulesAt).
 type Source struct {
 	Bindings *refmodel.Bindings
 	Rules    dialect.Table
@@ -144,7 +144,7 @@ func (t *SchemaCache) ReferenceTargets() *reftable.ReferenceTargetTable {
 }
 
 // At returns the statement of the schema the bindings hold at documentPointer,
-// an FormAbsent one where they hold none.
+// a FormAbsent one where they hold none.
 func (t *SchemaCache) At(documentPointer reftable.DocumentPointer) *NormalizedSchema {
 	return t.Of(t.src.Bindings.SchemaAt(documentPointer))
 }

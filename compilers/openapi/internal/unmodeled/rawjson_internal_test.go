@@ -290,7 +290,7 @@ func TestRawFromNode_IsBoundedOnACyclicAlias(t *testing.T) {
 }
 
 // TestRawFromNode_IsBoundedOnAliasAmplification proves the node budget stops a
-// wide alias chain. scan refuses this shape long before it reaches here; the
+// wide alias chain. treescan refuses this shape long before it reaches here; the
 // bound exists so the walk does not depend on that having run.
 func TestRawFromNode_IsBoundedOnAliasAmplification(t *testing.T) {
 	t.Parallel()
@@ -444,7 +444,7 @@ func TestRawFromNode_RejectsMalformedNodes(t *testing.T) {
 
 // TestRawFromNode_ReadsKeyShapesNoParseProducesAsTheParserWould pins the
 // shapes a hand-built tree can hold in a key or a merge, which the walk reads
-// as nodeview reads them rather than refusing: a merge naming an alias with no
+// as yamltree reads them rather than refusing: a merge naming an alias with no
 // target merges nothing, and a key that is such an alias reads as its own
 // text, as the library reads both.
 func TestRawFromNode_ReadsKeyShapesNoParseProducesAsTheParserWould(t *testing.T) {

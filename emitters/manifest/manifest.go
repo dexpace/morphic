@@ -27,7 +27,7 @@ const (
 	PendingTemporaryName = ".morphic.manifest.pending.json.tmp"
 	// TemporaryName is the fixed name of the temporary file through which each
 	// generated file is replaced atomically, in the file's own directory. No
-	// path in either manifest holds it, at any depth.
+	// path in the manifest or the journal holds it, at any depth.
 	TemporaryName = ".morphic.tmp"
 )
 

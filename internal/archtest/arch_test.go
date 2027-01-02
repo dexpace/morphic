@@ -47,7 +47,7 @@ var rules = map[string][]string{
 	// knows no morphic concept, so both checkers share it from below ir.
 	"scratchmap": {},
 	// The path fold and a portable segment, which name no morphic concept, so
-	// it sits beside panicguard and below the engine, naming and the manifest,
+	// it sits beside panicguard and below the engine, ident and the manifest,
 	// which compare by it.
 	"pathfold": {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
 	// Tarjan's search for the strongly connected components of a directed
@@ -111,7 +111,7 @@ var rules = map[string][]string{
 	"compilers/openapi/internal/provenance": {module + "/ir", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one classification of a YAML scalar, and value lowering built on it.
-	// It reaches ir for the value types, yaml for the node it reads and nodeview
+	// It reaches ir for the value types, yaml for the node it reads and yamltree
 	// for a mapping's members as the parser reads them, and nothing else: a
 	// value is decided by its own wire spelling, so a package that could reach
 	// the compiler would be able to let a surrounding schema type change what a
@@ -119,7 +119,7 @@ var rules = map[string][]string{
 	"compilers/openapi/internal/value": {module + "/ir",
 		module + "/compilers/openapi/internal/yamltree", "go.yaml.in/yaml/v3"},
 	// The compiler's RFC 9535 query evaluator, over the value a tree names. It
-	// reaches nodeview for a mapping's members as the parser reads them, value
+	// reaches yamltree for a mapping's members as the parser reads them, value
 	// for a scalar's reading, ir for the decimal a number compares by, budget
 	// for the steps a query spends and yaml for the tree, and nothing that
 	// reports or lowers: a query selects, and its caller says what that means.
@@ -129,15 +129,15 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
 	// The yaml.v3 nodes tests build trees from: the constructors for the node
 	// kinds a parse produces, the `<<` merge key among them. It reaches yaml and
-	// nothing else, so any package's internal tests can import it, nodeview's
+	// nothing else, so any package's internal tests can import it, yamltree's
 	// included: an internal test file cannot import a package that imports its
 	// own.
 	"compilers/openapi/internal/ynode": {"go.yaml.in/yaml/v3"},
 	// The OpenAPI Specification's rules as data, and the engine that checks a
 	// source tree against them at the minor it declares. It reads the tree
-	// through nodeview, reports through diag, counts its work through budget,
+	// through yamltree, reports through diag, counts its work through budget,
 	// judges a bound's decimal as the lowering reads it through value, orders
-	// pointers as a document writes them through provenance, and reaches
+	// pointers as a document writes them through jsonpointer, and reaches
 	// nothing that loads or lowers: the table is the compiler's own
 	// authority on the specification, so it depends on no parser library.
 	"compilers/openapi/internal/specrules": {module + "/ir", module + "/compilers/openapi/internal/budget",
@@ -209,15 +209,11 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/yamltree",
 		module + "/compilers/openapi/internal/schemaast", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
-	// One walk over the decoded source tree, answering what the pre-lowering
-	// refusals would otherwise each walk it to ask. It reaches yamltree for the
-	// document root and budget for the steps its measure takes, and nothing
-	// else: an index of what the source says is not allowed to depend on what
-	// any consumer of it wants to say about that.
-	// The pre-lowering refusals. They read the source through yamltree and the
-	// index built over it, weigh it against its budgets through budget, report
-	// through diag at the place provenance gives a node, and reach no part of
-	// the lowering — nothing here has a document to lower yet.
+	// One walk over the decoded source tree, and the pre-lowering refusals that
+	// would otherwise each walk it. They read the source through yamltree and the
+	// summary that walk builds, weigh it against its budgets through budget,
+	// report through diag at the place provenance gives a node, and reach no part
+	// of the lowering — nothing here has a document to lower yet.
 	"compilers/openapi/internal/treescan": {module + "/ir",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
@@ -504,7 +500,7 @@ var rules = map[string][]string{
 	// condenses the graphs it settles through stronglyconnected. It
 	// reaches every part of the compiler below it — but nothing above: an import
 	// of the compiler package from here is the cycle the extraction removed. It
-	// reads each schema from its schemaast and imports none of the library's
+	// reads each schema from its statement and imports none of the library's
 	// schema model, which modelHolders holds it to by type.
 	"compilers/openapi/internal/schema": {module + "/ir", module + "/ir/irfacts", module + "/compilers/compilerkit",
 		module + "/compilers/openapi/internal/annotation",
@@ -644,7 +640,7 @@ var rules = map[string][]string{
 	// The orchestration. It reaches the compiler package to compose the default
 	// registry and nothing of any source format: what a spec looks like and what
 	// its options are called are answered through the contract, so no parser is
-	// named here. It reads a run's documents through its own reader package, and
+	// named here. It reads a run's documents through its own docloader package, and
 	// words a document or a cache entry that does not encode or decode through
 	// jsonerror.
 	"engine": {module + "/panicguard", module + "/ir", module + "/ir/irverify", module + "/jsonerror", module + "/compilers",
@@ -658,7 +654,7 @@ var rules = map[string][]string{
 	// target.
 	"engine/project": {module + "/ir", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/options", module + "/emitters/plan"},
-	// The generation stage, with no I/O: it configures each target a run names
+	// The emit stage, with no I/O: it configures each target a run names
 	// through the registry's checked call, and builds the facts, the digest
 	// and the plan once for every target it then runs.
 	"engine/generation": {module + "/ir", module + "/ir/irfacts", module + "/emitters", module + "/emitters/plan",
@@ -690,7 +686,7 @@ var rules = map[string][]string{
 	// (docs/emitters/write-integrate.md). It reads the contract's artifacts
 	// and the manifest, folds names as a volume does, and quotes a manifest it
 	// cannot read on one bounded line; it knows nothing of how a generation
-	// was made, nor of the generation stage.
+	// was made, nor of the emit stage.
 	"engine/filesync": {
 		module + "/ir", module + "/panicguard", module + "/pathfold", module + "/pathfmt", module + "/emitters",
 		module + "/emitters/manifest", module + "/engine/internal/atomicfile",

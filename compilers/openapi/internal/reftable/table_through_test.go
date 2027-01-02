@@ -302,21 +302,21 @@ x-lib:
 `, cfg)
 	other, ok := table.Find("other.yaml")
 	require.True(t, ok)
-	got := map[reftable.DocumentPointer]reftable.ExternalSchemaTarget{}
-	for _, landing := range table.ExternalSchemaTargets() {
+	got := map[reftable.DocumentPointer]reftable.RawSchemaTarget{}
+	for _, landing := range table.RawSchemaTargets() {
 		got[landing.At] = landing
 	}
 	in := func(pointer jsontext.Pointer) reftable.DocumentPointer {
 		return reftable.DocumentPointer{Doc: other, Pointer: pointer}
 	}
-	assert.Equal(t, reftable.ExternalSchemaTarget{At: documentPointerAt("/x-lib/S"), Name: "spec.yaml", Site: documentPointerAt("/components/schemas/P/discriminator"),
+	assert.Equal(t, reftable.RawSchemaTarget{At: documentPointerAt("/x-lib/S"), Name: "spec.yaml", Site: documentPointerAt("/components/schemas/P/discriminator"),
 		Reached: true}, got[documentPointerAt("/x-lib/S")], "the least of a mapping value and a $ref reaching it")
-	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/B"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/M"), Reached: true},
+	assert.Equal(t, reftable.RawSchemaTarget{At: in("/B"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/M"), Reached: true},
 		got[in("/B")], "reached through a chain")
-	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/D"), Name: "other.yaml", Site: in("/C"), Reached: true},
+	assert.Equal(t, reftable.RawSchemaTarget{At: in("/D"), Name: "other.yaml", Site: in("/C"), Reached: true},
 		got[in("/D")], "a $ref another document writes places it, though it also leads there through R")
-	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/C"), Name: "other.yaml", Site: in("/R/content/a~1b/schema"), Reached: true},
+	assert.Equal(t, reftable.RawSchemaTarget{At: in("/C"), Name: "other.yaml", Site: in("/R/content/a~1b/schema"), Reached: true},
 		got[in("/C")], "the content R resolved to is read")
-	assert.Equal(t, reftable.ExternalSchemaTarget{At: in("/E"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/Y"), Reached: true},
+	assert.Equal(t, reftable.RawSchemaTarget{At: in("/E"), Name: "other.yaml", Site: documentPointerAt("/components/schemas/Y"), Reached: true},
 		got[in("/E")], "a source position orders before the other document's own $ref to it")
 }

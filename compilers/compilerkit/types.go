@@ -41,11 +41,11 @@ type TypeInterner struct {
 	pending    []Fixup
 	// reported counts the entries of refused that Finish has reported.
 	reported int
-	// minted counts the nodes Register and PrimitiveRef added, so settle can
+	// minted counts the nodes Register and PrimitiveRef added, so runFixups can
 	// tell them from a node a settlement wrote past both.
 	minted int
 	// registered holds the IDs Register stores while a settlement runs, whose
-	// aliases settle copies once it returns.
+	// aliases runFixups copies once it returns.
 	registered []ir.TypeID
 	// fulfilled records that Finish has built the promises, and settled that
 	// it has taken the settlements.
@@ -56,7 +56,7 @@ type TypeInterner struct {
 // refuse records why an entry was rejected. The registry declines to hold it
 // rather than returning an error, because the caller is mid-walk with no useful
 // recovery — but declining silently would make this type the one place able to
-// manufacture the malformed states irverify and pass.Validate exist to report.
+// manufacture the malformed states irverify and passes.Validate exist to report.
 // Finish reports them.
 func (t *TypeInterner) refuse(format string, args ...any) {
 	t.refused = append(t.refused, fmt.Sprintf(format, args...))

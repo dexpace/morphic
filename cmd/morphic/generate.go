@@ -43,10 +43,10 @@ run it fails writes nothing.
 --disable-pass, --verify, --compiler-option and --cache-dir are compile's.
 
 Exit status is 0 when every root's changeset was applied, including a root left
-unchanged for an error below --fail-on; 1 when a finding reaches --fail-on or
-the spec lowered to no document; and 2 for a misuse, an I/O error, a root that
-could not be written, a compiler, pass or target that broke its contract, or a
-run a signal stopped.
+unchanged for an error whose effective severity is below --fail-on; 1 when a
+finding reaches --fail-on or the spec lowered to no document; and 2 for a
+misuse, an I/O error, a root that could not be written, a compiler, pass or
+target that broke its contract, or a run a signal stopped.
 
 SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
 them at the next operation: a root it stopped in recovers on the next run
@@ -245,7 +245,7 @@ func withProjectTargets(ctx context.Context, request *generateRequest, options e
 	if request == nil {
 		return options, nil
 	}
-	cfg, report, err := engine.ReadProject(ctx, request.projectPath)
+	projectConfig, report, err := engine.ReadProject(ctx, request.projectPath)
 	if err != nil {
 		return engine.RunOptions{}, failure(err)
 	}
@@ -254,12 +254,12 @@ func withProjectTargets(ctx context.Context, request *generateRequest, options e
 		targets[index] = emitters.TargetKey(named)
 	}
 	if len(targets) == 0 {
-		targets = slices.Sorted(maps.Keys(cfg.Targets))
+		targets = slices.Sorted(maps.Keys(projectConfig.Targets))
 	}
 	if len(targets) == 0 {
 		return engine.RunOptions{}, &usageError{path: request.commandPath, err: fmt.Errorf(
 			"the project file %q configures no target, and no --target names one", request.projectPath)}
 	}
-	options.Targets, options.Project, options.ProjectDiagnostics = targets, &cfg, report
+	options.Targets, options.Project, options.ProjectDiagnostics = targets, &projectConfig, report
 	return options, nil
 }

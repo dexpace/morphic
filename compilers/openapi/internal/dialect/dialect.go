@@ -12,7 +12,7 @@ import (
 )
 
 // Table is the rows each schema of a compile is read with: by where
-// it is (At), by its node (Of), and by its document (In). Nothing writes it
+// it is (RulesAt), by its node (RulesForNode), and by its document (DocumentDefaultRules). Nothing writes it
 // once a Builder returns it, so every copy may read it at once. The zero Table
 // reads every schema with the zero rows, which define nothing.
 type Table struct {
@@ -45,11 +45,11 @@ func (t Table) RootAt(documentPointer reftable.DocumentPointer) (specrules.Schem
 	return schemaRules, ok
 }
 
-// RulesForNode is At for a reading that has the schema's node and not where it is: the
+// RulesForNode is RulesAt for a reading that has the schema's node and not where it is: the
 // rows of the root whose tree holds it, else the source's. A node an alias
 // places at several positions reads at all of them the rows of the first root
-// to govern it (Builder.Root), so a reading asks Of of a schema the bindings
-// place nowhere, and asks At of one they place.
+// to govern it (Builder.Root), so a reading asks RulesForNode of a schema the bindings
+// place nowhere, and asks RulesAt of one they place.
 func (t Table) RulesForNode(node *yaml.Node) specrules.SchemaRules {
 	if schemaRules, ok := t.byNode[yamltree.Deref(node)]; ok {
 		return schemaRules
@@ -69,7 +69,7 @@ func (t Table) DocumentDefaultRules(id reftable.DocID) specrules.SchemaRules {
 
 // Builder fills a Table as the load phase reads each document's dialects:
 // each document's rows (Document), and each root naming one, innermost first
-// (Root). It is used once, by one goroutine, and Table hands its maps over.
+// (Root). It is used once, by one goroutine, and Build hands its maps over.
 type Builder struct {
 	t Table
 }
@@ -88,7 +88,7 @@ func (b *Builder) Document(id reftable.DocID, rules specrules.SchemaRules) {
 }
 
 // Root notes that the schema resource root at at, whose node is node, names a
-// dialect read with rules, and governs what its tree holds (Govern). Roots
+// dialect read with rules, and governs what its tree holds (AssignSubtree). Roots
 // are noted innermost first, so a nested root keeps its own.
 func (b *Builder) Root(at reftable.DocumentPointer, node *yaml.Node, rules specrules.SchemaRules) {
 	b.t.byRoot[at] = rules

@@ -301,7 +301,7 @@ func TestVerify_IssueReproducerIsReported(t *testing.T) {
 // others (docs/ir/naming.md). Across the type registry no rule decides a
 // collision: a relative alias resolves against its own namespace, and two
 // independent schemas may each declare one. Between sibling properties it is a
-// problem in the spec, which pass/validate reports.
+// problem in the spec, which passes.Validate reports.
 //
 // The first case puts one alias on two Namings, so hoisting seen into
 // checkNaming's closure, the first change a cross-Naming rule reaches for,

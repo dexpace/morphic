@@ -104,13 +104,13 @@ func (d *fakeDNS) next(name string, take bool) ([]netip.Addr, bool) {
 	return list[0], true
 }
 
-// TestDisk_ANameIsJudgedByTheAddressEachDialResolvesItTo pins that a name is
+// TestDefault_ANameIsJudgedByTheAddressEachDialResolvesItTo pins that a name is
 // judged where it is dialled, at the address it resolves to then: a name
 // resolving to a public address and then to a private one is read once and
 // refused the second time, a public name answered with a private address is
 // refused, and no numeric spelling of a loopback address, whatever the
 // resolver makes of it, is read, with the server asked nothing.
-func TestDisk_ANameIsJudgedByTheAddressEachDialResolvesItTo(t *testing.T) {
+func TestDefault_ANameIsJudgedByTheAddressEachDialResolvesItTo(t *testing.T) {
 	t.Parallel()
 	srv := newProbeServer(t, false, nil)
 	port := srv.port(t)
@@ -162,11 +162,11 @@ func (p *probeServer) portString(t *testing.T) string {
 	return port
 }
 
-// TestDisk_EverySpellingOfALocalAddressIsRefusedToAPublicRead pins the dial
+// TestDefault_EverySpellingOfALocalAddressIsRefusedToAPublicRead pins the dial
 // bound with no classifier but the reader's own: a loopback or unspecified
 // address however the URL writes it, with credentials or on any port, is
 // refused to a read bounded to public addresses before it connects.
-func TestDisk_EverySpellingOfALocalAddressIsRefusedToAPublicRead(t *testing.T) {
+func TestDefault_EverySpellingOfALocalAddressIsRefusedToAPublicRead(t *testing.T) {
 	t.Parallel()
 	srv := newProbeServer(t, false, nil)
 	port := srv.portString(t)
@@ -184,11 +184,11 @@ func TestDisk_EverySpellingOfALocalAddressIsRefusedToAPublicRead(t *testing.T) {
 	assert.Zero(t, srv.conns.Load(), "nothing was connected to")
 }
 
-// TestDisk_ARedirectChainIsJudgedAtEachHopAndCapped pins that a chain of
+// TestDefault_ARedirectChainIsJudgedAtEachHopAndCapped pins that a chain of
 // redirects ending on a private address is refused at its last hop, which is
 // asked nothing, and that a read follows at most MaxRedirects of them, after
 // the caller's own policy.
-func TestDisk_ARedirectChainIsJudgedAtEachHopAndCapped(t *testing.T) {
+func TestDefault_ARedirectChainIsJudgedAtEachHopAndCapped(t *testing.T) {
 	t.Parallel()
 	last := newProbeServer(t, false, nil)
 	middle := newProbeServer(t, false, func(w http.ResponseWriter, r *http.Request) {
@@ -217,9 +217,9 @@ func TestDisk_ARedirectChainIsJudgedAtEachHopAndCapped(t *testing.T) {
 	require.ErrorContains(t, err, "302 Found", "the caller's own policy still applies")
 }
 
-// TestDisk_ACompressedResponseIsCountedAsItExpands pins that the byte limit
+// TestDefault_ACompressedResponseIsCountedAsItExpands pins that the byte limit
 // holds what a response decompresses to, not what it sends.
-func TestDisk_ACompressedResponseIsCountedAsItExpands(t *testing.T) {
+func TestDefault_ACompressedResponseIsCountedAsItExpands(t *testing.T) {
 	t.Parallel()
 	var packed bytes.Buffer
 	zw := gzip.NewWriter(&packed)
@@ -237,11 +237,11 @@ func TestDisk_ACompressedResponseIsCountedAsItExpands(t *testing.T) {
 	require.ErrorIs(t, err, compilers.ErrDocumentTooLarge)
 }
 
-// TestDisk_AStalledReadEndsAtItsDeadline pins that a read through a caller's
+// TestDefault_AStalledReadEndsAtItsDeadline pins that a read through a caller's
 // client keeps that client's own bound, a server that never answers failing
 // the read once it passes, and that the default client is http's own, which
 // sets none: whether a read is bounded in time by default is GitHub #1036's.
-func TestDisk_AStalledReadEndsAtItsDeadline(t *testing.T) {
+func TestDefault_AStalledReadEndsAtItsDeadline(t *testing.T) {
 	t.Parallel()
 	assert.Same(t, http.DefaultClient, Default{}.client())
 	srv := newProbeServer(t, false, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
@@ -293,13 +293,13 @@ var unicodeHosts = []string{
 	"localhost..", "LOCALHOST.",
 }
 
-// TestDisk_AReadThroughAProxyRanksWhatTheProxyWouldDial pins what a read
+// TestDefault_AReadThroughAProxyRanksWhatTheProxyWouldDial pins what a read
 // through a proxy is judged by, bounded to public addresses: a name by every
 // address the reader's resolver gives it, a host that is not ASCII, which
 // net/http maps by IDNA, as not public, and a literal private address by
 // itself, dialled directly rather than through the proxy. Only the name
 // resolving to public addresses alone reaches the proxy.
-func TestDisk_AReadThroughAProxyRanksWhatTheProxyWouldDial(t *testing.T) {
+func TestDefault_AReadThroughAProxyRanksWhatTheProxyWouldDial(t *testing.T) {
 	t.Parallel()
 	disk, proxy := proxied(t)
 	a := netip.MustParseAddr
@@ -329,10 +329,10 @@ func TestDisk_AReadThroughAProxyRanksWhatTheProxyWouldDial(t *testing.T) {
 	assert.Equal(t, compilers.DocumentRead{Data: []byte("proxied")}, got, "and states neither space nor bound")
 }
 
-// TestDisk_AHostNetHTTPMapsIsJudgedWhereItIsDialled pins the direct path for
+// TestDefault_AHostNetHTTPMapsIsJudgedWhereItIsDialled pins the direct path for
 // the hosts net/http maps by IDNA: whatever it dials them as is judged at the
 // dial, so none reaches a loopback server.
-func TestDisk_AHostNetHTTPMapsIsJudgedWhereItIsDialled(t *testing.T) {
+func TestDefault_AHostNetHTTPMapsIsJudgedWhereItIsDialled(t *testing.T) {
 	t.Parallel()
 	srv := newProbeServer(t, false, nil)
 	dns := &fakeDNS{answers: map[string][][]netip.Addr{"localhost": {{netip.MustParseAddr("127.0.0.1")}}}}
@@ -346,12 +346,12 @@ func TestDisk_AHostNetHTTPMapsIsJudgedWhereItIsDialled(t *testing.T) {
 	assert.Zero(t, srv.conns.Load(), "nothing was connected to")
 }
 
-// TestDisk_AReadKeepsTheRouteItsTransportChose pins that the guard never
+// TestDefault_AReadKeepsTheRouteItsTransportChose pins that the guard never
 // changes a request's route: an unbounded read of a private address with a
 // proxy set goes to the proxy, and nowhere else, ranked by the host it names;
 // the same read bounded to public addresses is refused, asking nothing of
 // anyone; and with no proxy set the read dials the host, judged there.
-func TestDisk_AReadKeepsTheRouteItsTransportChose(t *testing.T) {
+func TestDefault_AReadKeepsTheRouteItsTransportChose(t *testing.T) {
 	t.Parallel()
 	disk, proxy := proxied(t)
 
@@ -372,10 +372,10 @@ func TestDisk_AReadKeepsTheRouteItsTransportChose(t *testing.T) {
 	assert.EqualValues(t, 1, srv.requests.Load())
 }
 
-// TestDisk_AReadLeavesNoConnectionOpen pins that the connection a read
+// TestDefault_AReadLeavesNoConnectionOpen pins that the connection a read
 // dialled is closed once the read ends, rather than left idle on a transport
 // no later read uses.
-func TestDisk_AReadLeavesNoConnectionOpen(t *testing.T) {
+func TestDefault_AReadLeavesNoConnectionOpen(t *testing.T) {
 	t.Parallel()
 	var closed atomic.Int64
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -400,14 +400,14 @@ func TestDisk_AReadLeavesNoConnectionOpen(t *testing.T) {
 // loopback, the last two public.
 var numericHosts = []string{"0177.0.0.1", "0x7f.1", "2130706433", "127.1", "134744072", "8.8.2056"}
 
-// TestDisk_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone pins that a
+// TestDefault_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone pins that a
 // read bounded to public addresses and sent through a proxy is judged only
 // where the guard and the proxy read one address: a canonical literal, as
 // itself, and a DNS name, by what it resolves to. A number spelled any other
 // way is refused, whatever address it would read as, and asks the proxy
 // nothing; with no proxy, the same spellings are judged at the dial, and the
 // resolver here reads none of them as an address.
-func TestDisk_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone(t *testing.T) {
+func TestDefault_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone(t *testing.T) {
 	t.Parallel()
 	disk, proxy := proxied(t)
 	bounded := func(diskValue Default, host string) (compilers.DocumentRead, error) {
@@ -432,12 +432,12 @@ func TestDisk_ABoundedReadThroughAProxyAdmitsALiteralOrADNSNameAlone(t *testing.
 	assert.Zero(t, srv.conns.Load())
 }
 
-// TestDisk_AReadRefusedOneAddressOfANameFailsAsRefused pins that a bounded
+// TestDefault_AReadRefusedOneAddressOfANameFailsAsRefused pins that a bounded
 // read of a name whose addresses are one refused and one that fails otherwise
 // fails with ErrDisallowedAddressSpace, whichever error the dialler met first, so the
 // failure stays the asker's alone: an unbounded read of the same name is
 // answered by the address the bounded one was refused.
-func TestDisk_AReadRefusedOneAddressOfANameFailsAsRefused(t *testing.T) {
+func TestDefault_AReadRefusedOneAddressOfANameFailsAsRefused(t *testing.T) {
 	t.Parallel()
 	srv := newProbeServer(t, false, nil)
 	served := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), srv.port(t))

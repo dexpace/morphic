@@ -171,32 +171,31 @@ func CollisionDiagnostic(collision Collision, at, existing ir.Provenance) ir.Dia
   one writing by name whose `Unwritable` holds `u` or an ASCII hex letter, which a character's name
   and a hash write; `PathRole.Validate` a non-empty leading word that is not one such word or that,
   folded, begins with a digit or a mark; `NewRuneSet` a category outside the four or a range outside
-  Unicode or ending before it starts; `CapAt` a cap under 16; and the scope constructors a
-  comparison outside the two or an empty reserved name. `Render` and `PathName` check their role
-  again, and refuse a name they cannot render: no words, a word holding a character that is no word
-  character or that lower-casing changes, a spelling holding a character that is no word character
-  or that is no spelling of its word, or a non-empty `prefix` that is no UTF-8, holds a character
-  that is neither a word character nor `_`, or fails the role's `Start`, being an identifier its
-  owner's role rendered, which takes no leading word. `NameOf` refuses a `Naming` with no channel,
-  or a `Source` holding a word character with no words beside it, which the grammar would have
-  derived. `Resolve` refuses a list it cannot name: an empty ID or one ID twice, found before an
-  empty rendered name or neutral name, so a list with two faults draws one error whatever order its
-  members arrive in. The leading word is checked as it is written, so version 1's `field` passes as
-  Go's `Field`.
+  Unicode or ending before it starts; `NewByteLimit` a byte limit under 16; and `NewScope` a
+  comparison or a policy outside the two each has, or an empty reserved name. `Render` and
+  `RenderPathSegment` check their role again, and refuse a name they cannot render: no words, a word
+  holding a character that is no word character or that lower-casing changes, a spelling holding a
+  character that is no word character or that is no spelling of its word, or a non-empty `prefix`
+  that is no UTF-8, holds a character that is neither a word character nor `_`, or fails the role's
+  `Start`, being an identifier its owner's role rendered, which takes no leading word. `FromIR`
+  refuses a `Naming` with no channel, or a `Source` holding a word character with no words beside
+  it, which the grammar would have derived. `Resolve` refuses a list it cannot name: an empty ID or
+  one ID twice, found before an empty rendered name or neutral name, so a list with two faults draws
+  one error whatever order its members arrive in. The leading word is checked as it is written, so
+  version 1's `field` passes as Go's `Field`.
 - **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories of
   one Unicode version, read from data in the package and never from the `unicode` package of the Go
   release that builds Morphic ([below](#a-character-a-target-cannot-write-is-written-by-its-name)),
   and a `RuneSet` is categories and ranges. Letter case is the letters': `Render` upper-cases a
   character only where the tables put it in `Letter`, so U+0345, the one mark Unicode upper-cases
   (to `Ι`), stays a mark, and a word beginning with it takes a leading word as one beginning with
-  any mark does (below). `PathName` reads a name after the path fold, which makes U+0345 the letter
-  `ι`, so U+0345 and `x` take no leading word and are the segment `ιx` is, `u03b9x`. A version's
-  tables may be no newer than the Unicode of the Go release
-  `go.mod` requires, since the path fold reads that release's tables ([emit
-  rules](../emit/rules.md)) and folds a capital a newer Unicode added apart from its letter: holding
-  a newer version raises that floor ([T-54](../testing/mandatory-tests.md)). A `Cap` is built from a
-  byte count of 16 or more, the room one character written by its name, an underscore and a hash
-  take.
+  any mark does (below). `RenderPathSegment` reads a name after the path fold, which makes U+0345
+  the letter `ι`, so U+0345 and `x` take no leading word and are the segment `ιx` is, `u03b9x`. A
+  version's tables may be no newer than the Unicode of the Go release `go.mod` requires, since the
+  path fold reads that release's tables ([emit rules](../emit/rules.md)) and folds a capital a newer
+  Unicode added apart from its letter: holding a newer version raises that floor
+  ([T-54](../testing/mandatory-tests.md)). A `ByteLimit` is built from a byte count of 16 or more,
+  the room one character written by its name, an underscore and a hash take.
 - **A target calls `Resolve` once per scope**, in its own order, which is how Go settles the names
   its files give their imports between two passes ([the refine layer](pipeline.md)) and how
   Multiplatform resolves the Objective-C namespace as a second scope: a member of the second scope
@@ -205,14 +204,14 @@ func CollisionDiagnostic(collision Collision, at, existing ir.Provenance) ir.Dia
 
 The `Ident` on every AST node starts as the neutral `Naming.Canonical` word sequence — a *word
 sequence, not an identifier*. `Canonical` holds those words as one lower_snake string, and
-`naming.NameOf` splits them on `_`, the one separator its grammar admits
+`ident.FromIR` splits them on `_`, the one separator its grammar admits
 ([naming](../../ir/naming.md)), for `Render` to compose each beside its source spelling (below).
 `RenderCasing` is the only step that cases it; because the IR stores the pre-split neutral words,
 there is no lossy runtime re-splitting of a cased string (oagen's `splitWords` counterexample).
 `EscapeReservedWords` runs after casing and **never touches `WireName`/`WireID`** — struct tags are
 built from the wire channel, so wire correctness never depends on the rendered identifier
 ([T-4](../testing/mandatory-tests.md)). Collisions are resolved deterministically by
-`naming.Resolve`, which keys each member by its IR ID, and against the names the prior generation
+`ident.Resolve`, which keys each member by its IR ID, and against the names the prior generation
 shipped, so adding one endpoint never renames an existing method (the oagen collision-cascade
 counterexample; INV3; [collisions](#collisions-and-the-names-a-generation-shipped)). Those a target
 may meet, neutral names one scope shares and, in a scope a first target joins or folds, names whose
@@ -226,7 +225,7 @@ reordering members of distinct values renames none.
 
 ## Collisions, and the names a generation shipped
 
-Names that render alike in one scope collide, and `naming.Resolve` tells them apart. Keying by ID
+Names that render alike in one scope collide, and `ident.Resolve` tells them apart. Keying by ID
 and
 being deterministic are both needed and neither is enough: no rule reading only the current document
 can tell which of two colliding operations shipped first, so any such rule can rename the incumbent
@@ -284,7 +283,7 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
    the building release. A member's rank is its target's to give. The declaration a visibility shape
    adds to a type ranks after every type's own in its scope, and is named there in the order of its
-   key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
+   key ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
    gives, one the plan derives never takes one the source gives, though its key sorts first: a
    rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
    other, against a source name added since. On a later revision a new member of a rank can still
@@ -295,7 +294,7 @@ keys](../../ir/derived-facts.md#correlation-keys)).
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`
-with them (M4), so `naming` never reads a manifest and rule 1 arrives with no change to a caller.
+with them (M4), so `ident` never reads a manifest and rule 1 arrives with no change to a caller.
 
 The lowest suffix is found without searching from `2` for each member. `Resolve` keeps, for each
 name as its scope compares it and the separator its suffix takes, the next suffix to try, and gives
@@ -341,12 +340,12 @@ source spelling](#the-source-spelling-for-letter-case-only)), upper-casing gives
 capital, as it does `ı` and `i` and each of the 22 letters Go 1.27.3 upper-cases to another's
 capital, and a leading word or a character's name adds words (below). The `names` pass compares
 words, so it reports such a pair only where it compares them joined. `Resolve` returns, as a
-`Meeting` carrying both members and the symbol each was given, each name it gives a suffix in the
+`Collision` carrying both members and the symbol each was given, each name it gives a suffix in the
 second pass because another holds its rendered identifier, or in a scope compared folded one that
 folds as it does, as `Strasse` does beside `Straße`, where the two names' neutral names differ, or,
 for two with no words, their spellings do. The target reports each as a warning
-`emitters/ident/collision` (`ident.CollisionDiagnostic`, placed at the member and naming the other as
-related), naming both entities, the identifier each rendered to and the one each was given, so a
+`emitters/ident/collision` (`ident.CollisionDiagnostic`, placed at the member and naming the other
+as related), naming both entities, the identifier each rendered to and the one each was given, so a
 scope of `n` names draws fewer than `n` ([T-39](../testing/mandatory-tests.md)). The code is the
 shared package's, which a target relays
 ([codes](../contract/emitter.md#the-codes-a-target-reports)). So a target keeps names of different
@@ -377,7 +376,7 @@ inputs ([contract rules](../contract/emitter.md#contract-rules-the-type-system-a
 
 `Render` and `Resolve` hold every identifier bare. A target whose language quotes a name, as
 Kotlin's backticks do around a hard keyword or a character its lexer refuses, quotes as its last
-step, after collisions are resolved: `Rendered.HoldsUnwritable` says which names hold such a
+step, after collisions are resolved: `Rendered.NeedsQuoting` says which names hold such a
 character, and no symbol `Resolve` returns holds a quote. So a reserved name's escape and a
 collision's suffix land inside the quotes, a second `café` spelled with U+0301 being
 `` `café_2` `` and never `` `café`_2 ``, and two names are compared as the language compares them,
@@ -388,16 +387,16 @@ without the quotes that are no part of either.
 `Render` composes each canonical word beside the spelling the source gave it.
 [naming](../../ir/naming.md) derives `Canonical` from `Source` by one grammar, which lives in `ir`
 (`ir.CanonicalWords`), and `irverify` holds every `Naming` that has a `Source` to it
-(`ir/naming-not-derived`). `naming.NameOf` takes the spellings from that same grammar. `ir` has one
+(`ir/naming-not-derived`). `ident.FromIR` takes the spellings from that same grammar. `ir` has one
 reading of a name into its words as written, and `CanonicalWords` is their lowercased join;
 `ir.SourceWords`, its sibling, returns those words, so each spelling aligns with its canonical word
 and no emitter carries a second copy of the grammar. A name with no `Source` — one built from a hint
-— has no spellings, and neither has a `Naming` the grammar does not derive, which `NameOf` leaves
+— has no spellings, and neither has a `Naming` the grammar does not derive, which `FromIR` leaves
 unspelled rather than guess, and `Render` refuses a spelling that holds a character that is no word
 character or that is no spelling of its word (`ir.HasCanonicalWords` of the two, which passes over
 what separates words), so a `Name` a target builds itself writes nothing its words do not hold. A
-convention may read a spelling (`Spelled`) to recover the letter case of a word whose boundaries the
-canonical form already fixes: `iOSVersion` is `i_os_version` and `HTTPServer2FA` is
+convention may read a spelling (`PreserveSourceCase`) to recover the letter case of a word whose
+boundaries the canonical form already fixes: `iOSVersion` is `i_os_version` and `HTTPServer2FA` is
 `http_server_2_fa`, and the spellings `i`, `OS`, `Version` and `HTTP`, `Server`, `2`, `FA` let such
 a role render `IOSVersion` and `HTTPServer2FA`, where casing the words gives `IOsVersion` and
 `HttpServer2Fa` and an acronym table would have to capitalize `os` and `fa` in every name. It never
@@ -440,12 +439,12 @@ either, since a configuration replaces the table and the pass serves every targe
 
 A `Source` with no word character in it — an enum value `>=`, an `operationId` `***`, a property
 `<` — has neither `Canonical` nor `Hint` ([naming](../../ir/naming.md)), and still needs an
-identifier, wherever it is written. `naming.NameOf` names it: from each position, the longest
+identifier, wherever it is written. `ident.FromIR` names it: from each position, the longest
 sequence the character-name table holds becomes that entry's words, and at a position where no
 entry matches, as at `<` in a table holding only `<=`, the character becomes one word, `u` and its
 code point in lowercase hex, four digits at least (`u2192` for `→`, `u00a7` for `§`), a byte that is
 no UTF-8 read as U+FFFD (`ufffd`). The words have no source spelling, so they are cased as a hint's
-are, and the node they name carries `Inferred` provenance, `character-names` (INV6), which `NameOf`
+are, and the node they name carries `Inferred` provenance, `character-names` (INV6), which `FromIR`
 sets on the `Name` and `Render` carries into the identifier's. The words read nothing but the
 name, as `EnumMember.ID` reads nothing but the value, so reordering an enum renames none of its
 members. Two names that meet — `=` and `==` are both `equal` — are `Resolve`'s, like any other
@@ -506,7 +505,7 @@ still holds the name's own characters. Only then does `Render` act on a characte
 hold as it is — before the length cap ([below](#a-name-too-long-for-a-path-is-shortened)), so
 it changes nothing those read — by rewriting it on Go or keeping it on Kotlin, where quoting waits
 until collisions are resolved ([above](#a-name-is-rendered-bare-and-quoted-last)).
-`Rendered.HoldsUnwritable` is read last, off the identifier `Render` returns, since the cap can drop
+`Rendered.NeedsQuoting` is read last, off the identifier `Render` returns, since the cap can drop
 every such character with the words it cuts:
 
 - **Go** sets `Role.WrittenByName` and writes each such character where it lies in its word, as
@@ -517,7 +516,7 @@ every such character with the words it cuts:
   `Field_u0301x`, and a group `名前` the package `u540du524d`. The node carries `Inferred` provenance,
   `character-names`, as a name with no words does.
 - **Kotlin** leaves `Role.WrittenByName` false so `Render` keeps every character bare and shortens
-  under the bare identifier, which sets `Rendered.HoldsUnwritable` where one such character is left;
+  under the bare identifier, which sets `Rendered.NeedsQuoting` where one such character is left;
   after `ResolveCollisions`, the target wraps the final symbol in backticks: a property
   `` `café` ``, a class `` `नाम` ``, and for a type `ɤx`, cased `Ɤx`, `` `Ɤx` ``. Backticks are no
   part of a name, in a class file or in the header, so the node is marked nothing, a caller writes
@@ -672,7 +671,7 @@ them, such as the continuation of each `suspend` method, named for the method (`
 with Kotlin 2.4.0). No segment past 255 bytes is one every file system writes ([emit
 rules](../emit/rules.md)). So `RenderCasing` holds each identifier of a role a target writes into a
 path, as its naming document names them ([Kotlin](../targets/kotlin/naming.md#reserved-names)), to a
-cap, the role's `PathCap`, 110 bytes of UTF-8 in version 1, a default of the target's options
+cap, the role's `MaxPathBytes`, 110 bytes of UTF-8 in version 1, a default of the target's options
 version as the naming tables are; Go has no such role, its package being a path name (below). A
 longer identifier keeps the most whole words that fit beside one more, the first eight hex digits of
 the SHA-256 of the identifier whole, the first word counted with any prefix or leading word before
@@ -691,24 +690,24 @@ it was written so could pass its cap. The hash reads that identifier whole, as i
 unshortened, rather than `Naming.Canonical`, which a name with no words and a type named from a
 hint lack, and which holds no word a role or the plan adds: `____________` and `_____________`,
 twelve and thirteen `Underscore`s, would hash nothing and meet, and a long type's `Create` and
-`UpdatePatch` declarations ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)) their type's
-words alone. T-53 holds it.
+`UpdatePatch` declarations ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)) their
+type's words alone. T-53 holds it.
 
 A name a target writes as a path segment apart from any identifier, as Go names a package's
 directory and a declaration's file and Kotlin a unit ([Go](../targets/go/naming.md#file-names),
-[Kotlin](../targets/kotlin/naming.md#reserved-names)), is `naming.PathName`'s, one rendering for
-every target, under a `PathRole`: the words joined with no separator and folded by the path fold; a
-name that would then begin with a digit or a mark (read from `CaseTables` before any character is
-written by its name, as `Render` checks `Start`) led by its role's folded word where the target
-gives one, as Go gives a package `pkg` and a file none; and then each character outside `a`–`z` and
-`0`–`9` written as `u` and its code point in lowercase hex, four digits at least. So a group
-beginning with U+0301 and `x` is the package `pkgu0301x`, and `名前` is `u540du524d`. Past a non-zero
-cap it keeps its first bytes, the cap less eight, and the first eight hex digits of the SHA-256 of
-the whole. It is cut by bytes and not at a word, since a name joined and folded shows no word to
-keep, and it takes the cap itself because writing by name lengthens it: 30 Cyrillic letters are 150
-bytes so written. It lists what it inferred as `Render` does, the name's own `character-names`
-included, and returns the name before the cap as `Unshortened`, so a target reports `name-shortened`
-without deriving either again.
+[Kotlin](../targets/kotlin/naming.md#reserved-names)), is `ident.RenderPathSegment`'s, one rendering
+for every target, under a `PathRole`: the words joined with no separator and folded by the path
+fold; a name that would then begin with a digit or a mark (read from `CaseTables` before any
+character is written by its name, as `Render` checks `Start`) led by its role's folded word where
+the target gives one, as Go gives a package `pkg` and a file none; and then each character outside
+`a`–`z` and `0`–`9` written as `u` and its code point in lowercase hex, four digits at least. So a
+group beginning with U+0301 and `x` is the package `pkgu0301x`, and `名前` is `u540du524d`. Past a
+non-zero cap it keeps its first bytes, the cap less eight, and the first eight hex digits of the
+SHA-256 of the whole. It is cut by bytes and not at a word, since a name joined and folded shows no
+word to keep, and it takes the cap itself because writing by name lengthens it: 30 Cyrillic letters
+are 150 bytes so written. It lists what it inferred as `Render` does, the name's own
+`character-names` included, and returns the name before the cap as `Unshortened`, so a target
+reports `name-shortened` without deriving either again.
 
 The cap leaves room for two names joined, what the naming steps add to each after the cap and what
 the Kotlin toolchain adds to both. The naming steps add at most 8 bytes to a name, an `_`, the

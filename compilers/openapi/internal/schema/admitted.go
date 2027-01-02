@@ -288,7 +288,7 @@ func (a admitted) formsWithin(b admitted) bool {
 }
 
 // takes reports whether a admits the value node writes, for a default read
-// across a narrowing (Use.Default). One it cannot read is no value it takes.
+// across a narrowing (UseSite.Default). One it cannot read is no value it takes.
 func (a admitted) takes(node *yaml.Node) bool {
 	key, kind, ok := memberOf(node)
 	if !ok {

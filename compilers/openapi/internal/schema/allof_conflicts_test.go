@@ -1569,7 +1569,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 			code = diag.DegradedConstruct
 		}
 		reported := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
-			return !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrecedent })
+			return !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrevailing })
 		})
 		require.Len(t, reported, 1, entry)
 		assert.Equal(t, code, reported[0].Code, entry)

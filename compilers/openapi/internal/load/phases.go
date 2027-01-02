@@ -78,7 +78,7 @@ type loading struct {
 	srcIndex int
 	src      compilers.Source
 	opts     Options
-	// read is the source as doctree read it, and root its tree.
+	// read is the source as sourceparse read it, and root its tree.
 	read sourceparse.ParsedDocument
 	root *yaml.Node
 	// places is where the files the compile names lie, one answer for each
@@ -94,7 +94,7 @@ type loading struct {
 	place  provenance.DocLocator
 	tree   provenance.NodeLocator
 	judged judgment
-	// aside holds what the load set aside for the model build (settle), and
+	// aside holds what the load set aside for the model build (maskInvalidNodes), and
 	// anchors each anchor the model build cleared (readyForModel).
 	aside   aside
 	anchors []anchor
@@ -150,7 +150,7 @@ func (l *loading) judge(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// maskInvalidNodes makes the tree read as the table judged it (settle).
+// maskInvalidNodes makes the tree read as the table judged it (the function of this name).
 func (l *loading) maskInvalidNodes(context.Context) (bool, error) {
 	maskInvalidNodes(l.judged, &l.aside)
 	return false, nil
@@ -264,7 +264,7 @@ func (l *loading) bindRefs(ctx context.Context) (bool, error) {
 // judgeLate judges the Schema Objects the bindings give a dialect
 // (judgeSchemas) with the anchors readyForModel cleared named again, since
 // whether another place may read a node is read off them
-// (specrules.Options.Judged), and turns what that leaves refused (turnRefused),
+// (specrules.Options.OnValueValidated), and turns what that leaves refused (turnRefused),
 // reporting whether it turned any.
 func (l *loading) judgeLate(ctx context.Context) bool {
 	for _, a := range l.anchors {
@@ -284,7 +284,7 @@ func (l *loading) judgeLate(ctx context.Context) bool {
 // cancel ended the list of documents (newOthers).
 func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable, []ir.Diagnostic, error) {
 	table := bindTable(ctx, l.doc, l.self, l.reader, refusedByName(l.opts, l.self.path, l.places), l.dialects)
-	l.bound.others = ExternalDocs{}
+	l.bound.others = ExternalDocuments{}
 	if l.reader != nil {
 		first := l.srcIndex + 1
 		if l.origin.Applied() {
@@ -321,7 +321,7 @@ func (l *loading) reread(ctx context.Context) error {
 
 // judgeLandings judges what the references reach before any of it is built
 // (judgeReached), over the tree as written, and makes the tree read as those
-// judgments and the source's left it (settle): what they refuse and no reading
+// judgments and the source's left it (maskInvalidNodes): what they refuse and no reading
 // accepts is turned, and the shapes the model faults on are set aside. It
 // returns the context's error where that cut the judging short.
 func (l *loading) judgeLandings(ctx context.Context, table *reftable.ReferenceTargetTable) error {
@@ -338,7 +338,7 @@ func (l *loading) judgeLandings(ctx context.Context, table *reftable.ReferenceTa
 }
 
 // reach reports what judging what the references reach found (judgeReached),
-// once every build of the model is done and what settle set aside for it is
+// once every build of the model is done and what maskInvalidNodes set aside for it is
 // back, so every later reader sees the source as written.
 func (l *loading) reach(context.Context) (bool, error) {
 	l.aside.restore()
@@ -381,7 +381,7 @@ func (l *loading) document(hash string) (*Document, []ir.Diagnostic) {
 	return &Document{
 		Doc:          l.doc,
 		Location:     l.self.path,
-		PathResolver: l.places,
+		FileResolver: l.places,
 		Bindings:     l.bound.bindings,
 		Source: ir.SourceInfo{
 			Format:  "openapi@" + l.minor,
@@ -389,11 +389,11 @@ func (l *loading) document(hash string) (*Document, []ir.Diagnostic) {
 			Hash:    hash,
 			SelfURI: l.doc.GetSelf(),
 		},
-		Overlay:          l.origin,
-		PathItemSiblings: l.sibs,
-		MediaTypes:       l.media,
-		ExternalDocs:     l.bound.others,
-		Dialects:         l.named,
-		RuleSet:          l.dialects.own(),
+		Overlay:           l.origin,
+		PathItemSiblings:  l.sibs,
+		MediaTypes:        l.media,
+		ExternalDocuments: l.bound.others,
+		Dialects:          l.named,
+		RuleSet:           l.dialects.own(),
 	}, diags
 }

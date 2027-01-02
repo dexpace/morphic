@@ -110,10 +110,10 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 	loaded.AppendAll(loadDiags)
 	diags := loaded.List()
 	if errors.Is(err, load.ErrDecode) || errors.Is(err, load.ErrParserPanic) {
-		// ErrParse is a source Load could not read: bytes that will not parse,
-		// which reach here only from a caller compiling directly — detection
-		// declines them before any compile — or a fault the parser raised on a
-		// document that did decode. Either is the document's problem, so it is a
+		// Load could not read the source: bytes that will not decode, which
+		// reach here only from a caller compiling directly — detection declines
+		// them before any compile — or a fault the parser raised on a document
+		// that did decode. Either is the document's problem, so it is a
 		// diagnostic: a Go error here leaves engine.Run as a Go error, and the
 		// CLI reads that as a misuse of itself rather than as a spec it could
 		// not read.
@@ -321,7 +321,7 @@ func run(ctx context.Context, serviceContext servicectx.Context, policies infere
 		return nil, []ir.Diagnostic{refusal}, nil
 	}
 	out.IRVersion = ir.IRVersion
-	out.IDSpaces = ids.Namespaces(servicectx.ExternalDocNamespaces(serviceContext)...).Declaration()
+	out.IDSpaces = ids.Namespaces(servicectx.ExternalDocumentNamespaces(serviceContext)...).Declaration()
 	return out, acc.List(), nil
 }
 

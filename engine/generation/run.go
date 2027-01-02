@@ -17,8 +17,8 @@ import (
 // Result is what a run's targets generated from one document. It is safe for
 // concurrent reads while its slices are not changed.
 type Result struct {
-	// Generations holds each target's generation, in byte order of key.
-	Generations []emitters.TargetOutput
+	// TargetOutputs holds each target's output, in byte order of key.
+	TargetOutputs []emitters.TargetOutput
 	// PlanDigest is the digest of the plan every target was handed.
 	PlanDigest string
 	// DocumentDigest is plan.DocumentDigest of the document.
@@ -59,8 +59,8 @@ func run(ctx context.Context, configured ConfiguredTargets, document *ir.Documen
 	}
 	// The digest is a second canonical encoding beside the one Build hashes for
 	// the plan's digest, and a large part of what a run costs here before its
-	// targets do. Plan carries no digest, since a member of its own would move
-	// its JSON shape and every plan golden (#2138).
+	// targets do. Plan carries no document digest, since a member for it would
+	// move the plan's JSON shape and every plan golden (#2138).
 	digest, err := plan.DocumentDigest(document)
 	if err != nil {
 		return Result{}, fmt.Errorf("generation: run: %w", err)
@@ -76,7 +76,7 @@ func run(ctx context.Context, configured ConfiguredTargets, document *ir.Documen
 	}
 
 	input := emitters.Input{Doc: document, Facts: facts, Plan: built}
-	generations := make([]emitters.TargetOutput, 0, len(configured.targets))
+	outputs := make([]emitters.TargetOutput, 0, len(configured.targets))
 	for _, target := range configured.targets {
 		if err = ctx.Err(); err != nil {
 			return Result{}, err
@@ -85,8 +85,8 @@ func run(ctx context.Context, configured ConfiguredTargets, document *ir.Documen
 		if generateErr != nil {
 			return Result{}, generateErr
 		}
-		generations = append(generations, generation)
+		outputs = append(outputs, generation)
 		diagnostics = append(diagnostics, generation.Diagnostics...)
 	}
-	return Result{Generations: generations, PlanDigest: built.Digest, DocumentDigest: digest, Diagnostics: diagnostics}, nil
+	return Result{TargetOutputs: outputs, PlanDigest: built.Digest, DocumentDigest: digest, Diagnostics: diagnostics}, nil
 }

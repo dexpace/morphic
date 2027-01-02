@@ -15,7 +15,7 @@ import (
 // TestAuthScheme_JSONContract pins AuthScheme's omitempty contract — Name,
 // Docs, and Provenance carry no omitempty (every scheme has a naming, a
 // possibly-empty docs object, and provenance), while every scheme-kind-
-// specific field (In, KeyName, Flows, …) stays optional since only the fields
+// specific field (Location, KeyName, Flows, …) stays optional since only the fields
 // relevant to Kind are ever populated — and that a fully populated AuthScheme
 // — covering the OAuth2 shape with multiple flows — round-trips.
 func TestAuthScheme_JSONContract(t *testing.T) {

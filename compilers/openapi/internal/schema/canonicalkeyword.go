@@ -43,7 +43,7 @@ func CanonicalKeyword(loweringContext schemactx.Context, schema *schemaast.Schem
 // and not where it is: those of where the bindings place it (placedAt), so a
 // node an alias places under two roots reads at each the dialect of that place,
 // and those of its node where they place it nowhere
-// (dialect.Table.Of).
+// (dialect.Table.RulesForNode).
 func rulesOf(loweringContext schemactx.Context, schema *schemaast.Schema) specrules.SchemaRules {
 	if there, at, placed := placedAt(loweringContext, schema); placed {
 		return there.Rules().RulesAt(there.DocPointer(at))

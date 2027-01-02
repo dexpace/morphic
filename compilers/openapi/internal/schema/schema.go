@@ -24,7 +24,7 @@ import (
 
 // LowerComponentSchemas interns every named component schema schemas yields,
 // the statements of the source's components/schemas in source order. It is the
-// entry Compile's run() calls before any operation schemactx.
+// entry Compile's run() calls before any operation lowering.
 //
 // ctx bounds the walk in time: a document declares as many components as it
 // likes, so this loop is one of the places a compile does work proportional to
@@ -149,7 +149,7 @@ func schemaRefHomed(loweringContext schemactx.Context, types *compilerkit.TypeIn
 	case schemaast.FormTrue:
 		return types.PrimitiveRef(ir.PrimitiveAny), nil
 	default:
-		// Stated: a schema object, which a reference site writes too.
+		// FormObject: a schema object, which a reference site writes too.
 	}
 	diags := mergedPastBound(loweringContext, schemaStatement)
 	if schemaStatement.Ref != nil {
@@ -238,7 +238,7 @@ func falseSchema(loweringContext schemactx.Context, types *compilerkit.TypeInter
 // schemaNode lowers a concrete (non-reference) schema to a TypeRef, the
 // schema's declaration finishing whatever node the lowering builds at pointer,
 // or the home hoisted here where it lowered to a node it does not own. Its one
-// caller is schemaRefHomed, the implementation of Ref and LowerUseSiteRef, for a
+// caller is schemaRefHomed, the implementation of LowerTypeRef and LowerUseSiteRef, for a
 // position that is no $ref site (refSiteRef takes those). A rule about the
 // declaration itself is checked here, above the dispatch that picks what it
 // lowers to (missingArrayItems). The findings keep their order: the schema's,
@@ -330,7 +330,7 @@ func keptOn(loweringContext schemactx.Context, schema *schemaast.Schema, target 
 }
 
 // lowerSchemaNode lowers the schema itself, handling the $dynamicRef expansion
-// and the oneOf/anyOf dispatch that precede structural schemactx. It returns
+// and the oneOf/anyOf dispatch that precede structural lowering. It returns
 // apart the findings reported after the position's settlement (settleNode): a
 // refinement's disjoint conjuncts, an entry's dead union and the null the
 // position admits.

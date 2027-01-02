@@ -68,7 +68,7 @@ func dynamicTarget(loweringContext schemactx.Context, schema *schemaast.Schema, 
 // in, so one another document holds names its own (GitHub #762), and it is what
 // a $ref to that position resolves to (resolvesAt). One closing a cycle of
 // expansions is irreducible (dynamicChainAnswer). One naming no
-// $dynamicAnchor is a reference site (typed.Bindings.RefKeyword).
+// $dynamicAnchor is a reference site (refmodel.Bindings.RefKeyword).
 func dynamicExpansion(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (at reftable.DocumentPointer, why string, ok bool) {
 	schema, pointer = dynamicRefConjunct(loweringContext, schema, pointer)
 	ref, why, ok := expandableRef(loweringContext, schema, pointer)
@@ -358,7 +358,7 @@ func dynamicHop(loweringContext schemactx.Context, at reftable.DocumentPointer) 
 // docs/compilers/openapi.md#dynamic-ref). An expanded one is already the
 // position's type and must not also be preserved — that would tell a consumer
 // the compiler ignored it — and one schema is a reference site under
-// (typed.Bindings.RefKeyword) is the $ref it spells, resolved as one.
+// (refmodel.Bindings.RefKeyword) is the $ref it spells, resolved as one.
 func recordUnexpandedDynamicRef(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) unmodeled.KeptReports {
 	ref, why, unexpanded := unexpandedDynamicRef(loweringContext, schema, pointer)
 	if !unexpanded {

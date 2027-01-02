@@ -44,7 +44,7 @@ func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index) [
 	return diags
 }
 
-// resolver is what one Resolve or Infer reads its names against. A security
+// resolver is what one Promote or Infer reads its names against. A security
 // scheme and a header are found by scanning their list for each name, so a list
 // whose every entry names another costs its length squared: only a mapping
 // reads their replacements, and 8,000 such headers add under half a second to a

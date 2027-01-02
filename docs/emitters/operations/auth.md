@@ -6,8 +6,8 @@ IR: `Service.Auth = [ AuthRequirement{Schemes:[apiKey]} ]`;
 `Operation.Auth = [ AuthRequirement{Schemes:[oauth2(scopes:[read])]},
 AuthRequirement{Schemes:[apiKey]} ]` (priority order); auth schemes in `Document.Auth`.
 
-- **plan.** `OpPlan.Auth` = the operation's options, priority-ordered (the op overrides the service
-  default, which an operation the API starts does not inherit:
+- **plan.** `plan.Operation.Auth` = the operation's options, priority-ordered (the op overrides the
+  service default, which an operation the API starts does not inherit:
   [auth](../../ir/auth.md#inbound-operations)). An empty option inside a non-empty list = "no auth
   is one acceptable choice"; an empty `Operation.Auth` slice would mean "explicitly public".
 - **refine.** Auth *schemes* are structural IR, so refine emits an `Authenticator` interface, a
@@ -27,9 +27,9 @@ reaches an emitter only where its caller lowered the threshold past that error
 ([what fails a run](../../architecture.md#4-diagnostics--provenance)). The emitter reports nothing
 of its own: the document's diagnostics already carry it.
 
-- **plan.** The option stays in `OpPlan.Auth`, in its place. The requirement is the operation's, so
-  dropping the option would offer one way fewer to authenticate, or none, and an operation left with
-  none must not fall back on the service's.
+- **plan.** The option stays in `plan.Operation.Auth`, in its place. The requirement is the
+  operation's, so dropping the option would offer one way fewer to authenticate, or none, and an
+  operation left with none must not fall back on the service's.
 - **refine.** The scheme gets a per-scheme option like any other, taking an `Authenticator` the
   caller writes, since nothing says how the credential is applied. The option's documentation
   carries the scheme's `Docs`. Two names that render alike, such as `APIToken` beside `api_token`,
@@ -62,7 +62,7 @@ T-65 holds this section.
 ## A parameter in a credential's slot
 
 A document may declare as a parameter what a scheme already sends: an `X-Api-Key` header parameter
-beside the `apiKey` scheme naming that header, or an `Authorization` header parameter, which the
+beside the `api_key` scheme naming that header, or an `Authorization` header parameter, which the
 OpenAPI compiler keeps and reports
 ([`reserved-header-names`](../../compilers/openapi.md#reserved-header-names)). A **slot** is a
 header, its name compared without case, a query parameter or a cookie, and a scheme owns the one its
@@ -70,8 +70,8 @@ row [below](#where-a-credential-can-be-read) names. Left as declared, the reques
 scheme's injector both write it. What a parameter in a slot lowers to follows from who else writes
 there:
 
-- **A scheme one of the operation's options names owns it** (`OpPlan.Auth`). The slot is the auth
-  step's alone: `BuildRequests` gives the parameter no input, whatever its `Required`, its
+- **A scheme one of the operation's options names owns it** (`plan.Operation.Auth`). The slot is the
+  auth step's alone: `BuildRequests` gives the parameter no input, whatever its `Required`, its
   default or its type say, and the request builder writes nothing there. The credential is the
   client's to configure once, and a required field would ask every call for it. An option left
   unconfigured sends nothing in the slot, and the request is refused where no option remains
@@ -98,10 +98,10 @@ Keeping each as a field that overrides the client's credential makes a required 
 for what the client holds, or relaxes a declared `Required` to make it optional. A document that
 later lists the scheme among an operation's options removes the field, a break the surface differ
 reports ([surface verification](../surface-verification.md)). The rule reads `Document.Auth` and
-`OpPlan.Auth` and nothing a name suggests, and on the golden spec it finds nothing: no parameter
-sits in a slot of its four schemes ([redaction](../refine/redaction.md#a-redacted-value)) and no
-header parameter is named `Authorization` or `Proxy-Authorization` (`jq '[paths(objects) as $p |
-getpath($p) | select(.in? == "header" and (.name? // "" | ascii_downcase | IN("authorization",
+`plan.Operation.Auth` and nothing a name suggests, and on the golden spec it finds nothing: no
+parameter sits in a slot of its four schemes ([redaction](../refine/redaction.md#a-redacted-value))
+and no header parameter is named `Authorization` or `Proxy-Authorization` (`jq '[paths(objects) as
+$p | getpath($p) | select(.in? == "header" and (.name? // "" | ascii_downcase | IN("authorization",
 "proxy-authorization")))] | length'` gives 0; spec @bc6fad24). T-65 holds it.
 
 ## Where a credential can be read
@@ -113,10 +113,10 @@ scheme's `Kind`:
 
 | `AuthKind` | Where its credential sits |
 |---|---|
-| `apiKey`, `In` `header`, `query` or `cookie` | the header, the query parameter or the `Cookie` pair `KeyName` names, after its `Scheme` where it states one |
-| `http_basic`, `http_bearer`, and a `custom` scheme stating an HTTP `Scheme`, as `digest` lowers | the `Authorization` header (RFC 9110 §11.6.2) |
+| `api_key`, `Location` `header`, `query` or `cookie` | the header, the query parameter or the `Cookie` pair `KeyName` names, after its `HTTPScheme` where it states one |
+| `http_basic`, `http_bearer`, and a `custom` scheme stating an `HTTPScheme`, as `digest` lowers | the `Authorization` header (RFC 9110 §11.6.2) |
 | `oauth2`, `openid_connect` | the `Authorization` header, as a token the caller's token source gave: the runtime sends no token request ([above](#auth)), so it has no event and no failure describing one, a client secret or a refresh token |
-| `apiKey`, `In` `user` or `password`; `user_password`, `mutual_tls`, `x509`, the SASL kinds, `symmetric_encryption`, `asymmetric_encryption` | the connection the transport opens, never a request's text |
+| `api_key`, `Location` `user` or `password`; `user_password`, `mutual_tls`, `x509`, the SASL kinds, `symmetric_encryption`, `asymmetric_encryption` | the connection the transport opens, never a request's text |
 | any other `custom`, `unresolved`, and a scheme of any kind stating `Credentials` | wherever the caller's `Authenticator` writes: any header, query parameter or cookie |
 
 A call holds secrets no scheme put there too: the user and password, or a signed query, of a base

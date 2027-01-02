@@ -57,11 +57,11 @@ type kidMap map[string]kidMap
 // ptrNode is a struct that can point at itself.
 type ptrNode struct{ Next *ptrNode }
 
-// TestWalkValues_SelfContainingSliceIsNotEnteredAgain holds the walk to ending on
+// TestWalkDocument_SelfContainingSliceIsNotEnteredAgain holds the walk to ending on
 // a list that contains itself (GitHub #736). Two elements make the descent
 // exponential, which is what hung Verify. The visitor still sees the slice at
 // the second meeting, as it sees a pointer, and nothing below it.
-func TestWalkValues_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
+func TestWalkDocument_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
 	t.Parallel()
 	kids := make([]kidTree, 2)
 	kids[0].Kids, kids[1].Kids = kids, kids
@@ -73,9 +73,9 @@ func TestWalkValues_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
 	}, walkBounded(kidTree{Kids: kids}))
 }
 
-// TestWalkValues_SelfContainingMapIsNotEnteredAgain is the same claim for a map,
+// TestWalkDocument_SelfContainingMapIsNotEnteredAgain is the same claim for a map,
 // the third kind of reference the encoder follows.
-func TestWalkValues_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
+func TestWalkDocument_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
 	t.Parallel()
 	kidMap := kidMap{}
 	kidMap["a"], kidMap["b"] = kidMap, kidMap
@@ -85,10 +85,10 @@ func TestWalkValues_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
 	}, walkBounded(kidMap))
 }
 
-// TestWalkValues_ASliceReachedTwiceIsWalkedFromEach pins what stays as it was: a
+// TestWalkDocument_ASliceReachedTwiceIsWalkedFromEach pins what stays as it was: a
 // slice is not entered once, as a pointer is, since each way in is a place the
 // encoder writes it out. Only a way in from inside itself is cut.
-func TestWalkValues_ASliceReachedTwiceIsWalkedFromEach(t *testing.T) {
+func TestWalkDocument_ASliceReachedTwiceIsWalkedFromEach(t *testing.T) {
 	t.Parallel()
 	shared := []kidTree{{}}
 	paths := walkBounded(struct{ A, B []kidTree }{A: shared, B: shared})
@@ -97,10 +97,10 @@ func TestWalkValues_ASliceReachedTwiceIsWalkedFromEach(t *testing.T) {
 	assert.Contains(t, paths, "document.B[0].Kids")
 }
 
-// TestWalkValues_APrefixOfASliceIsAnotherReference holds the length in a slice's
+// TestWalkDocument_APrefixOfASliceIsAnotherReference holds the length in a slice's
 // identity. A prefix shares its backing array, and holding it is not holding the
 // whole: the encoder writes the prefix and what is in it, and ends.
-func TestWalkValues_APrefixOfASliceIsAnotherReference(t *testing.T) {
+func TestWalkDocument_APrefixOfASliceIsAnotherReference(t *testing.T) {
 	t.Parallel()
 	kids := make([]kidTree, 2)
 	kids[1].Kids = kids[:1]
@@ -122,11 +122,11 @@ type firstField struct {
 
 type headStruct struct{ Name string }
 
-// TestWalkValues_AReferenceIsIdentifiedByTypeAsWellAsAddress holds the walk to
+// TestWalkDocument_AReferenceIsIdentifiedByTypeAsWellAsAddress holds the walk to
 // entering a struct reached after a pointer to its own first field. The two
 // share an address and nothing else. A walk that keys a pointer by address alone
 // takes the second for the first and skips everything beneath it.
-func TestWalkValues_AReferenceIsIdentifiedByTypeAsWellAsAddress(t *testing.T) {
+func TestWalkDocument_AReferenceIsIdentifiedByTypeAsWellAsAddress(t *testing.T) {
 	t.Parallel()
 	whole := &firstField{}
 	root := struct {
@@ -137,10 +137,10 @@ func TestWalkValues_AReferenceIsIdentifiedByTypeAsWellAsAddress(t *testing.T) {
 	assert.Contains(t, walkBounded(root), "document.Whole.Tail")
 }
 
-// TestWalkValues_AnArrayOfReferencesIsWalkedElementByElement holds an array to
+// TestWalkDocument_AnArrayOfReferencesIsWalkedElementByElement holds an array to
 // being a value rather than a reference: it has no address of its own to track,
 // and what it holds is walked as anything is.
-func TestWalkValues_AnArrayOfReferencesIsWalkedElementByElement(t *testing.T) {
+func TestWalkDocument_AnArrayOfReferencesIsWalkedElementByElement(t *testing.T) {
 	t.Parallel()
 	root := struct {
 		Pointers [2]*ptrNode

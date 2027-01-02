@@ -18,9 +18,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// How a construct is kept verbatim is annotation's: the key its entry takes, the
+// How a construct is kept verbatim is unmodeled's: the key its entry takes, the
 // position it is located at, the conversion of its value, and the report when
-// it cannot be kept. This package calls annotation for that directly, with
+// it cannot be kept. This package calls unmodeled for that directly, with
 // c.Place(). What it decides is what a position keeps and why: which
 // keywords, under which reason, announced how. KeepUnknownKeywords is one
 // such decision, reading the dialect a schema is read in. A preservation
@@ -29,10 +29,10 @@ import (
 //
 // ReadAnnotations, keepNode, keepSchemaKeyword, and
 // keepValidationOnlyKeyword are deliberate departures from calling
-// annotation directly: each feeds failed conversions into RecordDiscardedSite
+// annotation and unmodeled directly: each feeds failed conversions into RecordDiscardedSite
 // on schemactx.Context so post-settlement pruning removes landings beneath
 // unpreservable constructs without inspecting diagnostics by code or pulling
-// schemactx.Context down into annotation, and keeps whole each discriminator within
+// schemactx.Context down into annotation or unmodeled, and keeps whole each discriminator within
 // what it keeps (KeepDiscriminatorsWithin), whose values are references.
 
 // ReadAnnotations reads site's annotations at pointer, records any

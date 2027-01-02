@@ -46,7 +46,7 @@ func TestAllOf_NestedLowersAsFlat(t *testing.T) {
 // sees the distinctions the pairs rely on, so a pair that agrees does so for a
 // reason: a distributed union has variants, the discriminated subtype has its
 // tag, a false entry closes the model, and a required name the base declares is
-// held in Requires. An unread keyword and the false entry are also kept, which
+// held in RequiredProperties. An unread keyword and the false entry are also kept, which
 // only a positive Kept shows.
 func TestAllOf_NestedLowersAsFlat_ReachesWhatItCompares(t *testing.T) {
 	t.Parallel()
@@ -169,7 +169,7 @@ func TestAllOf_NestedInlineWrapperFlattens(t *testing.T) {
 
 // TestAllOf_NestedWrapperRequiredAttaches pins that a required list inside a
 // wrapper is read like one at the top: it attaches to a property a flattened
-// entry declares, and a name none declares is listed in Model.Requires.
+// entry declares, and a name none declares is listed in Model.RequiredProperties.
 func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
 	t.Parallel()
 	t.Run("wrapper required and nested-nested required attach", func(t *testing.T) {
@@ -192,7 +192,7 @@ func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
 			assert.Empty(t, model.RequiredProperties, "every name found its property")
 		}
 	})
-	t.Run("a name no own property declares is listed in Requires", func(t *testing.T) {
+	t.Run("a name no own property declares is listed in RequiredProperties", func(t *testing.T) {
 		t.Parallel()
 		m := `    M:
       allOf:
@@ -517,7 +517,7 @@ func compileView(t *testing.T, m string) (composedView, []string) {
 // equivalencePairs are (nested, flat) spellings of one composition M. Each
 // nested spelling must lower as its flat one does
 // (docs/compilers/openapi.md#allof-classification), at any depth up to
-// statement.MaxFlattenDepth.
+// schemaast.MaxFlattenDepth.
 var equivalencePairs = []struct {
 	name   string
 	nested string

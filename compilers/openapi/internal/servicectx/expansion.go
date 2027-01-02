@@ -158,7 +158,7 @@ func appendRoot(nodes []*yaml.Node, core any) []*yaml.Node {
 }
 
 // refusal returns the error refusing a document whose $refs and path items'
-// additional operations collectRefHopNodes past the budget, at source srcIndex, and false
+// additional operations copied past the budget, at source srcIndex, and false
 // while they have not.
 // It names no position: which copy crossed the budget follows the walk's order.
 func (e *expansion) refusal(srcIndex int) (ir.Diagnostic, bool) {
@@ -182,7 +182,7 @@ type frame struct {
 // read as at, weighs: one for each node, an alias as a copy of its target, as
 // the model is built (docs/parser-library.md#alias-expansion), one for each
 // byte of a scalar, and one for a schema, which lowers once, to a type every
-// copy shares. A schema pushChildFrames a merge key weighs in full. It visits at most
+// copy shares. A schema beneath a merge key weighs in full. It visits at most
 // one node past within, so a weight past within is all it says. No alias leads
 // back up: lowering never sees an anchor naming its own ancestor.
 func referenceExpansionSize(root *yaml.Node, at reftable.Reading, within budget.Limit) int {
@@ -191,8 +191,8 @@ func referenceExpansionSize(root *yaml.Node, at reftable.Reading, within budget.
 
 // weighRefSiblings returns what a use copies of hop, a mapping of a chain writing a
 // $ref, read as at: one for the mapping, and each key and value beside its $ref
-// as referenceExpansionSize weighs them. The $ref is read, not collectRefHopNodes, so it is
-// charged nothing; one merged in through `<<` is weighed as written, pushChildFrames
+// as referenceExpansionSize weighs them. The $ref is read, not copied, so it is
+// charged nothing; one merged in through `<<` is weighed as written, beneath
 // the merge key. A hop that is no mapping, or one read as a schema, is weighed
 // whole.
 func weighRefSiblings(hop *yaml.Node, at reftable.Reading, within budget.Limit) int {

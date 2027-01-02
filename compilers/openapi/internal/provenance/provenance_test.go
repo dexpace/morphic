@@ -50,7 +50,7 @@ func TestAttribution_WriterOfNamesTheOverlayWhenItWroteEveryPosition(t *testing.
 	}
 }
 
-// TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter pins Doc.At over the
+// TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter pins DocLocator.At over the
 // attribution it carries: every pointer is placed in the document, one the
 // overlay supplied names the overlay as its writer, and a record assembled from
 // several positions names it only where it supplied all of them.

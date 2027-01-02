@@ -25,7 +25,7 @@ func unionOf(id ir.TypeID, targets ...ir.TypeID) *ir.Union {
 	return union
 }
 
-// shapeLines renders each shape of narrowing as its Over, then its flattening's
+// shapeLines renders each shape of narrowing as its SelectedVariants, then its flattening's
 // members as flatLines renders them, its undeclared names and its unflattened
 // entries.
 func shapeLines(narrowing ir.Narrowing) []string {
@@ -94,7 +94,7 @@ func TestNarrowedShapes_AVariantIsAConjunctLikeAnyOther(t *testing.T) {
 	require.Len(t, narrowing.Shapes, 2)
 	assert.Equal(t, []string{"m.id@m < v.id@v required", "m.token@m < v.token@v secret", "m.key@m < v.key@v secret",
 		"m.tag@m < v.tag@v deprecated old", "m.note@m required"}, flatLines(narrowing.Shapes[0].FlattenedModel),
-		"the model's declarations override the variant's, which still requires, redacts, deprecates and lists Requires")
+		"the model's declarations override the variant's, which still requires, redacts, deprecates and lists RequiredProperties")
 	assert.Same(t, deprecated.Deprecation, narrowing.Shapes[0].Properties[3].Deprecation, "the deprecation is the variant's own")
 	assert.Equal(t, []string{"m.id@m < w.id@w", "m.token@m", "m.key@m", "m.tag@m", "m.note@m"},
 		flatLines(narrowing.Shapes[1].FlattenedModel), "a member only one variant redacts is redacted over it alone")
@@ -226,7 +226,7 @@ func TestNarrowedShapes_NoVariantGivesNoShape(t *testing.T) {
 	assert.Equal(t, ir.Narrowing{Union: "u"}, narrowed(t, doc.Types, "m"))
 }
 
-func TestNarrowedShapes_Undistributed(t *testing.T) {
+func TestNarrowedShapes_DistributionFailure(t *testing.T) {
 	t.Parallel()
 	tagged := func(id ir.TypeID, discriminator *ir.Discriminator) *ir.Union {
 		union := unionOf(id, "v")
@@ -281,21 +281,21 @@ func TestNarrowedShapes_Undistributed(t *testing.T) {
 			name:  "a key-tagged union",
 			doc:   irtest.DocOf(tagged("u", nil), owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.DistributionTaggedUnion,
+			want:  ir.DistributionWrappedVariant,
 		},
 		{
 			name: "an enveloped union",
 			doc: irtest.DocOf(tagged("u", &ir.Discriminator{PropertyName: "kind", Envelope: "object"}),
 				owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.DistributionTaggedUnion,
+			want:  ir.DistributionWrappedVariant,
 		},
 		{
 			name: "a union tagged by a tuple element, met in turn",
 			doc: irtest.DocOf(unionOf("u", "w"), owning("w", based("x")),
 				tagged("x", &ir.Discriminator{TupleElementIndex: &index}), owning("v", nil), owning("m", based("u"))),
 			union: "u",
-			want:  ir.DistributionTaggedUnion,
+			want:  ir.DistributionWrappedVariant,
 		},
 	}
 	for _, tc := range cases {
@@ -413,7 +413,7 @@ func TestNarrowedShapes_StepsCountWhatEachWalkReads(t *testing.T) {
 
 // TestNarrowedShapes_CountsWhatNestedUnionsMultiply holds the steps to what
 // the shapes cost where nested unions multiply them: unions nested n deep, each
-// beside one leaf, give n shapes whose Over lists hold n(n+1)/2 variants, all
+// beside one leaf, give n shapes whose SelectedVariants hold n(n+1)/2 variants, all
 // of them read, so a limit refusing that refuses the input. A union with n
 // variants of one member each, and one n models of the composition name, by
 // contrast, cost linear steps.

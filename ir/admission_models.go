@@ -101,7 +101,7 @@ type modelCompositionFacts struct {
 	// aliases holds non-empty alias chains traversed on ComposedOf edges.
 	aliases *factNode[*aliasChainFacts]
 	// closures holds composed models declaring AdditionalProperties or a
-	// non-unspecified Additional mode.
+	// non-unspecified AdditionalPropertiesMode.
 	closures *factNode[TypeID]
 	// evaluatedAnswer caches the AdditionalClosedAfterComposition answer for
 	// models in this component.

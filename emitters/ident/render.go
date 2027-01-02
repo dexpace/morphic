@@ -140,7 +140,7 @@ func writeByName(composed composition, role Role, caseTables CaseTables) written
 	}
 	// The last word ends where the identifier does, which no character's
 	// offset reaches, so its end is written here. Shorten never keeps that word:
-	// it cuts only an identifier longer than its cap.
+	// it cuts only an identifier longer than its byte limit.
 	for ; next < len(composed.wordEnds); next++ {
 		wordEnds = append(wordEnds, builder.Len())
 	}

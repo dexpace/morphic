@@ -77,7 +77,7 @@ func TestLandingTargets(t *testing.T) {
 		{Pointer: "/x-lib/U/additionalItems"}:         mapping,
 		{Doc: 1, Pointer: "/x-lib/T/additionalItems"}: five,
 	}
-	got := landingTargets([]reftable.ExternalSchemaTarget{
+	got := landingTargets([]reftable.RawSchemaTarget{
 		{At: reftable.DocumentPointer{Pointer: "/x-lib/A"}, Name: "spec.yaml", Site: reftable.DocumentPointer{Pointer: "/s"}, Reached: true},
 		{At: reftable.DocumentPointer{Doc: 1, Pointer: "/B"}, Name: "other.yaml", Site: reftable.DocumentPointer{Pointer: "/t"}, Reached: true},
 		{At: reftable.DocumentPointer{Doc: 1, Pointer: "/F"}, Name: "other.yaml", Site: reftable.DocumentPointer{Doc: 1, Pointer: "/u"},
@@ -116,7 +116,7 @@ func TestObjectTargets(t *testing.T) {
 	t.Parallel()
 	param := &yaml.Node{Kind: yaml.MappingNode}
 	written := map[reftable.DocumentPointer]*yaml.Node{{Pointer: "/x-params/q"}: param, {Doc: 1, Pointer: "/q"}: param}
-	got := objectTargets([]reftable.ExternalObjectTarget{
+	got := objectTargets([]reftable.RawObjectTarget{
 		{At: reftable.DocumentPointer{Pointer: "/x-params/q"}, Kind: reftable.RefParameter, Name: "spec.yaml",
 			Site: reftable.DocumentPointer{Pointer: "/p"}, Reached: true},
 		{At: reftable.DocumentPointer{Doc: 1, Pointer: "/q"}, Kind: reftable.RefHeader, Name: "other.yaml",
@@ -197,7 +197,7 @@ func TestLoad_ExternalRefResolutionErrors(t *testing.T) {
 		assert.Equal(t, w.at, diags[i].Provenance, "entry %d", i)
 		assert.Equal(t, w.message, diags[i].Message, "entry %d", i)
 	}
-	other, ok := ld.ExternalDocs.At(1)
+	other, ok := ld.ExternalDocuments.At(1)
 	require.True(t, ok)
 	assert.Equal(t, "resolve_target_invalid.yaml", other.Label, "the document the $ref names")
 }
@@ -253,7 +253,7 @@ func TestJudgeReached_BuildsNothingOnceTheContextIsDone(t *testing.T) {
 
 	var err error
 	allocs := testing.AllocsPerRun(10, func() {
-		_, _, err = judgeReached(cancelled, places{}, table, doc, Options{}, self, ExternalDocs{}, dialect.Table{})
+		_, _, err = judgeReached(cancelled, places{}, table, doc, Options{}, self, ExternalDocuments{}, dialect.Table{})
 	})
 
 	require.ErrorIs(t, err, context.Canceled)
@@ -262,14 +262,14 @@ func TestJudgeReached_BuildsNothingOnceTheContextIsDone(t *testing.T) {
 
 // TestJudgeReached_JudgesNothingWhereACancelCutsItShort refuses the context at
 // each ask a whole judging makes: each returns the context's error and a
-// judgment holding none of what settle reads, refused, accepted, referenced
+// judgment holding none of what maskInvalidNodes reads, refused, accepted, referenced
 // or seen, so a judging a cancel cut short turns and sets aside nothing.
 func TestJudgeReached_JudgesNothingWhereACancelCutsItShort(t *testing.T) {
 	t.Parallel()
 	doc, table := boundExtensionLandings(t)
 	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
 	judge := func(ctx context.Context) (judgment, error) {
-		_, judged, err := judgeReached(ctx, places{}, table, doc, Options{}, self, ExternalDocs{}, dialect.Table{})
+		_, judged, err := judgeReached(ctx, places{}, table, doc, Options{}, self, ExternalDocuments{}, dialect.Table{})
 		return judged, err
 	}
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
@@ -301,8 +301,8 @@ func boundExtensionLandings(t *testing.T) (*soa.OpenAPI, *reftable.ReferenceTarg
 	t.Helper()
 	table := reftable.Build(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{readAside(t, extensionLandings)}},
 		reftable.Config{Self: "spec.yaml"})
-	require.NotEmpty(t, table.ExternalObjectTargets(), "a path item is reached in an extension")
-	require.NotEmpty(t, table.ExternalSchemaTargets(), "a schema is reached in an extension")
+	require.NotEmpty(t, table.RawObjectTargets(), "a path item is reached in an extension")
+	require.NotEmpty(t, table.RawSchemaTargets(), "a schema is reached in an extension")
 	return parseSpec(t, extensionLandings), table
 }
 

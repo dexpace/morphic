@@ -14,7 +14,7 @@ import (
 
 // TestReserveNodesAtReferenceTargets_ReservesNoMemberOfALoop pins that a loop
 // of $refs, which lands nowhere a type can be read
-// (reftable.SchemaRef.Lands), is promised no node at any member: one
+// (reftable.SchemaRef.Resolves), is promised no node at any member: one
 // through a schema's own property, and one between two keywords kept verbatim,
 // each lowering to what it lowers to without the call.
 func TestReserveNodesAtReferenceTargets_ReservesNoMemberOfALoop(t *testing.T) {

@@ -25,20 +25,21 @@ const CodePolicyOutdated = "emitters/plan/outdated-policy-version"
 // [Build] reads so far: each other one lands with the plan field that reads
 // it.
 type Policy struct {
-	// OpenUnions makes [Type.AllowUnknown] every closed union and every
+	// OpenUnions sets [Type.AllowUnknown] on every closed union and every
 	// polymorphic base, a model with a Discriminator or Abstract, leaving
 	// closed only those the IR marks InputOnly, marked Inferred
 	// (docs/emitters/plan/policy.md#a-union-keeps-a-variant-it-does-not-know).
 	// A model narrowing a union is not read yet: it lands with
 	// Type.Composed, which bounds the reading of its unions.
 	OpenUnions bool `json:"openUnions"`
-	// OpenEnums makes [Type.AllowUnknown] every closed enum with a surviving
+	// OpenEnums sets [Type.AllowUnknown] on every closed enum with a surviving
 	// member and no effective FallbackMember after Enum.Constraints filters a
 	// non-flags enum's members, marked Inferred
 	// (docs/emitters/plan/policy.md#an-enum-keeps-a-value-it-does-not-list).
 	OpenEnums bool `json:"openEnums"`
-	// StrictExclusive makes every one_of union [Type.StrictOneOf]: it refuses a
-	// value two of its variants admit unless its constraints single one out.
+	// StrictExclusive sets [Type.StrictOneOf] on every one_of union, which then
+	// refuses a value two of its variants admit unless its constraints single
+	// one out.
 	StrictExclusive bool `json:"strictExclusive"`
 	// ProtocolEffects gives an operation that declares no Idempotency the
 	// effects every one of its bindings defines, marked Inferred

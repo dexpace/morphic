@@ -354,7 +354,7 @@ func TestAliases_MergeChainPastBoundIsRefused(t *testing.T) {
 		"the document's alias expansion is refused outright")
 }
 
-// TestAliases_AllocatesLinearlyInItsInput holds Aliases to a cost linear in its
+// TestAliases_AllocatesLinearlyInItsInput holds CheckAliases to a cost linear in its
 // input, on each shape a weigher without its memo blows up on. A row is
 // measured at n, 2n and 4n, which must take one path through the scan, and the
 // second doubling may add at most 2.5 times what the first did: a linear walk
@@ -584,9 +584,9 @@ func TestAliasWeigher_InFlightCycleSaturates(t *testing.T) {
 
 // TestAliases_ARecursiveAnchorBelowTheTrackedDepthReachesTheCut pins that a
 // parsed document reaches pushChildren's cut: a recursive anchor nested past
-// the depth the index tracks ancestors to (sourcetreestats' maxTrackedDepth) is
+// the depth the index tracks ancestors to (maxTrackedDepth) is
 // no anchor cycle the index finds, so the weigh walk meets the cycle and the
-// cut carries the document to an amplification refusal, while Nesting refuses
+// cut carries the document to an amplification refusal, while CheckNestingDepth refuses
 // it as too deep. One level up, the index finds it, anchorCycle refuses it and
 // CheckNestingDepth leaves it alone. The deeper row is the deepest nesting the parser
 // decodes.
@@ -611,13 +611,13 @@ func TestAliases_ARecursiveAnchorBelowTheTrackedDepthReachesTheCut(t *testing.T)
 			require.Len(t, diags, 1)
 			assert.Equal(t, tc.code, diags[0].Code)
 			_, deep := CheckNestingDepth(t.Context(), provenance.NodeLocator{}, idx)
-			assert.Equal(t, !tc.cycle, deep, "whether Nesting refuses the document as too deep")
+			assert.Equal(t, !tc.cycle, deep, "whether CheckNestingDepth refuses the document as too deep")
 		})
 	}
 }
 
 // TestYAMLUnmarshal_IntoANodeSpendsNoAliasBudget pins the yaml.v3 fact the alias
-// weigher's reason for existing rests on, and that Aliases's comment states: the
+// weigher's reason for existing rests on, and that CheckAliases's comment states: the
 // library's excessive-aliasing guard counts expansions, and decoding into a
 // yaml.Node performs none, so the bomb this package refuses decodes into a tree
 // without a word from the library. The Go-value decode beside it is the control

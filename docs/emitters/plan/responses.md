@@ -1,7 +1,7 @@
 # How a response is read
 
-`Return`, `OtherResponses` and `Errors` ([`OpPlan`](operations.md)) each hold a response the operation
-declares, read by one `ResponsePlan`.
+`Return`, `OtherResponses` and `Errors` ([plan.Operation](operations.md)) each hold a response the
+operation declares, read by one `ResponsePlan`.
 
 ```go
 // ResponsePlan is how one response reaches its reader. A success and a failure are read by the
@@ -23,7 +23,7 @@ type ResponsePlan struct {
 type TextPlan struct {
     Content  bool            // the content itself: a text/plain one whose type is no leaf, or a
                              // response's form or multipart one read raw (below)
-    Props    []ir.PropertyID // a request content's fields and parts, in TypePlan.Flattened's
+    Props    []ir.PropertyID // a request content's fields and parts, in plan.Type.FlattenedProperties
                              // order; a response's headers, in Headers' order
     CatchAll bool            // a request content's fields and parts no member declares: its
                              // model's catch-all's, or its entries where its type is a map
@@ -76,13 +76,13 @@ to the smaller key by bytes, since a format's map of media types has no order to
 
 One tie is settled before that. Under `plan.Policy.MergePatch`, among the contents of a `PATCH`
 request whose binding leaves `PatchImplicitOptionality` nil, an `application/merge-patch+json`
-content, compared as above, comes before every content it ties with, and `OpPlan.Inferred` marks
-`RequestContent` where that decided. The plan relaxes that content's members
-([TypePlan](types.md#what-a-patch-relaxes)), and a relaxed shape no request carries relaxes nothing:
-`application/json` is the smaller key, and each of the golden spec's six merge patches sits beside
-one (spec @bc6fad24, morphic @fa253fe19). A ranking that names either media type by itself places it
-as written, so a configuration can still send `application/json`, and with the policy off the tie
-goes to the smaller key. T-59 holds it.
+content, compared as above, comes before every content it ties with, and `plan.Operation.Inferred`
+marks `RequestContent` where that decided. The plan relaxes that content's members
+([plan.Type](types.md#what-a-patch-relaxes)), and a relaxed shape no request carries relaxes
+nothing: `application/json` is the smaller key, and each of the golden spec's six merge patches sits
+beside one (spec @bc6fad24, morphic @fa253fe19). A ranking that names either media type by itself
+places it as written, so a configuration can still send `application/json`, and with the policy off
+the tie goes to the smaller key. T-59 holds it.
 
 ## Body shapes
 
@@ -113,7 +113,7 @@ in a second channel. The first rule that applies decides:
    body as it arrived, and `Text.Content` is set ([values as
    text](../refine/text.md#a-value-no-style-arranges)).
 
-`Type` is the chosen content's type, lowered through `TypePlan.Alias` as any reference is ([the
+`Type` is the chosen content's type, lowered through `plan.Type.Alias` as any reference is ([the
 plan](overview.md), [decorators](../refine/decorators.md)), so an anonymous `allOf` decorator around
 a model returns the model. Its `Nullable` is the content's, and a nullable return takes the target's
 nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
@@ -134,11 +134,11 @@ read as follows:
 - **The value.** The body decodes into `Envelope.Body`, and the reader gets the member at `Value`:
   `Type` is that member's type, so `Return.Type` is the `Zone` inside `{success, errors, messages,
   result: Zone}`. `Type` is nullable where a member on the path is nullable or optional, which
-  `TypePlan.Required` decides over every declaration of it, since the body may then hold no value
-  ([optionality](../refine/models.md#optionality--nullability--presence-inv8)): on the golden spec,
-  1,418 of the 2,665 enveloped bodies leave `result` optional or nullable, deletions among them, and
-  an overlay that requires it is how a caller says the API always sends it. The rest of the envelope
-  stays reachable through the response ([return shapes](../operations/returns.md)).
+  `plan.Type.RequiredProperties` decides over every declaration of it, since the body may then hold
+  no value ([optionality](../refine/models.md#optionality--nullability--presence-inv8)): on the
+  golden spec, 1,418 of the 2,665 enveloped bodies leave `result` optional or nullable, deletions
+  among them, and an overlay that requires it is how a caller says the API always sends it. The rest
+  of the envelope stays reachable through the response ([return shapes](../operations/returns.md)).
 - **A page or a monitor, whole.** The paths the IR states into a body start at the whole body, so
   a paginated operation's page is read whole, as any page is: `Value` is nil, `Type` stays the page,
   and its items are where `Page.ItemPath` says. A poller likewise reads each body whole, its poll's
@@ -152,7 +152,7 @@ read as follows:
   value `Succeeds` does not list is a failure whatever its status says, and decodes into the first
   of `Failures` whose flag admits the value read, or the target's untyped JSON where none does
   ([failures](../operations/errors.md#every-failure-has-one-place)). `Failures` are, in their order,
-  the `Type`s of the entries of `Errors` whose body, read through `TypePlan.Alias`, is a model
+  the `Type`s of the entries of `Errors` whose body, read through `plan.Type.Alias`, is a model
   declaring the member `Flag` names with a flag that admits a failing value, one neither null nor
   listed in `Succeeds`. Such a body need not match the envelope: a failure is never unwrapped, and
   an API's failure envelope may lack the member `Value` names, as the golden spec's shared failure

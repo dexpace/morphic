@@ -47,16 +47,16 @@ type ConfiguredTargets struct {
 	diagnostics []ir.Diagnostic
 }
 
-// Configure binds each target in targets to the options cfg gives it, before
-// the spec is read, so a configuration a target refuses fails the run first.
-// It refuses, the first that applies: a nil ctx or registry; an empty list,
-// ErrNoTargets; a key named twice; a config Validate refuses; in byte order of
-// key, one the registry lacks, wrapping emitters.ErrUnknownTarget and listing
-// the targets it shows, or one the config does not configure,
+// Configure binds each target in targets to the options projectConfig gives it,
+// before the spec is read, so a configuration a target refuses fails the run
+// first. It refuses, the first that applies: a nil ctx or registry; an empty
+// list, ErrNoTargets; a key named twice; a config Validate refuses; in byte
+// order of key, one the registry lacks, wrapping emitters.ErrUnknownTarget and
+// listing the targets it shows, or one the config does not configure,
 // ErrUnconfiguredTarget; and only then Registry.Configure's error, as it is.
 // So none is configured while a key is unknown or unconfigured, nor once ctx is
 // done.
-func Configure(ctx context.Context, registry *emitters.Registry, cfg project.Config, targets []emitters.TargetKey) (ConfiguredTargets, error) {
+func Configure(ctx context.Context, registry *emitters.Registry, projectConfig project.Config, targets []emitters.TargetKey) (ConfiguredTargets, error) {
 	if ctx == nil {
 		return ConfiguredTargets{}, errors.New("generation: configure: nil context")
 	}
@@ -67,20 +67,20 @@ func Configure(ctx context.Context, registry *emitters.Registry, cfg project.Con
 	if err != nil {
 		return ConfiguredTargets{}, err
 	}
-	if err = project.Validate(cfg); err != nil {
+	if err = project.Validate(projectConfig); err != nil {
 		return ConfiguredTargets{}, err
 	}
-	lifecycles, err := capabilitiesOf(registry, cfg, keys)
+	lifecycles, err := capabilitiesOf(registry, projectConfig, keys)
 	if err != nil {
 		return ConfiguredTargets{}, err
 	}
 
-	configured := ConfiguredTargets{policy: cfg.PlanPolicy, targets: make([]emitters.ConfiguredTarget, 0, len(keys))}
+	configured := ConfiguredTargets{policy: projectConfig.PlanPolicy, targets: make([]emitters.ConfiguredTarget, 0, len(keys))}
 	for index, key := range keys {
 		if err = ctx.Err(); err != nil {
 			return ConfiguredTargets{}, fmt.Errorf("generation: configure: stop before target %q: %w", key, err)
 		}
-		target, report, configureErr := registry.Configure(key, cfg.Targets[key].Options)
+		target, report, configureErr := registry.Configure(key, projectConfig.Targets[key].Options)
 		if configureErr != nil {
 			return ConfiguredTargets{}, configureErr
 		}
@@ -115,17 +115,17 @@ func namedOnce(targets []emitters.TargetKey) ([]emitters.TargetKey, error) {
 }
 
 // capabilitiesOf returns the capabilities of each of keys, which are sorted,
-// walking them in that order, each asked of the registry and then of cfg
-// before the next: a key the registry lacks is refused, listing the targets it
-// shows, and a key cfg does not configure is too.
-func capabilitiesOf(registry *emitters.Registry, cfg project.Config, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
+// walking them in that order, each asked of the registry and then of
+// projectConfig before the next: a key the registry lacks is refused, listing
+// the targets it shows, and a key projectConfig does not configure is too.
+func capabilitiesOf(registry *emitters.Registry, projectConfig project.Config, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
 	capabilities := make([]emitters.Capabilities, 0, len(keys))
 	for _, key := range keys {
 		declared, registered := registry.Capabilities(key)
 		if !registered {
 			return nil, fmt.Errorf("generation: configure: target %.64q (%s): %w", key, targetsShown(registry.Targets()), emitters.ErrUnknownTarget)
 		}
-		if _, ok := cfg.Targets[key]; !ok {
+		if _, ok := projectConfig.Targets[key]; !ok {
 			return nil, fmt.Errorf("generation: configure: target %q: %w", key, ErrUnconfiguredTarget)
 		}
 		capabilities = append(capabilities, declared)

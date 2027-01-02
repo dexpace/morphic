@@ -492,7 +492,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 	})
 }
 
-// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Settle on a
+// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Apply on a
 // non-union target and on a closed union pointing to an open enum or nullable
 // variant.
 func TestUnionBoundsReading_EdgeCases(t *testing.T) {
@@ -715,7 +715,7 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		_, plainDiags := plainLowerer.Types.Finish(t.Context())
 		openapitest.RequireNoErrorDiags(t, plainDiags)
 		assert.Nil(t, modelDiscriminatorsOf(plainLowerer.Ctx).admission,
-			"unconstrained tag hierarchy must not allocate a value admission reader")
+			"unconstrained tag hierarchy must not allocate a value checker")
 	})
 
 	t.Run("declaration cap boundary and reversed allOf order-invariance", func(t *testing.T) {

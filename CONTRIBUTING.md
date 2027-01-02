@@ -43,12 +43,13 @@ Read the documents for your layer, and skip the rest until you need them.
 ### Where a test goes
 
 - **A unit test sits beside the code it tests,** in its package, in the `_test.go` named after the
-  file that declares what the test's name says it tests, as `TestTypes_RegisterTakesNoCoordinate`,
-  of `Types` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's tests split by
-  topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside `load.go`. A
-  scenario several files of a package decide together goes in a file named for the scenario, as
-  `passes/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
-  as `ir/nofloat_test.go` is, and in a package of one source file a test file needs no prefix.
+  file that declares what the test's name says it tests, as `TestCheckDeclaredIDs_EmptyPropertyID`,
+  of `checkDeclaredIDs` in `ir/irverify/declared.go`, sits in `declared_internal_test.go`. Once a
+  file's tests split by topic, each part keeps that prefix, as `load_entry_internal_test.go` does
+  beside `load.go`. A scenario several files of a package decide together goes in a file named for
+  the scenario, as `passes/validate_propids_test.go` is, a check over a whole package in one named for
+  what it checks, as `ir/nofloat_test.go` is, and in a package of one source file a test file needs
+  no prefix.
   *Fails if missed:* `make coverage`, for a test in another package than its code, since coverage
   counts only a package's own tests. Nothing fails for a test in the wrong file of its package.
 - **A test is external, `package x_test`, unless it cannot be.** It reaches what it must of the
@@ -63,11 +64,13 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A test written inside the package that could be external compiles and
   runs.
 - **A test is named for what it tests.** A `TestFunc_Scenario` name is a function's or a type's, and
-  the file follows from it as above. A test that pins a construct or a lowering rule may take the
-  construct's name instead, as the `TestPathItemRefSiblings` tests do, and then sits in the file of
-  the construct or of the entry point it runs through. A function that asserts on a test's behalf
-  calls `t.Helper`, except one a table runs as a case's body, as the conformance corpus's assertions
-  and the canaries are: it is the case, so its failure reports the line in it that fails.
+  the file follows from it as above. The scenario, or a table case's name, takes the form
+  `CLAUDE.md`'s "Domain terminology" gives it, as in `TestCheckDeclaredIDs_EmptyPropertyID`. A test
+  that pins a construct or a lowering rule may take the construct's name instead, as the
+  `TestPathItemRefSiblings` tests do, and then sits in the file of the construct or of the entry
+  point it runs through. A function that asserts on a test's behalf calls `t.Helper`, except one a
+  table runs as a case's body, as the conformance corpus's assertions and the canaries are: it is
+  the case, so its failure reports the line in it that fails.
   *Fails if missed:* nothing checks a test's name. `TestTestHelpers_StartWithHelper` holds a function
   a test calls directly to `t.Helper`, by that use and not by its signature, which is all `thelper`
   could read.
@@ -85,8 +88,8 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A copy compiles beside the original.
 - **Code only tests call is test code.** A production function no binary reaches, itself or
   through what calls it, is deleted or moved into the tests it serves: into the test file that
-  calls it, or into the package's `export_test.go` when an external test does, as `compile`'s
-  `Types.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
+  calls it, or into the package's `export_test.go` when an external test does, as
+  `compilerkit`'s `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
   `internal/archtest`'s `uncalledLibraryRoots`, and a package whose production files exist for
   tests, such as `openapitest`, in its `testHelperPackages`.
@@ -216,16 +219,16 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
 
   A run that is not cut shows its label alone. A line naming no cut reports a fault that needs no
   interruption, in what planning decides or applying does on an ordinary run. Where applying leaves
-  its pending manifest behind, the scenario `change, add, drop` prints these among its lines:
+  its write journal behind, the scenario `change, add, drop` prints these among its lines:
 
   ```text
-  root "empty", uninterrupted 1: a pending manifest left
+  root "empty", uninterrupted 1: a write journal left
   root "empty", (1): a run left 8 trees to cut it at, where its plan takes 9 operations or more
-  root "empty", (2) then 1: a pending manifest left
+  root "empty", (2) then 1: a write journal left
   ```
 
   The first is generation 1 run whole over the root, with no run before it. The second is the same
-  run, which made an operation fewer than its plan asks for, here the removal of that manifest: a
+  run, which made an operation fewer than its plan asks for, here the removal of that journal: a
   sweep has no more places to cut a run at than it makes operations, so where no line beside it says
   what is left undone, the modelled volume fails to record one. The third is generation 2 run whole,
   then 1. Read such lines first, since the same fault shows again in lines naming a cut. A line with
@@ -242,7 +245,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   Under `TestInterrupted_EveryRandomHistoryRecovers` the subtest names the volume, and the lines
   above `seed N:` say what went wrong at the end of the history below it, one event a line: a run by
   its files, how it ended and after how many operations, and what it found; what its owner saved or
-  deleted; and what a power loss left. Where applying leaves its pending manifest behind, the first
+  deleted; and what a power loss left. Where applying leaves its write journal behind, the first
   history on the volume `joins_none` fails, and this is how its report opens:
 
   ```text
@@ -260,13 +263,13 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   ```
 
   A line `no history reached` names no seed. The histories drew nothing of the kind it goes on to
-  name, such as a run cut with its pending manifest landed, so they show nothing of it: mend the
+  name, such as a run cut with its write journal landed, so they show nothing of it: mend the
   draws.
 
   No record excuses a sequence or a history: the fault is in what planning decides or in the order
   applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
-  root and generation as a row of `TestPlan_ReconcilesEachPathByTheRules`, or a records test where the
-  pending manifest lost what the next run needed, and fix it there, by the rules in
+  root and generation as a row of `TestReconcile_ReconcilesEachPathByTheRules`, or a records test where the
+  write journal lost what the next run needed, and fix it there, by the rules in
   `docs/emitters/write-integrate.md`. The sweep and the histories are what show a rule complete, so
   run `make test-crash-recovery` before relying on a change to either half.
 
@@ -313,7 +316,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    responsibility it serves, as a visibility rule's joins `merge`'s `visibility.go`. A construct or
    responsibility no file holds yet starts a file named for it, however small, and a helper goes
    with what it serves, not with its caller. A rule reads a schema from its statement
-   (`compilers/openapi/internal/statement`), not from the parser library's model, and a keyword the
+   (`compilers/openapi/internal/schemaast`), not from the parser library's model, and a keyword the
    statement lacks is added to `specrules`'s rows and filled in the statement's `model.go`, the one
    file that reads the model. Two places outside it still read the model's fields: the load phase,
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
@@ -337,19 +340,19 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    reading for itself:
 
    - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
-     `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
+     `unmodeled.Collector`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
      once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
      conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullanswermemo.go`, which
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `null_memo.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
      `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
      that differs at a case the core writes.
-   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `union_beside_structure.go` lists the
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideRest_EverySpellingLowersAlike` and
@@ -473,7 +476,7 @@ needless; a verified run catches one.
    `boundedWalkCallers` of `internal/archtest/walkcallers_test.go`, whose
    `TestWalks_EveryCallerAnswersForAStop` fails on a caller the table does not list. Each function
    the pass hands `ir`'s walks, and each method a walk calls on a visitor it is handed, `Visit` and,
-   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `pass`, which `unimportedCallBaseline` in
+   for a `CycleVisitor`, `Cycle`, is a call from `ir` into `passes`, which `unimportedCallBaseline` in
    `internal/archtest/callshape_test.go` counts as a traversal callback: raise each count
    `TestCallShape_HeldToTheBaseline` reports over its baseline.
    A code names the defect, as `passes/doc.go` says: `pass/<defect>` for a finding the pass owns,
@@ -549,15 +552,15 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    production file the rule audits imports. For a package of the OpenAPI compiler,
    `TestLayers_EveryCompilerPackageHasOne` fails for one with no row in `layers`, and
    `TestLayers_NoPackageImportsAboveItsLayer` for an import of a layer above its own.
-3. **Mint IDs and names through the framework.** Intern types through `compile.Types`, derive IDs
+3. **Mint IDs and names through the framework.** Intern types through `compilerkit.TypeInterner`, derive IDs
    and canonical names with `compilers/compilerkit`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
-   `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
+   `ir.IRVersion`. Once the last lowering returns, take the registry from `compilerkit.TypeInterner.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
    `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
    `Base` names, in what a reader of the alias chain takes from it, and a
    `compile/registry-refused` error for each entry the registry refused. Take
-   the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
+   the `*compilerkit.TypeInterner` as a parameter, as `run` does, so a test can drive the refusal no source
    provokes. Name each source in `Document.Sources` with the format it was recognized as and
    `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
    read through `compilers.Options.Reader`.

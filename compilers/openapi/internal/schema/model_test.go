@@ -22,7 +22,7 @@ import (
 // TestModel_PlainRequiredUndeclaredPropertyLandsInRequires pins the plain,
 // non-allOf path to the composition's rule: a required name no declared
 // property matches is legal JSON Schema (required does not imply declaration),
-// so it lands in Model.Requires, silently, with no property invented for it,
+// so it lands in Model.RequiredProperties, silently, with no property invented for it,
 // while one a property declares marks that property.
 func TestModel_PlainRequiredUndeclaredPropertyLandsInRequires(t *testing.T) {
 	t.Parallel()
@@ -84,13 +84,13 @@ func TestModel_AdditionalPropertiesFalseClosed(t *testing.T) {
 	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 }
 
-// TestObject_MapAndNothingElseLowersToMapT pins docs/ir/containers.md at the
+// TestObject_MapAndNothingElseLowersToMap pins docs/ir/containers.md at the
 // lowering: an object whose one member fact is its catch-all is a Map with
 // string keys, however it is spelled, and reports nothing. `true` and `{}` are
 // one schema, so they lower alike; the entry bounds land on the map; an empty
 // property, pattern or required list declares no member; and an allOf that
 // composes nothing structural leaves a map as a plain object does.
-func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
+func TestObject_MapAndNothingElseLowersToMap(t *testing.T) {
 	t.Parallel()
 	i64 := func(v int64) *int64 { return &v }
 	for _, testCase := range []struct {
@@ -143,7 +143,7 @@ func TestObject_MapKeepsItsDeclaration(t *testing.T) {
 
 // TestObject_ACatchAllBesideARequiredNameStaysAModel pins an object whose one
 // member fact beside its catch-all is a required name, plain or composed: the
-// name lands in Model.Requires, which keeps it a Model, since a map requires no
+// name lands in Model.RequiredProperties, which keeps it a Model, since a map requires no
 // key, and nothing is kept verbatim or reported.
 func TestObject_ACatchAllBesideARequiredNameStaysAModel(t *testing.T) {
 	t.Parallel()

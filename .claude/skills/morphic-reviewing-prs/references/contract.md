@@ -45,7 +45,7 @@ The matrix is each surface, with its diff on both builds and where the PR states
 `new-input-refuses-what-siblings-refuse`
 
 - **Rule.** For each exported type a change adds as the input of a shared layer (`engine`,
-  `compilers`, `compilers/compilerkit`, `ir`, `pass`), list its fields, and `git grep` each field's
+  `compilers`, `compilers/compilerkit`, `ir`, `passes`), list its fields, and `git grep` each field's
   counterpart in the other layers for the errors refusing a value or a combination of it. A state
   another layer refuses is refused at the new entry points too, or a comment at the type says why
   not.

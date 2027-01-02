@@ -32,7 +32,7 @@ type bound struct {
 	objects  []builtObject
 	built    []refmodel.DecodeResult
 	faults   mediaFaults
-	others   ExternalDocs
+	others   ExternalDocuments
 }
 
 // bindTable resolves every $ref of the source in the compiler
@@ -51,7 +51,7 @@ func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reade
 	cfg := reftable.Config{Self: self.path, Locate: self.locate, Map: self.mapTo, Refuse: refuse,
 		Limit: budget.AtMost(reftable.MaxSteps),
 		// Read off the model, as the lowering reads the names a mapping value
-		// may spell (lowering.Ctx.DeclaresSchema), so the two cannot disagree.
+		// may spell (schemactx.Context.DeclaresSchema), so the two cannot disagree.
 		Components:      slices.Collect(doc.Components.GetSchemas().Keys()),
 		SecuritySchemes: slices.Collect(doc.Components.GetSecuritySchemes().Keys()),
 		Dialect: func(name, dialect string) reftable.DialectRule {

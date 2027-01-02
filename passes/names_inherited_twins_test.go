@@ -12,12 +12,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestNames_ReadsAnExposedPairAtTheModelThatMetItAlone holds a model that
+// TestNameCollisions_ReadsAnExposedPairAtTheModelThatMetItAlone holds a model that
 // composes two others, one of which met the pair already, to no finding of its
 // own: the pair is told at the model below which it first met, however many
 // models compose that one, and a model that declares one of the two is told
 // as well at its own place.
-func TestNames_ReadsAnExposedPairAtTheModelThatMetItAlone(t *testing.T) {
+func TestNameCollisions_ReadsAnExposedPairAtTheModelThatMetItAlone(t *testing.T) {
 	t.Parallel()
 	both := &ir.Model{ID: "Both", Name: named("Both"), Mixins: []ir.TypeRef{{Target: "A"}, {Target: "B"}}}
 	doc := withTypes(
@@ -36,12 +36,12 @@ func TestNames_ReadsAnExposedPairAtTheModelThatMetItAlone(t *testing.T) {
 	}
 }
 
-// TestNames_ReadsAModelsOwnPropertiesOnceWhateverItExtends holds a model that
+// TestNameCollisions_ReadsAModelsOwnPropertiesOnceWhateverItExtends holds a model that
 // extends another and spells one name two ways itself to the report of its own
 // scope alone, and a model whose own property meets a pair its base holds to a
 // finding of its own: the base's report says the pair, and the model adds the
 // third spelling the base does not hold.
-func TestNames_ReadsAModelsOwnPropertiesOnceWhateverItExtends(t *testing.T) {
+func TestNameCollisions_ReadsAModelsOwnPropertiesOnceWhateverItExtends(t *testing.T) {
 	t.Parallel()
 	own := withTypes(
 		extending("Base", "", spelled("property/base/0", "other", "other")),
@@ -71,11 +71,11 @@ func TestNames_ReadsAModelsOwnPropertiesOnceWhateverItExtends(t *testing.T) {
 	}
 }
 
-// TestNames_ReadsAPairAModelsBaseAndInterfaceBringAtTheModel holds a model that
+// TestNameCollisions_ReadsAPairAModelsBaseAndInterfaceBringAtTheModel holds a model that
 // declares nothing, extending one model and implementing another, to the one
 // finding of the pair its base and its interface bring: neither entry alone
 // exposes both, so the model is where they first meet.
-func TestNames_ReadsAPairAModelsBaseAndInterfaceBringAtTheModel(t *testing.T) {
+func TestNameCollisions_ReadsAPairAModelsBaseAndInterfaceBringAtTheModel(t *testing.T) {
 	t.Parallel()
 	doc := withTypes(
 		extending("A", "", spelled("property/a/0", "userId", "userId")),
@@ -87,11 +87,11 @@ func TestNames_ReadsAPairAModelsBaseAndInterfaceBringAtTheModel(t *testing.T) {
 		namesOf(t, doc)))
 }
 
-// TestNames_ReadsNoPairAgainBelowTheEntryThatMetIt holds a model that declares
+// TestNameCollisions_ReadsNoPairAgainBelowTheEntryThatMetIt holds a model that declares
 // nothing and composes two entries, one of which met a pair already, to no
 // finding of its own, whichever entry that is: its base, an interface it
 // implements or a mixin. The pair is told at the entry's own scope alone.
-func TestNames_ReadsNoPairAgainBelowTheEntryThatMetIt(t *testing.T) {
+func TestNameCollisions_ReadsNoPairAgainBelowTheEntryThatMetIt(t *testing.T) {
 	t.Parallel()
 	held, other := ir.TypeRef{Target: "Pair"}, ir.TypeRef{Target: "Other"}
 	want := []ir.Diagnostic{

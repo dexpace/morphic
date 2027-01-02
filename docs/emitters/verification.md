@@ -13,12 +13,12 @@ fallback that reports nothing (T-7, [what M3 lowers](milestones.md#what-m3-lower
 (`emitters/<target>/unsupported-binding`), a constraint its runtime cannot check
 (`unchecked-constraint`), an enum member its constants cannot hold (`unrepresentable-enum-member`),
 an encoding its type table has no row for (`unmapped-encoding`). `Generate` writes nothing, so the
-engine holds every such finding before a file exists. It rates each target's findings as it rates
+engine holds every such finding before a file exists. It triages each target's findings as it does
 any stage's, takes one verdict once every target of the run has reported, one run for its samples
 alone among them, and writes no target's artifacts where the run has failed, as it checks every
 target's paths before the first write ([emit rules](emit/rules.md)). So the verdict reads no order
 the targets finished in, a caller who wants no SDK that degrades a construct fails the run on that
-construct's code, and one who accepts it rates the code down, everywhere or at one place
+construct's code, and one who tolerates it overrides the code's severity, everywhere or at one place
 (architecture.md §4).
 
 A target declaring up front the rows of the [capability matrix](../ir-spec-matrix.md) it honors,
@@ -36,9 +36,9 @@ and not taken:
   an encoding once the type table gains its row, while `Capabilities` is constant for the target
   ([the registry](contract/registry.md)). A list of rows would be a second statement of what the
   codes above already say at the construct, and the two could disagree.
-- **A code per row would rate the row, not the construct.** A triage rule rates a code, so a
-  caller accepting one pattern a target cannot check would accept, with the `constraints` row, every
-  constraint it declines.
+- **A code per row would triage the row, not the construct.** A triage rule names a code, so a
+  caller suppressing one pattern a target cannot check would suppress, with the `constraints` row,
+  every constraint it declines.
 - **Nothing is gained before a write.** `Generate` is pure, so "before generation" and "before a
   file is written" differ only by the time `Generate` takes.
 
@@ -65,17 +65,18 @@ answer to each:
   an SDK uses changes none of its files, so that SDK has not changed, whatever else moved.
 - **What it does to callers** is the surface's change records and the level they give
   ([surface verification](surface-verification.md#the-level-a-regeneration-reports)).
-- **Why** is which of the manifest's `Inputs` moved: `Doc`, the API itself; `Plan`, where `Doc`
-  held, the plan's policy; `Config`, the owner's configuration; `ContextDigest`, what other runs handed
-  this one; `Emitter`, Morphic, whose release notes cover the two versions the manifests name; and
-  beside them `Options`, the defaults the owner moved to ([target options](contract/options.md)).
+- **Why** is which of the manifest's `Inputs` moved: `DocumentDigest`, the API itself; `PlanDigest`,
+  where `DocumentDigest` held, the plan's policy; `ConfigDigest`, the owner's configuration;
+  `ContextDigest`, what other runs handed this one; `MorphicBuild`, Morphic, whose release notes
+  cover the two versions the manifests name; and beside them `OptionsVersion`, the defaults the
+  owner moved to ([target options](contract/options.md)).
 
 A version on each refine step and boilerplate template, recorded by the manifest for the steps a
 generation used, so that release notes could name the steps that moved, was weighed and not taken:
 
 - **Nothing would hold it.** A version bumped by hand names no change its author forgot to bump for,
   which is why the plan carries a digest and no revision ([the plan's
-  version](plan/overview.md#the-plans-version)). T-10's trace lists step names, so a step whose
+  digest](plan/overview.md#the-plans-digest)). T-10's trace lists step names, so a step whose
   output changes at an unmoved version fails no test that names the version.
 - **It would not narrow.** `refine.RunSteps` runs every step of a target's list on every document
   ([the refiner contract](refine/pipeline.md)), and templates render into every SDK, so the steps
@@ -125,7 +126,7 @@ type Check struct {
   be a package of a module, or a project of a Gradle build, that only resolves there. Building the
   bare generation in a directory of its own would pass an SDK a kept region breaks and fail one
   whose build is its parent's, and a copy of the merged tree resolves no better than the bare one.
-  So a failing check does not undo the write: whatever its finding is rated, the files stay for
+  So a failing check does not undo the write: whatever its finding's severity, the files stay for
   their owner to read. It runs whenever a run that has not failed asks for it, in the root of each
   target whose plan drew no error, one whose plan held nothing to write among them, since the tree
   holds its owner's edits too. A root whose plan drew an error was not written, whatever let the run

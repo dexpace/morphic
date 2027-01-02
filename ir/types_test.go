@@ -240,8 +240,8 @@ func TestList_PopulatedRoundTrip(t *testing.T) {
 	assertTypeDefRoundTrip(t, want)
 }
 
-// TestMapT_PopulatedRoundTrip pins that a fully populated Map round-trips.
-func TestMapT_PopulatedRoundTrip(t *testing.T) {
+// TestMap_PopulatedRoundTrip pins that a fully populated Map round-trips.
+func TestMap_PopulatedRoundTrip(t *testing.T) {
 	t.Parallel()
 	want := &ir.Map{
 		TypeCommon:  populatedTypeCommon("type/map/Attrs"),
@@ -537,9 +537,9 @@ func TestAdditionalProperties_JSONContract(t *testing.T) {
 		})
 }
 
-// TestPatternProperties_JSONContract pins PatternProperty' contract that both
+// TestPatternProperty_JSONContract pins PatternProperty' contract that both
 // fields carry no omitempty and that a populated PatternProperty round-trips.
-func TestPatternProperties_JSONContract(t *testing.T) {
+func TestPatternProperty_JSONContract(t *testing.T) {
 	t.Parallel()
 	assertJSONContract(t, ir.PatternProperty{}, `{"pattern":"","value":{"target":"","nullable":false}}`,
 		ir.PatternProperty{Pattern: "^x-", Value: populatedTypeRef()})

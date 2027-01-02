@@ -16,7 +16,7 @@ import (
 type AliasChainMemos struct {
 	lookup ir.TypeLookup
 	index  *ir.AliasChainIndex
-	// walk is the first asker's, whose Admits reads a site in the site's own
+	// walk is the first asker's, whose InstanceTypeAcceptance reads a site in the site's own
 	// document, so its answer is a function of the site and the kind alone.
 	walk FieldDeclarationContext
 	// endsOnTopType answers whether a chain ends on the top type with every

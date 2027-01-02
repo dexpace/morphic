@@ -14,7 +14,7 @@ import (
 // the rule table judged it, with the node as it was, until restore. The model
 // faults on a few shapes the table reports and reads as left out
 // (docs/parser-library.md#nil-populate-panic): those are set aside for every
-// build of the model, from settle until the references' targets are
+// build of the model, from maskInvalidNodes until the references' targets are
 // validated, and then put back, so every later reader sees the source as
 // written.
 type aside struct {

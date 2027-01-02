@@ -28,13 +28,13 @@ type Scope struct {
 	// Reference Object's, as the compiler resolved it (internal/reftable), and
 	// the models there; nil knows none, so no reference resolves.
 	Bindings *Bindings
-	// IsExternalDoc marks a scope over content another document holds, read where
+	// IsExternalDocument marks a scope over content another document holds, read where
 	// that document holds it (GitHub #762). A reference there is internal only
-	// when its document part, resolved against CurrentDocURI, names the source. Any
+	// when its document part, resolved against ExternalDocumentName, names the source. Any
 	// other names a position in that document or a third.
-	IsExternalDoc bool
-	// CurrentDocURI is the name the bindings read that document by.
-	CurrentDocURI string
+	IsExternalDocument bool
+	// ExternalDocumentName is the name the bindings read that document by.
+	ExternalDocumentName string
 	// VisitedPointers records each position in the source a reference ResolveObjectAt follows
 	// resolves to; nil records nothing.
 	VisitedPointers *VisitedPointers
@@ -61,11 +61,11 @@ func NewNames(names ...string) Names {
 func (n Names) Has(name string) bool { return n.set[name] }
 
 // InSource returns s for reading what the source holds, which is never
-// IsExternalDoc. A reference read as internal names a position in the source, and
+// IsExternalDocument. A reference read as internal names a position in the source, and
 // what is written there reads its own references as the source's content
 // does, wherever the reference naming it was written.
 func (s Scope) InSource() Scope {
-	s.IsExternalDoc, s.CurrentDocURI = false, ""
+	s.IsExternalDocument, s.ExternalDocumentName = false, ""
 	return s
 }
 
@@ -75,6 +75,6 @@ func (s Scope) InDocument(id reftable.DocID) Scope {
 	if id == reftable.Source {
 		return s.InSource()
 	}
-	s.IsExternalDoc, s.CurrentDocURI = true, s.Bindings.Table().Document(id).Name
+	s.IsExternalDocument, s.ExternalDocumentName = true, s.Bindings.Table().Document(id).Name
 	return s
 }

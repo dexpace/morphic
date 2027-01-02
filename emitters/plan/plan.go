@@ -34,7 +34,7 @@ type Plan struct {
 	// Policy is the policy Build ran under.
 	Policy Policy `json:"policy"`
 	// Digest hashes the document and the policy the plan was built from
-	// (docs/emitters/plan/overview.md#the-plans-version): two plans share one
+	// (docs/emitters/plan/overview.md#the-plans-digest): two plans share one
 	// exactly when both were built from one document, its sources and
 	// diagnostics aside, under one policy. It is empty for a document that
 	// does not encode.

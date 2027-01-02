@@ -37,7 +37,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/StoredPet/allOf/1/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/openapi/components/schemas/Pet"
       ]
     },

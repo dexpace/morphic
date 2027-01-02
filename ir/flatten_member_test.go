@@ -131,13 +131,13 @@ func declaredWires(types ir.TypeRegistry) []string {
 	return names
 }
 
-// TestMemberReader_AgreesWithFlattenedProperties holds Member to the
+// TestPropertyLookup_AgreesWithFlattenedProperties holds Member to the
 // declaration the flattening of the root takes for a wire name, and to false
 // where the flattening has none, for every root and every name any model
 // declares. A reader is asked twice: fresh for each question, and one reader
 // asked every question in each order of roots, since what it keeps from one
 // root must not change what it answers for another.
-func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
+func TestPropertyLookup_AgreesWithFlattenedProperties(t *testing.T) {
 	t.Parallel()
 	for name, row := range memberRows() {
 		t.Run(name, func(t *testing.T) {
@@ -194,11 +194,11 @@ func TestMemberReader_AgreesWithFlattenedProperties(t *testing.T) {
 	}
 }
 
-// TestMemberReader_CostsTheCompositionNotTheWidth holds a read of one member
+// TestPropertyLookup_CostsTheCompositionNotTheWidth holds a read of one member
 // to the entries it walks: a model of P members that a root composes costs the
 // same at P, 2P and 4P once another read has met that model, so a read neither
 // scans the model's properties nor reads the flattening it takes from.
-func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
+func TestPropertyLookup_CostsTheCompositionNotTheWidth(t *testing.T) {
 	t.Parallel()
 	cost := make([]int, 0, 3)
 	for _, width := range []int{100, 200, 400} {
@@ -225,10 +225,10 @@ func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
 	assert.Equal(t, []int{cost[0], cost[0], cost[0]}, cost, "steps of one read at 100, 200 and 400 members")
 }
 
-// TestMemberReader_SharesAliasCacheAcrossModels holds repeated Member calls
+// TestPropertyLookup_SharesAliasCacheAcrossModels holds repeated Member calls
 // across models whose Base heads one alias chain to linear step growth at n,
 // 2n and 4n, proving the reader reuses its alias cache across calls.
-func TestMemberReader_SharesAliasCacheAcrossModels(t *testing.T) {
+func TestPropertyLookup_SharesAliasCacheAcrossModels(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{100, 200, 400}
 	var steps [3]int

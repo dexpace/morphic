@@ -196,7 +196,7 @@ type recorded struct {
 	mends int
 }
 
-// MaxRepairDepth bounds how many schemas mend decodes again one below another. Each
+// MaxRepairDepth bounds how many schemas repairFalseBoolSchema decodes again one below another. Each
 // decoding reads the whole schema, so a chain of them costs the square of its
 // depth, and one past the bound, a mapping still read as false, is the
 // lowering's to report.
@@ -353,7 +353,7 @@ var errNotFound = errors.New("the document holds nothing there")
 // DecodeResult is a schema built for a landing: where, and the least position whose
 // $ref lands there; Schema is nil where it failed, and Err says why.
 type DecodeResult struct {
-	Landing reftable.ExternalSchemaTarget
+	Landing reftable.RawSchemaTarget
 	Schema  *schemaRef
 	Err     error
 }
@@ -364,7 +364,7 @@ type DecodeResult struct {
 // mapping is mended (repairFalseBoolSchema). It stops between landings once ctx is done, with
 // what it built so far, which its caller must not read.
 func (bd *Builder) Build(ctx context.Context) []DecodeResult {
-	landings := bd.b.table.ExternalSchemaTargets()
+	landings := bd.b.table.RawSchemaTargets()
 	out := make([]DecodeResult, 0, len(landings))
 	for _, landing := range landings {
 		if ctx.Err() != nil {
@@ -379,7 +379,7 @@ func (bd *Builder) Build(ctx context.Context) []DecodeResult {
 // build builds the schema at landing, unless one is held there already: one
 // inside a landing built before it, or inside an object built for an object
 // landing.
-func (bd *Builder) build(ctx context.Context, landing reftable.ExternalSchemaTarget) DecodeResult {
+func (bd *Builder) build(ctx context.Context, landing reftable.RawSchemaTarget) DecodeResult {
 	built := DecodeResult{Landing: landing, Schema: bd.b.held[landing.At]}
 	if built.Schema != nil {
 		return built

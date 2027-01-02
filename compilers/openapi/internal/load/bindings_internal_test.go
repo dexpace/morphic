@@ -413,9 +413,9 @@ func TestBindingDiags_ReportsTheMergeBound(t *testing.T) {
 // least position another document writes is reported in that document.
 func TestBuildFailures_ReportsALandingNoSchemaWasBuiltFor(t *testing.T) {
 	t.Parallel()
-	failed := refmodel.DecodeResult{Landing: reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Pointer: "/x-lib/S"},
+	failed := refmodel.DecodeResult{Landing: reftable.RawSchemaTarget{At: reftable.DocumentPointer{Pointer: "/x-lib/S"},
 		Site: reftable.DocumentPointer{Pointer: "/components/schemas/A"}, Reached: true}, Err: errors.New("it failed")}
-	elsewhere := refmodel.DecodeResult{Landing: reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"}, Name: "other.yaml",
+	elsewhere := refmodel.DecodeResult{Landing: reftable.RawSchemaTarget{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"}, Name: "other.yaml",
 		Site: reftable.DocumentPointer{Pointer: "/components/schemas/B"}, Reached: true}, Err: errors.New("it failed")}
 	foreign := failed
 	foreign.Landing.Reached = false
@@ -429,7 +429,7 @@ func TestBuildFailures_ReportsALandingNoSchemaWasBuiltFor(t *testing.T) {
 	}
 	assert.Empty(t, cmp.Diff(want, buildFailures(places{}, []refmodel.DecodeResult{built, failed, foreign, elsewhere}, nil)))
 
-	object := builtObject{landing: reftable.ExternalObjectTarget{At: reftable.DocumentPointer{Pointer: "/x-params/q"}, Kind: reftable.RefParameter,
+	object := builtObject{landing: reftable.RawObjectTarget{At: reftable.DocumentPointer{Pointer: "/x-params/q"}, Kind: reftable.RefParameter,
 		Site: reftable.DocumentPointer{Pointer: "/paths/~1a/get/parameters/0"}, Reached: true}, err: errors.New("it failed")}
 	unreached := object
 	unreached.landing.Reached = false
@@ -440,9 +440,9 @@ func TestBuildFailures_ReportsALandingNoSchemaWasBuiltFor(t *testing.T) {
 
 	doc, codes := loadReferencing(t, "./ext.yaml#/X")
 	require.Empty(t, codes)
-	away := refmodel.DecodeResult{Landing: reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"},
+	away := refmodel.DecodeResult{Landing: reftable.RawSchemaTarget{At: reftable.DocumentPointer{Doc: 1, Pointer: "/S"},
 		Site: reftable.DocumentPointer{Doc: 1, Pointer: "/X/y"}, Reached: true}, Err: errors.New("it failed")}
-	got := buildFailures(places{others: doc.ExternalDocs, table: doc.Bindings.Table()}, []refmodel.DecodeResult{away}, nil)
+	got := buildFailures(places{others: doc.ExternalDocuments, table: doc.Bindings.Table()}, []refmodel.DecodeResult{away}, nil)
 	require.Len(t, got, 1)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/X/y"}, got[0].Provenance)
 }
@@ -474,11 +474,11 @@ func TestLoad_AMergeFanOutPastTheMergeBoundIsRefusedForItsAliases(t *testing.T) 
 // under, which indexes ir.Document.Sources in the order these tests
 // read them.
 func byDocument(table *reftable.ReferenceTargetTable) places {
-	others := ExternalDocs{byName: map[string]int{}}
+	others := ExternalDocuments{byName: map[string]int{}}
 	for id := range reftable.DocID(table.DocumentCount()) {
 		if id != reftable.Source {
 			others.byName[table.Document(id).Name] = len(others.list)
-			others.list = append(others.list, ExternalDoc{Index: int(id)})
+			others.list = append(others.list, ExternalDocument{Index: int(id)})
 		}
 	}
 	return places{others: others, table: table}
@@ -497,7 +497,7 @@ func TestPlaces_PositionPlacesAFindingInTheDocumentThatHoldsIt(t *testing.T) {
 	table := doc.Bindings.Table()
 	ext := reftable.DocumentPointer{Doc: 1, Pointer: "/X"}
 
-	listed := places{source: source, others: doc.ExternalDocs, table: table}
+	listed := places{source: source, others: doc.ExternalDocuments, table: table}
 	assert.Equal(t, ir.Provenance{Source: 5, Pointer: "/components"}, listed.position(reftable.DocumentPointer{Pointer: "/components"}))
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/X"}, listed.position(ext))
 
@@ -543,7 +543,7 @@ func TestBindAll_ReportsACancelThatCutsItShort(t *testing.T) {
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
 	boundValue, err := bindAll(whole, table, doc, &PathItemSiblings{}, MediaTypes{})
 	require.NoError(t, err)
-	landing := table.ExternalObjectTargets()[0]
+	landing := table.RawObjectTargets()[0]
 	require.NotNil(t, boundValue.bindings.ObjectAt(landing.At, landing.Kind), "the landings are built")
 
 	for left := range whole.Calls {

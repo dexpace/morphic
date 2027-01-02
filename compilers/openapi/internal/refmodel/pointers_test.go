@@ -75,7 +75,7 @@ func TestInternalPointer_AgreesWithTheResolverOnWhatItIsHanded(t *testing.T) {
 		{name: "second hash ends the pointer", ref: "#/a#b", want: "/a", internal: true},
 		{name: "self-document part still internal", ref: "m.yaml#/components/schemas/A%2DB", want: "/components/schemas/A-B", internal: true},
 		// The document half is read as the file it names, decoded, as the load
-		// phase hands it to the resolver (Locate, ForResolver).
+		// phase hands it to the resolver (Locate, refuri.EscapePlusForResolver).
 		{name: "document half is decoded", ref: "m%2Eyaml#/components/schemas/A", want: "/components/schemas/A", internal: true},
 		{name: "a plus in the document half is no escape", ref: "m+x.yaml#/components/schemas/A", internal: false},
 		// No document key can spell a byte that is not UTF-8, so the fragment can
@@ -185,7 +185,7 @@ func TestInternalPointer_InTheSourcesOwnContent(t *testing.T) {
 
 // TestInternalPointer_ReadsOwnContentAsAForeignScopeHeldByTheSource pins that
 // there is one reading: a document part is judged the same in the source's own
-// content as in a Foreign scope whose holder is the source, for every
+// content as in an external document scope whose holder is the source, for every
 // spelling. The two scopes differ in the base only.
 func TestInternalPointer_ReadsOwnContentAsAForeignScopeHeldByTheSource(t *testing.T) {
 	t.Parallel()
@@ -199,13 +199,13 @@ func TestInternalPointer_ReadsOwnContentAsAForeignScopeHeldByTheSource(t *testin
 		for _, doc := range docs {
 			ref := doc + "#/components/schemas/A"
 			_, own := refmodel.Scope{SelfPath: self}.InternalPointer(ref)
-			_, foreign := refmodel.Scope{SelfPath: self, IsExternalDoc: true, CurrentDocURI: self}.InternalPointer(ref)
+			_, foreign := refmodel.Scope{SelfPath: self, IsExternalDocument: true, ExternalDocumentName: self}.InternalPointer(ref)
 			assert.Equal(t, foreign, own, "%q written in %q", doc, self)
 		}
 	}
 }
 
-// TestInternalPointer_InAForeignScope pins how a Foreign scope reads a
+// TestInternalPointer_InAForeignScope pins how an external document scope reads a
 // reference: against the document holding it, as the resolver does. A pointer
 // alone names a position there, and so does a document part naming another
 // file. One naming the source, however spelled from there, is internal, and
@@ -227,7 +227,7 @@ func TestInternalPointer_InAForeignScope(t *testing.T) {
 		{"https://example.com/ext.yaml", "spec.yaml#/components/schemas/A", false},
 		{"", "spec.yaml#/components/schemas/A", false},
 	} {
-		scope := refmodel.Scope{SelfPath: self, IsExternalDoc: true, CurrentDocURI: c.holder}
+		scope := refmodel.Scope{SelfPath: self, IsExternalDocument: true, ExternalDocumentName: c.holder}
 		pointer, ok := scope.InternalPointer(c.ref)
 		assert.Equal(t, c.internal, ok, "%s from %s", c.ref, c.holder)
 		if c.internal {

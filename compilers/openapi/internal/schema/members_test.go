@@ -373,7 +373,7 @@ func TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt(t *testing.T)
 
 // TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember pins what
 // names a member a composition settles: a composition requiring one it does
-// not declare requires the member it declares, its name leaving Requires; a
+// not declare requires the member it declares, its name leaving RequiredProperties; a
 // model declaring the member itself keeps that declaration's identity; and one
 // whose declaration another model holds too, through a $ref to the allOf
 // entry writing it, takes one in the composed namespace, which a

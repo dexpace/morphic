@@ -157,7 +157,7 @@ const (
 	DuplicateID
 	// BadPointer is a fragment that is no JSON pointer and no $anchor name: an
 	// invalid escape, bytes that are not UTF-8, or a second '#', which RFC
-	// 3986 admits in no refuri.
+	// 3986 admits in no fragment.
 	BadPointer
 	// NoDefinition is a "#/$defs/..." pointer the $defs rule finds nothing
 	// for.
@@ -309,13 +309,13 @@ type ObjectRef struct {
 	IsSecurityRequirementKey bool
 }
 
-// ExternalObjectTarget is a position a Reference Object's chain lands on that the
+// RawObjectTarget is a position a Reference Object's chain lands on that the
 // source's grammar reads as no object of Kind, which an object of Kind is
 // built for: raw YAML of the source, such as an extension's value, or a node of
 // another document, whose Name it is in. Site is the least position whose
 // chain reaches it, in whichever document; Reached is false when none does, as
 // where the budget cut the reading.
-type ExternalObjectTarget struct {
+type RawObjectTarget struct {
 	At      DocumentPointer
 	Site    DocumentPointer
 	Name    string
@@ -323,14 +323,14 @@ type ExternalObjectTarget struct {
 	Reached bool
 }
 
-// ExternalSchemaTarget is a position the table reads as a schema though the parser's model
+// RawSchemaTarget is a position the table reads as a schema though the parser's model
 // holds none there, which a schema has to be built for: raw YAML in the
 // source, or a node of another document, whose Name it is in, that some hop
 // reads, or a tuple's entry or rest, which the model has no member for. Site
 // is the least position whose chain reaches it, a $ref's, a mapping value's or
 // an expanding $dynamicRef's, in whichever document, or the schema writing the
 // tuple; Reached is false when none does, as where the budget cut the reading.
-type ExternalSchemaTarget struct {
+type RawSchemaTarget struct {
 	At      DocumentPointer
 	Name    string
 	Site    DocumentPointer
