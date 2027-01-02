@@ -105,8 +105,14 @@ emitters/
 │   ├── naming/        #   Go's naming data: each role's convention, the reserved names, the
 │   │                  #   default tables of each options version
 │   └── mergeadapter.go#   dst additive-merge adapter (write-integrate.md)
-├── kotlin/            # ◀ FIRST TARGETS (TargetKeys "kotlin-jvm" and "kotlin-multiplatform")
-│   ├── emitter.go     #   NewJVM() and NewMultiplatform(): one pipeline, two Platform profiles
+├── typescript/        # ◀ FIRST TARGET (TargetKey "typescript")
+│   ├── emitter.go     #   New() returns the target the engine registers
+│   ├── tsast/         #   typed TypeScript AST (sealed sum) + printer
+│   ├── refine/        #   IR+Plan → tsast — the ordered lowering pipeline (refine/pipeline.md)
+│   ├── emit/          #   tsast → []byte via printer; the runtime's files
+│   └── naming/        #   TypeScript's naming data: each role's convention, the reserved names
+├── kotlin/            # ◀ FIRST TARGET (TargetKey "kotlin-jvm"), and later "kotlin-multiplatform"
+│   ├── emitter.go     #   NewJVM(), and later NewMultiplatform(): one pipeline, two Platform profiles
 │   ├── platform.go    #   Platform: the built-in type table, identifier rules, transport
 │   ├── ktast/         #   typed Kotlin AST (sealed sum) + printer
 │   ├── refine/        #   IR+Plan+Platform → ktast — the ordered lowering pipeline (refine/pipeline.md)
@@ -135,6 +141,6 @@ asserts: it may import `emitters`, any kernel package, `ir` and `ir/irfacts`; it
 `module.CheckPath` its options decoding calls ([package
 directories](targets/go/naming.md#package-directories)), and no other package may import either.
 Its severity test's oracle, `golang.org/x/exp/apidiff` (T-75), is a test's import alone.
-**Switch-completeness tests** live beside `goast` and `ktast` (over each one's `NodeKind`) and
-beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every dispatch
-that must handle it (the `assertNever` obligation).
+**Switch-completeness tests** live beside `goast`, `tsast` and `ktast` (over each one's `NodeKind`)
+and beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every
+dispatch that must handle it (the `assertNever` obligation).
