@@ -25,10 +25,11 @@ through the pointer, so a `*time.Time` a caller set to the zero time, and a poin
 decimal set to 0, were each left out of the request with nothing said. `runtime.Opt[T]`, built by
 `runtime.OptOf(v)`, answers `IsZero` for whether it was set, and wrote both and read them back equal
 (Go 1.27.5). Both wrappers declare `Equal`, since go-cmp refuses a struct with an unexported field
-and no such method (`cannot handle unexported field`). `Opt` holds a `datetime_offset`, whose row is
-`time.Time`, and every type only a user's row names, since a target cannot read what that type
-declares. No type of the runtime's own declares `IsZero` but the wrappers. On the golden spec 598 of
-the members so typed are timestamps.
+and no such method (`cannot handle unexported field`), and hold the blank field that refuses `==`
+([nesting](#nesting)). `Opt` holds a `datetime_offset`, whose row is `time.Time`, and every type
+only a user's row names, since a target cannot read what that type declares. No other type of the
+runtime's declares `IsZero` but `OptNil` and `Secret`, and a redacted optional member holds the form
+itself (below). On the golden spec 598 of the members so typed are timestamps.
 
 **An `any` holds its own null.** A reference to the top type admits null whatever its bit ([the
 shared rule](../../refine/models.md#optionality--nullability--presence-inv8)), and a
@@ -42,7 +43,8 @@ morphic @dafb5a08). What the pointers give up, which the SDK's documentation say
 - a server sending `null` for an optional member whose schema admits none decodes as absent;
 - a required nullable member left unset is sent as `null`, with no sign the caller forgot it;
 - a required member a server leaves out, or sends as `null` where its schema admits none, reads as
-  its type's zero, but for an integer, whose reader refuses the `null`;
+  its type's zero, but for a `null` where the type's own reader refuses it, as an integer's, an
+  enum's and a union's do;
 - copying a struct shares what its pointers hold.
 
 `omitempty` never keeps a presence state. json/v2 defines it by the encoded JSON, dropping a member
@@ -113,7 +115,8 @@ cost, and its documentation says so.
   reads one key. T-61 holds it.
 - **A positional model** is an array on the wire ([T-4](../../testing/mandatory-tests.md)), and
   json/v2 writes a struct as an object whatever its tags say, so the pair writes the members in
-  their order and reads them by index. A tuple's positional struct declares the pair for the same
+  their order and reads them by index, refusing to write one set after an optional one left unset,
+  which would be read at the wrong index. A tuple's positional struct declares the pair for the same
   reason.
 - **A wire name no tag can state** is one that is empty or holds a comma, a backslash, a quote of
   either kind or a backtick. json/v2 1.27.5 wrote a member tagged `json:"a,b"` under `a`, and
@@ -135,7 +138,10 @@ otherwise: a member, a sensitive list element or map value, a variant wrapper's 
 type's or a headers type's field. A map with sensitive keys is held whole.
 
 ```go
-type Secret[T any] struct{ value **T }     // unexported, so only the runtime reads it
+type Secret[T any] struct {                // unexported, so only the runtime reads it
+	_     [0]func()                        // refuses ==, which compares the pointers alone
+	value **T
+}
 
 func SecretOf[T any](v T) Secret[T]        // what a caller builds one from
 func (s Secret[T]) Value() T               // the value; T's zero for a zero Secret
@@ -163,7 +169,10 @@ follows every pointer, as a test assertion's printed difference can, shows the v
 **A log.** `log/slog`'s JSON handler writes a value as JSON, which is the wire form, and asks a
 `LogValuer` only of the value it is handed. So a model with a redacted position below it declares
 `LogValue`, one line calling the runtime, which returns the model's JSON with each `Secret` written
-as the marker. The members stay apart, so a log can be queried by them:
+as the marker. Where an inclusive union's variants write one position differently, one marking it
+and one not, the marker is what is written, and never the text both could read back. A value that
+does not encode, as a request holding a file's reader does not, logs as its type's name. The members
+stay apart, so a log can be queried by them:
 
 ```json
 "user":{"name":"Ada","email":"","password":"[REDACTED]"}
@@ -216,17 +225,30 @@ SDK's.
 A caller can build a value that holds itself, through a pointer, a list or a map. Encoding refuses
 it (`encountered a cycle`). Printing must not follow it: `fmt` prints a pointer it meets below the
 value it was handed as an address, but follows a list or a map into itself until Go ends the process
-(`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops. So a model that can
-hold itself through a list or a map, and no other, declares `Format(fmt.State, rune)`, one line
-calling the runtime. It writes the value's JSON, each `Secret` as the marker, through the writer
-that holds an encode to its limits, and `...` where either was met. Measured so, a value holding
-itself through a list and one through a map each printed 64 levels and stopped under six verbs, and
-one holding a child twice at each of 60 levels ended as soon. With no `Format`, the first two ended
-the process (Go 1.27.5). `fmt` asks no method under a verb it reports as bad, `%w` outside `Errorf`
-among them, nor of a value in an unexported field, and there follows such a value until the process
-ends, under `%v` too. `Opt` and `OptNil` hold their value in one, so each declares `Format` as such
-a model does, and a caller's own struct may still hold such a value so; a decoded value is a tree,
-so only a value its caller built to hold itself meets it.
+(`goroutine stack exceeds 1000000000-byte limit`), which no `recover` stops. **A union's codec
+carries both limits.** It encodes a variant apart, and an encoder of its own starts at depth 0 and
+hands its writer nothing until the variant is whole: a value holding itself through a union ended
+the process, under a caller's plain `json.Marshal` too, and one two variants each hold a list of
+doubled in time at each level. So the outermost union of an encode registers one marshaler for every
+union and polymorphic base its value can reach, as its decoder registers an unmarshaler
+([unions](unions.md#an-inclusive-union)). It carries the depth the nested encoding starts at,
+encodes through a writer held to the limits, and keeps the text of each union it has written, by the
+variants it holds. Built so, the same value was refused at the 65th level, one nested 31 unions deep
+in two variants each encoded at once, and one holding a child twice at each of 30 levels was refused
+in 15 ms (Go 1.27.5).
+
+So a model that can hold itself through a list or a map, and no other, declares `Format(fmt.State,
+rune)`, one line calling the runtime. It writes the value's JSON, each `Secret` as the marker, or
+the type's name alone where the value does not encode, as one holding a file's reader or a union
+with no variant set does not, through the writer that holds an encode to its limits, and `...` where
+either was met. Measured so, a value holding itself through a list and one through a map each
+printed 64 levels and stopped under six verbs, and one holding a child twice at each of 60 levels
+ended as soon. With no `Format`, the first two ended the process (Go 1.27.5). `fmt` asks no method
+under a verb it reports as bad, `%w` outside `Errorf` among them, nor of a value in an unexported
+field, and there follows such a value until the process ends, under `%v` too. `Opt` and `OptNil`
+hold their value in one, so each declares `Format` as such a model does, and a caller's own struct
+may still hold such a value so; a decoded value is a tree, so only a value its caller built to hold
+itself meets it.
 
 Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
 caller holds is comparable, from its first generation: a model's, a tuple's positional struct, an

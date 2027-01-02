@@ -31,7 +31,7 @@ type Common struct {
 }
 
 type Expr interface{ isExpr() }
-type Named   struct { Package, Name string } // time.Time, uuid.UUID — both standard library (overview.md)
+type Named   struct { Package, Name string; Arguments []Expr } // time.Time, runtime.OptNil[string]
 type Pointer struct { Elem Expr }
 type Slice   struct { Elem Expr }
 type MapType struct { Key, Value Expr }

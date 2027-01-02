@@ -5,8 +5,8 @@ the IR itself mandates, with a generated switch-completeness test over the varia
 
 ```go
 type Payment struct {                                 // what a reference names; declares the codec
-	_     [0]func()                               // refuses ==, as every struct a caller holds does
-	Value PaymentVariant
+    _     [0]func() `json:"-"`                      // refuses ==, as every struct a caller holds does
+    Value PaymentVariant
 }
 
 type PaymentVariant interface{ isPaymentVariant() }   // the closed set
@@ -47,7 +47,10 @@ variant](../../refine/unions.md#variant-identity-and-recognition), the codec is 
 
 The fallback ([the shared rule](../../refine/unions.md#a-value-no-variant-recognizes)) is one more
 variant, `PaymentUnknown`, holding the value as `jsontext.Value`. It re-encodes as the same JSON
-value, though json/v2 normalizes whitespace and string escapes as it writes.
+value, though json/v2 normalizes whitespace and string escapes as it writes. Where a variant of the
+union holds a redacted position, at any depth, or is one, the fallback is a
+`runtime.Secret[jsontext.Value]`, since what the union does not know may hold the same secret and
+would otherwise print as it came ([redaction](../../refine/redaction.md#a-redacted-value)).
 
 ## An inclusive union
 
@@ -56,7 +59,7 @@ every variant a value admits, so it is a struct with a pointer per variant and n
 
 ```go
 type Target struct {        // anyOf: [Zone, Account], which one value can fit
-	_       [0]func()
+    _       [0]func() `json:"-"`
     Zone    *Zone           // set when Zone admits the value
     Account *Account        // set when Account admits it, beside Zone or alone
     Unknown jsontext.Value  // an open union's fallback, never set beside a variant
@@ -72,14 +75,17 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   the value once (`dec.ReadValue()`) and decides which variants admit it by a check generated from
   the IR over that value, which reads nullability and required members where json/v2 does not. It
   decodes each variant that admits it through the variant's own codec, under `dec.Options()` and an
-  unmarshaler for each inclusive union the value can reach. That unmarshaler keys a position by its
-  type and its offset in the outermost value, so a position one variant decoded is handed to the
-  next rather than decoded again. It is joined after the caller's own (`json.JoinUnmarshalers` over
+  unmarshaler for each union and polymorphic base the value can reach. That unmarshaler keys a
+  position by its type and its offset in the outermost value, adding the offset at which the buffer
+  being read begins, since a closed union between two inclusive ones reads from a buffer of its own.
+  So a position one variant decoded is handed to the next rather than decoded again, and to no other
+  position. It is joined after the caller's own (`json.JoinUnmarshalers` over
   `json.GetOption(dec.Options(), json.WithUnmarshalers)`), which keep their precedence: a second
   `WithUnmarshalers` would replace them, and a caller's unmarshaler would stop applying inside the
   variants. Every type keeps its one codec, which reaches a variant in another unit with no exported
   helper, and each variant still reads the bytes beneath it. `MarshalJSONTo` writes the merge and
-  runs each set field's admission check over it.
+  runs each set field's admission check over it, each variant encoded within [the
+  limits](models.md#nesting) of the value around it.
 - **A check passes when one set field's does** ([when a check
   runs](../../refine/constraints.md#check-timing)), reports every set field's failures when
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,

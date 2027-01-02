@@ -394,24 +394,26 @@ does not name holds as written.
     constraint, and a member one variant marks `Secret` is redacted in the union's rendering though
     the other declares it plainly. A union of two models that both hold a list of the union decodes
     a value nested 64 deep, each position once per type, and does so under a caller's own json/v2
-    options or `Json`, whose settings keep applying inside the variants. An `anyOf` the plan proves
-    disjoint, by JSON kind, by enum values and by a member one model requires and the other cannot
-    hold, lowers as a closed sum and decodes each value into the one variant admitting it, by trying
-    each where the ladder tells none apart or names one that does not admit it, while a closed model
-    with a catch-all governing that member separates nothing, nor does a `ClientOptional` member, a
-    member compared under any name but its JSON one, or, where the union is read, a `writeOnly`
-    member or one an open model declares at another type only `writeOnly`; an `any` primitive (`{}`)
-    shares a kind with every variant, and `Inclusive` is the same in either order the unions are
-    planned. An `anyOf` of `string` and `integer` that a query parameter carries is inclusive, and a
-    mock reads `since=-10` into both. A union of two models a required member separates, sent in a
-    merge-patch body and read in a response, is inclusive in its patch shape and a closed sum where
-    it is read, and adding the `PATCH` operation changes no other declaration; sent as that body's
-    list, its elements keep the member and it stays closed. A required member no shape holds
-    (`Visibility.None`) is required of no value, and of two tuple variants, one with two required
-    positions and one with one and no `Rest`, each admits only its own length. A `null` that two
-    nullable variants admit, one of them a nullable reference to an enum with no member, or a
-    variant that is such a union does, is held by the reference, as a nullable one's is. A value no
-    variant admits takes the fallback on an open union and is a coded error on a closed one
+    options or `Json`, whose settings keep applying inside the variants; two elements of a list,
+    each an inclusive union reached through a closed one at the same place, each decode to their own
+    value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and by a member one
+    model requires and the other cannot hold, lowers as a closed sum and decodes each value into the
+    one variant admitting it, by trying each where the ladder tells none apart or names one that
+    does not admit it, while a closed model with a catch-all governing that member separates
+    nothing, nor does a `ClientOptional` member, a member compared under any name but its JSON one,
+    or, where the union is read, a `writeOnly` member or one an open model declares at another type
+    only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is
+    the same in either order the unions are planned. An `anyOf` of `string` and `integer` that a
+    query parameter carries is inclusive, and a mock reads `since=-10` into both. A union of two
+    models a required member separates, sent in a merge-patch body and read in a response, is
+    inclusive in its patch shape and a closed sum where it is read, and adding the `PATCH` operation
+    changes no other declaration; sent as that body's list, its elements keep the member and it
+    stays closed. A required member no shape holds (`Visibility.None`) is required of no value, and
+    of two tuple variants, one with two required positions and one with one and no `Rest`, each
+    admits only its own length. A `null` that two nullable variants admit, one of them a nullable
+    reference to an enum with no member, or a variant that is such a union does, is held by the
+    reference, as a nullable one's is. A value no variant admits takes the fallback on an open union
+    and is a coded error on a closed one
     ([unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
@@ -949,8 +951,10 @@ does not name holds as written.
     written, and in Go a redacted field of each form an optional position takes, an `OptNil`, a map,
     a slice and a pointer left nil, a nil pointer to a type declaring `IsZero` on its value and one
     declaring it on its pointer among them, and a number under implicit presence, written and left
-    out exactly as a plain field of its type and tag is, never panicking; a raw body holding one is
-    never logged or printed ([redaction](../refine/redaction.md)).
+    out exactly as a plain field of its type and tag is, never panicking; a member one variant of an
+    inclusive union marks and another does not is the marker in a log of it, and the fallback of a
+    union whose variant holds a redacted position shows none of what it holds; a raw body holding
+    one is never logged or printed ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
     none when no group states one, each resolved once in `plan.Operation.Stability`; an `alpha` and
     a `beta` operation's documentation names its tier and what it means on every target, an unstated
@@ -1439,21 +1443,24 @@ does not name holds as written.
     client's encoder, nothing sent, and prints, hashes, compares and validates without recursing
     into it, on Kotlin/Native on a 64 KB stack; a value a caller builds that holds one child twice
     at each of 60 levels is refused by the encoder once it has written `Nesting.MaxValues` values,
-    prints in Go to the limits and then `...`, and in Kotlin prints its class, depth and count
-    alone, hashes as its depth, equals only itself and fails `validate()`, each within a time bound
-    no walk of 2^60 values meets, which a hash or a check reading the depth alone fails; a value
-    past either limit fails Kotlin's `validate()` with a failure whose `nesting` is true, read from
-    a Swift caller too, one held in an inclusive union's set field beside a field that passes among
-    them, in either order of the fields, a constraint's failure answering `false`; a value failing
-    1,001 checks reports 1,000 and that there were more, and one failing 1,000 beside an inclusive
-    union whose passing field drops the others' failures says nothing more; in Go a value holding
-    itself through a pointer, a slice and a map is refused by the encoder and printed to the limit
-    and no further under every `fmt` verb that asks its type a method, its type in another package
-    than the one holding it, and no generated field carries a `validate` tag, which a reflection
-    validator would follow past it; a Kotlin model built from a list its caller then changes keeps
-    its members and its hash; and a `Nesting.MaxDepth` a target cannot hold to, one above 64 on
-    Multiplatform, is reported and none is read to another depth
-    ([models](../refine/models.md#how-deep-a-value-nests)).
+    prints in Go to the limits and then `...`, through a model and through an inclusive and a closed
+    union alike, and in Kotlin prints its class, depth and count alone, hashes as its depth, equals
+    only itself and fails `validate()`, each within a time bound no walk of 2^60 values meets, which
+    a hash or a check reading the depth alone fails; a value past either limit fails Kotlin's
+    `validate()` with a failure whose `nesting` is true, read from a Swift caller too, one held in
+    an inclusive union's set field beside a field that passes among them, in either order of the
+    fields, a constraint's failure answering `false`; a value failing 1,001 checks reports 1,000 and
+    that there were more, and one failing 1,000 beside an inclusive union whose passing field drops
+    the others' failures says nothing more; in Go a value holding itself through a slice, a map, an
+    inclusive union and a closed one is refused by the encoder, under a caller's plain
+    `json.Marshal` too, and printed to the limit and no further under every `fmt` verb that asks its
+    type a method, its type in another package than the one holding it, one holding itself through a
+    pointer alone being refused alike and printed as an address, a value two variants of an
+    inclusive union each hold a list of encodes at 31 levels in time in proportion to its size, and
+    no generated field carries a `validate` tag, which a reflection validator would follow past it;
+    a Kotlin model built from a list its caller then changes keeps its members and its hash; and a
+    `Nesting.MaxDepth` a target cannot hold to, one above 64 on Multiplatform, is reported and none
+    is read to another depth ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
     another Go module, another Gradle build and a Swift file against the framework, compiles while
     it uses the client, a sub-client's method, the failure value, a stream and an event, and fails
@@ -1466,22 +1473,22 @@ does not name holds as written.
     `internal/` declares, which a state struct embedding a type breaks; no two exported types
     declared over a struct of `internal/state` convert to each other, which two sub-clients declared
     over one struct break; no exported signature names an internal type; each field of such a struct
-    is a function; and no package outside `internal/` exports an operation's row of the settings. In
-    Kotlin the failure is the missing opt-in, in a caller's file and in a generated file with its
-    opt-in removed; Java cannot resolve a marked function; and the framework's header holds no
-    marked declaration. No class file of that caller's program, which calls each inline function a
-    caller can name, names a declaration the unfiltered dump lists and the filtered one does not, as
-    it would with an `inline` function declared in a file that opts in or an alias of a marked
-    declaration, and no caller-facing class has a marked supertype; each declaration that program
-    names, a failure's `body` and `headers` among them, is in the filtered dump, which a function
-    `inline` with a `reified` parameter is not. The surface each target's extractor reads,
-    `apidiff`'s over the packages outside `internal/` and the ABI dumps written with the marker
-    excluded, holds none of them, is unchanged when a helper's signature, a settings type or a state
-    struct changes, and changes when a field or a method of a caller-facing type does. A Gradle
-    build asking for two modules of one Kotlin SDK at different versions resolves every module to
-    the newer and runs, as does a Maven build importing the SDK's platform and naming no version,
-    and of two SDKs in one program each failure matches its own SDK's failure value and not the
-    other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
+    but its blank marker is a function; and no package outside `internal/` exports an operation's
+    row of the settings. In Kotlin the failure is the missing opt-in, in a caller's file and in a
+    generated file with its opt-in removed; Java cannot resolve a marked function; and the
+    framework's header holds no marked declaration. No class file of that caller's program, which
+    calls each inline function a caller can name, names a declaration the unfiltered dump lists and
+    the filtered one does not, as it would with an `inline` function declared in a file that opts in
+    or an alias of a marked declaration, and no caller-facing class has a marked supertype; each
+    declaration that program names, a failure's `body` and `headers` among them, is in the filtered
+    dump, which a function `inline` with a `reified` parameter is not. The surface each target's
+    extractor reads, `apidiff`'s over the packages outside `internal/` and the ABI dumps written
+    with the marker excluded, holds none of them, is unchanged when a helper's signature, a settings
+    type or a state struct changes, and changes when a field or a method of a caller-facing type
+    does. A Gradle build asking for two modules of one Kotlin SDK at different versions resolves
+    every module to the newer and runs, as does a Maven build importing the SDK's platform and
+    naming no version, and of two SDKs in one program each failure matches its own SDK's failure
+    value and not the other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose

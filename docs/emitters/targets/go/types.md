@@ -22,7 +22,7 @@ declares with them.
 
 A named scalar declares nothing in Go ([the shared rule](../../refine/scalars.md)): a component
 `ZoneID` over a string is a `string` wherever it is used, one over a date-time the row's
-`runtime.DateTime`, and one over a list a `[]E`. A sensitive one makes each position it types a
+`time.Time`, and one over a list a `[]E`. A sensitive one makes each position it types a
 `runtime.Secret` ([a redacted member](models.md#a-redacted-member)).
 
 `type ZoneID string` would let a caller pass a constant with no conversion and refuse a variable, a

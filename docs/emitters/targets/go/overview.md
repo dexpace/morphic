@@ -112,15 +112,15 @@ A type declared over a struct takes the struct's fields, the methods of what it 
 conversions, so the struct decides what a caller reaches through the type. Three rules keep that to
 nothing, each measured with Go 1.27.3 by breaking it:
 
-- **A field of a state struct is unexported, named, and a function.** With an exported field, a
-  caller's program read it through the sub-client declared over the struct (`c.Users.Core`
-  compiled), and passed a struct literal of its own where an exported function took the type. With
-  an embedded one, the embedded type's methods were the sub-client's, and `c.Users.Send(…)` called a
-  helper of `internal/state`. A field holding its value itself is printed, since `fmt` reads an
-  unexported field, and so is one holding a pointer to it, which `fmt` follows under a verb it has
-  no form for: `%O` of a sub-client showed the base URL its client held, password included. A
-  function prints as an address under every verb, and no encoder reads what one closes over ([what a
-  response prints](returns.md#what-a-response-prints)).
+- **A field of a state struct is unexported, named, and a function**, but for the blank marker of
+  the next rule. With an exported field, a caller's program read it through the sub-client declared
+  over the struct (`c.Users.Core` compiled), and passed a struct literal of its own where an
+  exported function took the type. With an embedded one, the embedded type's methods were the
+  sub-client's, and `c.Users.Send(…)` called a helper of `internal/state`. A field holding its value
+  itself is printed, since `fmt` reads an unexported field, and so is one holding a pointer to it,
+  which `fmt` follows under a verb it has no form for: `%O` of a sub-client showed the base URL its
+  client held, password included. A function prints as an address under every verb, and no encoder
+  reads what one closes over ([what a response prints](returns.md#what-a-response-prints)).
 - **A struct several types are declared over takes the type as a parameter**, `type Sub[T any]
   struct { …; _ [0]*T }`. Go converts between two types of one underlying type, so over a plain
   `state.Sub` a caller's `(*billing.Client)(c.Users)` compiled and called the other group's

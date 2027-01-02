@@ -4,7 +4,8 @@
   composes cleanly; constrained lists and maps keep their bounds; `List.Encoding` (packed/expanded)
   reaches the serializer; a nil `Map.Key` is a string key, and any other is its value as text ([a
   map's key](../contract/type-table.md#a-maps-key-is-text)); tuples take a positional form whose
-  positions past `Constraints.MinItems` are optional and whose `Rest`, when present, trails them.
+  positions past `Constraints.MinItems` are optional and whose `Rest`, when present, trails them,
+  and an encoder refuses a position set past one left unset, which the wire cannot tell apart.
 - **Scalars**: the plan walks `Base` transitively once (`plan.Type.Scalar`), holding the chain's
   `Constraints` as one intersection and merging its `Encoding` ([a scalar's
   chain](../plan/types.md#a-scalars-chain)), so the SDK, its docs and its mock read one chain;

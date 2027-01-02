@@ -25,7 +25,8 @@ sealed interface Payment {
   module can implement it, a model several unions hold would declare each as a supertype, and a
   string or a list has no declaration to do so in.
 - **Each wrapper compares by its value**, and its `toString` shows a variant the union redacts as
-  `[REDACTED]` ([redaction](../../refine/redaction.md#a-redacted-value)).
+  `[REDACTED]`, as `Unknown`'s shows its whole value where any variant is or holds a redacted
+  position ([redaction](../../refine/redaction.md#a-redacted-value)).
 - **A wrapper takes its variant's name**, most often the name of the type it wraps, so the union's
   file imports that type under a name of its own ([imports](naming.md#imports)).
 - **A wrapper copies a list, a map or a `JsonElement` it is given**, as a model's `build` does
