@@ -176,9 +176,10 @@ an SDK already deployed reads through it. Its author chose to write it, where an
 says the API will never send more. Dropping the member costs a caller nothing it had: no type it was
 generated with names it.
 
-Under `OpenModels` no model is `plan.Type.Closed`, marked `Inferred` where the IR's is, and a decoder
-drops the member. What a client sends, what a mock accepts and the rules proving two union variants
-apart ([plan.Type](types.md#variants-that-can-share-a-value)) read the declared
+Under `OpenModels` no model is `plan.Type.Closed`, marked `Inferred` where the IR's is, and a
+decoder drops the member. What a client sends, what a mock accepts, which declared examples are
+refused and the rules proving two union variants apart
+([plan.Type](types.md#variants-that-can-share-a-value)) read the declared
 `Model.AdditionalPropertiesMode` still, so opening a model moves no declaration.
 
 **A union reads the document's words first, and then what each variant would drop.** Of a value a
@@ -198,12 +199,12 @@ union types:
    disjoint too.
 
 A model names what it declares, what it requires with no property declared, and what its catch-all
-or a pattern of it governs. A map and an `any` name every member, while an open model declaring
-nothing, though each use of it is a map, names none. A union, or a model narrowing one, names what
-each of its variants does. As a variant it is first read by its own rule, over its own variants
-alone, and admits nothing where that takes none. It then counts what the variant so taken counts,
-the fewest where an inclusive one takes several, each variant's siblings there being others to it as
-well.
+or a pattern of it governs. A map and an `any` name every member, while a [free-form
+object](types.md#a-free-form-object), though each use of it is a map, names none. A union, or a
+model narrowing one, names what each of its variants does. As a variant it is first read by its own
+rule, over its own variants alone, and admits nothing where that takes none. It then counts what the
+variant so taken counts, the fewest where an inclusive one takes several, each variant's siblings
+there being others to it as well.
 
 So no variant loses a value the document gives it, but to one an exclusive union lists before it,
 and no two variants the plan tells apart by a required member are both taken: neither failed over
@@ -216,7 +217,9 @@ them is the addition, which happened in 2 of 360,000 random trials. On the golde
 unions holding a closed variant, a new name left the value where it was in all 252 cases. A name
 another variant has left it in place in 330 of 470, moved it to a variant that then admits it in 41,
 and left it unrecognized in 99 (members at the top level alone, spec @5b7e5e40, morphic @dafb5a08).
-A tagged union reads none of this, its tag picking the variant.
+A tagged union reads none of this, its tag picking the variant, but among the variants no tag routes
+to, which recognition tells apart by this rule
+([discriminators](../refine/unions.md#discriminators)).
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).

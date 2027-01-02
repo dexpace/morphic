@@ -132,10 +132,9 @@ refusing it is [a setting that cannot
 apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), which the target reports as
 `emitters/typescript/setting-not-applied`.
 
-An open model declaring nothing is a map, `{ [member: string]: unknown }` ([the shared
-rule](../../refine/models.md#unknown-members)). A closed one with no member is written the same, its
-documentation saying it has none, since `{}` admits a number and a string, and would make an
-untagged union holding it admit any literal.
+A [free-form object](../../plan/types.md#a-free-form-object) is a map, `{ [member: string]: unknown
+}`. A closed one with no member is written the same, its documentation saying it has none, since
+`{}` admits a number and a string, and would make an untagged union holding it admit any literal.
 
 ## Redacted members
 

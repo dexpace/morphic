@@ -124,7 +124,9 @@ type Check struct {
   which modules a type table's rows in use name, and what fetching them takes, is known once a
   generation reads its configuration and the document. So `Output.BuildChecks` carries those, a
   module as a `Toolchain` whose `Probe` asks for its version, and the engine probes both lists and
-  runs the generation's checks ahead of the target's. A generation that needs none leaves it empty
+  runs the generation's checks ahead of the target's. Every check, the target's too, needs each
+  toolchain the generation adds, since a build without a module a row names fails for the owner's
+  file and not for the output. A generation that needs none leaves it empty
   ([Go](targets/go/overview.md#the-files-and-the-build-check)).
 - **The tree as it landed.** The check builds what the user builds: the generation merged with their
   regions, their own files and the files written once ([write / integrate](write-integrate.md)),

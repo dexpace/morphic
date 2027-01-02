@@ -35,15 +35,15 @@ The procedure decided every existing field:
    narrowing one and on an enum, `Closed`, `StrictOneOf`, `Effects`, which a binding sets where the
    IR states nothing, `Examples`, synthesized where none is declared, and `PagePlan`, an inferred
    one included.
-2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`, `Bindings`,
-   `Stream`, `LRO` and `Stability`, which walks an operation's groups; and `FlattenedProperties`,
-   `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated`, `Sensitive`,
-   `Unflattened`, `Composed`, `Union`, `Discriminator`, `Inclusive`, `Scalar`, `Shapes`, `Alias`
-   and `ReachableFrom`. `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated` and
-   `Unflattened` are read along the flattening walk ([plan.Type](types.md)), `Composed` along it
-   once for each entry, with a variant in each union's place, as `ir.NarrowedShapes` lists them
-   ([plan.Type](types.md#a-model-narrowing-a-union)), `Sensitive` along a `Base` chain, `Inclusive`
-   closes over every pair of unions' positions
+2. **Derivations several artifacts expose** stay: `Return`, `OtherResponses`, `Errors`, `Auth`,
+   `Bindings`, `Stream`, `LRO` and `Stability`, which walks an operation's groups; and
+   `FlattenedProperties`, `RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated`,
+   `Sensitive`, `Unflattened`, `Composed`, `Union`, `Discriminator`, `FreeForm`, `Inclusive`,
+   `Scalar`, `Shapes`, `Alias` and `ReachableFrom`. `RequiredProperties`, `UndeclaredRequired`,
+   `Redacted`, `Deprecated` and `Unflattened` are read along the flattening walk
+   ([plan.Type](types.md)), `Composed` along it once for each entry, with a variant in each union's
+   place, as `ir.NarrowedShapes` lists them ([plan.Type](types.md#a-model-narrowing-a-union)),
+   `Sensitive` along a `Base` chain, `Inclusive` closes over every pair of unions' positions
    ([plan.Type](types.md#variants-that-can-share-a-value)), `Alias` classifies a decorator over
    several of its fields and resolves its chain ([decorators](../refine/decorators.md)), and
    `ReachableFrom` walks every operation ([output units](../refine/output-units.md)); SDKs and docs

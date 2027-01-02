@@ -161,17 +161,17 @@ strict caller too. Each target says how ([Go](../targets/go/models.md#model-meth
 [TypeScript](../targets/typescript/models.md#unknown-members),
 [Kotlin](../targets/kotlin/models.md#unknown-members)).
 
-**An open model declaring nothing is a map.** `type: object` alone says its value is an object and
-no more, so dropping what it does not declare would leave a caller nothing to read and no way to
-send one. So a model the IR leaves open, with no member declared once flattened, no catch-all and no
-union along its composition, that is no polymorphic base, declares no type: each use is a map of
-strings to the top type, as it is with `additionalProperties: true` beside it, and keeps every
-member. A model that composes one decides for itself, by what it holds once flattened. Names the
-model requires and declares nowhere (`plan.Type.UndeclaredRequired`) make it no less a map, and are
-documented at each use, as its description, its deprecation and its examples are
-([deprecations](deprecation.md)). On the golden spec 1,171 models state nothing else, the `filter`
-of a vector query among them (spec @490dda2e). A document that gives one its first member changes
-the type of each use, which the surface reports as the break it is. T-81 holds this section.
+**A free-form object is a map.** Dropping what `type: object` alone does not declare would drop the
+whole value, so a model `plan.Type.FreeForm` marks declares no type: each use is a map of strings to
+the top type and keeps every member, whatever composes it ([a free-form
+object](../plan/types.md#a-free-form-object)). Its description, its deprecation and its examples go
+to each use ([deprecations](deprecation.md)). A document that gives one its first member changes the
+type of each use, which the surface reports as the break it is.
+
+**No target matches a pattern.** Where a catch-all has `Patterns`, a member none of them matches is
+kept with those that do, a closed model's too and with the policy off as well, and a pattern whose
+type is redacted redacts every value of the catch-all. What a target does with a model closed after
+composition is open (#1868). T-81 holds this section.
 
 ## How deep a value nests
 

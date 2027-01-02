@@ -20,11 +20,12 @@ does not name holds as written.
    declarations, or a diagnosed collapse. Each state a server can send reads back as itself and each
    a caller can set is sent as itself, an empty string, zero, `false`, an empty list, a zero time
    and a mapped decimal's zero among the set ones, an optional `any` holding `null` apart from one
-   absent, and a target wraps the one state with three values and, on Go, an
-   optional value whose type declares `IsZero`, alone
+   absent, and a target wraps the one state with three values and, on Go, an optional value whose
+   type may declare `IsZero`, alone
    ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).
 4. **T-4 · Wire fidelity** — serialized output uses wire names/IDs, never rendered identifiers;
-   positional models serialize by index; `WireID==0` ≠ absent.
+   positional models and tuples serialize by index, one with a position set past an optional one
+   left unset refused; `WireID==0` ≠ absent.
 5. **T-5 · No-float64** — numeric defaults/constraints/enum values round-trip through `DecimalLiteral` with
    no float parsing, including any constraint-merge path.
 6. **T-6 · Determinism / golden IR→artifact** — identical inputs, the prior manifest among them ⇒
@@ -881,32 +882,32 @@ does not name holds as written.
     `a,b` of a list under `style: form, explode: false` the list of `a` and `b` where it lists
     strings and refused where it lists integers, and its number example `8` the list of `8` where it
     lists integers and refused under a `minItems` of two; shown through a shape, through
-    `plan.ProjectExample` alone, an example drops the members the shape does not hold and fills each it
-    requires and lacks from that member's set, marked `Inferred`, and fills nothing with `Assemble`
-    off, so a response-form example serves a create shape and a patch body's may leave out a
-    required member, one it cannot complete, or a `StrictOneOf` union's value two variants admit
-    once shown in the shape, giving way to the set's next, a union value several variants admit
-    refused by `Build` where the union's `StrictOneOf` is set and elsewhere shown by
-    `ProjectExample` through all of them, a key the catch-all admits kept, an `UndeclaredRequired`
-    name filled from its catch-all's set and a filled example labelled generated; a property or a
-    parameter declaring none and adding no constraint takes its type's set, an enum member its own
-    value, an operation declaring no success scenario, where every required input's set holds a
-    value, one assembled, each value shown through the shape its operation sends it in, from its
-    required parameters' sets, its optional parameters' declared ones, its body's, required or not,
-    and its return content's, after those it declares, always `Inferred`, its `Input` a
-    `ScenarioInput` keyed by `ParameterID` with the body in `Body`, save on an operation binding a
-    parameter into its body, where those parameters state it and `Body` is nil, and none with
-    `Assemble` off, a position whose type is a decorator its own examples, else the nearest
-    decorator's, else, adding no constraint, its `Alias`'s set, a message's, keyed by its ID, its
-    own declared examples, else those of its payload's contents paired with its headers' set, that
-    pairing `Inferred` and off with `Assemble`, and a content's or a variant's set, read through its
-    one plan function alone, which reports nothing since `Build` reports each refused example once,
-    is its own declared examples, else its type's, which the docs, the samples and the mock read a
-    body's examples from. A model narrowing a union is checked and shown as that union over its
-    `plan.Type.Composed` entries, a value no entry admits refused and one shown through each entry
-    admitting it, filled from what that entry requires in the shape, and a model adding nothing to
-    its union as that union. Where none applies, the value synthesized is valid against its
-    constraints and its type's validation-only constructs, as `browser-rendering`'s body holding
+    `plan.ProjectExample` alone, an example drops the members the shape does not hold, none of a
+    free-form object's, and fills each it requires and lacks from that member's set, marked
+    `Inferred`, and fills nothing with `Assemble` off, so a response-form example serves a create
+    shape and a patch body's may leave out a required member, one it cannot complete, or a
+    `StrictOneOf` union's value two variants admit once shown in the shape, giving way to the set's
+    next, a union value several variants admit refused by `Build` where the union's `StrictOneOf` is
+    set and elsewhere shown by `ProjectExample` through all of them, a key the catch-all admits
+    kept, an `UndeclaredRequired` name filled from its catch-all's set and a filled example labelled
+    generated; a property or a parameter declaring none and adding no constraint takes its type's
+    set, an enum member its own value, an operation declaring no success scenario, where every
+    required input's set holds a value, one assembled, each value shown through the shape its
+    operation sends it in, from its required parameters' sets, its optional parameters' declared
+    ones, its body's, required or not, and its return content's, after those it declares, always
+    `Inferred`, its `Input` a `ScenarioInput` keyed by `ParameterID` with the body in `Body`, save
+    on an operation binding a parameter into its body, where those parameters state it and `Body` is
+    nil, and none with `Assemble` off, a position whose type is a decorator its own examples, else
+    the nearest decorator's, else, adding no constraint, its `Alias`'s set, a message's, keyed by
+    its ID, its own declared examples, else those of its payload's contents paired with its headers'
+    set, that pairing `Inferred` and off with `Assemble`, and a content's or a variant's set, read
+    through its one plan function alone, which reports nothing since `Build` reports each refused
+    example once, is its own declared examples, else its type's, which the docs, the samples and the
+    mock read a body's examples from. A model narrowing a union is checked and shown as that union
+    over its `plan.Type.Composed` entries, a value no entry admits refused and one shown through
+    each entry admitting it, filled from what that entry requires in the shape, and a model adding
+    nothing to its union as that union. Where none applies, the value synthesized is valid against
+    its constraints and its type's validation-only constructs, as `browser-rendering`'s body holding
     `url` or `html` and never both, a value failing them left out and reported and a declared one
     refused, marked `Inferred`, identical across regenerations and in both declaration orders,
     seeded from its ID where no correlation key identifies it, a choice on a recurrence or past
@@ -1380,23 +1381,24 @@ does not name holds as written.
     base among what it builds, whose variant or subtype it names in Go by the shape's wrapper,
     factory and interface and in Kotlin by the factory an alias reaches, the Swift export showing no
     alias; a tuple holding the model is declared under the shape's words, and an enum, a literal and
-    an external type a shape reaches are declared once, under their own names, and a scalar and a
-    decorator not at all; a Kotlin unit holding types `UserKt` and `UserCreateKt` beside `User` and
-    its alias declares them `UserKt_` and `UserCreateKt_` and builds on the JVM and as a framework
-    whose header names no class for the alias's file, and two units each holding a literal `Kind`
-    give each constant, in both orders of the units' packages, the Swift name the target chose,
-    `Kind.shared.VALUE` and the other's under its object's suffix, no file holding the spec's
-    declarations declaring a function or a property at its top level; a model only a `PUT` writes,
-    with a `readOnly` member, is `UserCreateUpdate` with no `User` beside it, and adding a `POST`,
-    then an operation returning it, renames no declaration and regenerates the earlier ones byte for
-    byte; a custom lifecycle `<class>:<member>` gives its class's words and then its member's; a
-    filter an operation names for its view is named as a method's is; a component the source calls
-    `UserCreate` keeps that name in either declaration order and the shape takes a suffix, while one
-    added after a generation shipped the shape's `UserCreate` takes the suffix itself; two custom
-    lifecycles whose words join alike, `Foo:BarBaz` and `FooBar:Baz`, give two declarations told
-    apart by a suffix; two lifecycles whose keys would join alike, one holding a `,`, key apart; and
-    the `create` shape of a property `x`'s type keys apart from the type of a property `x#create`
-    beside it ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
+    an external type a shape reaches are declared once, under their own names, and a scalar, a
+    free-form object and a decorator not at all; a Kotlin unit holding types `UserKt` and
+    `UserCreateKt` beside `User` and its alias declares them `UserKt_` and `UserCreateKt_` and
+    builds on the JVM and as a framework whose header names no class for the alias's file, and two
+    units each holding a literal `Kind` give each constant, in both orders of the units' packages,
+    the Swift name the target chose, `Kind.shared.VALUE` and the other's under its object's suffix,
+    no file holding the spec's declarations declaring a function or a property at its top level; a
+    model only a `PUT` writes, with a `readOnly` member, is `UserCreateUpdate` with no `User` beside
+    it, and adding a `POST`, then an operation returning it, renames no declaration and regenerates
+    the earlier ones byte for byte; a custom lifecycle `<class>:<member>` gives its class's words
+    and then its member's; a filter an operation names for its view is named as a method's is; a
+    component the source calls `UserCreate` keeps that name in either declaration order and the
+    shape takes a suffix, while one added after a generation shipped the shape's `UserCreate` takes
+    the suffix itself; two custom lifecycles whose words join alike, `Foo:BarBaz` and `FooBar:Baz`,
+    give two declarations told apart by a suffix; two lifecycles whose keys would join alike, one
+    holding a `,`, key apart; and the `create` shape of a property `x`'s type keys apart from the
+    type of a property `x#create` beside it
+    ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
 61. **T-61 · Integers by value** — on every target, a member of each integer kind, bare, optional,
     nullable, in a list, as a map's value, in an enum over the kind and in a union's variant,
     decoded by the client and by a caller's own decoder call, handed the client's options where the
@@ -1655,14 +1657,14 @@ does not name holds as written.
 70. **T-70 · Deprecations** — on every target, a deprecated operation, type, property, parameter,
     enum member and union variant each carry the target's mark on every declaration they lower to,
     each method of an operation, each shape of a model and a builder's setter among them, and a
-    deprecated scalar, open enum over `bool` and open model declaring nothing on each field and
-    parameter it types, a model's member a later conjunct redeclares without `deprecated` marked as
-    its earlier declaration is, a positional path parameter its text in its method's documentation,
-    a member a caller sets unmarked while building its holder its text in the holder's, and one
-    setting no field the shared sentence; its text holds the message escaped, each replacement as it
-    renders after a collision renamed it, linked within its unit and from another, and the removal;
-    a replacement with no declaration is named as text, never as a link that resolves to nothing,
-    and a deprecated one is named and not followed, two naming each other included; on Go, `go/doc`
+    deprecated scalar, open enum over `bool` and free-form object on each field and parameter it
+    types, a model's member a later conjunct redeclares without `deprecated` marked as its earlier
+    declaration is, a positional path parameter its text in its method's documentation, a member a
+    caller sets unmarked while building its holder its text in the holder's, and one setting no
+    field the shared sentence; its text holds the message escaped, each replacement as it renders
+    after a collision renamed it, linked within its unit and from another, and the removal; a
+    replacement with no declaration is named as text, never as a link that resolves to nothing, and
+    a deprecated one is named and not followed, two naming each other included; on Go, `go/doc`
     parses each link and gopls reports each use from another package that selects a declaration, a
     deprecation stating nothing and one whose message holds a blank line included, while a field
     keyed in a composite literal there draws no gopls report and a staticcheck `SA1019` one, and its
@@ -1754,22 +1756,22 @@ does not name holds as written.
 75. **T-75 · Severity and levels** — each row of both seeded tables, on every target; an enum
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
     only where the enum is closed and declares no fallback member; a response member added is
-    behaviorally breaking for a model whose typed catch-all its value does not fit, and for one
-    `plan.Type.Closed` marks, and for no other; a run naming no prior revision of the spec, and one
-    whose prior revision does not compile, each report no behavioral record under
-    `engine/no-prior-revision`; for each fixture pair of generated Go packages differing by one
-    change, Go's structural verdict is breaking exactly where apidiff reports an incompatible
-    change, a model and a `Params` struct gaining a list member each additive among them, the one
-    divergence Go's overview lists aside, a method added to a client's interface; a parameter
-    renamed is breaking on Kotlin and none on Go; on Kotlin an operation's return of another type or
-    made nullable, a member made nullable and a list's element changed are each breaking, and a
-    shape's alias is in what the extractor reads; and a regeneration's level follows the rule:
-    major, minor, a deprecation on Go among the minors, a patch where a file was written, pruned or
-    its digest moved with no record, none where no file changed, `level-unknown` for a target with
-    no extractor, a behavioral record raising none of them, and none on a first generation; and no
-    generated file but one written once states an SDK's version, a Kotlin build whose `version` is
-    set publishing every module and its platform at it ([surface
-    verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    behaviorally breaking for a model whose typed catch-all its value does not fit, for one
+    `plan.Type.Closed` marks, and for a variant of an untagged union another variant of which names
+    the member, and for no other; a run naming no prior revision of the spec, and one whose prior
+    revision does not compile, each report no behavioral record under `engine/no-prior-revision`;
+    for each fixture pair of generated Go packages differing by one change, Go's structural verdict
+    is breaking exactly where apidiff reports an incompatible change, a model and a `Params` struct
+    gaining a list member each additive among them, the one divergence Go's overview lists aside, a
+    method added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go;
+    on Kotlin an operation's return of another type or made nullable, a member made nullable and a
+    list's element changed are each breaking, and a shape's alias is in what the extractor reads;
+    and a regeneration's level follows the rule: major, minor, a deprecation on Go among the minors,
+    a patch where a file was written, pruned or its digest moved with no record, none where no file
+    changed, `level-unknown` for a target with no extractor, a behavioral record raising none of
+    them, and none on a first generation; and no generated file but one written once states an SDK's
+    version, a Kotlin build whose `version` is set publishing every module and its platform at it
+    ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required, each where the target checks a constraint ([choices
@@ -1837,10 +1839,11 @@ does not name holds as written.
     the member, whose name is the body's
     ([redaction](../refine/redaction.md#nothing-a-library-wrote-is-shown)), while a closed model in
     an open one still refuses and an open one in a closed one still drops; the plan marks the
-    opening `Inferred` while the policy is on and not while it is off; an open model declaring
-    nothing, as `type: object` alone gives, hands back every member it was sent and sends every one
-    it is given, before and after another schema composes it, and with a `required` naming members
-    it does not declare; and in Go a caller's struct embedding a model that declares no codec
+    opening `Inferred` while the policy is on and not while it is off; a closed model with
+    `Patterns` alone keeps a member none matches under either setting; a free-form object hands back
+    every member it was sent and sends every one it is given, before and after another schema
+    composes it, with a `required` naming members it does not declare, as a form body and as an
+    exploded query parameter; and in Go a caller's struct embedding a model that declares no codec
     decodes the model's members and its own ([unknown members](../refine/models.md#unknown-members),
     [plan policy](../plan/policy.md#undeclared-members-of-a-closed-model)).
 
@@ -1864,7 +1867,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
-| T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; an open model declaring nothing admits any member |
+| T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; a free-form object admits any member |
 
 Each clause here is a test, and a target added later whose values are the JSON itself takes the same
 ones.

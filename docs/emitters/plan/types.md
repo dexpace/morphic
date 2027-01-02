@@ -35,6 +35,8 @@ type Type struct {
     Closed     bool                 // a closed model refuses a member it does not list, which
                                     // Policy.OpenModels keeps every model from (policy.md,
                                     // ../refine/models.md#unknown-members)
+    FreeForm   bool                 // an open model stating nothing of its members, which every
+                                    // reader takes as a map (a free-form object, below)
     Inclusive  bool                 // an any_of union two of whose variants can admit one value in
                                     // the declaration no shape projects (below); false otherwise
     StrictOneOf bool                // a one_of union refuses a value two variants admit unless its
@@ -408,6 +410,26 @@ enum lists all 17, and each `config` is open with no required member, so nothing
 provider's value is admitted by every other whose `config` declares none of its members at another
 type.
 
+## A free-form object
+
+`type: object` alone says its value is an object and no more. Read as a model with no member, it
+would leave a caller nothing to read and no way to send one. So `plan.Type.FreeForm` marks a model
+the IR leaves open (`AdditionalPropertiesMode` unset) that has no property once flattened, no
+catch-all of its own, no entry in `Unflattened` and no `Discriminator`, and is neither `Abstract`,
+`Positional` nor a decorator. **Every reader takes a type so marked as a map of strings to the top
+type**, as `additionalProperties: true` beside it gives, bound by the counts the model states:
+
+- it declares nothing, under a shape as elsewhere, and each use is the target's map ([unknown
+  members](../refine/models.md#unknown-members));
+- an example of one keeps every member, under each shape;
+- a form or multipart body of one holds one field for its entries, and an exploded parameter of one
+  owns the names a map's does.
+
+A model that composes one decides for itself, by what it holds once flattened. Names the model
+requires and declares nowhere (`UndeclaredRequired`) make it no less a map, and are documented at
+each use. On the golden spec 1,171 models state nothing else, the `filter` of a vector query among
+them, and 38 declared examples hold members of one (spec @490dda2e). T-81 holds it.
+
 ## ProjectedShape — visibility projection
 
 One logical model produces N wire shapes across the lifecycle. A shape is a visibility filter, the
@@ -559,12 +581,12 @@ shape's `NameSuffix` is the words its declaration adds to its type's own:
    class's `<class>:<member>` its class's and then its member's. A `POST` body is `UserCreate`, a
    `PUT`'s `UserCreateUpdate`, a `PATCH`'s `UserUpdate`, and a merge patch's `UserUpdatePatch`.
 
-Only a kind whose declaration spells its members' types takes one for a shape: a model, a union and
-a tuple's positional form. An enum, a literal and an external type keep their one declaration, where
-they have one, under their own name, whatever shape reaches them, since a shape chooses which
-members a model holds and nothing about a value of theirs; a list, a map and a scalar declare
-nothing; and a decorator takes none, each reference to it being one to its base
-([decorators](../refine/decorators.md)).
+Only a kind whose declaration spells its members' types takes one for a shape: a model that is no
+[free-form object](#a-free-form-object), a union and a tuple's positional form. An enum, a literal
+and an external type keep their one declaration, where they have one, under their own name, whatever
+shape reaches them, since a shape chooses which members a model holds and nothing about a value of
+theirs; a list, a map and a scalar declare nothing; and a decorator takes none, each reference to it
+being one to its base ([decorators](../refine/decorators.md)).
 
 Where such a shape's projection of the type coincides with the read projection,
 `ProjectedShape.IsReadAlias` is set and its declaration is an alias of the type's own, `type

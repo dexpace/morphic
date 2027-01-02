@@ -32,6 +32,7 @@ type DecodeTagged struct { // read the tag at Key, and decode the variant it rou
     Key        string            // the wire name, never an identifier
     Routes     []Route           // wire tag → wrapper, in tag order; those an encoder may write
     DecodeOnly []Route           // read, never written
+    Recognize  []SymbolRef       // the variants no tag routes to, tried in order before Fallback
     Fallback   SymbolRef         // the declaration an unknown tag decodes to; zero = refuse
 }
 type SendRequest struct { … }    // the operation's method, URL template, bindings and return
