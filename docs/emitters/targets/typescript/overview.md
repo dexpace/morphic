@@ -250,19 +250,15 @@ with 5.0.4 and 7.1.2. Additive are:
   value added to an enum or a variant to a union that a request alone holds among them, and **a
   `null` or an `undefined` lost where a type is only read**.
 - **A member added**, optional, or required where the type is only read and no write shape is an
-  alias of it, unless it widens the index signature of a typed catch-all where that is read, is the
-  first of a model that had none, whose index signature goes, or a variant of an untagged union is
-  or holds the type, at any depth, and another names the member at that position: reading
-  `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each stopped compiling
-  (`TS2339`). **A response member made required** is additive where no write shape is an alias of
-  its type.
+  alias of it, but to a type an untagged union is or holds, at any depth, or one written with an
+  index signature, for a typed catch-all or for having no member: reading `series["Chrome"]!.map(…)`
+  and `"segments" in r ? r.language : ""` each stopped compiling (`TS2339`). **A response member
+  made required** is additive where no write shape is an alias of its type.
 - **A `readOnly` member added**, with the same exceptions, to a model whose write shape is already a
   type of its own ([a shape per lifecycle](models.md#a-shape-per-lifecycle)).
 - **A value added to an open enum of two or more**, and **a variant added to an open tagged union**
   that owns a tag and declares each member all the others do, which a caller reads before it tells
   them apart: for each a `switch` already needs its `default`.
-- **A variant added to an open untagged union** that is an object, every member stated and none
-  named by another variant of it or of a union it is a variant of.
 
 Additive is a verdict and no promise that every program compiles. Each of these fails one that must
 name every member, value or variant, as a `Record` over them, a table of handlers or a test's
@@ -276,7 +272,7 @@ member's literal ([enums](types.md#enums)) and a `switch` over it has no `defaul
 required member added to a type a caller sends, which each caller's literal then lacks (`TS2739`),
 as the golden spec's `builds_CreateWorkerRequest` gained two in a month; a model's first `readOnly`
 member, which gives its write shape a type of its own, so a value read and sent back is refused
-(`TS2375`); a variant that is a string, a map or a model with a catch-all added to an untagged union
-that is read, beside which `in` no longer compiles or reads its member as `unknown`; a response
-member turned optional and a request member removed; and an operation with no input but its path's
-gaining one, whose `params` argument goes ahead of `options` and breaks a caller passing `options`.
+(`TS2375`); a variant added to an untagged union that is read, beside which an `in` or a `typeof`
+may no longer tell the others apart; a response member turned optional and a request member removed;
+and an operation with no input but its path's gaining one, whose `params` argument goes ahead of
+`options` and breaks a caller passing `options`.
