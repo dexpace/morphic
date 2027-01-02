@@ -22,11 +22,11 @@ class IamAccount private constructor(
         fun build(): IamAccount
     }
 
-    fun copy(change: Builder.() -> Unit): IamAccount
+    fun copy(change: IamAccount.Builder.() -> Unit): IamAccount
     // equals, hashCode, toString
     companion object {
         operator fun invoke(id: String, name: String, type: IamAccountType,
-                            build: Builder.() -> Unit = {}): IamAccount
+                            build: IamAccount.Builder.() -> Unit = {}): IamAccount
     }
 }
 ```
@@ -68,7 +68,9 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   members so written overflowed Java 11's default stack at 24 levels, and appended printed 64 on 256
   KB. It shows a member the model redacts as `[REDACTED]`, and the whole value so where the model's
   own type is sensitive ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type
-  `Nothing?` is compared by neither, since kotlinc warns of a condition that is always true.
+  `Nothing?`, as the 258 of the golden spec typed by an enum of no member are (spec @490dda2e), is
+  compared by neither, since kotlinc warns of a condition that is always true, and printed as the
+  text `null`, since `append` of one is ambiguous to it.
 - **`build` copies each list and map it is given**, at every level, into one that refuses a change,
   and an `any` member's `JsonElement`. So a built model holds no collection its caller can change:
   its hash is fixed, and it cannot hold itself. The walk remembers each element it has copied and
@@ -176,12 +178,18 @@ itself, two levels a model, it overflowed at 128 levels on 256 KB, where 64 deco
 hashed, compared and encoded (Kotlin 2.4.0, kotlinx-serialization-json 1.11.0, JVM 25,
 darwin/arm64). A model of 200 members costs more of a stack at each level: nested 64 deep it
 overflowed on 256 KB in a JVM just started, and decoded, printed, hashed and encoded on 512 KB, as a
-union whose variant is a union did (kotlinx-serialization-json 1.8.1, Java 11, 17 and 21). An
-overflow on the JVM is a `StackOverflowError`, which the runtime catches around a decode and an
-encode and reports as a body that does not decode or as the encode's error: on a 256 KB stack the
-overflow of a text of 3,000 levels was caught and the next call decoded. So the target holds to
-every `MaxDepth` of the range, a body within the limit that a small stack cannot take failing as one
-past it does.
+union whose variant is a union did (kotlinx-serialization-json 1.8.1, Java 11, 17 and 21).
+
+**The runtime decodes a text nested past 16 levels, and encodes a value so nested, on a thread it
+starts**, with a stack of 16 KB for each level and 256 KB more, and waits for it. An overflow on the
+JVM is a `StackOverflowError`, and catching it is not enough: one that lands while a class is being
+initialized leaves that class unusable for the life of the process (`NoClassDefFoundError`), and the
+deepest value of a body is where the classes of its leaves first load. Caught on a caller's 256 KB
+stack, a list of itself nested 62 to 66 deep over a number left every later number undecodable, and
+with kotlinx's own classes loaded first, one over a model left that model so. Of 2,000 such bodies
+64 deep, up to 348 overflowed on that stack and none on the runtime's, at 0.15 ms more a body (Java
+11, 17 and 21). The runtime still catches an overflow, and reports it as a body that does not decode
+or as the encode's error. So the target holds to every `MaxDepth` of the range.
 
 Two other bounds lost. A count kept in the serializers has nowhere to live: the plugin generates a
 model's, and a `Decoder` carries no state of the SDK's. Reading a `JsonElement` first bounds nothing
@@ -191,20 +199,21 @@ call and the text are theirs.
 
 A value a caller builds can nest past the limit too, or hold one child many times over. `equals`,
 `hashCode` and `toString` take no argument to count in, so what bounds them is recorded in the
-value. Each model, union wrapper, inclusive union's class and positional class records two numbers
-when it is constructed, each marked `@InternalSdkApi` and `@kotlinx.serialization.Transient`, and
-its getter `@JvmSynthetic` ([the runtime](overview.md#what-a-caller-reaches-of-the-runtime)):
-`jsonDepth`, how deep its JSON form nests, one more than its deepest member's, a wrapper adding one
-where its union writes an object around the variant, an enveloped or a key-tagged one, and none
-otherwise, as an inclusive union's class adds none; and `jsonValues`, how many values that form
-holds, the sum of its members' and one for itself, a wrapper's being the object it writes and its
-tag, or none, and an inclusive union's class none, held at the greatest `Int` once past it. A
-union's interface declares each as a function, `@InternalSdkApi fun jsonDepth(): Int`, since the ABI
-dump's filter does not see a marker on an interface's property. The records hold because a built
-value never changes. Without the second annotation the plugin takes each for a member: a caller's
-`Json { encodeDefaults = true }` wrote both, a body holding one set it, and a member the API names
-`jsonDepth` did not compile ("duplicate serial name"). Nothing recurses into a value past either
-limit:
+value. Each model, union wrapper, inclusive union's class, positional class, `Optional` and nil-base
+scalar records two numbers when it is constructed, each marked `@InternalSdkApi` and
+`@kotlinx.serialization.Transient`, and its getter `@JvmSynthetic` ([the
+runtime](overview.md#what-a-caller-reaches-of-the-runtime)): `jsonDepth`, how deep its JSON form
+nests, one more than its deepest member's, a wrapper adding one where its union writes an object
+around the variant, an enveloped or a key-tagged one, and none otherwise, as an inclusive union's
+class adds none; and `jsonValues`, how many values that form holds, the sum of its members' and one
+for itself, a wrapper's being the object it writes, a tag it writes as a member's value and the
+variant does not hold, or none, and an inclusive union's class, an `Optional` and a nil-base scalar
+none, held at the greatest `Int` once past it. A union's interface declares each as a function,
+`@InternalSdkApi fun jsonDepth(): Int`, since the ABI dump's filter does not see a marker on an
+interface's property. The records hold because a built value never changes. Without the second
+annotation the plugin takes each for a member: a caller's `Json { encodeDefaults = true }` wrote
+both, a body holding one set it, and a member the API names `jsonDepth` did not compile ("duplicate
+serial name"). Nothing recurses into a value past either limit:
 
 - the client refuses to encode it, with an error and nothing sent;
 - `toString` shows its class, its depth and its count alone;

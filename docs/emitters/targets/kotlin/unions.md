@@ -14,8 +14,8 @@ sealed interface Payment {
     class Unknown(val value: JsonElement) : Payment // an open union's fallback
 
     companion object {
-        fun card(value: Card2): Payment = Card(value)
-        fun bank(value: BankTransfer): Payment = Bank(value)
+        fun card(value: Card2): Payment = Payment.Card(value)
+        fun bank(value: BankTransfer): Payment = Payment.Bank(value)
         @PublishedApi internal object Codec : KSerializer<Payment> { … }
     }
 }

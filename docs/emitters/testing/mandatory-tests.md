@@ -1492,48 +1492,50 @@ them.
     through an `any` position, through a union read as the target's JSON value, a union whose
     variant is a union, an inclusive union and a model with a catch-all, and through a model of 199
     members and one of 200, each reach the caller as a body that does not decode, the status and the
-    bytes kept, on a thread with the smallest stack its target names, 256 KB on the JVM, or 512 KB
-    for the models of 199 and 200 members and for a union whose variant is a union, and 512 KB on
-    Kotlin/Native, and never as a crash or a stack overflow; a body at the limit decodes through
-    each, and the value then encodes, prints, hashes and compares on that thread, and validates
-    there where the target checks a constraint, Kotlin/Native working on the calling thread where
-    the depth times its type's cost and 32 KB fit in what that thread has left, and on a thread it
-    starts otherwise, from a 64 KB thread, from a caller that leaves 60 KB of its own stack at every
-    depth from 1 to the limit, where a runtime reading the thread's size in place of what is left
-    ends the process at 14 levels in a debug build, and from the main thread, where a hash of a
-    value two levels deep of a 200-member type starts none, a decode failing on a started thread
-    reaching the caller as that failure; on JS and on Wasm under node, where nothing is read and no
-    thread started, a body at the limit decodes through each and its value encodes, prints, hashes
-    and compares, and a JS decode that overflows below a caller deep in its own stack reaches it as
-    a body that does not decode, the next call decoding; a body holding one value more than
-    `Nesting.MaxValues` is refused the same way and one holding that many decodes, a member's name
-    counting none; an opening bracket inside a string counts for nothing, a string ending in an
-    escaped backslash among them, the value after it nested past the limit still refused; a value a
-    caller builds past the limit is refused by the client's encoder, nothing sent, and prints,
-    hashes and compares without recursing into it, and validates so where the target checks a
-    constraint, on Kotlin/Native on a 64 KB stack; a value a caller builds that holds one child
-    twice at each of 60 levels is refused by the encoder once it has written `Nesting.MaxValues`
-    values, an `any` member's JSON value built so among them, prints in Go to the limits and then
-    `...`, through a model and through an inclusive and a closed union alike, and in Kotlin prints
-    its class, depth and count alone, hashes as its depth, equals only itself and fails
-    `validate()`, each within a time bound no walk of 2^60 values meets, which a hash or a check
-    reading the depth alone fails; a value past either limit fails Kotlin's `validate()` with a
-    failure whose `nesting` is true, read from a Swift caller too, one held in an inclusive union's
-    set field beside a field that passes among them, in either order of the fields, a constraint's
-    failure answering `false`; a value failing 1,001 checks reports 1,000 and that there were more,
-    and one failing 1,000 beside an inclusive union whose passing field drops the others' failures
-    says nothing more; in Go a value holding itself through a slice, a map, a tuple's rest, an
-    inclusive union and a closed one is refused by the encoder, under a caller's plain
-    `json.Marshal` too, and printed to the limit and no further under every `fmt` verb that asks its
-    type a method, its type in another package than the one holding it, one holding itself through a
-    pointer alone being refused alike and printed as an address, a value two variants of an
-    inclusive union each hold a list of encodes at 31 levels in time in proportion to its size, and
-    no generated field carries a `validate` tag, which a reflection validator would follow past it;
-    a Kotlin model built from a list its caller then changes keeps its members and its hash, and one
-    holding members the API names `jsonDepth` and `jsonValues` writes and reads them as any, where
-    neither is written for one that has none under a caller's `Json { encodeDefaults = true }` nor
-    read from a body holding both; and a `Nesting.MaxDepth` a target cannot hold to, one above 64 on
-    Multiplatform, is reported and none is read to another depth
+    bytes kept, on a thread with the smallest stack its target names, 256 KB on the JVM and 512 KB
+    on Kotlin/Native, and never as a crash or a stack overflow, and in a JVM just started, whose
+    first body is nested to the limit over a number, a boolean and a model, each in a process of its
+    own, the next body holding one decodes; a body at the limit decodes through each, and the value
+    then encodes, prints, hashes and compares on that thread, or on one of 512 KB on the JVM for
+    what prints, hashes and compares a model of 199 or 200 members or a union whose variant is a
+    union, a list or a map of itself, and validates there where the target checks a constraint,
+    Kotlin/Native working on the calling thread where the depth times its type's cost and 32 KB fit
+    in what that thread has left, and on a thread it starts otherwise, from a 64 KB thread, from a
+    caller that leaves 60 KB of its own stack at every depth from 1 to the limit, where a runtime
+    reading the thread's size in place of what is left ends the process at 14 levels in a debug
+    build, and from the main thread, where a hash of a value two levels deep of a 200-member type
+    starts none, a decode failing on a started thread reaching the caller as that failure; on JS and
+    on Wasm under node, where nothing is read and no thread started, a body at the limit decodes
+    through each and its value encodes, prints, hashes and compares, and a JS decode that overflows
+    below a caller deep in its own stack reaches it as a body that does not decode, the next call
+    decoding; a body holding one value more than `Nesting.MaxValues` is refused the same way and one
+    holding that many decodes, a member's name counting none; an opening bracket inside a string
+    counts for nothing, a string ending in an escaped backslash among them, the value after it
+    nested past the limit still refused; a value a caller builds past the limit is refused by the
+    client's encoder, nothing sent, and prints, hashes and compares without recursing into it, and
+    validates so where the target checks a constraint, on Kotlin/Native on a 64 KB stack; a value a
+    caller builds that holds one child twice at each of 60 levels is refused by the encoder once it
+    has written `Nesting.MaxValues` values, an `any` member's JSON value built so among them, prints
+    in Go to the limits and then `...`, through a model and through an inclusive and a closed union
+    alike, and in Kotlin prints its class, depth and count alone, hashes as its depth, equals only
+    itself and fails `validate()`, each within a time bound no walk of 2^60 values meets, which a
+    hash or a check reading the depth alone fails; a value past either limit fails Kotlin's
+    `validate()` with a failure whose `nesting` is true, read from a Swift caller too, one held in
+    an inclusive union's set field beside a field that passes among them, in either order of the
+    fields, a constraint's failure answering `false`; a value failing 1,001 checks reports 1,000 and
+    that there were more, and one failing 1,000 beside an inclusive union whose passing field drops
+    the others' failures says nothing more; in Go a value holding itself through a slice, a map, a
+    tuple's rest, an inclusive union and a closed one is refused by the encoder, under a caller's
+    plain `json.Marshal` too, and printed to the limit and no further under every `fmt` verb that
+    asks its type a method, its type in another package than the one holding it, one holding itself
+    through a pointer alone being refused alike and printed as an address, a value two variants of
+    an inclusive union each hold a list of encodes at 31 levels in time in proportion to its size,
+    and no generated field carries a `validate` tag, which a reflection validator would follow past
+    it; a Kotlin model built from a list its caller then changes keeps its members and its hash, and
+    one holding members the API names `jsonDepth` and `jsonValues` writes and reads them as any,
+    where neither is written for one that has none under a caller's `Json { encodeDefaults = true }`
+    nor read from a body holding both; and a `Nesting.MaxDepth` a target cannot hold to, one above
+    64 on Multiplatform, is reported and none is read to another depth
     ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
     another Go module, another Gradle build and a Swift file against the framework, compiles while
