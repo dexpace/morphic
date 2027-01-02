@@ -201,13 +201,12 @@ union types:
 
 **No variant takes a value whose member it would drop for another.** In each step above, a variant
 does not admit a value holding a member it would drop, at any depth, that another variant names
-there, where that other reads the value as the step does, or would were its closed enums and its
-unions open and a `null` at an optional member absent. Two exceptions hold. In an inclusive union,
-another that reads the value as step 2 does keeps none out, since it is set beside them and holds
-the member. And a member the other lists one value for, where the value holds a different one,
-counts for nothing, since it says the value is not the other's: a signing key's `use: sig` beside an
-encryption key whose `use` is `enum: [enc]`. A value each variant is so kept from is unrecognized,
-its JSON whole.
+there, where that other reads the value as step 2 does, or would were its closed enums and its
+unions open too. Two exceptions hold. In an inclusive union, another that reads the value as step 2
+does keeps none out, since it is set beside them and holds the member. And a member the other lists
+one value for, where the value holds a different one, counts for nothing, since it says the value is
+not the other's: a signing key's `use: sig` beside an encryption key whose `use` is `enum: [enc]`. A
+value each variant is so kept from is unrecognized, its JSON whole.
 
 Without the rule a user of a new `type` was read as a team, a host of two addresses as one of the
 first alone, and a protection rule whose reviewer fits neither type its union lists as a rule with
@@ -229,12 +228,13 @@ where an inclusive one takes several, each variant's siblings there being others
 So a value the document gives a variant is read as it, or as one that loses nothing by the reading,
 as each full and each minimal value of each variant was in ten published descriptions, the golden
 spec, GitHub's, Stripe's, Okta's, Datadog's, OpenAI's, Discord's, Intercom's, Box's and Klaviyo's. A
-name the API adds, at any depth, moves or unsets a variant only where another names it, or a
-catch-all, a map or an `any` in the union does. Added at each object of a full value of each variant
-of the golden spec's untagged unions, one no variant declares left 4,780 of 4,803 values where they
-were and 23 whole and unrecognized. A tagged union reads none of this where its tag picks the
-variant, and its [recognized variants](../refine/unions.md#the-tag-a-variants-value-carries) are
-told apart by this rule.
+name the API adds, at any depth, moves or unsets a variant only where another names it, where a
+catch-all, a map or an `any` in the union does, or, in an exclusive union, where a closed variant
+gains it beside an open one that names all the value's other members. Added at each object of a full
+value of each variant of the golden spec's untagged unions, one no variant declares left 4,780 of
+4,803 values where they were and 23 whole and unrecognized. A tagged union reads none of this where
+its tag picks the variant, and its [recognized
+variants](../refine/unions.md#the-tag-a-variants-value-carries) are told apart by this rule.
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).

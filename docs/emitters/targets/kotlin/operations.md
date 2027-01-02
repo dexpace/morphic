@@ -245,11 +245,14 @@ seen on Java 21 and, where it names them, 11 and 17:
 Ktor's client and OkHttp were weighed. The runtime does its own redirects, timeouts, retries and
 codecs, so a JVM caller would gain a dependency whose release has to agree with one of their own,
 and one thing the JDK's client cannot do. **That client gives no response while a request is still
-being written**, over HTTP/1.1 or HTTP/2, so of a stream both sides write, a caller that reads
-before it has ended its own side waits until it ends it (Java 21 and 25); Ktor's CIO engine gave the
-response. The target reports such an operation once, as `emitters/kotlin-jvm/half-duplex`, and a
-caller that needs both sides open hands the client a `Transport` that allows it. OkHttp would serve
-an Android app as well. A caller who wants either wraps it in a `Transport`.
+being written**, over HTTP/1.1 or HTTP/2, so an upload answered early, with a 413 say, is answered
+to its caller once its source has given its last, and of a stream both sides write, a caller that
+reads before it has ended its own side waits until it ends it (Java 11, 17, 21 and 25).
+`Timeout.Idle` therefore bounds a source that gives nothing here, as it does a read, or an upload
+whose source had stalled would end at no bound; Ktor's CIO engine gave the response. The target
+reports such an operation once, as `emitters/kotlin-jvm/half-duplex`, and a caller that needs both
+sides open hands the client a `Transport` that allows it. OkHttp would serve an Android app as well.
+A caller who wants either wraps it in a `Transport`.
 
 A caller's `Transport` returns once the response's head has arrived, follows no redirect, and reads
 `currentCoroutineContext()` for what [the hook](#the-client) returned.

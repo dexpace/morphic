@@ -575,13 +575,15 @@ them.
     never for a `POST`; a request whose body was a stream is not sent again after a 503, and in Go a
     caller that then rewinds its file and sends it again sends it whole, each of 300 times; an
     upload whose source gives nothing more fails once its server closes the connection unanswered,
-    over plain HTTP and TLS, after an interim response too, and over HTTP/2 once its server resets
-    the stream, and returns an answer that comes first; an upload that outlasts `Timeout.Request`
-    completes; over HTTP/2 a cancel and `Timeout.Idle` each end a stream whose server has answered
-    and takes no more of the upload; in Go 50 calls timed out at a host that never answers a TLS
-    handshake leave no goroutine once the longest `Timeout.Request` has passed, and a call whose
-    `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin a call made
-    with each thread of the common pool held returns its response, as do 16 at once whose
+    over plain HTTP and TLS, and, but in Kotlin/JVM, whose client hands over no response while it
+    sends and where `Timeout.Idle` ends such an upload, after an interim response too and with an
+    answer that comes first returned; an upload from a source its caller gives that outlasts
+    `Timeout.Request` completes; where the target's transport speaks HTTP/2, an upload ends once its
+    server resets the stream, and a cancel and `Timeout.Idle` each end one whose server has answered
+    and takes no more of it; in Go 50 calls timed out at a host that never answers a TLS handshake
+    leave no goroutine once the longest `Timeout.Request` has passed, and a call whose
+    `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
+    made with each thread of the common pool held returns its response, as do 16 at once whose
     `Authenticator`s each block on a call of the SDK's, and an `Authenticator`'s own `withTimeout`
     passing is a `TransportException`; a `Retry-After` is waited for up to the `Max` of the backoff
     that applies, `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one
@@ -598,7 +600,8 @@ them.
     and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
     `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`, a 307 whose body was
     a stream, a redirect from `https` to `http` and the redirect past `Redirects.Max` are returned
-    as the response; a redirect to another origin carries none of the client's credentials ([runtime
+    as the response; a redirect to another origin carries none of the client's credentials, and one
+    to `/é` in UTF-8 is requested as `/%C3%A9` ([runtime
     policy](../contract/runtime-policy.md#the-canonical-vocabulary)). A call failing every attempt
     is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
     a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
@@ -613,14 +616,14 @@ them.
     100 ms a source's `Read` is waited for, as the language has it, `context.Canceled` or
     `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
     `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
-    runtime's, in Kotlin with each thread of `Dispatchers.Default` held in a `runBlocking` around a
-    call as on a free one, and with an upload's source whose `close()` blocks, is sent again by
-    nothing, starts no further read of the source of a body it was writing, and, where a request was
-    open, closes its connection, or over HTTP/2 its stream, but on Java 11 to a server that has sent
-    no byte of an answer, which a cancelled `GET` or `HEAD` may reach twice there; under
-    `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a
-    `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and with
-    `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
+    runtime's, in Kotlin/JVM with each thread of `Dispatchers.Default` held in a `runBlocking`
+    around a call as on a free one, and with an upload's source whose `close()` blocks, is sent
+    again by nothing, starts no further read of the source of a body it was writing, and, where a
+    request was open, closes its connection, or over HTTP/2 its stream, but on Java 11 to a server
+    that has sent no byte of an answer, which a cancelled `GET` or `HEAD` may reach twice there;
+    under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is
+    not; a `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and
+    with `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
     `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
     `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
     entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
@@ -1871,17 +1874,17 @@ them.
     whose typed catch-all its value does not fit, for one `plan.Type.Closed` marks, and for a
     recognized variant, or a model one holds at any depth, where another such variant of the union
     names the member at that position, or where the union is exclusive, the model declared closed
-    and another such variant can share a value with the one holding it, as a `Team` listed open
-    beside a closed `User` takes a `User` gaining a member, and for no other; a run naming no prior
-    revision of the spec, and one whose prior revision does not compile, each report no behavioral
-    record under `engine/no-prior-revision`; for each fixture pair of generated Go packages
-    differing by one change, Go's structural verdict is breaking exactly where apidiff reports an
-    incompatible change, a model and a `Params` struct gaining a list member each additive among
-    them, the one divergence Go's overview lists aside, a method added to a client's interface; a
-    parameter renamed is breaking on Kotlin and none on Go; on Kotlin an operation's return of
-    another type or made nullable, a member made nullable and a list's element changed are each
-    breaking, and a shape's alias is in what the extractor reads, an operation turned `alpha` is
-    breaking, and so is a model whose codec moves from the plugin's to a generated one; and a
+    and another such variant can share a value with the one holding it, as an open `Team` naming
+    each member a closed `User` has takes a `User` gaining one, and for no other; a run naming no
+    prior revision of the spec, and one whose prior revision does not compile, each report no
+    behavioral record under `engine/no-prior-revision`; for each fixture pair of generated Go
+    packages differing by one change, Go's structural verdict is breaking exactly where apidiff
+    reports an incompatible change, a model and a `Params` struct gaining a list member each
+    additive among them, the one divergence Go's overview lists aside, a method added to a client's
+    interface; a parameter renamed is breaking on Kotlin and none on Go; on Kotlin an operation's
+    return of another type or made nullable, a member made nullable and a list's element changed are
+    each breaking, and a shape's alias is in what the extractor reads, an operation turned `alpha`
+    is breaking, and so is a model whose codec moves from the plugin's to a generated one; and a
     regeneration's level follows the rule: major, minor, a deprecation on Go and on Kotlin among the
     minors, a patch where a file was written, pruned or its digest moved with no record, none where
     no file changed, `level-unknown` for a target with no extractor, a behavioral record raising
@@ -1988,7 +1991,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, `1e-400` reads as 0, a number past a double's range is refused, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
-| T-75 | as written, but that a structural verdict is additive for each change [its list](../targets/typescript/overview.md#merging-and-surface-extraction) names and breaking for every other, one fixture to each entry and to each change the document calls breaking, a caller's program compiled over both; that nothing is refused, so a member added to a model `plan.Type.Closed` marks, one added to a declared closed model whose union alone is exclusive and a value added to an enum a union's variant holds each break nothing behaviorally; and that an enum and a union a configuration closes gaining a member is a break, a caller's `switch` meeting a value its type says cannot arrive |
+| T-75 | as written, but that a structural verdict is additive for each change [its list](../targets/typescript/overview.md#merging-and-surface-extraction) names, none where the shared table gives none, and breaking for every other, with a fixture for each entry and each change the document calls breaking, a caller's program compiled over both; that, nothing being refused, what the table says of a target that decodes breaks nothing here; and that an enum's second member where the enum is read, and a member of an enum or a union a configuration closes, are each a break, a caller's `switch` meeting a value its type says cannot arrive |
 | T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; a free-form object admits any member |
 
 Each clause here is a test, and a target added later whose values are the JSON itself takes the same

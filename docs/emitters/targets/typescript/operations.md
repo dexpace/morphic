@@ -115,7 +115,9 @@ floor and leave the runtime to guess which one fired.
 
 The runtime asks `fetch` for `redirect: "manual"` and follows each redirect as [runtime
 policy](../../contract/runtime-policy.md#the-canonical-vocabulary) says. Node.js, Bun, Deno and
-workerd gave it the status and the `Location`.
+workerd gave it the status and the `Location`. `Headers` gives a `Location` holding UTF-8 a
+character for each byte, so the runtime reads its bytes back before it resolves it (`/é` was
+requested as `/%C3%83%C2%A9`, Node.js 22.24.0).
 
 **A browser does not.** Chromium 159 answered with a response of type `opaqueredirect` and status 0,
 which says nothing of where it leads. The runtime rejects such a call with a `TransportError` whose
