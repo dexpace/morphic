@@ -415,8 +415,9 @@ inclusive, such as `since: anyOf [string, integer]`, whose `-10` both variants r
 settings stay a closed sum in the `PATCH` body that reaches them, a list of them whose elements keep
 the `id` separating them. Of the 132 left, 72 have two variants that both admit an object, such as
 the 17 identity providers an account's Access listing returns. Each refines one base whose `type`
-enum lists all 17, and each `config` is open with no required member, so nothing separates them: one
-provider's value is read by every other whose `config` declares none of its members at another type.
+enum lists all 17, and each `config` is open with no required member, so nothing separates the 13
+that do not narrow it to their own: the value of one is read by every other of them whose `config`
+declares none of its members at another type.
 
 ## A free-form object
 

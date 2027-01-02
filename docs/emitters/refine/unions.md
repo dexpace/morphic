@@ -119,10 +119,10 @@ polymorphic base reads what its own decode order [below](#a-value-no-variant-rec
 variant, its fallback aside.
 
 **A variant admits a value it reads, unless it would drop a member it does not name, at any depth,
-that another variant names there, and that other names at least as many of the value's own
-members**, or of its elements' where the value is a list. An inclusive union asks this once, of the
-variants that read the value as if they were one, which drop what none of them holds, and sets all
-of them or none.
+that another variant names there, and that other names at least as many of the members beside it.**
+Another does not count where the first lists a single value for a member, as for a `type`, the value
+holds it, and the other refuses it. An inclusive union asks this once, of the variants that read the
+value as if they were one, which drop what none of them holds, and sets all of them or none.
 
 So a value its own variant no longer reads is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
@@ -133,11 +133,11 @@ first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The r
 some values a document admits: Okta's example of a signing key holds a `use` its variant does not
 declare and the encryption key beside it lists one other value for, and read as the signing key it
 would lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes
-4,830 leave it unrecognized, 10 lose a member to a sibling that names more, and the rest lose at
-most the new member, where the sibling names fewer. A rule that asked instead whether the sibling's
+3,787 leave it unrecognized, 9 lose a member to a sibling that names more, and the rest lose at most
+the new member, where the sibling names fewer. A rule that asked instead whether the sibling's
 required and single-valued members are there left 2,690, and lost a member in 646 of the 11,324.
-Over 11 pairs of published revisions of four APIs the two differ on 63 of 14,404 values, 59 of which
-go here to their own variant alone and 4 to none. T-29 holds this section.
+Over 11 pairs of published revisions of four APIs the two differ on 61 of 14,404 values, 59 of which
+go here to their own variant alone and 2 to none. T-29 holds this section.
 
 A model names what it declares, a member its shape leaves out among them, and what it requires with
 no property declared. A union, a polymorphic base and a model narrowing a union each name what any
