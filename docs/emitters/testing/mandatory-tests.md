@@ -559,26 +559,27 @@ does not name holds as written.
     `Redirects.Max` are returned as the response; a redirect to another origin carries none of the
     client's credentials ([runtime policy](../contract/runtime-policy.md#the-canonical-vocabulary)).
     A call failing every attempt is sent `MaxAttempts` times and no more, but where Kotlin/JVM's own
-    transport sends one again, a `GET` or a `HEAD` whose connection closes unanswered and any
-    request an HTTP/2 server refuses, a caller's stream among these failing the call and never
-    arriving short; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never`
-    a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds it names
-    would be, and with `RetryAfter` false the backoff's wait alone is; a response whose headers
-    arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a
-    client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to each
-    operation whose own entry sets no `Request`, and one holding none is refused, naming the
-    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
-    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
-    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
-    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
-    while one declaring a header parameter of that name sends what its caller gave it, once, and no
-    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
-    expansion with the caller's application as one more product and then the product of each
-    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
-    application name that is no token refusing the client, a client under `AppInfo` false having no
-    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
-    same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
-    client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
+    transport sends one again, a `GET` or a `HEAD` whose connection closes unanswered; 150 calls
+    made at once to one server over TLS, each answered after 150 ms, each return their response, a
+    `POST`'s among them, on a server that allows 100 streams on a connection; under
+    `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under `never` a `PUT`'s is not; a
+    `Retry-After` written as an HTTP date is waited for as the seconds it names would be, and with
+    `RetryAfter` false the backoff's wait alone is; a response whose headers arrive past
+    `Timeout.Request`, after a redirect or not, fails with a timeout at that bound; a client whose
+    `Timeout.RequestEnvVar` variable holds a duration in range gives it to each operation whose own
+    entry sets no `Request`, and one holding none is refused, naming the variable and not its value;
+    a pager waits `AutoPageDelay` before each page after the first, and a poller each wait of
+    `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is longer; a key the
+    runtime generates goes on each attempt of one call and differs between calls, a caller's own
+    goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`, while one
+    declaring a header parameter of that name sends what its caller gave it, once, and no key where
+    the caller gave none, and under `never` none goes; the `User-Agent` is the template's expansion
+    with the caller's application as one more product and then the product of each `AgentEnvVars`
+    variable set, in their names' byte order whichever the list names first, an application name
+    that is no token refusing the client, a client under `AppInfo` false having no setting for an
+    application and sending none, and `Telemetry.ClientHeader`, set, carries the same; a hook is
+    handed only the kinds `Logging.Events` lists, and an empty list leaves the client no hook to
+    take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it
     cannot apply; and each member a caller sets when it runs ([runtime
     policy](../contract/runtime-policy.md#what-a-layer-writes)), set on a client, changes what every
@@ -1047,42 +1048,42 @@ does not name holds as written.
 47. **T-47 · Values as text** — on every target, under T-12's interception, a value of each
     primitive sent in a path, a query, a header, a cookie, a form field and a `text/plain` body is
     the text [values as text](../refine/text.md) gives it: a `float64` 1 as `1` and 10²¹ in plain
-    notation, a `float32` `0.1` as `0.1`, a `decimal` `0.10` as `0.1`, a `datetime_offset` at a
-    whole minute with its seconds, at a zero offset with `Z` and at `+02:00` in a query as
-    `%2B02%3A00`, a `uuid` given in upper case as lower case, `bytes` as padded base64
-    percent-encoded in a path and as it is in a header, a space as `%20`, a query parameter named
-    `a<b` as `a%3Cb`, a `,` in a member of an unexploded query list as `%2C`, a `form` list in a
-    cookie whose `Explode` is unset as an exploded one, `p=a; p=b`, an unexploded `cookie`-style
-    list as `p=a,b`, `a/b?c#d` and `a//b` in a path under `AllowReserved` as `a/b%3Fc%23d` and
-    `a//b`, a map's entries and a `Prefix` map's fields in their keys' order, the map's entry, and a
-    `form`-exploded map's, giving way to a field another binding writes, a query map under the empty
-    `Prefix` as a parameter per entry named by its key alone, a string under `ContentType`
-    `application/json` with its quotes, a `text/plain` body as its UTF-8 octets with no byte-order
-    mark, and an `enum class` entry as its wire form, never its `toString()`. An optional query
-    input holding null or an empty list is sent as an absent one, a null member of a list is left
-    out, and a path parameter or a `host` label holding null or an empty string, a path parameter
-    holding `..`, or `/` alone under `AllowReserved`, an `event_t` of `1.5` in
-    `{event_t}.{event_n}`, a required query list holding no member, a header holding a CR LF, a
-    `\u0001`, an `é` or a trailing space, a header list holding an empty string, a header `Prefix`
-    map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie parameter named `a[b]`,
-    a `form`-exploded cookie object's member and a cookie map's key named `a[b]`, a header `Prefix`
-    map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`, `a\b`, `a b` or `é`, or a list
-    holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`, or by a catch-all's key `a"b`,
-    a `text/plain` request whose media type names `charset=iso-8859-1`, a NaN, a year past 9999, an
-    offset with seconds and a `decimal` `1E+999999999` each fail before anything is sent, as a NaN,
-    a year past 9999 and an offset with seconds in a body do. The mock server reads each such
-    request back to the values sent, a header `Prefix` map's keys in lower case, as an SDK reads an
-    inbound request's parameters, and either reads a query's `a+b` as `a b`, a scalar's
-    `page=1&page=2` as a text that does not parse, a `page=` as no `page` where `AllowEmptyValue` is
-    set, and an `any` path parameter's `abc` as the JSON string `"abc"`. A response header of each
-    primitive reads `+00:00`, a fraction of each length, one finer than its type's precision cut to
-    it, an upper-case `uuid`, a list sent on two lines and one holding an empty element without it,
-    a `Set-Cookie` list of two lines whose values hold commas as two elements, a header whose
-    `Prefix` is set holding a field another header reads too, keyed in lower case, a `string` header
-    sent as `no-cache, no-store` keeps its space, a `text/plain` body reads `42` after a byte-order
-    mark and does not decode under `charset=iso-8859-1`, and a leap second leaves its field unset
-    with `RawHeader` holding the text (T-26) ([the type
-    table](../contract/type-table.md#what-a-built-in-row-writes)).
+    notation, a `float32` `0.1` as `0.1`, a `float64` 2⁻⁴⁴ as `0.00000000000005684341886080802` on
+    each JDK the target supports, a `decimal` `0.10` as `0.1`, a `datetime_offset` at a whole minute
+    with its seconds, at a zero offset with `Z` and at `+02:00` in a query as `%2B02%3A00`, a `uuid`
+    given in upper case as lower case, `bytes` as padded base64 percent-encoded in a path and as it
+    is in a header, a space as `%20`, a query parameter named `a<b` as `a%3Cb`, a `,` in a member of
+    an unexploded query list as `%2C`, a `form` list in a cookie whose `Explode` is unset as an
+    exploded one, `p=a; p=b`, an unexploded `cookie`-style list as `p=a,b`, `a/b?c#d` and `a//b` in
+    a path under `AllowReserved` as `a/b%3Fc%23d` and `a//b`, a map's entries and a `Prefix` map's
+    fields in their keys' order, the map's entry, and a `form`-exploded map's, giving way to a field
+    another binding writes, a query map under the empty `Prefix` as a parameter per entry named by
+    its key alone, a string under `ContentType` `application/json` with its quotes, a `text/plain`
+    body as its UTF-8 octets with no byte-order mark, and an `enum class` entry as its wire form,
+    never its `toString()`. An optional query input holding null or an empty list is sent as an
+    absent one, a null member of a list is left out, and a path parameter or a `host` label holding
+    null or an empty string, a path parameter holding `..`, or `/` alone under `AllowReserved`, an
+    `event_t` of `1.5` in `{event_t}.{event_n}`, a required query list holding no member, a header
+    holding a CR LF, a `\u0001`, an `é` or a trailing space, a header list holding an empty string,
+    a header `Prefix` map holding keys `A` and `a`, a header parameter named `X Foo`, a cookie
+    parameter named `a[b]`, a `form`-exploded cookie object's member and a cookie map's key named
+    `a[b]`, a header `Prefix` map's key `a b`, a `cookie`-style cookie holding `a; b=c`, `a"b`,
+    `a\b`, `a b` or `é`, or a list holding `a,b`, a multipart part named `a"b`, `a\b` or `a\u0001b`,
+    or by a catch-all's key `a"b`, a `text/plain` request whose media type names
+    `charset=iso-8859-1`, a NaN, a year past 9999, an offset with seconds and a `decimal`
+    `1E+999999999` each fail before anything is sent, as a NaN, a year past 9999 and an offset with
+    seconds in a body do. The mock server reads each such request back to the values sent, a header
+    `Prefix` map's keys in lower case, as an SDK reads an inbound request's parameters, and either
+    reads a query's `a+b` as `a b`, a scalar's `page=1&page=2` as a text that does not parse, a
+    `page=` as no `page` where `AllowEmptyValue` is set, and an `any` path parameter's `abc` as the
+    JSON string `"abc"`. A response header of each primitive reads `+00:00`, a fraction of each
+    length, one finer than its type's precision cut to it, an upper-case `uuid`, a list sent on two
+    lines and one holding an empty element without it, a `Set-Cookie` list of two lines whose values
+    hold commas as two elements, a header whose `Prefix` is set holding a field another header reads
+    too, keyed in lower case, a `string` header sent as `no-cache, no-store` keeps its space, a
+    `text/plain` body reads `42` after a byte-order mark and does not decode under
+    `charset=iso-8859-1`, and a leap second leaves its field unset with `RawHeader` holding the text
+    (T-26) ([the type table](../contract/type-table.md#what-a-built-in-row-writes)).
 48. **T-48 · A value no style arranges** — on every target, under T-12's interception, a query
     parameter whose list holds objects, one whose list holds lists, one whose list holds a union of
     objects, a `form` object holding an object, exploded and not, a `deepObject` parameter with a
@@ -1488,19 +1489,22 @@ does not name holds as written.
     row of the settings. In Kotlin the failure is the missing opt-in, in a caller's file and in a
     generated file with its opt-in removed; Java cannot resolve a marked function; and the
     framework's header holds no marked declaration. No class file of that caller's program, which
-    calls each inline function a caller can name and holds a model and a union in a `@Serializable`
-    class of its own, names a declaration the unfiltered dump lists and the filtered one does not,
-    as it would with an `inline` function declared in a file that opts in or an alias of a marked
-    declaration, and no caller-facing class has a marked supertype; each declaration that program
-    names, a failure's `body` and `headers` among them, is in the filtered dump, which a function
-    `inline` with a `reified` parameter is not. The surface each target's extractor reads,
-    `apidiff`'s over the packages outside `internal/` and the ABI dumps written with the marker
-    excluded, holds none of them, is unchanged when a helper's signature, a settings type or a state
-    struct changes, and changes when a field or a method of a caller-facing type does. A Gradle
-    build asking for two modules of one Kotlin SDK at different versions resolves every module to
-    the newer and runs, as does a Maven build importing the SDK's platform and naming no version,
-    and of two SDKs in one program each failure matches its own SDK's failure value and not the
-    other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
+    calls each inline function a caller can name and holds a model, a union, an open enum, a closed
+    one, `Bytes` and an `Optional` in a `@Serializable` class of its own, names a declaration the
+    unfiltered dump lists and the filtered one does not, as it would with an `inline` function
+    declared in a file that opts in or an alias of a marked declaration, and no caller-facing class
+    has a marked supertype; each declaration that program names, a failure's `body` and `headers`
+    and each codec among them, is in the filtered dump, which a function `inline` with a `reified`
+    parameter and a codec that is `internal` alone are not; and that class, compiled against one
+    generation, writes the same JSON against a next one whose enum lists its members in another
+    order. The surface each target's extractor reads, `apidiff`'s over the packages outside
+    `internal/` and the ABI dumps written with the marker excluded, holds none of them, is unchanged
+    when a helper's signature, a settings type or a state struct changes, and changes when a field
+    or a method of a caller-facing type does. A Gradle build asking for two modules of one Kotlin
+    SDK at different versions resolves every module to the newer and runs, as does a Maven build
+    importing the SDK's platform and naming no version, and of two SDKs in one program each failure
+    matches its own SDK's failure value and not the other's ([the runtime's
+    unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
@@ -1583,19 +1587,20 @@ does not name holds as written.
     and then answered as `Return` reads; in a `bidi` exchange a caller that writes first, one that
     reads to the end before ending its side and one that alternates each read the mock's side whole,
     the same bytes on 20 runs, with a side of 3 frames and of 8 MiB, and with a frame failing
-    validation, over HTTP/1.1 and over HTTP/2 through the mock's TLS listener, the test asserting
-    the version its transport negotiated, and where the target's transport delivers no response
-    while its request is open the first caller alone runs; an exchange in which no byte moves for
-    `IdleTimeout` is ended, over HTTP/2 beside a walk on its connection, which other requests keep
-    using; a gRPC method with an HTTP transcoding is routed through the transcoding, and an
-    operation with no HTTP binding draws the warning `emitters/mock/unsupported-binding`; a
-    connection holding no request, whole or part, is closed after `IdleTimeout`; and one request
-    gets the same bytes on every run. A mock holding a stream open, writing `data:` with no space,
-    splitting a `json_lines` text at a lone CR, ending a `bidi` response over HTTP/2 only once the
-    client's side ends, returning over HTTP/1.1 before it has, validating a `bidi` frame, answering
-    one in lockstep, or bounding idleness per connection, which leaves a stalled stream open beside
-    a walk, fails it ([what the mock streams](../docs-and-mock.md#what-the-mock-streams), [the
-    mock's options](../docs-and-mock.md#the-mocks-options)).
+    validation, over HTTP/1.1 and, where the target's transport speaks it, over HTTP/2 through the
+    mock's TLS listener, the test asserting the version its transport negotiated, and where the
+    target's transport delivers no response while its request is open the first caller alone runs;
+    an exchange in which no byte moves for `IdleTimeout` is ended, over HTTP/2 beside a walk on its
+    connection, which other requests keep using; a gRPC method with an HTTP transcoding is routed
+    through the transcoding, and an operation with no HTTP binding draws the warning
+    `emitters/mock/unsupported-binding`; a connection holding no request, whole or part, is closed
+    after `IdleTimeout`; and one request gets the same bytes on every run. A mock holding a stream
+    open, writing `data:` with no space, splitting a `json_lines` text at a lone CR, ending a `bidi`
+    response over HTTP/2 only once the client's side ends, returning over HTTP/1.1 before it has,
+    validating a `bidi` frame, answering one in lockstep, or bounding idleness per connection, which
+    leaves a stalled stream open beside a walk, fails it ([what the mock
+    streams](../docs-and-mock.md#what-the-mock-streams), [the mock's
+    options](../docs-and-mock.md#the-mocks-options)).
 67. **T-67 · The mock's page walks** — on every target, under each strategy and each set of `Stop`
     conditions, with no limit and limits of 0, 1, 2 and a billion, a continuation member optional,
     nullable and required, and `FirstPage` 0 and 1, a pager run against the mock reads each item of

@@ -44,3 +44,8 @@ widest model has 176 members. One whose required properties its companion's fact
 diagnostic. The factory's synthetic form adds the companion, the block, a mask for each 32
 parameters and a marker, so 244 required `String`s ran, and 245 compiled and failed when the class
 was loaded.
+
+An enum meets the second cap. An open one of 2,000 members ran and one of 2,500 failed the build,
+its codec's `deserialize` too large; a closed one of 3,000 ran. So one of more than 2,000 surviving
+members is lowered as its value type at each use, reported as a warning
+`emitters/kotlin-jvm/unsupported-enum`. The golden spec's largest has 129.

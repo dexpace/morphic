@@ -176,8 +176,10 @@ serialization plugin writes a codec's name into a caller's program as well, wher
 `@Serializable` class holds a type of the SDK's: its compiled class names `Payment$Companion$Codec`,
 or a model's generated `$serializer`, and failed against a next generation that renamed it
 (`NoClassDefFoundError`). So each codec a declaration a caller can name carries, the runtime's
-`Optional`'s among them, takes no marker, keeps its name and is in the surface, and a model whose
-codec moves from the plugin's to a generated one is reported as a break. T-64 holds this.
+`Optional`'s and `Bytes`' among them, takes no marker, is `@PublishedApi internal`, which no
+caller's source can name and the ABI dump lists, where it lists no codec that is `internal` alone
+(Kotlin Gradle plugin 2.4.0), and keeps its name, and a model whose codec moves from the plugin's to
+a generated one is reported as a break. T-64 holds this.
 
 `internal` with each module a friend of the runtime's needs `-Xfriend-paths`, which the compiler
 says "may be changed or removed without any notice". `@PublishedApi internal` is refused across

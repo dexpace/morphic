@@ -59,7 +59,10 @@ unquoted form would send. T-22 holds it.
 ## Numbers as text
 
 A `Double` prints as `20.0`, so a parameter is written through the runtime's text function, which
-gives [plain notation](../../refine/text.md#the-text-of-a-value), `per_page=20`.
+gives [plain notation](../../refine/text.md#the-text-of-a-value), `per_page=20`. It finds the digits
+itself, the fewest of 1 to 17 that read back as the value, 9 for a `Float`, since `Double.toString`
+can write more before Java 19: 2⁻⁴⁴ is `5.6843418860808015E-14` on 11 and 17 and
+`5.684341886080802E-14` on 21. So found, 302,018 values had one text on all three, in 2 µs each.
 
 ## Bytes
 
@@ -106,7 +109,7 @@ class IamAccountType(val value: String) {
         @JvmField val STANDARD = IamAccountType("standard")
         @JvmField val ENTERPRISE = IamAccountType("enterprise")
     }
-    internal object Codec : KSerializer<IamAccountType> { … }
+    @PublishedApi internal object Codec : KSerializer<IamAccountType> { … }
 }
 ```
 
@@ -131,11 +134,14 @@ rule](../../refine/enums.md)). The other forms:
   `or` and `contains`, comparing by its bits.
 - **A sensitive enum**'s class, or its `enum class`, whose entry's name would spell its member,
   prints `[REDACTED]` ([redaction](../../refine/redaction.md#a-redacted-value)).
-- **A closed enum**, one with a `FallbackMember` or any with `OpenEnums` off, is an `enum class`,
-  and a sum a `when` exhausts. An entry holds its wire text, `val wire`, and the member as the row's
-  type, `val value`, decoded when first read where it is no `const val`. So a member the codec
-  refuses, such as a leap second `java.time` cannot hold, fails where it is read, and not wherever
-  the class loads. A member past the row's width has no entry.
+- **A closed enum**, one with a `FallbackMember` or any with `OpenEnums` off, is an `enum class`
+  carrying `@Serializable`, and a sum a `when` exhausts. Without the annotation it compiles, and the
+  serialization plugin writes its members' names, by position, into each `@Serializable` class of a
+  caller's that holds it: a compiled caller then sent `active` for `PAST_DUE` once the document
+  listed the two the other way round (kotlinc 2.1.21 and 2.4.0). An entry holds its wire text, `val
+  wire`, and the member as the row's type, `val value`, decoded when first read where it is no
+  `const val`. So a member the codec refuses, such as a leap second `java.time` cannot hold, fails
+  where it is read, and not wherever the class loads. A member past the row's width has no entry.
 - **An enum with no surviving members** ([enums](../../refine/enums.md#an-enum-with-no-members)) is
   an `enum class` with no entries, whose serializer refuses every value. An anonymous one every
   reference reaches as nullable declares nothing, and each use is `Nothing?`: a required property of

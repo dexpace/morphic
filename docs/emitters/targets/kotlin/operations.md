@@ -119,19 +119,25 @@ class TransportRequest(val method: String, …)    // url(), setUrl(u), header(n
 class TransportResponse(val statusCode: Int, …)  // headers(), body(): BodySource
 ```
 
-It adds no dependency, speaks HTTP/2 over TLS, and needs no closing. The runtime reads a body
-through the client's publisher, asking for the next bytes only when `read` is called, so neither a
-slow server nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes the runtime
-holds, which a signer reads and a redirect sends again, and `source()` what a `Transport` sends: a
-new one at each call, but for a stream its caller writes, which is given once. The template settles
-what the client does otherwise than the shared rules ask, each seen on Java 21 and, where it names
-them, 11 and 17:
+It adds no dependency and needs no closing. The runtime reads a body through the client's publisher,
+asking for the next bytes only when `read` is called, so neither a slow server nor a slow caller
+holds a thread. `TransportRequest.body()` gives the bytes the runtime holds, which a signer reads
+and a redirect sends again, and `source()` what a `Transport` sends: a new one at each call, but for
+a stream its caller writes, which is given once. The template settles what the client does otherwise
+than the shared rules ask, each seen on Java 21 and, where it names them, 11 and 17:
 
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with
   `Redirect.NEVER`.
-- **Plain `http` is sent as HTTP/1.1.** By default the client adds `Connection: Upgrade`,
-  `Upgrade: h2c` and `HTTP2-Settings` to a request over plain `http`.
+- **Every request is sent as HTTP/1.1**, `Version.HTTP_1_1`, a connection for each call in flight.
+  Over HTTP/2, its default, the client neither holds a call past the server's limit on concurrent
+  streams nor opens a second connection: of 150 calls at once to a server allowing 100, 50 failed
+  unsent (`too many concurrent streams`), a `POST` among them failing its caller, since nothing but
+  the message tells it from a request that got no response. Over HTTP/1.1 all 150 were answered, and
+  1,000 at once in 2 s (Java 11, 17 and 21). On Java 11 it also lost, over HTTP/2 alone, a response
+  sent before the request's body ended, and waited until the timeout. Over plain `http` its default
+  adds `Connection: Upgrade`, `Upgrade: h2c` and `HTTP2-Settings` to each request. A caller who
+  wants HTTP/2 gives the client a `Transport`.
 - **A `GET` with no body is built by `GET()`.** Built by `method("GET", noBody())` it carries
   `Content-Length: 0`, as either does on Java 11.
 - **A cancelled wait cancels the exchange with `cancel(true)`.** `CompletableFuture.await()` of
@@ -166,19 +172,18 @@ them, 11 and 17:
   (`https://other.examplelogin`). It percent-encodes each character `java.net.URI` refuses, a `|` in
   a cursor among them, and each byte past ASCII, which the client hands over as Latin-1 and would
   send encoded twice.
-- **It sends a request again by itself.** Over HTTP/1.1 it sends a `GET` or a `HEAD` once more where
-  the connection closes with no byte of a response (Java 11, 17 and 21). Over HTTP/2 it sends any
-  method again where the server refuses the stream or ends the connection before taking it (17 and
-  21), which the server says it did not act on. No setting of a client turns either off, so
-  `MaxAttempts` and an `attempt` event count what the runtime asked for, which the package's
-  documentation says, and a caller who needs the exact count gives the client a `Transport`. Each
-  time it subscribes to the body's publisher anew. So the publisher of a stream its caller writes
-  fails a second subscription, and the call with it: read on from where it was, a refused upload was
-  sent again empty and answered 200.
-- **What it gives back is not all a response.** Over HTTP/2 its headers hold `:status`, which the
-  runtime leaves out. Where a proxy refuses a tunnel its body is null, which the runtime reads as
-  empty. A chunked HTTP/1.1 response with trailers fails on every version, which is a transport's
-  failure.
+- **It sends a request again by itself.** It sends a `GET` or a `HEAD` once more where the
+  connection closes with no byte of a response (Java 11, 17 and 21). No setting of a client turns
+  this off, so `MaxAttempts` and an `attempt` event count what the runtime asked for, which the
+  package's documentation says, and a caller who needs the exact count gives the client a
+  `Transport`. Each time it subscribes to the body's publisher anew, so the publisher of a stream
+  its caller writes fails a second subscription, and the call with it, and never sends the rest of a
+  stream as the whole.
+- **What it gives back is not all a response.** Where a proxy answers a tunnel with a 407 the
+  response's body is null, which the runtime reads as empty; any other refusal, and a chunked
+  response with trailers, is a transport's failure on every version. Java 11 hands over a header's
+  byte past ASCII as U+FF00 and the byte, `é` sent as UTF-8 reading as U+FFC3 U+FFA9, where 17 and
+  21 give U+00C3 U+00A9, so the runtime keeps each character's low byte.
 - **It takes a header value it cannot write**: `é` in a credential was sent as `?`. So the runtime
   refuses a credential no header takes, naming the scheme alone, and an empty `User-Agent` is sent
   as an empty field, so `UserAgent.Template` set to `""` is [a setting that cannot
@@ -189,10 +194,9 @@ them, 11 and 17:
 Ktor's client and OkHttp were weighed. The runtime does its own redirects, timeouts, retries and
 codecs, so a JVM caller would gain a dependency whose release has to agree with one of their own,
 and one thing the JDK's client cannot do. **That client gives no response while a request is still
-being written**, on HTTP/1.1 or HTTP/2, so of a stream both sides write, a caller that reads before
-it has ended its own side waits until it ends it (Java 21 and 25); Ktor's CIO engine gave the
-response. The
-target reports such an operation once, as `emitters/kotlin-jvm/half-duplex`, and a
+being written**, over HTTP/1.1 or HTTP/2, so of a stream both sides write, a caller that reads
+before it has ended its own side waits until it ends it (Java 21 and 25); Ktor's CIO engine gave the
+response. The target reports such an operation once, as `emitters/kotlin-jvm/half-duplex`, and a
 caller that needs both sides open hands the client a `Transport` that allows it. OkHttp would serve
 an Android app as well. A caller who wants either wraps it in a `Transport`.
 
@@ -242,9 +246,10 @@ counting its calls in the client's `Event.Call`. Its name is reserved among the 
 
 ## Java callers
 
-The surface is Kotlin's, and Java reaches all of it but the operations directly, and but for a group
-or a method named for a Java keyword, which the golden spec has none of. A `suspend` function is one
-with a `Continuation` parameter to Java, which `kotlinx.coroutines` bridges in one call:
+The surface is Kotlin's, and Java reaches all of it but the operations directly, and but for a shape
+that is a `typealias`, which Java writes as the type it names, and a group or a method named for a
+Java keyword, which the golden spec has none of. A `suspend` function is one with a `Continuation`
+parameter to Java, which `kotlinx.coroutines` bridges in one call:
 
 ```java
 IamResponseSingleAccount r = BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE,

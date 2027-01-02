@@ -16,7 +16,7 @@ sealed interface Payment {
     companion object {
         fun card(value: Card2): Payment = Card(value)
         fun bank(value: BankTransfer): Payment = Bank(value)
-        internal object Codec : KSerializer<Payment> { … }
+        @PublishedApi internal object Codec : KSerializer<Payment> { … }
     }
 }
 ```

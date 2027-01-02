@@ -270,8 +270,8 @@ these rules. Each adds to what Kotlin/JVM's documents state, and binds a Multipl
   `@Throws`. A Swift caller read `nesting` from the list returned.
 - An exception's message is its status for Swift too: with none, `localizedDescription` named no
   status. A failure's `description`, `String(reflecting:)` and `dump` showed none of its headers or
-  body ([what a failure prints](errors.md#what-a-failure-prints)). Swift sees no `inline` function,
-  so it reads `failure.body` and casts it.
+  body ([what a failure prints](errors.md#what-a-failure-prints)). A Swift caller holds no `KClass`
+  to hand `body(type)`, so it reads `failure.body` and casts it.
 
 ## Reserved names
 

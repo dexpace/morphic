@@ -37,7 +37,16 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
 - **Required properties are the builder's constructor parameters, in the byte order of their wire
   names**, and each has a `var` too, so `copy` can change one. Optional ones are `var`s alone. So a
   property the spec adds is a new `var`, and an added required one changes the constructor, as it
-  changes the API.
+  changes the API. Each builder carries the runtime's `@DslMarker` annotation, so a block nested in
+  another sets no property of the outer one's builder by its bare name, where without it
+  `Labels("n") { note = … }` inside an account's block set the account's `note`.
+
+  A name inside a block is the builder's before it is the caller's own class's. So where the spec
+  adds a property `zone`, a block reading a caller's own member `zone` reads the builder's once it
+  is recompiled, which the package's documentation says, with the form that never moves,
+  `this@Service.zone`. It is additive all the same, as a member added to any receiver is in Kotlin.
+  A block taking the builder as `it` was weighed, and was refused: each line of every caller's would
+  carry the prefix, for a collision a qualified name settles.
 
   The document's order was refused. JSON gives an object's members none, and two required strings a
   revision lists the other way round swap at every call: built from `U("a1", "Ada")`, a compiled
