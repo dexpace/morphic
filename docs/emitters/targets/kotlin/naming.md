@@ -56,7 +56,9 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin:
     (spec @bc6fad24, morphic @fa253fe19, each name resolved by kotlinc 2.4.0 on the JVM and by
     Kotlin/Native 2.4.0 in a file importing nothing; `State` and `Shutdown`, which resolve to a
     declaration private in its file and one package-private, left out, as no caller reaches either,
-    and a shape's declaration, whose name adds a word, not counted).
+    and a shape's declaration, whose name adds a word, not counted). That was measured when a hint
+    alone named an anonymous type: by its [owner path](../../refine/naming.md#anonymous-type-names),
+    none of 31,961 takes one (spec @490dda2e, morphic @3afbe988).
   - Each Windows device name above, in any letter case, as the JVM writes a top-level class to a
     file of its name, `Aux.class`, which Windows refuses whatever the extension.
   - Every name ending in `Kt` by the path fold, the form of the class kotlinc compiles a file's
@@ -260,10 +262,10 @@ its words join in PascalCase, the files of 250 of its 1,003 unions imported 1,11
 under an alias: a variant took the name of the type it held, while the type took a suffix wherever
 another of its name came first in ID order, as most anonymous types sharing a hint did (spec
 @bc6fad24, morphic @fa253fe19); rule 2 now names a declared type before a hint's
-([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)), which moves
-the count. One variant is named as its union, no model holds a
-type named `Builder` or `Companion`, and the 3 properties named `org` and the 3 named `app` keep
-their names under a root that begins with either. T-55 holds it.
+([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)) and an
+anonymous type is named by its owner path, which move the count. One variant is named as its union,
+no model holds a type named `Builder` or `Companion`, and the 3 properties named `org` and the 3
+named `app` keep their names under a root that begins with either. T-55 holds it.
 
 Four other designs were weighed, and each fails an input:
 

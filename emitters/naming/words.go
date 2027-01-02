@@ -25,16 +25,16 @@ type Word struct {
 // Name is what a target renders an entity's identifiers from. No function
 // changes one, so it is safe for concurrent use.
 type Name struct {
-	// Neutral is Canonical, else Hint, else Source: what tells two names apart
-	// where they render alike.
+	// Neutral is Canonical, else Hint, else Source, an owner path's joined with
+	// "_": what tells two names apart where they render alike.
 	Neutral string
 	// Inferred is InferredCharacterNames where the words are the characters'
 	// names of a name with none, and empty otherwise.
 	Inferred ir.Inferred
 	// Words are the name's words, each beside its spelling where it has one.
 	Words []Word
-	// FromHint is whether the words are the IR's hint, a name no source
-	// declared.
+	// FromHint is whether the words are the IR's hint or an owner path's, a
+	// name no source declared.
 	FromHint bool
 }
 
@@ -67,22 +67,21 @@ func NameOf(name ir.Naming, tables Tables) (Name, error) {
 	}
 }
 
-// NameOfPath is the name several namings give together, the first first, as an
-// anonymous type is named by what holds it
-// (docs/emitters/refine/naming.md#an-anonymous-type-is-named-by-what-holds-it):
-// each one's words as NameOf reads them, in turn. It is no name the source
+// NameOfOwnerPath is the name of an anonymous type, given by its owner path
+// (docs/emitters/refine/naming.md#anonymous-type-names): the words of each
+// Naming along it as NameOf reads them, in turn. It is no name the source
 // declares, so it is marked as a hint's. It refuses, with [ErrName], an empty
 // path and one holding a Naming NameOf refuses.
-func NameOfPath(path []ir.Naming, tables Tables) (Name, error) {
+func NameOfOwnerPath(path []ir.Naming, tables Tables) (Name, error) {
 	if len(path) == 0 {
-		return Name{}, fmt.Errorf("a path holds no naming: %w", ErrName)
+		return Name{}, fmt.Errorf("an owner path holds no naming: %w", ErrName)
 	}
 	joined := Name{FromHint: true}
 	neutral := make([]string, len(path))
 	for i, naming := range path {
 		name, err := NameOf(naming, tables)
 		if err != nil {
-			return Name{}, fmt.Errorf("name %d of a path: %w", i, err)
+			return Name{}, fmt.Errorf("name %d of an owner path: %w", i, err)
 		}
 		joined.Words = append(joined.Words, name.Words...)
 		joined.Inferred = ir.JoinInferred(joined.Inferred, name.Inferred)

@@ -12,11 +12,11 @@ import (
 // NamingHint builds the Naming of an entity nothing declared a name for, from
 // the context-derived hint an emitter should synthesize one from.
 //
-// It holds for the Hint channel what [ir.NamingFor] holds for Canonical: an emitter
-// renders an anonymous entity's identifier from its hint, so the hint is
-// neutral words too (invariant 4). A hint usually derives from a source
-// spelling, such as a component key; passed through raw it would carry that
-// casing and punctuation (GitHub #54).
+// It holds for the Hint channel what [ir.NamingFor] holds for Canonical: an
+// emitter renders identifiers from a hint, so the hint is neutral words too
+// (invariant 4). A hint usually derives from a source spelling, such as a
+// component key; passed through raw it would carry that casing and punctuation
+// (GitHub #54).
 //
 // An empty hint, or one with no word rune ("***"), is minted a name here rather
 // than at every caller.

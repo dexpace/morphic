@@ -49,14 +49,18 @@ type Word struct {
 
 // Name is what a target renders an entity's identifiers from.
 type Name struct {
-    Neutral  string      // Canonical, else Hint, else Source: what tells two names apart
+    Neutral  string      // Canonical, else Hint, else Source, an owner path's joined: what
+                         // tells two names apart
     Inferred ir.Inferred // "character-names" where the words are its characters' names
     Words    []Word
-    FromHint bool        // the words are the IR's hint, a name no source declared
+    FromHint bool        // the words are the IR's hint or an owner path, a name no source declared
 }
 
 // NameOf is the one reading of a Naming every target uses.
 func NameOf(name ir.Naming, tables Tables) (Name, error)
+
+// NameOfOwnerPath is the name of an anonymous type, given by its owner path (below).
+func NameOfOwnerPath(path []ir.Naming, tables Tables) (Name, error)
 
 // Extended adds the words a declaration adds to its type's name (ProjectedShape.NameSuffix).
 func (name Name) Extended(words []string) (Name, error)
@@ -201,8 +205,9 @@ func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
   takes the `Rendered` the first returned for it, so a name the first gave a suffix is ordered as
   one (rule 2, below).
 
-The `Ident` on every AST node starts as the neutral `Naming.Canonical` word sequence — a *word
-sequence, not an identifier*. `Canonical` holds those words as one lower_snake string, and
+The `Ident` on every AST node starts as the neutral `Naming.Canonical` word sequence, or an
+anonymous type's [owner path](#anonymous-type-names) — a *word sequence, not an identifier*.
+`Canonical` holds those words as one lower_snake string, and
 `naming.NameOf` splits them on `_`, the one separator its grammar admits
 ([naming](../../ir/naming.md)), for `Render` to compose each beside its source spelling (below).
 `RenderCasing` is the only step that cases it; because the IR stores the pre-split neutral words,
@@ -215,33 +220,43 @@ shipped, so adding one endpoint never renames an existing method (the oagen coll
 counterexample; INV3; [collisions](#collisions-and-the-names-a-generation-shipped)). Those a target
 may meet, neutral names one scope shares and, in a scope a first target joins or folds, names whose
 words differ only where they break, the `names` pass reports to the document's author
-([naming](../../ir/naming.md#names-one-scope-shares)), and resolving them stays here. An
-anonymous type is named by [what holds it](#an-anonymous-type-is-named-by-what-holds-it). Per-service
-presentation renames
-(`Service.Renames`) change how a shape is presented in a service without changing its `TypeID` or
-its own `Naming`. Enum members are keyed by `EnumMember.ID`, which is derived from the value a
-member holds, so two members whose names render alike are two entries to disambiguate, and
-reordering members of distinct values renames none.
+([naming](../../ir/naming.md#names-one-scope-shares)), and resolving them stays here. An anonymous
+type is named by its owner path ([anonymous type names](#anonymous-type-names)). Per-service
+presentation renames (`Service.Renames`) change how a shape is presented in a service without
+changing its `TypeID` or its own `Naming`. Enum members are keyed by `EnumMember.ID`, which is
+derived from the value a member holds, so two members whose names render alike are two entries to
+disambiguate, and reordering members of distinct values renames none.
 
-## An anonymous type is named by what holds it
+## Anonymous type names
 
 A target that declares an anonymous type names it by its [owner
-path](../../ir/derived-facts.md#owner-paths), `irfacts.DocumentFacts.OwnerPath`: the enum a
-component `Zone`'s member `plan` holds is `ZonePlan`, and one inline in the response of `getZone`
-starts `GetZoneResponse`. `naming.NameOfPath` reads the path's names as `NameOf` reads each, and
-joins their words. It marks the name as a hint's (`Name.FromHint`), since the source declares no
-such name, so a declared one keeps its own where the two render alike.
+path](../../ir/derived-facts.md#owner-paths), `irfacts.DocumentFacts.OwnerPath`. The enum a component
+`Zone`'s member `plan` holds is `ZonePlan`, and a body written inline in the response of `getZone` is
+`GetZoneResponse`. `naming.NameOfOwnerPath` reads each of the path's names as `NameOf` reads one, and
+joins their words. It marks the name as a hint's (`Name.FromHint`), since the source declares no such
+name, and the [collision rules](#collisions-and-the-names-a-generation-shipped) order it as one. A
+type with no owner path, which no declaration holds, is named from its `Hint` by `NameOf`.
 
 A target always takes the whole path. Taking only as much as tells two types apart was weighed: its
-names are shorter, by a fifth at the median on the golden spec, and a type added elsewhere lengthens
-one that stood alone, so an edit would rename types it does not touch. The hint alone, the rule
-before this one, gave 21,454 of the golden spec's 29,549 models, enums and unions a numeric suffix,
-and adding one operation renamed 6,318 of them (spec @5b7e5e40, morphic @dafb5a08).
+names are shorter, and a type added elsewhere lengthens one that stood alone, so an edit would rename
+types it does not touch. The hint alone, the rule before this one, gave 21,454 of the golden spec's
+29,549 models, enums and unions a numeric suffix, and an operation added to it renamed 8,447 of them,
+where owner paths give 53 a suffix and the operation renames none (spec @490dda2e, morphic
+@3afbe988, each name its words joined, in one scope).
+
+A schema's `title` is its compiler's hint ([`title-names`](../../cli.md#inference-and-naming)), so it
+names a type only where a hint does: a union's branch, and a type several places hold.
 
 An operation's method, a response and a union's variant keep the names they have. A name a target
-derives from two others, as Go names a variant's wrapper by its union and the variant, has the words
-of the variant's own type where that type is anonymous, so it takes a word of its own
-([Go](../targets/go/unions.md)).
+derives from two others, as Go names a union's wrapper by the union and its variant, has the words of
+the variant's own type where that type is anonymous, so the wrapper needs a word of its own. None is
+chosen yet: it is the Go target's to settle with its unions (GitHub #2653).
+
+The owner path's words are no heuristic a target's options hold: every target shares them, and a
+change to one renames symbols in each, as a change to the [word
+grammar](../../ir/naming.md#the-word-grammar) does. `TestOwnerPath_IRTypePositions` holds them to a
+golden file. No version records such a change: no document holds them, so `IRVersion` does not, and
+no target has shipped a name yet. The first that does settles where it is recorded.
 
 ## Collisions, and the names a generation shipped
 
@@ -746,12 +761,15 @@ lambda (`$requestAnd$1`), one for a `when` over another file's enum inside a lam
 grows with the function's name, so no cap leaves it room: a method's body hands each lambda to a
 function that is not inline, as the runtime's pager and stream are and as `flow` is, and only the
 runtime's unit, whose names are its own, calls an inline function that writes a class. The cap stays
-at 110, the shapes above taking 4 of the 12 bytes, and no name of the golden spec reaches it: its
-longest is 99 bytes as words joined, 106 with the `WithResponse` a method may add, and its longest
-union and variant joined by `$` 100, a wrapper being named for its variant and not for the type it
-wraps ([Kotlin](../targets/kotlin/unions.md)), each name its `Canonical` or `Hint` cased for its
-role (spec @bc6fad24, morphic @fa253fe19). Any other class the target's own code makes kotlinc name
-past those 12 bytes is held by T-53, which lowers the cap in the options version adding it.
+at 110, the shapes above taking 4 of the 12 bytes, and no name the golden spec declares reaches it:
+the longest name its `Canonical` or `Hint` gives is 99 bytes as words joined,
+106 with the `WithResponse` a method may add (spec @bc6fad24, morphic @fa253fe19). An owner path is
+longer: 44 of its 24,360 anonymous models, enums and unions pass the cap, the longest at 127 bytes,
+and are shortened as any name is, and its longest union and variant joined by `$` is 123 bytes
+before that, a wrapper being named for its variant and not for the type it wraps
+([Kotlin](../targets/kotlin/unions.md)) (spec @490dda2e, morphic @3afbe988). Any other class the
+target's own code makes kotlinc name past those 12 bytes is held by T-53, which lowers the cap in the
+options version adding it.
 
 Refusing the run was not taken: a valid spec would generate nothing, where shortening costs only the
 readability of a name no reader takes in whole. Nor was a cap on the segment rather than the name,

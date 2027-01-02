@@ -32,8 +32,9 @@ type Naming struct {
 	// render: a hoisted anonymous type (e.g. "connection_domain"), or one the
 	// source named with the empty string. It is in the same neutral form as
 	// Canonical and for the same reason — it is the only name such an entity
-	// has, so it is what an emitter renders its identifier from — however the
-	// position it was derived from was spelled.
+	// has of its own, so an emitter renders identifiers from it, an anonymous
+	// type's among the names of its owner path (docs/ir/derived-facts.md) —
+	// however the position it was derived from was spelled.
 	Hint string `json:"hint,omitempty"`
 	// Aliases are alternate names for schema-resolution matching (Avro
 	// aliases). Versionless: rename history tied to version labels lives in

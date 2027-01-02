@@ -604,8 +604,9 @@ throughout these documents.
     property spelled `field_1000` keeps `Field1000` beside a property `1000`, `user_i_d` keeps
     `UserID` beside `user_id` under an acronym `ID`, and a declared type
     keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; an anonymous
-    type is named by its owner path, so adding an operation, a status or a member renames no type the
-    edit does not touch, in either declaration order; a thousand
+    type is named by its owner path, so in either declaration order an operation added, with inline
+    bodies or using a parameter two operations share, a member added and a status added above the
+    lowest rename no type ([what an edit renames](../../ir/derived-facts.md#owner-paths)); a thousand
     names rendering alike in one scope resolve in work that grows as their count does, the search
     for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
     its ID sorting first, leaves an incumbent's Objective-C name as it shipped

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -83,11 +84,11 @@ func nameByType(value reflect.Value, holder string) {
 	}
 }
 
-// TestOwnerPath_CoversEveryPositionOfTheIR fills every field of a document and
+// TestOwnerPath_IRTypePositions fills every field of a document and
 // of each kind of type and asks the path of each type it names. One a value on
 // the wire can hold must have a path, and any other none, so a field added to
 // the IR fails here until the derivation reads it.
-func TestOwnerPath_CoversEveryPositionOfTheIR(t *testing.T) {
+func TestOwnerPath_IRTypePositions(t *testing.T) {
 	t.Parallel()
 	var lines []string
 	doc := usageFilledDocument(t)
@@ -106,43 +107,33 @@ func TestOwnerPath_CoversEveryPositionOfTheIR(t *testing.T) {
 		lines = append(lines, at.path+"\t"+spelledPath(path)+"\n")
 	}
 	for _, typeKind := range declaredKinds(t) {
-		partWalk := walkParts(t, typeKind, partRoles, notPartFields)
-		nameByType(reflect.ValueOf(partWalk.typeDef), "")
-		common := partWalk.typeDef.Common()
+		parts := walkParts(t, typeKind, partRoles, notPartFields)
+		nameByType(reflect.ValueOf(parts.typeDef), "")
+		common := parts.typeDef.Common()
 		common.ID, common.Anonymous, common.Name = "holder", false, ir.Naming{Source: "Holder", Canonical: "holder"}
-		holder := irtest.DocOf(partWalk.typeDef)
-		for _, ids := range partWalk.want {
+		holder := irtest.DocOf(parts.typeDef)
+		for _, ids := range parts.want {
 			for _, id := range ids {
 				holder.Types[id] = anonymousAny(id)
 			}
 		}
 		paths := ownerPathsOf(holder)
-		for role, ids := range partWalk.want {
+		for role, ids := range parts.want {
 			for _, id := range ids {
 				if assert.NotEmpty(t, paths[id], "a %s's %s", typeKind, role) {
 					lines = append(lines, string(typeKind)+" "+role+"\t"+paths[id]+"\n")
 				}
 			}
 		}
-		assert.Len(t, paths, len(slices.Concat(slices.Collect(maps.Values(partWalk.want))...)), "a %s names nothing else", typeKind)
+		assert.Len(t, paths, len(slices.Concat(slices.Collect(maps.Values(parts.want))...)), "a %s names nothing else", typeKind)
 	}
 	slices.Sort(lines)
 	irtest.CompareBytes(t, ownerPathGolden, []byte(strings.Join(slices.Compact(lines), "")))
 }
 
-// named is a naming the source spells source, as a compiler derives its words.
-func named(source string) ir.Naming {
-	return ir.Naming{Source: source, Canonical: ir.CanonicalWords(source)}
-}
-
 // modelNamed is a declared model of name holding members.
 func modelNamed(id ir.TypeID, name string, members ...ir.Property) *ir.Model {
-	return irtest.ModelOf(id, func(model *ir.Model) { model.Name, model.Properties = named(name), members })
-}
-
-// memberOf is a member of name typed by id.
-func memberOf(name string, id ir.TypeID) ir.Property {
-	return ir.Property{Name: named(name), WireName: name, Type: useRef(id)}
+	return irtest.ModelOf(id, func(model *ir.Model) { model.Name, model.Properties = ir.NamingFor(name), members })
 }
 
 // inlineModel is an anonymous model hinted hint, holding members.
@@ -152,51 +143,111 @@ func inlineModel(id ir.TypeID, hint string, members ...ir.Property) *ir.Model {
 	})
 }
 
-// statusResponse is a response of one status holding a body of the type id.
-func statusResponse(status int, hint string, id ir.TypeID) ir.Response {
-	return ir.Response{
-		Name:       ir.Naming{Hint: hint},
-		Conditions: ir.ResponseConditions{StatusCodes: []ir.StatusRange{{From: status, To: status}}},
-		Payload:    useBody("application/json", id),
+// statuses is the conditions of a response answering each pair of first and
+// last statuses.
+func statuses(bounds ...int) ir.ResponseConditions {
+	var conditions ir.ResponseConditions
+	for i := 0; i < len(bounds); i += 2 {
+		conditions.StatusCodes = append(conditions.StatusCodes, ir.StatusRange{From: bounds[i], To: bounds[i+1]})
 	}
+	return conditions
 }
 
-func TestOwnerPath_NamesATypeByWhatHoldsIt(t *testing.T) {
+// jsonBody is a JSON body of the type id.
+func jsonBody(id ir.TypeID) *ir.Payload { return useBody("application/json", id) }
+
+func TestOwnerPath_ModelAndOperationOwners(t *testing.T) {
 	t.Parallel()
 	operation := ir.Operation{
-		ID: "op", Name: named("getZone"),
-		Params:    []ir.Parameter{{Name: named("sort-by"), Type: useRef("sort")}},
-		Request:   useBody("application/json", "request"),
-		Responses: []ir.Response{statusResponse(202, "202", "accepted"), statusResponse(200, "200", "ok")},
-		Default:   &ir.Response{Payload: useBody("application/json", "default")},
-		Errors: []ir.ErrorCase{
-			{Name: ir.Naming{Hint: "4_xx"}, Conditions: ir.ResponseConditions{StatusCodes: []ir.StatusRange{{From: 400, To: 499}}}, Payload: useBody("application/json", "client")},
-			{Name: ir.Naming{Hint: "404"}, Conditions: ir.ResponseConditions{StatusCodes: []ir.StatusRange{{From: 404, To: 404}}}, Payload: useBody("application/json", "missing")},
-			{Name: named("ThrottledError"), Payload: useBody("application/json", "throttled")},
-			{Payload: useBody("application/json", "bare")},
-		},
+		ID: "op", Name: ir.NamingFor("getZone"),
+		Params:    []ir.Parameter{{Name: ir.NamingFor("sort-by"), Type: useRef("sort")}},
+		Request:   jsonBody("request"),
+		Responses: []ir.Response{{Name: ir.Naming{Hint: "200"}, Conditions: statuses(200, 200), Payload: jsonBody("ok")}},
+		Default:   &ir.Response{Payload: jsonBody("default")},
 	}
 	defs := []ir.TypeDef{
-		modelNamed("zone", "DNSZone", memberOf("planTier", "tier"), memberOf("servers", "servers")),
+		modelNamed("zone", "DNSZone", memberOf("planTier", "tier"), memberOf("servers", "servers"), memberOf("<", "symbol"), memberOf("parent", "zone")),
 		&ir.List{ID: "servers", Anonymous: true, ElementType: useRef("server")},
 		inlineModel("ok", "response", memberOf("result", "result")),
 	}
-	defs = withAnonymous(defs, "tier", "server", "sort", "request", "accepted", "result", "default", "client", "missing", "throttled", "bare", "orphan")
+	defs = withAnonymous(defs, "tier", "server", "symbol", "sort", "request", "result", "default", "orphan")
 	assert.Equal(t, map[ir.TypeID]string{
-		"tier": "dns_zone plan_tier", "servers": "dns_zone servers", "server": "dns_zone servers item",
+		"tier": "dns_zone plan_tier", "servers": "dns_zone servers", "server": "dns_zone servers item", "symbol": "dns_zone <",
 		"sort": "get_zone sort_by", "request": "get_zone request",
-		"ok": "get_zone response", "result": "get_zone response result", "accepted": "get_zone 202_response",
-		"default": "get_zone default_response", "client": "get_zone error", "missing": "get_zone 404_error",
-		"throttled": "get_zone throttled_error", "bare": "get_zone error",
+		"ok": "get_zone response", "result": "get_zone response result", "default": "get_zone default_response",
 	}, ownerPathsOf(operationsDoc([]ir.Operation{operation}, defs...)),
-		"no path for the orphan nothing holds, nor for the zone the source names")
+		"no path for the orphan nothing holds, nor for the zone the source names and a member of it holds")
 
 	path, ok := irfacts.New(irtest.DocOf(defs...)).OwnerPath("tier")
 	require.True(t, ok)
-	assert.Equal(t, []ir.Naming{named("DNSZone"), named("planTier")}, path, "each name keeps its spelling")
+	assert.Equal(t, []ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("planTier")}, path, "each name keeps its spelling")
 }
 
-func TestOwnerPath_OfSeveralTakesTheShortestThenTheLeastByName(t *testing.T) {
+// TestOwnerPath_ResponseStatuses asks the path of each response's body, its
+// type's ID being its index, in both orders of the responses.
+func TestOwnerPath_ResponseStatuses(t *testing.T) {
+	t.Parallel()
+	hinted := func(hint string, bounds ...int) ir.Response {
+		return ir.Response{Name: ir.Naming{Hint: hint}, Conditions: statuses(bounds...)}
+	}
+	for name, tc := range map[string]struct {
+		responses []ir.Response
+		want      []string
+	}{
+		"two successes":                           {[]ir.Response{hinted("202", 202, 202), hinted("200", 200, 200)}, []string{"202_response", "response"}},
+		"a status and the range holding it":       {[]ir.Response{hinted("200", 200, 200), hinted("2_xx", 200, 299)}, []string{"response", "2_xx_response"}},
+		"a range and a status within it":          {[]ir.Response{hinted("2_xx", 200, 299), hinted("202", 202, 202)}, []string{"response", "202_response"}},
+		"an informational status":                 {[]ir.Response{hinted("101", 101, 101), hinted("200", 200, 200)}, []string{"101_response", "response"}},
+		"informational statuses alone":            {[]ir.Response{hinted("101", 101, 101), hinted("199", 199, 199)}, []string{"101_response", "199_response"}},
+		"no status":                               {[]ir.Response{hinted("done"), hinted("200", 200, 200)}, []string{"response", "200_response"}},
+		"several ranges, the lowest last":         {[]ir.Response{hinted("202", 202, 202, 200, 200), hinted("201", 201, 201)}, []string{"response", "201_response"}},
+		"the catch-all range after a status":      {[]ir.Response{hinted("200", 200, 200, 0, 0), hinted("100", 0, 0)}, []string{"response", "response"}},
+		"a response the source names, the lowest": {[]ir.Response{{Name: ir.NamingFor("GetZoneOutput"), Conditions: statuses(200, 200)}}, []string{"get_zone_output"}},
+		"a later response of no name of its own":  {[]ir.Response{{Conditions: statuses(202, 202)}, hinted("200", 200, 200)}, []string{"response", "response"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			operation := ir.Operation{ID: "op", Name: ir.NamingFor("get")}
+			want := map[ir.TypeID]string{}
+			var ids []string
+			for i, response := range tc.responses {
+				id := strconv.Itoa(i)
+				response.Payload = jsonBody(ir.TypeID(id))
+				operation.Responses = append(operation.Responses, response)
+				want[ir.TypeID(id)], ids = "get "+tc.want[i], append(ids, id)
+			}
+			doc := operationsDoc([]ir.Operation{operation}, withAnonymous(nil, ids...)...)
+			assert.Equal(t, want, ownerPathsOf(doc))
+			slices.Reverse(operation.Responses)
+			assert.Equal(t, want, ownerPathsOf(doc), "declared in the other order")
+		})
+	}
+}
+
+func TestOwnerPath_ErrorStatuses(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		errorCase ir.ErrorCase
+		want      string
+	}{
+		"every 4xx":                        {ir.ErrorCase{Name: ir.Naming{Hint: "4_xx"}, Conditions: statuses(400, 499)}, "get error"},
+		"every 4xx, named by the source":   {ir.ErrorCase{Name: ir.NamingFor("ClientError"), Conditions: statuses(400, 499)}, "get client_error"},
+		"every 4xx and every 5xx":          {ir.ErrorCase{Name: ir.Naming{Hint: "failure"}, Conditions: statuses(400, 499, 500, 599)}, "get failure_error"},
+		"one status":                       {ir.ErrorCase{Name: ir.Naming{Hint: "404"}, Conditions: statuses(404, 404)}, "get 404_error"},
+		"no status, hinted":                {ir.ErrorCase{Name: ir.Naming{Hint: "throttled"}}, "get throttled_error"},
+		"no status, named by the source":   {ir.ErrorCase{Name: ir.NamingFor("ThrottledError")}, "get throttled_error"},
+		"no status and no name of its own": {ir.ErrorCase{}, "get error"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tc.errorCase.Payload = jsonBody("failure")
+			operation := ir.Operation{ID: "op", Name: ir.NamingFor("get"), Errors: []ir.ErrorCase{tc.errorCase}}
+			assert.Equal(t, map[ir.TypeID]string{"failure": tc.want}, ownerPathsOf(operationsDoc([]ir.Operation{operation}, withAnonymous(nil, "failure")...)))
+		})
+	}
+}
+
+func TestOwnerPath_MultipleOwners(t *testing.T) {
 	t.Parallel()
 	deep := modelNamed("a", "Alpha", memberOf("nested", "nested"))
 	nested := inlineModel("nested", "nested", memberOf("held", "shared"))
@@ -224,108 +275,310 @@ func TestOwnerPath_OfSeveralTakesTheShortestThenTheLeastByName(t *testing.T) {
 	assert.Equal(t, "HTTPZone", spelled("HTTPZone", "HttpZone"))
 }
 
-// TestOwnerPath_HoldersNamedAlikeGiveOnePath compares the paths of two holders
-// alike in words and spelling, over enough runs that reading the registry's map
-// order would show: of two names apart in one field, one is always taken.
-func TestOwnerPath_HoldersNamedAlikeGiveOnePath(t *testing.T) {
+// TestOwnerPath_FieldArguments holds one type by an argument of each of two
+// members, so the two paths differ at the member and at the argument, and the
+// member's name decides.
+func TestOwnerPath_FieldArguments(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name         string
-		least, other ir.Naming
-	}{
-		{"by alias", ir.Naming{Source: "Zone", Canonical: "zone"}, ir.Naming{Source: "Zone", Canonical: "zone", Aliases: []string{"Area"}}},
-		{"by hint", ir.Naming{Source: "Zone", Canonical: "zone"}, ir.Naming{Source: "Zone", Canonical: "zone", Hint: "area"}},
+	argued := func(member, argument string) ir.Property {
+		property := memberOf(member, "zone")
+		property.Args = []ir.Parameter{{Name: ir.NamingFor(argument), Type: useRef("held")}}
+		return property
+	}
+	zone := modelNamed("zone", "Zone", argued("plans", "after"), argued("accounts", "sort"))
+	assert.Equal(t, map[ir.TypeID]string{"held": "zone accounts sort"}, ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{zone}, "held")...)))
+}
+
+// TestOwnerPath_EqualOwnerWords compares the paths of two owners alike in
+// words, over enough runs that reading the registry's map order would show: of
+// two names apart in one field, one is always taken, for a type an owner holds
+// and for what that type holds.
+func TestOwnerPath_EqualOwnerWords(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ least, other ir.Naming }{
+		"apart by alias":     {ir.Naming{Source: "Zone", Canonical: "zone"}, ir.Naming{Source: "Zone", Canonical: "zone", Aliases: []string{"Area"}}},
+		"apart by hint":      {ir.Naming{Source: "Zone", Canonical: "zone"}, ir.Naming{Source: "Zone", Canonical: "zone", Hint: "area"}},
+		"apart by canonical": {ir.Naming{Hint: "zone"}, ir.Naming{Canonical: "zone", Hint: "zone"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			member := []ir.Property{{ID: "property/plan", Name: ir.Naming{Source: "plan", Canonical: "plan"}, Type: ir.TypeRef{Target: "type/plan"}}}
-			doc := &ir.Document{Types: ir.TypeRegistry{
-				"type/first":  &ir.Model{ID: "type/first", Name: tc.other, Properties: member},
-				"type/second": &ir.Model{ID: "type/second", Name: tc.least, Properties: member},
-				"type/plan":   &ir.Enum{ID: "type/plan", Anonymous: true},
-			}}
+			doc := irtest.DocOf(withAnonymous([]ir.TypeDef{
+				irtest.ModelOf("first", func(model *ir.Model) {
+					model.Name, model.Properties = tc.other, []ir.Property{memberOf("plan", "plan")}
+				}),
+				irtest.ModelOf("second", func(model *ir.Model) {
+					model.Name, model.Properties = tc.least, []ir.Property{memberOf("plan", "plan")}
+				}),
+				inlineModel("plan", "plan", memberOf("tier", "tier")),
+			}, "tier")...)
 			for range 200 {
-				path, ok := irfacts.New(doc).OwnerPath("type/plan")
+				path, ok := irfacts.New(doc).OwnerPath("tier")
 				require.True(t, ok)
-				require.Equal(t, tc.least, path[0])
+				require.Equal(t, []ir.Naming{tc.least, ir.NamingFor("plan"), ir.NamingFor("tier")}, path)
 			}
 		})
 	}
 }
 
-func TestOwnerPath_ABodySeveralOperationsHoldKeepsItsOwnName(t *testing.T) {
+// TestOwnerPath_EqualPaths holds two types of one path to sharing its place
+// among the paths of their length, whichever is met first: what both hold is
+// named by the lesser member, not by the one the earlier type declares.
+func TestOwnerPath_EqualPaths(t *testing.T) {
 	t.Parallel()
-	failure := inlineModel("failure", "rulesets_failure", memberOf("errors", "errors"))
-	doc := func(operations int, extra ...ir.TypeDef) *ir.Document {
-		list := make([]ir.Operation, operations)
-		for i := range list {
-			name := string(rune('a' + i))
-			list[i] = ir.Operation{ID: ir.OperationID(name), Name: named(name), Errors: []ir.ErrorCase{{Payload: useBody("application/json", "failure")}}}
-		}
-		return operationsDoc(list, withAnonymous(append(extra, failure), "errors")...)
+	doc := irtest.DocOf(withAnonymous([]ir.TypeDef{
+		irtest.ModelOf("rule", func(model *ir.Model) {
+			model.Name = ir.NamingFor("Rule")
+			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Value: useRef("one")}, {Value: useRef("two")}}}
+		}),
+		inlineModel("one", "one", memberOf("late", "held")),
+		inlineModel("two", "two", memberOf("early", "held")),
+	}, "held")...)
+	for range 200 {
+		require.Equal(t, map[ir.TypeID]string{"one": "rule pattern", "two": "rule pattern", "held": "rule pattern early"}, ownerPathsOf(doc))
 	}
-	assert.Equal(t, map[ir.TypeID]string{"failure": "a error", "errors": "a error errors"}, ownerPathsOf(doc(1)), "one operation's")
-	for _, operations := range []int{2, 5} {
-		assert.Equal(t, map[ir.TypeID]string{"failure": "rulesets_failure", "errors": "rulesets_failure errors"}, ownerPathsOf(doc(operations)),
-			"%d operations': one more names it alike", operations)
-	}
-	assert.Equal(t, map[ir.TypeID]string{"failure": "holder last", "errors": "holder last errors"},
-		ownerPathsOf(doc(2, modelNamed("holder", "Holder", memberOf("last", "failure")))), "a declared type's member is held by the type")
-	assert.Equal(t, map[ir.TypeID]string{"failure": "a error", "errors": "a error errors"},
-		ownerPathsOf(doc(1, modelNamed("holder", "Holder", memberOf("last", "failure")))), "one operation's and a type's, by name")
-
-	failure.Properties = append(failure.Properties, memberOf("cause", "failure"))
-	assert.Equal(t, map[ir.TypeID]string{"failure": "rulesets_failure", "errors": "rulesets_failure errors"}, ownerPathsOf(doc(2)),
-		"one that holds itself is held by nothing else")
-
-	failure.Name = ir.Naming{}
-	assert.Equal(t, map[ir.TypeID]string{"failure": "a error", "errors": "a error errors"}, ownerPathsOf(doc(2)), "one with no name of its own")
 }
 
-func TestOwnerPath_ReadsAModelsInPlaceConjunctsAsItsOwn(t *testing.T) {
+// sharedPlaces are the kinds of place outside the declared types that hold a
+// type, each adding to a document one of an owner of the given name holding the
+// type held, and the path one such place alone gives it.
+var sharedPlaces = map[string]struct {
+	path string
+	add  func(doc *ir.Document, owner string)
+}{
+	"a parameter": {"a order", operationHolding(func(operation *ir.Operation) {
+		operation.Params = []ir.Parameter{{Name: ir.NamingFor("order"), Type: useRef("held")}}
+	})},
+	"what a parameter's encoding decodes to": {"a order content", operationHolding(func(operation *ir.Operation) {
+		operation.Params = []ir.Parameter{{Name: ir.NamingFor("order"), Encoding: &ir.Encoding{Schema: &ir.TypeRef{Target: "held"}}}}
+	})},
+	"a request body":     {"a request", operationHolding(func(operation *ir.Operation) { operation.Request = jsonBody("held") })},
+	"a response body":    {"a response", operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{{Payload: jsonBody("held")}} })},
+	"a default body":     {"a default_response", operationHolding(func(operation *ir.Operation) { operation.Default = &ir.Response{Payload: jsonBody("held")} })},
+	"an error body":      {"a error", operationHolding(func(operation *ir.Operation) { operation.Errors = []ir.ErrorCase{{Payload: jsonBody("held")}} })},
+	"a response header":  {"a response x_tier", operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{{Headers: heldHeader()}} })},
+	"a default's header": {"a default_response x_tier", operationHolding(func(operation *ir.Operation) { operation.Default = &ir.Response{Headers: heldHeader()} })},
+	"an error's header":  {"a error x_tier", operationHolding(func(operation *ir.Operation) { operation.Errors = []ir.ErrorCase{{Headers: heldHeader()}} })},
+	"a stream item": {"a response item", operationHolding(func(operation *ir.Operation) {
+		operation.Responses = []ir.Response{{Payload: contentOf(ir.Content{Item: &ir.TypeRef{Target: "held"}})}}
+	})},
+	"a file's contents": {"a response file", operationHolding(func(operation *ir.Operation) {
+		operation.Responses = []ir.Response{{Payload: contentOf(ir.Content{File: &ir.FileInfo{Contents: &ir.TypeRef{Target: "held"}}})}}
+	})},
+	"a part's header": {"a request x_tier", operationHolding(func(operation *ir.Operation) {
+		operation.Request = contentOf(ir.Content{Encoding: map[ir.PropertyID]ir.PartEncoding{"p": {Headers: heldHeader()}}})
+	})},
+	"a response stream": {"a event", operationHolding(func(operation *ir.Operation) {
+		operation.ResponseStream = &ir.StreamDetail{Events: &ir.TypeRef{Target: "held"}}
+	})},
+	"a request stream's start": {"a request_initial", operationHolding(func(operation *ir.Operation) {
+		operation.RequestStream = &ir.StreamDetail{Initial: &ir.TypeRef{Target: "held"}}
+	})},
+	"an RPC input": {"a request", operationHolding(func(operation *ir.Operation) {
+		operation.Bindings.RPC = &ir.RPCBinding{InputType: &ir.TypeRef{Target: "held"}}
+	})},
+	"a long-running result": {"a final", operationHolding(func(operation *ir.Operation) {
+		operation.LongRunning = &ir.LongRunning{FinalType: &ir.TypeRef{Target: "held"}}
+	})},
+	"a service's common error": {"a error", func(doc *ir.Document, owner string) {
+		doc.Services = append(doc.Services, ir.Service{ID: ir.ServiceID(owner), Name: ir.NamingFor(owner), CommonErrors: []ir.ErrorCase{{Payload: jsonBody("held")}}})
+	}},
+	"a message payload": {"a payload", func(doc *ir.Document, owner string) {
+		doc.Messages[ir.MessageID(owner)] = ir.Message{Name: ir.NamingFor(owner), Payload: *jsonBody("held")}
+	}},
+	"a channel parameter": {"a order", func(doc *ir.Document, owner string) {
+		doc.Channels[ir.ChannelID(owner)] = ir.Channel{Name: ir.NamingFor(owner), Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: useRef("held")}}}
+	}},
+	"an auth scheme's credentials": {"a credentials", func(doc *ir.Document, owner string) {
+		doc.Auth[ir.AuthID(owner)] = ir.AuthScheme{Name: ir.NamingFor(owner), Credentials: &ir.TypeRef{Target: "held"}}
+	}},
+}
+
+// operationHolding adds an operation of a name that fill completes.
+func operationHolding(fill func(operation *ir.Operation)) func(doc *ir.Document, owner string) {
+	return func(doc *ir.Document, owner string) {
+		operation := ir.Operation{ID: ir.OperationID(owner), Name: ir.NamingFor(owner)}
+		fill(&operation)
+		group := &doc.Services[0].Groups[0]
+		group.Operations = append(group.Operations, operation)
+	}
+}
+
+// heldHeader is a header typed by the type held.
+func heldHeader() []ir.Header {
+	return []ir.Header{{Name: ir.NamingFor("X-Tier"), Type: useRef("held")}}
+}
+
+// contentOf is a payload of content alone.
+func contentOf(content ir.Content) *ir.Payload { return &ir.Payload{Contents: []ir.Content{content}} }
+
+// documentHolding is a document whose type held, hinted limited, holds kind,
+// beside defs.
+func documentHolding(defs ...ir.TypeDef) *ir.Document {
+	held := inlineModel("held", "limited", memberOf("kind", "kind"))
+	doc := operationsDoc(nil, withAnonymous(append(slices.Clone(defs), held), "kind")...)
+	doc.Messages, doc.Channels, doc.Auth = map[ir.MessageID]ir.Message{}, map[ir.ChannelID]ir.Channel{}, map[ir.AuthID]ir.AuthScheme{}
+	return doc
+}
+
+// TestOwnerPath_SharedPlace adds one owner at a time holding one type at each
+// kind of place. The first alone names it, and from the second on its own hint
+// does, so no later one renames it, whatever its name.
+func TestOwnerPath_SharedPlace(t *testing.T) {
 	t.Parallel()
+	for name, place := range sharedPlaces {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := documentHolding()
+			place.add(doc, "a")
+			assert.Equal(t, map[ir.TypeID]string{"held": place.path, "kind": place.path + " kind"}, ownerPathsOf(doc), "one owner")
+			for _, owner := range []string{"b", "a", "0"} {
+				place.add(doc, owner)
+				assert.Equal(t, map[ir.TypeID]string{"held": "limited", "kind": "limited kind"}, ownerPathsOf(doc), "then %s", owner)
+			}
+		})
+	}
+}
+
+// TestOwnerPath_SharedWithinOperation holds one type at two places of one
+// operation: under two paths it is no one place's, and a stream or a
+// long-running result naming what a body holds is no place of its own.
+func TestOwnerPath_SharedWithinOperation(t *testing.T) {
+	t.Parallel()
+	held := &ir.TypeRef{Target: "held"}
+	ok := ir.Response{Name: ir.Naming{Hint: "200"}, Conditions: statuses(200, 200), Payload: jsonBody("held")}
+	for name, tc := range map[string]struct {
+		operation ir.Operation
+		want      string
+	}{
+		"two statuses":                    {ir.Operation{Responses: []ir.Response{ok, {Name: ir.Naming{Hint: "202"}, Conditions: statuses(202, 202), Payload: jsonBody("held")}}}, "limited"},
+		"a status and the default":        {ir.Operation{Responses: []ir.Response{ok}, Default: &ir.Response{Payload: jsonBody("held")}}, "limited"},
+		"a request and a response's item": {ir.Operation{Request: jsonBody("held"), Responses: []ir.Response{{Payload: contentOf(ir.Content{Item: held})}}}, "limited"},
+		"two media types of one response": {ir.Operation{Responses: []ir.Response{{Payload: &ir.Payload{Contents: []ir.Content{
+			{MediaType: "application/json", Type: *held}, {MediaType: "text/json", Type: *held}}}}}}, "get response"},
+		"a body and its stream":              {ir.Operation{Responses: []ir.Response{ok}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response"},
+		"an item and its stream":             {ir.Operation{Responses: []ir.Response{{Payload: contentOf(ir.Content{Item: held})}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response item"},
+		"a request and its stream's start":   {ir.Operation{Request: jsonBody("held"), RequestStream: &ir.StreamDetail{Initial: held}}, "get request"},
+		"a body and the long-running result": {ir.Operation{Responses: []ir.Response{ok}, LongRunning: &ir.LongRunning{PollingType: held, FinalType: held}}, "get response"},
+		"a body and the RPC input":           {ir.Operation{Request: jsonBody("held"), Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "get request"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tc.operation.ID, tc.operation.Name = "op", ir.NamingFor("get")
+			doc := documentHolding()
+			doc.Services[0].Groups[0].Operations = []ir.Operation{tc.operation}
+			assert.Equal(t, map[ir.TypeID]string{"held": tc.want, "kind": tc.want + " kind"}, ownerPathsOf(doc))
+		})
+	}
+
+	doc := documentHolding()
+	operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{ok} })(doc, "a")
+	operationHolding(func(operation *ir.Operation) { operation.ResponseStream = &ir.StreamDetail{Events: held} })(doc, "b")
+	assert.Equal(t, "limited", ownerPathsOf(doc)["held"], "one operation's body and another's stream")
+}
+
+// TestOwnerPath_DeclaredTypeAndOperation holds a declared type's path to coming
+// before an operation's, however long it is.
+func TestOwnerPath_DeclaredTypeAndOperation(t *testing.T) {
+	t.Parallel()
+	holder := []ir.TypeDef{modelNamed("holder", "Holder", memberOf("last", "audit")), inlineModel("audit", "audit", memberOf("reason", "held"))}
+	want := map[ir.TypeID]string{"audit": "holder last", "held": "holder last reason", "kind": "holder last reason kind"}
+	doc := documentHolding(holder...)
+	for _, owner := range []string{"a", "b"} {
+		sharedPlaces["a request body"].add(doc, owner)
+		assert.Equal(t, want, ownerPathsOf(doc), "held by operation %s too", owner)
+	}
+
+	doc = documentHolding(inlineModel("body", "response", memberOf("reason", "held")))
+	sharedPlaces["an error body"].add(doc, "a")
+	sharedPlaces["an error body"].add(doc, "b")
+	operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{{Payload: jsonBody("body")}} })(doc, "c")
+	assert.Equal(t, map[ir.TypeID]string{"body": "c response", "held": "limited", "kind": "limited kind"}, ownerPathsOf(doc),
+		"a shared body that an operation's own body holds too")
+}
+
+func TestOwnerPath_InlineConjuncts(t *testing.T) {
+	t.Parallel()
+	inner := inlineModel("inner", "part", memberOf("depth", "depth"))
 	conjunct := inlineModel("conjunct", "part", memberOf("status", "status"))
 	conjunct.AdditionalProperties = &ir.AdditionalProperties{Value: &ir.TypeRef{Target: "extra"}}
+	conjunct.Mixins = irtest.RefsTo("inner")
 	narrowed := &ir.Union{ID: "narrowed", Anonymous: true, Variants: []ir.Variant{
-		{Name: ir.Naming{Hint: "variant_0"}, Type: useRef("first")}, {Name: named("Second"), Type: useRef("second")},
+		{Name: ir.Naming{Hint: "variant_0"}, Type: useRef("first")}, {Name: ir.NamingFor("Second"), Type: useRef("second")},
 	}}
-	model := modelNamed("rule", "Rule")
-	model.Mixins = irtest.RefsTo("conjunct", "narrowed")
-	assert.Equal(t, map[ir.TypeID]string{
-		"conjunct": "rule part", "status": "rule status", "extra": "rule value",
-		"narrowed": "rule part", "first": "rule part variant_0", "second": "rule part second",
-	}, ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{model, conjunct, narrowed}, "status", "extra", "first", "second")...)))
+	rule, later := modelNamed("rule", "Rule"), modelNamed("later", "Zone", memberOf("own", "own"))
+	rule.Mixins, later.Mixins = irtest.RefsTo("conjunct", "narrowed", "later"), irtest.RefsTo("conjunct")
+	defs := withAnonymous([]ir.TypeDef{rule, later, conjunct, inner, narrowed}, "status", "extra", "depth", "own", "first", "second")
+	for range 8 { // A map's order is drawn afresh by each document.
+		assert.Equal(t, map[ir.TypeID]string{
+			"conjunct": "rule part", "status": "rule status", "extra": "rule value", "inner": "rule part", "depth": "rule depth",
+			"own": "zone own", "narrowed": "rule part", "first": "rule part variant_0", "second": "rule part second",
+		}, ownerPathsOf(irtest.DocOf(defs...)), "named from the lesser of the models composing them, a declared conjunct's members from it")
+	}
+
+	holder := modelNamed("holder", "Holder", memberOf("rule", "conjunct"))
+	assert.Equal(t, map[ir.TypeID]string{"conjunct": "holder rule", "status": "holder rule status", "extra": "holder rule value",
+		"inner": "holder rule part", "depth": "holder rule depth"},
+		ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{holder, conjunct, inner}, "status", "extra", "depth")...)), "a member holding the conjunct itself")
 }
 
-func TestOwnerPath_ACycleEndsAndAStepWithNoNameIsLeftOut(t *testing.T) {
+func TestOwnerPath_DiscriminatorRoutes(t *testing.T) {
+	t.Parallel()
+	pet := modelNamed("pet", "Pet")
+	pet.Discriminator = &ir.Discriminator{
+		Mapping:          map[string]ir.TypeID{"houseCat": "cat", "pet": "pet"},
+		DecodeOnlyRoutes: map[string]ir.TypeID{"puppy": "dog"},
+		Default:          "other",
+	}
+	cat := inlineModel("cat", "cat", memberOf("mood", "mood"))
+	cat.Base = &ir.TypeRef{Target: "pet"}
+	assert.Equal(t, map[ir.TypeID]string{"cat": "pet house_cat", "mood": "pet house_cat mood", "dog": "pet puppy", "other": "pet default"},
+		ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{pet, cat}, "mood", "dog", "other")...)))
+}
+
+func TestOwnerPath_Cycle(t *testing.T) {
 	t.Parallel()
 	node := inlineModel("node", "node", memberOf("next", "node"), memberOf("leaf", "leaf"))
 	doc := irtest.DocOf(withAnonymous([]ir.TypeDef{modelNamed("root", "Root", memberOf("head", "node")), node}, "leaf")...)
 	assert.Equal(t, map[ir.TypeID]string{"node": "root head", "leaf": "root head leaf"}, ownerPathsOf(doc))
+	assert.Empty(t, ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{node}, "leaf")...)), "a cycle no declaration holds")
 
-	unheld := irtest.DocOf(withAnonymous([]ir.TypeDef{node}, "leaf")...)
-	assert.Empty(t, ownerPathsOf(unheld), "a cycle nothing named holds")
+	node.Mixins = irtest.RefsTo("node")
+	assert.Equal(t, map[ir.TypeID]string{"node": "root head", "leaf": "root head leaf"}, ownerPathsOf(doc), "a model composing itself")
+}
 
-	nameless := irtest.ModelOf("root", func(model *ir.Model) { model.Properties = []ir.Property{{Type: useRef("node")}} })
-	doc = irtest.DocOf(withAnonymous([]ir.TypeDef{nameless, node}, "leaf")...)
+func TestOwnerPath_UnnamedStep(t *testing.T) {
+	t.Parallel()
+	node := inlineModel("node", "node", memberOf("leaf", "leaf"))
+	unnamed := irtest.ModelOf("root", func(model *ir.Model) { model.Properties = []ir.Property{{Type: useRef("node")}} })
+	doc := irtest.DocOf(withAnonymous([]ir.TypeDef{unnamed, node}, "leaf")...)
 	assert.Equal(t, map[ir.TypeID]string{"leaf": "leaf"}, ownerPathsOf(doc), "nothing on the way to node has a name")
 }
 
-func TestOwnerPath_AnswersOnlyForAnAnonymousTypeAndHandsOutACopy(t *testing.T) {
+func TestOwnerPath_NamedOrUndeclaredType(t *testing.T) {
 	t.Parallel()
-	facts := irfacts.New(irtest.DocOf(withAnonymous([]ir.TypeDef{modelNamed("zone", "Zone", memberOf("plan", "plan"))}, "plan")...))
-	for _, id := range []ir.TypeID{"zone", "ghost", ""} {
+	zone := modelNamed("zone", "Zone", memberOf("plan", "plan"), memberOf("tier", "tier"), memberOf("gone", "ghost"), memberOf("nil", "typedNil"))
+	doc := irtest.DocOf(withAnonymous([]ir.TypeDef{zone, modelNamed("tier", "Tier")}, "plan")...)
+	doc.Types["typedNil"], doc.Types["nil"] = (*ir.Model)(nil), nil
+	doc.Types["held"] = (*ir.Enum)(nil)
+	doc.Services = []ir.Service{{ID: "service/test/0", Groups: []ir.OperationGroup{{ID: "operation-group/default"}}}}
+	for _, owner := range []string{"a", "b"} {
+		sharedPlaces["a request body"].add(doc, owner)
+	}
+	facts := irfacts.New(doc)
+	for _, id := range []ir.TypeID{"zone", "tier", "ghost", "typedNil", "nil", ""} {
 		path, ok := facts.OwnerPath(id)
 		assert.False(t, ok, "%q", id)
 		assert.Nil(t, path, "%q", id)
 	}
+	assert.Equal(t, map[ir.TypeID]string{"plan": "zone plan"}, ownerPathsOf(doc))
+}
+
+func TestOwnerPath_ResultMutation(t *testing.T) {
+	t.Parallel()
+	facts := irfacts.New(irtest.DocOf(withAnonymous([]ir.TypeDef{modelNamed("zone", "Zone", memberOf("plan", "plan"))}, "plan")...))
 	path, ok := facts.OwnerPath("plan")
 	require.True(t, ok)
 	path[0] = ir.Naming{Hint: "changed"}
 	again, _ := facts.OwnerPath("plan")
 	assert.Equal(t, "zone plan", spelledPath(again))
-
-	typedNil := irtest.DocOf(modelNamed("zone", "Zone", memberOf("plan", "plan")))
-	typedNil.Types["plan"], typedNil.Types["gone"] = (*ir.Model)(nil), nil
-	assert.Empty(t, ownerPathsOf(typedNil), "an entry holding no type")
 }

@@ -143,32 +143,45 @@ func TestNameOf_Refuses(t *testing.T) {
 	assert.ErrorIs(t, err, naming.ErrTables, "the zero tables")
 }
 
-func TestNameOfPath_JoinsEachNamesWords(t *testing.T) {
+func TestNameOfOwnerPath_MultipleNames(t *testing.T) {
 	t.Parallel()
-	got, err := naming.NameOfPath([]ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("planTier"), {Hint: "item"}}, tablesOf(t))
-	require.NoError(t, err)
-	assert.Empty(t, cmp.Diff(naming.Name{
-		Words: []naming.Word{spelled("dns", "DNS"), spelled("zone", "Zone"), spelled("plan", "plan"), spelled("tier", "Tier"),
-			{Canonical: "item"}},
-		Neutral: "dns_zone_plan_tier_item", FromHint: true,
-	}, got), "it is no name the source declares, whatever its parts are")
-
-	got, err = naming.NameOfPath([]ir.Naming{ir.NamingFor("Filter"), {Source: "<"}, {Source: ">"}}, tablesOf(t))
-	require.NoError(t, err)
-	assert.Equal(t, naming.InferredCharacterNames, got.Inferred, "each heuristic is listed once")
-	assert.Equal(t, "filter_<_>", got.Neutral)
+	for name, tc := range map[string]struct {
+		path []ir.Naming
+		want naming.Name
+	}{
+		"declared names and a hint": {
+			path: []ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("planTier"), {Hint: "item"}},
+			want: naming.Name{
+				Words: []naming.Word{spelled("dns", "DNS"), spelled("zone", "Zone"), spelled("plan", "plan"), spelled("tier", "Tier"),
+					{Canonical: "item"}},
+				Neutral: "dns_zone_plan_tier_item", FromHint: true,
+			},
+		},
+		"a name given by its characters, first": {
+			path: []ir.Naming{{Source: "<"}, {Source: ">"}, ir.NamingFor("Filter")},
+			want: naming.Name{
+				Words:   []naming.Word{{Canonical: "less"}, {Canonical: "than"}, {Canonical: "greater"}, {Canonical: "than"}, spelled("filter", "Filter")},
+				Neutral: "<_>_filter", FromHint: true, Inferred: naming.InferredCharacterNames,
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := naming.NameOfOwnerPath(tc.path, tablesOf(t))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
-func TestNameOfPath_Refuses(t *testing.T) {
+func TestNameOfOwnerPath_InvalidPath(t *testing.T) {
 	t.Parallel()
-	for name, path := range map[string][]ir.Naming{
-		"no path":           nil,
-		"a step of no name": {ir.NamingFor("Zone"), {}},
-	} {
-		_, err := naming.NameOfPath(path, tablesOf(t))
-		assert.ErrorIs(t, err, naming.ErrName, name)
-	}
-	_, err := naming.NameOfPath([]ir.Naming{ir.NamingFor("Zone")}, naming.Tables{})
+	_, err := naming.NameOfOwnerPath(nil, tablesOf(t))
+	assert.ErrorIs(t, err, naming.ErrName, "an empty path")
+	_, err = naming.NameOfOwnerPath([]ir.Naming{ir.NamingFor("Zone"), {}}, tablesOf(t))
+	assert.ErrorIs(t, err, naming.ErrName, "a step of no name")
+	assert.ErrorContains(t, err, "name 1 of an owner path")
+	_, err = naming.NameOfOwnerPath([]ir.Naming{ir.NamingFor("Zone")}, naming.Tables{})
 	assert.ErrorIs(t, err, naming.ErrTables)
 }
 

@@ -244,8 +244,8 @@ func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 			assert.False(t, facts.Recursive("a"))
 			assert.Nil(t, facts.Component("a"))
 			assert.False(t, facts.Partial())
-			_, named := facts.OwnerPath("a")
-			assert.False(t, named)
+			_, ok := facts.OwnerPath("a")
+			assert.False(t, ok)
 		})
 	}
 }
@@ -401,6 +401,40 @@ func factsWorkShapes() map[string]factsWorkShape {
 					return count
 				}
 				return 0
+			},
+		},
+		"the path to the bottom of a chain of anonymous models, each composing the next": {
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) {
+					model.Base, model.Anonymous, model.Name = nil, i > 0, ir.Naming{Hint: "level"}
+					if i < count {
+						model.Mixins = irtest.RefsTo(factsChainID(i + 1))
+					}
+				})...)
+			},
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				if path, _ := documentFacts.OwnerPath(ids.chain[count]); len(path) == 2 {
+					return count
+				}
+				return 0
+			},
+		},
+		"the path to a member of one conjunct as many models compose as it has members": {
+			doc: func(count int) *ir.Document {
+				conjunct := inlineModel("conjunct", "part")
+				defs := factsChain(count, func(_ int, model *ir.Model) { model.Base, model.Mixins = nil, irtest.RefsTo("conjunct") })
+				for i := range count {
+					conjunct.Properties = append(conjunct.Properties, memberOf("member", factsBaseID(i)))
+					defs = append(defs, anonymousAny(factsBaseID(i)))
+				}
+				return irtest.DocOf(append(defs, conjunct)...)
+			},
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := range count {
+					_, ok := documentFacts.OwnerPath(ids.bases[i])
+					yes += factsCount(ok)
+				}
+				return yes
 			},
 		},
 		"usage of a chain of discriminated bases": {

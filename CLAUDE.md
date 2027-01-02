@@ -226,8 +226,8 @@ rfc3339/     Layer 0 — the RFC 3339 time and date-time texts, read by their gr
 ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports the stdlib,
              stronglyconnected and rfc3339 only.
   irfacts/   Layer 0 — what a Document implies and does not state (subtypes, exposed properties,
-             usage, recursion, correlation keys), derived on demand and never stored. Imports
-             ir and stronglyconnected only.
+             usage, recursion, correlation keys, owner paths), derived on demand and never
+             stored. Imports ir and stronglyconnected only.
   irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchmap.
   irtest/    Layer 0 — golden-file helper (`-update` rewrites) and fixture helpers. Imports ir + go-cmp.
 compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and panicguard.

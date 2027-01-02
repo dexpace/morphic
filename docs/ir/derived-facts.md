@@ -96,7 +96,7 @@ its alias scalars name, not the types nested in it. An operation's `Default` is 
 a success nor a failure ([responses](./responses.md)), so its types are not marked `Error`. An
 operation past the bounds of `ir.ForEachOperation`, nested deeper than `ir.MaxGroupDepth` or past
 `ir.MaxWalkSteps` groups and operations, is not read, and `DocumentFacts.Partial` says so for the
-usage and correlation it reads; a type no root reaches has usage 0.
+usage, correlation and owner paths it reads; a type no root reaches has usage 0.
 
 ## Recursion
 
@@ -185,46 +185,72 @@ a renamed `operationId` is matched to itself. Deriving every key of the golden s
 
 ## Owner paths
 
-`OwnerPath(id)` returns the names that together name an anonymous type: what holds it first, and its
-own place last. The enum that the member `plan` of the component `Zone` holds has the path `Zone`,
-`plan`, and one written inline in the response of `getZone` has `getZone`, `response`. An emitter
-that declares the type names it by them ([naming](../emitters/refine/naming.md)). It has no path for
-a type the source names, nor for one nothing named holds.
+`OwnerPath(id)` returns the names that together name an anonymous type: its owner's first, a
+declared type or an operation, and its own place last. The enum that the member `plan` of the
+component `Zone` holds has the path `Zone`, `plan`, and a body written inline in the response of
+`getZone` has the path `getZone`, `response`. An emitter that declares the type names it by them
+([naming](../emitters/refine/naming.md#anonymous-type-names)).
 
-Its `Hint` alone does not tell such a type from another, since a compiler composes one of where a
-type sits and every place of one kind gives the same words. The path needs nothing of the source
-format: each step is a `Naming` the document holds, its spelling kept, or a word for a place no
-source names.
+A type's `Hint` alone does not tell it from others, since a compiler composes one of the nearest
+place, so every type in places of one name shares it: each inline response body is `response`. The
+path needs nothing of the source format. Each step is a `Naming` the document holds, its spelling
+kept, or a word for a place no source names:
 
 | Held by | Step |
 |---|---|
 | a model's property, a field argument, a parameter, a header, a union's variant | its name |
 | an operation's request body, or an RPC input | `request` |
-| the response of its lowest success status | `response` |
-| any other response, and the default | its status and `response`, such as `202_response`; `default_response` |
-| an error case for every 4xx, or for no status | `error` |
-| any other error case | its status and `error`, such as `404_error` |
-| a response or an error the source names | that name |
-| a stream | `event` and `initial`, a request's `request_event` and `request_initial` |
-| a long-running operation | `polling` and `final` |
+| the response of an operation's lowest success status, informational ones left out, or of no status | `response` |
+| any other response | its status and `response`, such as `202_response`, or `2_xx_response` beside a `200` |
+| an operation's default | `default_response` |
+| an error case for exactly every 4xx | `error` |
+| any other error case | its status, or its hint where it has none, and `error`, such as `404_error` |
+| a response or an error case the source names | that name |
+| a stream whose element no body of the operation holds | `event` and `initial`, a request's `request_event` and `request_initial` |
+| a long-running operation whose type no body of it holds | `polling` and `final` |
+| a service's common error, a channel's parameter | the service's or the channel's name, then the step as an operation's |
 | a message, an auth scheme | its name, then `payload`, `headers` or `credentials` |
-| a list, a tuple, a map or a catch-all | `item`; `item_1` and on, and `rest`; `key` and `value`; `pattern` |
+| a list; a tuple; a map or a catch-all | `item`; `item_1` and on, and `rest`; `key` and `value` |
+| a catch-all's pattern | `pattern` |
 | a content's stream item and a file's contents | `item`, `file` |
 | what an encoding decodes to | `content`, after what is encoded |
 | a scalar's base, and a type a model composes | `base`, `part` |
+| a subtype a model's discriminator routes to | the tag, or `default` |
 
-- **A type several positions hold takes the shortest path**, and of equal ones the least by the names
-  along it, compared by their words, then their spelling, then the rest of what each name holds. No
-  declaration order is read, so the order a document declares anything in changes no path.
-- **A body several operations hold is no one's.** An operation added later could give it a lesser
-  path, so none of theirs is taken: a declared type's is, and where none holds it, its own `Hint`,
-  which its compiler composed of the component declaring it.
+- **A declared type's path comes before any other.** A type a declared type holds, at any depth, is
+  named from one, so no operation names it.
+- **Of several paths the shortest is taken**, and of equal ones the least by the names along it,
+  compared by their words, then their spelling, then the rest of what each name holds. No
+  declaration order is read but the one a hint holds: a union's untitled branch is hinted by its
+  index, `variant_0`, so what it holds is renamed with it.
+- **A type held at several places outside the declared types is no one place's.** A parameter, a
+  header or a body that two operations use, or that one operation uses under two statuses, could be
+  given a lesser path by a use added later. So where no declared type holds it, its path is its own
+  `Hint` alone. A compiler composes a component body's of the component's name and a parameter's of
+  its own name. One that composes no more than `response`, as for a body two path items share, leaves
+  the type to a numeric suffix (GitHub #2157).
 - **What a model composes in place is the model's own**: a member an anonymous conjunct declares is
   named from the model.
 
-So an edit renames only what it touches. Adding an operation to the golden spec renames none of its
-29,096 models, enums and unions, where naming them by their hints renames thousands, and 39 of them
-share their path's words with another and are told apart by a suffix (spec @5b7e5e40, compiled by
-morphic @dafb5a08). What still renames a type: renaming what its path names; a shorter path, from a
-new reference to it; a second operation for a body one held; and a success status lower than the one
-the response had.
+Two places can have one path: the contents of one response under two media types, two patterns of a
+catch-all, and two parts of one body with a header of one name. Each type there shares its words with
+the other, and a suffix tells them apart. So do the operations of two groups with one name, where a
+source scopes an operation's name by its group: no compiler built yet lowers one, and the first that
+does settles whether the group's name leads the path.
+
+It has no path for a type the source names, nor for one no declaration holds, such as a schema only
+a `not` names. An emitter that declares such a type names it from its `Hint`. An operation past the
+bounds of `ir.ForEachOperation` is not read, and `DocumentFacts.Partial` says so.
+
+**What an edit renames.** An operation added to the golden spec renames none of its 29,549 models,
+enums and unions, whether it writes its bodies inline or uses the spec's shared parameters, where
+naming them by their hints renames thousands. 53 of them render as another type does and take a
+numeric suffix (spec @490dda2e, compiled by morphic @3afbe988, each name its words joined, in one
+scope). What renames a type is an edit to a name its path holds, and one that gives it another path:
+
+- a new reference giving it a shorter path than it had, or an equal one lesser by name, and the
+  first from what a declared type holds, whatever its length;
+- a second place for a type held at one, such as a second operation using a component's body, and
+  the removal of the second;
+- a success status lower than the one its response has;
+- a branch added to a union before its own, or a `oneOf` beside the `allOf` its member sits in.

@@ -93,7 +93,7 @@ func (x *DocumentFacts) DirectSubtypes(base ir.TypeID) []ir.TypeID {
 }
 
 // Partial reports whether the facts the index reads from the document's
-// operations, Usage and Correlation, may answer for part of it: whether
+// operations, Usage, Correlation and OwnerPath, may answer for part of it: whether
 // ir.ForEachOperation, which reads at least what they read, stopped at a bound.
 // A caller taking those answers as the whole document's asks it first.
 func (x *DocumentFacts) Partial() bool {

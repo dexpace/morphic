@@ -14,7 +14,7 @@ wherever no property or parameter holds the annotations
 annotation alone on a non-carrier position, `items: {type: string, example: x}`. None of these nodes
 says anything about a value that its `Base` does not. Lowered as written, each would be a type of
 its own — a struct repeating a wrapped model's fields, or a second name for a wrapped enum
-([scalars](scalars.md)), named from a hint — where every user expects the type it wraps.
+([scalars](scalars.md)), named for its place — where every user expects the type it wraps.
 
 **What a decorator is** is the IR's rule, stated by `ir.Decorated`
 ([annotations](../../ir/annotations.md#decorators)): an anonymous `Model` or `Scalar` whose `Base`

@@ -44,3 +44,8 @@ func declaredKinds(t *testing.T) []ir.TypeKind {
 	require.NotEmpty(t, kinds, "the ir package must declare its type kinds")
 	return kinds
 }
+
+// memberOf is a member of name typed by id.
+func memberOf(name string, id ir.TypeID) ir.Property {
+	return ir.Property{Name: ir.NamingFor(name), WireName: name, Type: useRef(id)}
+}
