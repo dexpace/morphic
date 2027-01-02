@@ -36,8 +36,25 @@ type layout struct{ root string }
 
 func (l layout) analyzers() []*analysis.Analyzer {
 	return []*analysis.Analyzer{
-		l.registryWrites(), l.serviceTreeWrites(), l.refFragmentDecode(), l.namingFields(), l.idDerivations(),
+		l.analyzer("registrywrites", "refuse building or writing a document's registries outside ir and the compilers", l.registryWrites),
+		l.analyzer("servicetreewrites", "refuse building or writing a document's services, groups and operations outside ir and the compilers",
+			l.serviceTreeWrites),
+		l.analyzer("reffragmentdecode", "refuse decoding a $ref fragment otherwise than refuri.Pointer does", l.refFragmentDecode),
+		l.analyzer("namingfields", "refuse filling ir.Naming's Canonical or Hint outside the naming grammar", l.namingFields),
+		l.analyzer("idderivations", "refuse a compiler deriving an ir ID or a compilerkit.Space otherwise than through the framework",
+			l.idDerivations),
 	}
+}
+
+// analyzer returns the analyzer called name that runs rule over each package
+// of the module.
+func (l layout) analyzer(name, doc string, rule func(pass *analysis.Pass)) *analysis.Analyzer {
+	return &analysis.Analyzer{Name: name, Doc: doc, Run: func(pass *analysis.Pass) (any, error) {
+		if l.inModule(pass.Pkg.Path()) {
+			rule(pass)
+		}
+		return nil, nil
+	}}
 }
 
 // inModule reports whether the package at path is the root or below it.
@@ -65,6 +82,16 @@ func productionFiles(pass *analysis.Pass) []*ast.File {
 	return slices.DeleteFunc(slices.Clone(pass.Files), func(f *ast.File) bool {
 		return strings.HasSuffix(pass.Fset.File(f.Pos()).Name(), "_test.go")
 	})
+}
+
+// visitProduction hands visit each node of the files of the package under check
+// that are not tests, in preorder.
+func visitProduction(pass *analysis.Pass, visit func(ast.Node)) {
+	for _, f := range productionFiles(pass) {
+		for n := range ast.Preorder(f) {
+			visit(n)
+		}
+	}
 }
 
 // typeNamed returns the type the package at path declares as name, as pkg sees

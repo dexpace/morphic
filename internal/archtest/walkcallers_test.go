@@ -81,7 +81,7 @@ var boundedWalkCallers = map[string]walkCaller{
 	"ir/irtest.UsedIDSpaces":     {truncationHandling: "returns the stop beside the spaces", readers: []string{"ir/irtest.UsedIDSpaces"}},
 	"ir/irtest.AllocatingVisits": {truncationHandling: "lists a stopped walk as a path"},
 	"internal/census.add":        {truncationHandling: "reads the stop"},
-	"internal/harness.appendPruned": {
+	"internal/harness.addPruned": {
 		truncationHandling: "a stopped walk only leaves fewer nodes exempted from comparison, never hiding a sequence-order difference",
 	},
 	"internal/harness.carriers": {

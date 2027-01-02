@@ -23,35 +23,19 @@ import (
 // A registry is matched by its map type, whatever it is named, and a generic
 // by its type arguments. A compilerkit.Fixup's Apply may rewrite the type
 // registry it is handed, in its own body, and compilerkit.TypeInterner checks the count.
-func (l layout) registryWrites() *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name: "registrywrites",
-		Doc:  "refuse building or writing a document's registries outside ir and the compilers",
-		Run:  l.runRegistryWrites,
+func (l layout) registryWrites(pass *analysis.Pass) {
+	regs := l.registriesHeld(pass.Pkg)
+	if len(regs) == 0 {
+		return // the framework, or a package reaching no ir
 	}
+	check := registryCheck{l: l, pass: pass, regs: regs, settled: settlements(pass), ways: l.ways(pass.Pkg.Path())}
+	visitProduction(pass, check.node)
 }
 
 const (
 	closureMessage = "writes the registry Apply is handed from a function literal, which can run after Apply returns; write it in Apply itself"
 	reboundMessage = "writes through the registry parameter Apply rebinds, which may name a registry it was not handed; leave the parameter bound"
 )
-
-func (l layout) runRegistryWrites(pass *analysis.Pass) (any, error) {
-	if !l.inModule(pass.Pkg.Path()) {
-		return nil, nil
-	}
-	regs := l.registriesHeld(pass.Pkg)
-	if len(regs) == 0 {
-		return nil, nil // the framework, or a package reaching no ir
-	}
-	check := registryCheck{l: l, pass: pass, regs: regs, settled: settlements(pass), ways: l.ways(pass.Pkg.Path())}
-	for _, f := range productionFiles(pass) {
-		for n := range ast.Preorder(f) {
-			check.node(n)
-		}
-	}
-	return nil, nil
-}
 
 // registryType is one of a document's registries: its map type, the noun its
 // findings name it by, and the packages that may write it.

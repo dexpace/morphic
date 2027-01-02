@@ -190,7 +190,7 @@ func TestTiedMembers_SwappedDecisions(t *testing.T) {
 			reversed: facts(atSeverity(conflictAt(seqs, "/M/allOf/1/properties/p", []string{"/M/allOf/0/properties/p"}, "property/M/p"), ir.SeverityInfo)),
 		},
 	} {
-		assert.Equal(t, tc.want, tiedMembers(tc.written, tc.reversed), name)
+		assert.Equal(t, setOf(tc.want...), tiedMembers(tc.written, tc.reversed), name)
 	}
 }
 
@@ -208,7 +208,7 @@ func TestUnpairedFacts_PairsAnUntiedMembersFactsByWhatWasPassedOver(t *testing.T
 	written, _ := factsOf([]report{lone, twice, twice}, seqs)
 	reversed, _ := factsOf([]report{other, twice}, seqs)
 
-	left, right := unpairedFacts(written, reversed, []string{"property/T/p"})
+	left, right := unpairedFacts(written, reversed, setOf("property/T/p"))
 
 	assert.Empty(t, cmp.Diff([]report{lone, twice}, left, cmp.AllowUnexported(report{})),
 		"N's fact has no pair, T is tied, M's pairs though it chose another place, and q is said once more (-want +got)")
@@ -369,24 +369,24 @@ func TestContradicted_FindsATiedMemberTakingWhatItsReportsSayWasPassedOver(t *te
 		facts, _ := factsOf([]report{conflictAt(perm.written, passedOver, []string{chosen}, of)}, perm.written)
 		return facts
 	}
-	tied := []string{member}
+	tied := setOf(member)
 	for name, tc := range map[string]struct {
 		first, second *ir.Document
 		stated        []fact
-		tied          []string
+		tied          map[string]bool
 		found         bool
 	}{
 		"the passed-over type in each order":   {first: wrongWritten, second: wrongReversed, stated: stated(alpha, beta, member), tied: tied, found: true},
 		"the chosen type in each order":        {first: first, second: second, stated: stated(alpha, beta, member), tied: tied},
 		"the passed-over type as written only": {first: wrongWritten, second: second, stated: stated(alpha, beta, member), tied: tied},
 		"no tie":                               {first: wrongWritten, second: wrongReversed, stated: stated(alpha, beta, member)},
-		"a member no tie decided":              {first: wrongWritten, second: wrongReversed, stated: stated(alpha, beta, member), tied: []string{"property/other"}},
+		"a member no tie decided":              {first: wrongWritten, second: wrongReversed, stated: stated(alpha, beta, member), tied: setOf("property/other")},
 		"a place no declaration is at":         {first: wrongWritten, second: wrongReversed, stated: stated("/elsewhere", beta, member), tied: tied},
 		"a chosen place no declaration is at": {
 			first: wrongWritten, second: wrongReversed, stated: stated(alpha, "/elsewhere", member), tied: tied,
 		},
 		"two declarations of one type": {
-			first: first, second: second, tied: []string{"property/composed/components/schemas/AB/allOf/properties/q"},
+			first: first, second: second, tied: setOf("property/composed/components/schemas/AB/allOf/properties/q"),
 			stated: stated(q, "/components/schemas/beta/properties/q", "property/composed/components/schemas/AB/allOf/properties/q"),
 		},
 		"a document that did not compile": {second: wrongReversed, stated: stated(alpha, beta, member), tied: tied},
@@ -535,7 +535,7 @@ func TestOrderDependentEquivalentTypes_TieCascade(t *testing.T) {
 func TestExplainedByTieCascade_DifferingDeclarations(t *testing.T) {
 	t.Parallel()
 	seqs := sequences{"/M0/allOf": 2}
-	members := []string{"/M0/allOf/-/properties/p"}
+	members := setOf("/M0/allOf/-/properties/p")
 	tied, untied := "/M0/allOf/1/properties/p", "/C1/properties/p"
 	says := func(declarations ...string) foldedMember {
 		member := foldedMember{overriddenTypes: map[string]string{}}
@@ -701,20 +701,20 @@ func refTo(name string) map[string]any { return map[string]any{"$ref": "#/compon
 // too, and a document that did not compile removes none.
 func TestUninheritedConflictMembers_MembersOfAnotherTie(t *testing.T) {
 	t.Parallel()
-	candidates := []string{"property/M/p", "property/Q/q"}
+	candidates := setOf("property/M/p", "property/Q/q")
 	for name, tc := range map[string]struct {
-		tied []string
+		tied map[string]bool
 		doc  *ir.Document
-		want []string
+		want map[string]bool
 	}{
 		"nothing else":                    {tied: candidates, doc: settledDoc(), want: candidates},
-		"one overrides a tied member":     {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, doc: settledDoc(), want: []string{"property/Q/q"}},
-		"a document that did not compile": {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, want: candidates},
+		"one overrides a tied member":     {tied: setOf("property/AB/p", "property/M/p", "property/Q/q"), doc: settledDoc(), want: setOf("property/Q/q")},
+		"a document that did not compile": {tied: setOf("property/AB/p", "property/M/p", "property/Q/q"), want: candidates},
 	} {
 		assert.Equal(t, tc.want, uninheritedConflictMembers(candidates, tc.tied, tc.doc, nil), name)
 	}
 	assert.Empty(t, uninheritedConflictMembers(nil, nil, settledDoc(), nil))
-	assert.Equal(t, []string{"property/M/p", "property/Q/q"}, candidates, "the members handed in are left as they were")
+	assert.Equal(t, setOf("property/M/p", "property/Q/q"), candidates, "the members handed in are left as they were")
 }
 
 // TestDiagnosticKey_ReadsWhatElseADiagnosticConcerns pins that both order
@@ -750,4 +750,13 @@ func TestDiagnosticKey_ReadsWhatElseADiagnosticConcerns(t *testing.T) {
 		change(&changed)
 		assert.NotEqual(t, diagnosticKey(base()), diagnosticKey(changed), name)
 	}
+}
+
+// setOf returns the set holding names.
+func setOf(names ...string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
+	}
+	return set
 }

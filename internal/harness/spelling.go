@@ -4,12 +4,10 @@
 package harness
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -87,14 +85,6 @@ func oneSideRefused(mine, theirs *ir.Document) string {
 	}
 }
 
-// errTreeTooDeep says an encoded document nests past maxSpellingDepth, which
-// the oracle skips as SkipTooDeep.
-var errTreeTooDeep = errors.New("encoded document nests too deep")
-
-// errCollides says two names of one object read alike once relocated, which
-// the oracle skips as SkipRelocationCollides.
-var errCollides = errors.New("two names of one object relocate to one")
-
 // comparableSides returns each document folded, encoded and relocated as a
 // decoded tree, why the two cannot be compared, or the error that stopped one.
 func comparableSides(mine, theirs *ir.Document, relocate func(string) string) (any, any, SkipReason, error) {
@@ -116,82 +106,54 @@ func comparableSide(doc *ir.Document, relocate func(string) string) (any, SkipRe
 	return relocatedSide(encoded, relocate)
 }
 
-// relocatedSide is encoded read as relocatedTree reads it, and why it cannot
-// be compared: two names of one object relocating to one, or a tree nesting
-// too deep.
+// relocatedSide is encoded read into a tree (decodeTree) and relocated, and why
+// it cannot be compared (relocated).
 func relocatedSide(encoded []byte, relocate func(string) string) (any, SkipReason, error) {
-	tree, err := relocatedTree(encoded, relocate)
-	switch {
-	case errors.Is(err, errCollides):
-		return nil, SkipRelocationCollides, nil
-	case errors.Is(err, errTreeTooDeep):
-		return nil, SkipTooDeep, nil
-	default:
-		return tree, "", err
-	}
-}
-
-// relocatedTree reads encoded into a tree of objects, arrays, strings, numbers
-// as their text, booleans and nulls, every string, member names included,
-// through relocate. Two names of one object it makes one are errCollides.
-func relocatedTree(encoded []byte, relocate func(string) string) (any, error) {
-	return readTree(jsontext.NewDecoder(bytes.NewReader(encoded)), relocate, 0)
-}
-
-// readTree reads the next value of dec as relocatedTree does, depth values
-// deep, and refuses one deeper than maxSpellingDepth as errTreeTooDeep.
-func readTree(dec *jsontext.Decoder, relocate func(string) string, depth int) (any, error) {
-	if depth > maxSpellingDepth {
-		return nil, errTreeTooDeep
-	}
-	tok, err := dec.ReadToken()
+	tree, err := decodeTree(encoded)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	switch tok.Kind() {
-	case '{':
-		return readObject(dec, relocate, depth)
-	case '[':
-		elements := []any{}
-		for dec.PeekKind() != ']' {
-			element, err := readTree(dec, relocate, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			elements = append(elements, element)
-		}
-		_, err := dec.ReadToken()
-		return elements, err
-	case '"':
-		return relocate(tok.String()), nil
-	case '0':
-		return number(tok.String()), nil
-	case 't', 'f':
-		return tok.Bool(), nil
-	default:
-		return nil, nil
-	}
+	moved, why := relocated(tree, relocate, 0)
+	return moved, why, nil
 }
 
-// readObject reads the members of the object whose start readTree read, at
-// depth, each name relocated.
-func readObject(dec *jsontext.Decoder, relocate func(string) string, depth int) (any, error) {
-	object := map[string]any{}
-	for dec.PeekKind() != '}' {
-		name, err := dec.ReadToken()
-		if err != nil {
-			return nil, err
-		}
-		key := relocate(name.String())
-		if _, taken := object[key]; taken {
-			return nil, fmt.Errorf("%w: %q", errCollides, key)
-		}
-		if object[key], err = readTree(dec, relocate, depth+1); err != nil {
-			return nil, err
-		}
+// relocated returns tree, depth values deep, with every string, member names
+// included, read through relocate, and why it cannot be compared so: two names
+// of one object relocate to one, or it nests past maxSpellingDepth.
+func relocated(tree any, relocate func(string) string, depth int) (any, SkipReason) {
+	if depth > maxSpellingDepth {
+		return nil, SkipTooDeep
 	}
-	_, err := dec.ReadToken()
-	return object, err
+	switch tree := tree.(type) {
+	case string:
+		return relocate(tree), ""
+	case []any:
+		elements := make([]any, len(tree))
+		for i, element := range tree {
+			moved, why := relocated(element, relocate, depth+1)
+			if why != "" {
+				return nil, why
+			}
+			elements[i] = moved
+		}
+		return elements, ""
+	case map[string]any:
+		object := make(map[string]any, len(tree))
+		for _, name := range slices.Sorted(maps.Keys(tree)) {
+			key := relocate(name)
+			if _, taken := object[key]; taken {
+				return nil, SkipRelocationCollides
+			}
+			moved, why := relocated(tree[name], relocate, depth+1)
+			if why != "" {
+				return nil, why
+			}
+			object[key] = moved
+		}
+		return object, ""
+	default:
+		return tree, "" // a number, a boolean or a null
+	}
 }
 
 // diagnosed is each side's diagnostics as diagnosticSet writes them,

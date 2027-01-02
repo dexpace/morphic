@@ -43,8 +43,8 @@ const (
 	OutcomeSequenceOrderDependent Outcome = "sequence-order-dependent"
 )
 
-// Case oracle outcomes, each the finding of the case oracle Oracle.finds names
-// it for.
+// Case oracle outcomes, each the finding of the case oracle failureOutcomes
+// names it for.
 const (
 	OutcomeSpellingDependent Outcome = "spelling-dependent"
 	OutcomeNotCarried        Outcome = "not-carried"
@@ -130,17 +130,15 @@ func ended(spec string, outcome Outcome, detail string, oracleResults []OracleRe
 	return res
 }
 
-// buildSpecResult builds the Result for oracleResults: completed with a
-// not-reached result from each oracle that gave none, and the first failure as
-// its outcome.
+// buildSpecResult is buildResult over the oracles Check applies.
 func buildSpecResult(spec string, oracleResults []OracleResult) Result {
-	return buildResult(spec, Oracles(), oracleResults, notReached)
+	return buildResult(spec, Oracles(), oracleResults)
 }
 
-// buildResult builds the Result for oracleResults over oracles: completed
-// with a skipped result using missing's reason from each oracle that gave none,
-// and the first failure, in the order of oracles, as its outcome.
-func buildResult(spec string, oracles []Oracle, oracleResults []OracleResult, missing func(Oracle) SkipReason) Result {
+// buildResult builds the Result for oracleResults over oracles: completed with
+// a not-reached result from each oracle that gave none, and the first failure,
+// in the order of oracles, as its outcome.
+func buildResult(spec string, oracles []Oracle, oracleResults []OracleResult) Result {
 	answered := make(map[Oracle]OracleResult, len(oracleResults))
 	for _, oracleResult := range oracleResults {
 		answered[oracleResult.Oracle] = oracleResult
@@ -149,7 +147,7 @@ func buildResult(spec string, oracles []Oracle, oracleResults []OracleResult, mi
 	for _, oracle := range oracles {
 		oracleResult, ok := answered[oracle]
 		if !ok {
-			oracleResult = skipped(oracle, missing(oracle))
+			oracleResult = skipped(oracle, SkipNotReached)
 		}
 		if oracleResult.Failed() && res.Outcome == OutcomeOK {
 			res.Outcome, res.Detail = oracleResult.Outcome, oracleResult.Detail

@@ -22,12 +22,13 @@ import (
 // framework call wrapped in a local one, a name carried in a variable, a field
 // extended in place, filled by a range clause or through its address, is
 // refused.
-func (l layout) namingFields() *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name: "namingfields",
-		Doc:  "refuse filling ir.Naming's Canonical or Hint outside the naming grammar",
-		Run:  l.runNamingFields,
+func (l layout) namingFields(pass *analysis.Pass) {
+	naming := typeNamed(pass.Pkg, irPath, "Naming")
+	if naming == nil || l.framework(pass.Pkg.Path()) {
+		return
 	}
+	shape, _ := naming.Type().Underlying().(*types.Struct) // ir declares it a struct
+	visitProduction(pass, nameCheck{pass: pass, shape: shape}.node)
 }
 
 // The ways a protected naming field can be filled, each a reason for a finding.
@@ -39,24 +40,6 @@ const (
 	byRange      = "ir.Naming.%s is filled by a range clause; fill it from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
 	addressed    = "the address of ir.Naming.%s is taken, so what fills it is out of sight; fill it from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
 )
-
-func (l layout) runNamingFields(pass *analysis.Pass) (any, error) {
-	if l.framework(pass.Pkg.Path()) || !l.inModule(pass.Pkg.Path()) {
-		return nil, nil
-	}
-	naming := typeNamed(pass.Pkg, irPath, "Naming")
-	if naming == nil {
-		return nil, nil
-	}
-	shape, _ := naming.Type().Underlying().(*types.Struct) // ir declares it a struct
-	check := nameCheck{pass: pass, shape: shape}
-	for _, f := range productionFiles(pass) {
-		for n := range ast.Preorder(f) {
-			check.node(n)
-		}
-	}
-	return nil, nil
-}
 
 // nameCheck finds the protected naming fields one package fills. One filled
 // through reflect, by a decoder writing an ir.Naming say, is out of its sight.

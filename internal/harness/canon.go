@@ -84,15 +84,8 @@ func newRewriter(doc *ir.Document, seqs sequences, exemptions tieExemptions) (*r
 		return nil, err
 	}
 	formRewriter := &rewriter{
-		seqs: seqs, members: exemptions.members, nodes: map[string]bool{}, conflictOnly: map[string]bool{},
-		owners:  map[string][]map[string]any{},
+		seqs: seqs, tieExemptions: exemptions, owners: map[string][]map[string]any{},
 		digests: map[string]string{}, visiting: map[string]bool{},
-	}
-	for _, node := range exemptions.nodes {
-		formRewriter.nodes[node] = true
-	}
-	for _, node := range exemptions.conflictOnly {
-		formRewriter.conflictOnly[node] = true
 	}
 	formRewriter.tree = formRewriter.decode(encoded)
 	formRewriter.index(formRewriter.tree, 0)
@@ -111,6 +104,14 @@ func rawNumber(dec *jsontext.Decoder, v *any) error {
 	raw, err := dec.ReadValue()
 	*v = number(raw)
 	return err
+}
+
+// decodeTree reads an encoding into a tree of objects, arrays, strings, numbers
+// as their text, booleans and nulls.
+func decodeTree(encoded []byte) (any, error) {
+	var tree any
+	err := json.Unmarshal(encoded, &tree, json.WithUnmarshalers(json.UnmarshalFromFunc(rawNumber)))
+	return tree, err
 }
 
 // placement is what a node's place tells the rewrite about it.
@@ -141,32 +142,29 @@ type place struct {
 	how placement
 }
 
-// rewriter is the state of a document's forms: the sequences, the document's
-// encoding decoded, the tied members' pointers and tied nodes it
-// reads, the owners of each
-// ID erasing changes, the digests computed so far, the IDs whose digest is
-// being computed and the innermost of them, and the first error met.
+// rewriter is the state of a document's forms: what ties decided, the
+// sequences, the document's encoding decoded, the owners of each ID erasing
+// changes, the digests computed so far, the IDs whose digest is being computed
+// and the innermost of them, and the first error met.
 type rewriter struct {
-	seqs         sequences
-	tree         any
-	members      []string
-	nodes        map[string]bool
-	conflictOnly map[string]bool
-	owners       map[string][]map[string]any
-	digests      map[string]string
-	visiting     map[string]bool
-	computing    string
-	err          error
+	tieExemptions
+
+	seqs      sequences
+	tree      any
+	owners    map[string][]map[string]any
+	digests   map[string]string
+	visiting  map[string]bool
+	computing string
+	err       error
 }
 
 // fail records err, unless an earlier error is recorded.
 func (r *rewriter) fail(err error) { r.err = cmp.Or(r.err, err) }
 
-// decode reads an encoding into a tree of objects, arrays, strings, numbers
-// as their text, booleans and nulls.
+// decode reads encoded as decodeTree does.
 func (r *rewriter) decode(encoded []byte) any {
-	var tree any
-	r.fail(json.Unmarshal(encoded, &tree, json.WithUnmarshalers(json.UnmarshalFromFunc(rawNumber))))
+	tree, err := decodeTree(encoded)
+	r.fail(err)
 	return tree
 }
 
@@ -425,20 +423,13 @@ func (r *rewriter) tied(o map[string]any) (string, bool) {
 	id, hasID := o["id"].(string)
 	named := hasID && r.nodes[erase(id, r.seqs)]
 	switch {
-	case hasID && minted(r.members, id, erased), named && r.atMember(erased):
+	case hasID && minted(r.members, id, erased), named && r.members[erased]:
 		return erased, true
 	case named:
 		return erase(id, r.seqs), true
 	default:
 		return "", false
 	}
-}
-
-// atMember reports whether erased, an erased pointer, is where a tied member
-// sits.
-func (r *rewriter) atMember(erased string) bool {
-	_, at := slices.BinarySearch(r.members, erased)
-	return at
 }
 
 // tiedNode reports whether a tie decided the node td, identified by id: a
@@ -456,16 +447,16 @@ func (r *rewriter) tiedNode(id ir.TypeID, td ir.TypeDef) bool {
 // (docs/compilers/openapi.md#allof-redeclared-property), so which declaration
 // won decides it. A node written in the source beneath the member, alike in
 // either order, is not. The oracle reads one source, so no space is qualified.
-func minted(members []string, id, erased string) bool {
+func minted(members map[string]bool, id, erased string) bool {
 	if !composed(id) {
 		return false
 	}
-	return slices.ContainsFunc(members, func(member string) bool {
-		if rest, beneath := strings.CutPrefix(erased, member); beneath && mintedPosition(rest) {
+	for member := range members {
+		if rest, beneath := strings.CutPrefix(erased, member); beneath && mintedPosition(rest) || atFoldKey(member, erased) {
 			return true
 		}
-		return atFoldKey(member, erased)
-	})
+	}
+	return false
 }
 
 // atFoldKey reports whether erased is at the key the fold of the member at
@@ -648,7 +639,7 @@ func (r *rewriter) memberShape(flatProperty ir.FlatProperty) string {
 	byFold := minted(r.members, string(flatProperty.Property.ID), erased)
 	if byFold || r.nodes[id] {
 		tie := "reported tie " + id
-		if byFold || r.atMember(erased) {
+		if byFold || r.members[erased] {
 			tie = "reported tie at " + erased
 		}
 		visibility, err := json.Marshal(&flatProperty.Property.Visibility, json.Deterministic(true))

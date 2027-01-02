@@ -19,31 +19,16 @@ import (
 // A use is whatever an identifier resolves to: a call, a method value, a method
 // expression, or a method promoted through any depth of embedding. A function
 // or method of another package is not one, whatever its name or signature.
-func (l layout) refFragmentDecode() *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name: "reffragmentdecode",
-		Doc:  "refuse decoding a $ref fragment otherwise than refuri.Pointer does",
-		Run:  l.runRefFragmentDecode,
+func (l layout) refFragmentDecode(pass *analysis.Pass) {
+	if pass.Pkg.Path() == l.root+"/compilers/openapi/internal/refuri" {
+		return
 	}
-}
-
-func (l layout) runRefFragmentDecode(pass *analysis.Pass) (any, error) {
-	path := pass.Pkg.Path()
-	if !l.inModule(path) || path == l.root+"/compilers/openapi/internal/refuri" {
-		return nil, nil
-	}
-	for _, f := range productionFiles(pass) {
-		for n := range ast.Preorder(f) {
-			id, ok := n.(*ast.Ident)
-			if !ok {
-				continue
-			}
-			if what := refFragmentDecoder(pass.TypesInfo.Uses[id]); what != "" {
-				pass.Reportf(id.Pos(), "%s reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer", what)
-			}
+	visitProduction(pass, func(node ast.Node) {
+		id, _ := node.(*ast.Ident) // nil, which uses nothing, for any other node
+		if what := refFragmentDecoder(pass.TypesInfo.Uses[id]); what != "" {
+			pass.Reportf(id.Pos(), "%s reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer", what)
 		}
-	}
-	return nil, nil
+	})
 }
 
 // refFragmentDecoder names obj when it is one of the two decoders, or returns

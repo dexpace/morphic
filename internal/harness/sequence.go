@@ -43,17 +43,9 @@ func reverseSequences(src []byte) ([]byte, permutation, SkipReason) {
 	if len(perm.written) == 0 {
 		return nil, permutation{}, SkipNothingToPermute
 	}
-	for _, doc := range docs {
-		if why := hoistAnchors(doc); why != "" {
-			return nil, permutation{}, why
-		}
-	}
-	out, err := encodeYAML(docs)
-	if err != nil {
-		return nil, permutation{}, SkipUnencodable
-	}
-	if _, why := parseStream(out); why != "" {
-		return nil, permutation{}, SkipPermutationUnparsable
+	out, why := encodePermuted(docs)
+	if why != "" {
+		return nil, permutation{}, why
 	}
 	return out, perm, ""
 }

@@ -130,8 +130,8 @@ func TestShardCompile_ACaseWritingNothingOrOutsideTheProduct(t *testing.T) {
 }
 
 // TestCheckCase_AnOraclesFindingIsTheOutcome pins how a case's oracle results
-// make its Result: an oracle's failure is the outcome, and an oracle with no
-// entry skips for want of a neighbour.
+// make its Result: an oracle's failure is the outcome, and an oracle giving no
+// result skips as not reached.
 func TestCheckCase_AnOraclesFindingIsTheOutcome(t *testing.T) {
 	withCaseChecks(t,
 		func(context.Context, *shard, []int, CaseDocument) OracleResult { return passed(OracleSpelling) },
@@ -146,7 +146,7 @@ func TestCheckCase_AnOraclesFindingIsTheOutcome(t *testing.T) {
 	assert.Equal(t, Result{
 		Spec: "a1/b0/c2", CoreProjection: "a1/b0/c2", Outcome: OutcomeNotCarried, Detail: "changes nothing",
 		OracleResults: []OracleResult{
-			passed(OracleSpelling), failed(OraclePresence, "changes nothing"), skipped(OracleInstance, SkipNoInstance),
+			passed(OracleSpelling), failed(OraclePresence, "changes nothing"), skipped(OracleInstance, SkipNotReached),
 		},
 	}, result)
 }
@@ -172,15 +172,4 @@ func TestCheckCase_APanicIsAPanicOutcome(t *testing.T) {
 	assert.Equal(t, OutcomePanic, result.Outcome)
 	assert.Contains(t, result.Detail, "write exploded")
 	assert.Equal(t, "a0/b0/c0", result.Spec)
-}
-
-func TestIdle_NamesNoReasonForAnOracleOfASpec(t *testing.T) {
-	for _, oracle := range Oracles() {
-		assert.Empty(t, idle(oracle), oracle)
-	}
-	for _, oracle := range CaseOracles() {
-		assert.NotEmpty(t, idle(oracle), oracle)
-		_, finds := oracle.finds()
-		assert.True(t, finds, oracle)
-	}
 }

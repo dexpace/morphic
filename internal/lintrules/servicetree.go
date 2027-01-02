@@ -22,12 +22,19 @@ import (
 // builds one, each slice met is a document's. A write through what an element
 // holds by reference, by reflect, or in a generic outside slices and the
 // module is out of its sight.
-func (l layout) serviceTreeWrites() *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name: "servicetreewrites",
-		Doc:  "refuse building or writing a document's services, groups and operations outside ir and the compilers",
-		Run:  l.runServiceTreeWrites,
+func (l layout) serviceTreeWrites(pass *analysis.Pass) {
+	if path := pass.Pkg.Path(); l.within(path, "ir") || l.within(path, "compilers") {
+		return
 	}
+	check := treeCheck{l: l, pass: pass}
+	for _, name := range []string{"Service", "OperationGroup", "Operation"} {
+		tn := typeNamed(pass.Pkg, irPath, name)
+		if tn == nil {
+			return // a package that reaches no ir holds none of its trees
+		}
+		check.elements = append(check.elements, tn.Type())
+	}
+	visitProduction(pass, check.node)
 }
 
 const (
@@ -36,27 +43,6 @@ const (
 	treeAddressMessage = "takes the address of an element of the service tree outside ir and the compilers, through which it can write a document; read the element by value and edit it through an ir.Editor"
 	treeGenericMessage = "instantiates a generic with a slice or an element of the service tree, whose writes this rule cannot read; keep service tree writes in ir and the compilers"
 )
-
-func (l layout) runServiceTreeWrites(pass *analysis.Pass) (any, error) {
-	path := pass.Pkg.Path()
-	if !l.inModule(path) || l.within(path, "ir") || l.within(path, "compilers") {
-		return nil, nil
-	}
-	check := treeCheck{l: l, pass: pass}
-	for _, name := range []string{"Service", "OperationGroup", "Operation"} {
-		tn := typeNamed(pass.Pkg, irPath, name)
-		if tn == nil {
-			return nil, nil // a package that reaches no ir holds none of its trees
-		}
-		check.elements = append(check.elements, tn.Type())
-	}
-	for _, f := range productionFiles(pass) {
-		for n := range ast.Preorder(f) {
-			check.node(n)
-		}
-	}
-	return nil, nil
-}
 
 // treeCheck finds the service tree builds and writes in one package.
 type treeCheck struct {

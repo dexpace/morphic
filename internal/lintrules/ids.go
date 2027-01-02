@@ -23,11 +23,20 @@ import (
 // An ID type is one ir declares with a name ending in ID, and generic code is
 // held through its type parameters. passes and irverify convert an ID back to
 // look a node up, so only compilers are held.
-func (l layout) idDerivations() *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name: "idderivations",
-		Doc:  "refuse a compiler deriving an ir ID or a compilerkit.Space otherwise than through the framework",
-		Run:  l.runIDDerivations,
+func (l layout) idDerivations(pass *analysis.Pass) {
+	path := pass.Pkg.Path()
+	if !l.within(path, "compilers") || l.within(path, "compilers/compilerkit") {
+		return
+	}
+	check := idCheck{pass: pass, ids: idTypes(imported(pass.Pkg, irPath))}
+	if space := typeNamed(pass.Pkg, compilerkitPath, "Space"); space != nil {
+		check.space = space.Type()
+	}
+	if len(check.ids) == 0 && check.space == nil {
+		return // a package that reaches neither builds none of them
+	}
+	for _, f := range productionFiles(pass) {
+		ast.Inspect(f, func(n ast.Node) bool { return !check.reported(n) })
 	}
 }
 
@@ -50,24 +59,6 @@ func derivation(kind string) string {
 	default:
 		return "derive it with compilerkit." + kind + "(space, path)"
 	}
-}
-
-func (l layout) runIDDerivations(pass *analysis.Pass) (any, error) {
-	path := pass.Pkg.Path()
-	if !l.within(path, "compilers") || l.within(path, "compilers/compilerkit") {
-		return nil, nil
-	}
-	check := idCheck{pass: pass, ids: idTypes(imported(pass.Pkg, irPath))}
-	if space := typeNamed(pass.Pkg, compilerkitPath, "Space"); space != nil {
-		check.space = space.Type()
-	}
-	if len(check.ids) == 0 && check.space == nil {
-		return nil, nil // a package that reaches neither builds none of them
-	}
-	for _, f := range productionFiles(pass) {
-		ast.Inspect(f, func(n ast.Node) bool { return !check.reported(n) })
-	}
-	return nil, nil
 }
 
 // idTypes returns the ID types ir declares, or none when ir is nil.

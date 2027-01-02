@@ -91,17 +91,37 @@ func matchLines(writer *differenceWriter, a, b []string) {
 // fewer of, as multisets: a line the two share is printed on neither side,
 // though moved, where no table matches the two.
 func unmatchedLines(writer *differenceWriter, sign byte, side, other []string) {
-	remaining := make(map[string]int, len(other))
-	for _, line := range other {
-		remaining[line]++
+	for _, index := range unmatched(side, other) {
+		writer.print(sign, index, side[index])
 	}
-	for i, line := range side {
-		if remaining[line] > 0 {
-			remaining[line]--
+}
+
+// unmatched returns, in order, the index of each of keys left once each of
+// others takes the first of keys equal to it: what the one multiset holds and
+// the other does not.
+func unmatched[K comparable](keys, others []K) []int {
+	remaining := make(map[K]int, len(others))
+	for _, key := range others {
+		remaining[key]++
+	}
+	var left []int
+	for i, key := range keys {
+		if remaining[key] > 0 {
+			remaining[key]--
 			continue
 		}
-		writer.print(sign, i, line)
+		left = append(left, i)
 	}
+	return left
+}
+
+// itemsAt returns the items at indices.
+func itemsAt[T any](items []T, indices []int) []T {
+	out := make([]T, len(indices))
+	for i, index := range indices {
+		out[i] = items[index]
+	}
+	return out
 }
 
 // commonLengths is the table whose cell at i*(len(b)+1)+j holds the length of

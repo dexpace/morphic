@@ -15,8 +15,8 @@ import (
 // Oracle names one of the checks Check applies to a spec.
 type Oracle string
 
-// The oracles, in the order Check applies them. Each finds one Outcome, which
-// Oracle.finds names.
+// The oracles, in the order Check applies them. Each finds one Outcome
+// (failureOutcomes).
 const (
 	OracleNoPanic           Oracle = "no-panic"
 	OracleInvariants        Oracle = "invariants"
@@ -55,55 +55,20 @@ func CaseOracles() []Oracle {
 	return []Oracle{OracleSpelling, OraclePresence, OracleInstance}
 }
 
-// finds returns the outcome o reports when it fires, and false for a name that
-// is no oracle.
-func (o Oracle) finds() (Outcome, bool) {
-	switch o {
-	case OracleNoPanic:
-		return OutcomePanic, true
-	case OracleInvariants:
-		return OutcomeViolations, true
-	case OracleNoErrorDiagnostic:
-		return OutcomeErrorDiag, true
-	case OracleRoundTrip:
-		return OutcomeRoundTrip, true
-	case OracleDeterminism:
-		return OutcomeNondeterministic, true
-	case OracleIdempotence:
-		return OutcomeNonIdempotent, true
-	case OracleOrder:
-		return OutcomeOrderDependent, true
-	case OracleSequenceOrder:
-		return OutcomeSequenceOrderDependent, true
-	case OracleSpelling:
-		return OutcomeSpellingDependent, true
-	case OraclePresence:
-		return OutcomeNotCarried, true
-	case OracleInstance:
-		return OutcomeInstanceExcluded, true
-	default:
-		return "", false
-	}
+// failureOutcomes holds the outcome each oracle finds.
+var failureOutcomes = map[Oracle]Outcome{
+	OracleNoPanic:           OutcomePanic,
+	OracleInvariants:        OutcomeViolations,
+	OracleNoErrorDiagnostic: OutcomeErrorDiag,
+	OracleRoundTrip:         OutcomeRoundTrip,
+	OracleDeterminism:       OutcomeNondeterministic,
+	OracleIdempotence:       OutcomeNonIdempotent,
+	OracleOrder:             OutcomeOrderDependent,
+	OracleSequenceOrder:     OutcomeSequenceOrderDependent,
+	OracleSpelling:          OutcomeSpellingDependent,
+	OraclePresence:          OutcomeNotCarried,
+	OracleInstance:          OutcomeInstanceExcluded,
 }
-
-// idle returns why oracle, a case oracle, skips a case when the case's document
-// gives it nothing to compare, and "" for an oracle that is none. A case oracle
-// CheckCase holds no entry for is skipped with this reason.
-func idle(oracle Oracle) SkipReason {
-	switch oracle {
-	case OracleSpelling:
-		return SkipNoPartner
-	case OraclePresence:
-		return SkipNoConstruct
-	case OracleInstance:
-		return SkipNoInstance
-	default:
-		return ""
-	}
-}
-
-// notReached is why an oracle a fault ended the run before is skipped.
-func notReached(Oracle) SkipReason { return SkipNotReached }
 
 // SkipReason explains why an oracle did not evaluate a spec. A sweep counts
 // each reason (Summary), so an oracle that could not run is never read as one
@@ -213,7 +178,7 @@ func passed(oracle Oracle) OracleResult { return OracleResult{Oracle: oracle, Ou
 // failed is oracle's result on a spec that failed with detail. A detail is
 // required: a failure nobody can read is no failure.
 func failed(oracle Oracle, detail string) OracleResult {
-	outcome, ok := oracle.finds()
+	outcome, ok := failureOutcomes[oracle]
 	if !ok || detail == "" {
 		panic(fmt.Sprintf("harness: finding %q by %q", detail, oracle))
 	}

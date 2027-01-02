@@ -6,6 +6,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,12 +19,12 @@ import (
 
 // TestOracle_EachFindsAnOutcomeOfItsOwn pins the table that names what each
 // oracle finds: every oracle finds one outcome, no two the same, none of them
-// OutcomeOK, and a name that is no oracle finds none.
+// OutcomeOK, and the table names nothing that is no oracle.
 func TestOracle_EachFindsAnOutcomeOfItsOwn(t *testing.T) {
 	t.Parallel()
 	seen := map[Outcome]Oracle{}
-	for _, oracle := range Oracles() {
-		outcome, ok := oracle.finds()
+	for _, oracle := range slices.Concat(Oracles(), CaseOracles()) {
+		outcome, ok := failureOutcomes[oracle]
 		require.True(t, ok, "%s finds nothing", oracle)
 		assert.NotEqual(t, OutcomeOK, outcome, "%s finds ok", oracle)
 		if other, dup := seen[outcome]; dup {
@@ -31,8 +32,7 @@ func TestOracle_EachFindsAnOutcomeOfItsOwn(t *testing.T) {
 		}
 		seen[outcome] = oracle
 	}
-	_, ok := Oracle("no-such-oracle").finds()
-	assert.False(t, ok)
+	assert.Len(t, failureOutcomes, len(seen), "the table names an oracle that is none")
 }
 
 // TestOracles_TheSequenceOrderOracleIsLast pins the oracle's place in the list
@@ -44,9 +44,7 @@ func TestOracles_TheSequenceOrderOracleIsLast(t *testing.T) {
 	require.GreaterOrEqual(t, len(oracles), 2)
 	assert.Equal(t, []Oracle{OracleOrder, OracleSequenceOrder}, oracles[len(oracles)-2:])
 
-	outcome, ok := OracleSequenceOrder.finds()
-	assert.True(t, ok)
-	assert.Equal(t, OutcomeSequenceOrderDependent, outcome)
+	assert.Equal(t, OutcomeSequenceOrderDependent, failureOutcomes[OracleSequenceOrder])
 	assert.Equal(t, Oracle("sequence-order-invariance"), OracleSequenceOrder)
 	assert.Equal(t, Outcome("sequence-order-dependent"), OutcomeSequenceOrderDependent)
 }

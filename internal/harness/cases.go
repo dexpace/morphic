@@ -328,7 +328,7 @@ func CheckCase(ctx context.Context, cases Cases, at []int) (Result, bool) {
 // faulted is the Result of a case a fault ended, which detail says: every case
 // oracle is skipped as not reached.
 func faulted(name, detail string) Result {
-	res := buildResult(name, CaseOracles(), nil, notReached)
+	res := buildResult(name, CaseOracles(), nil)
 	res.Outcome, res.Detail = OutcomeError, detail
 	return res
 }
@@ -371,7 +371,7 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 
 // caseChecks holds the case oracles CheckCase applies, in CaseOracles' order,
 // each answering for the case at, which writes doc, and compiling through
-// caseShard what it compares. A case oracle with no entry is skipped as idle.
+// caseShard what it compares.
 var caseChecks = []func(ctx context.Context, caseShard *shard, at []int, doc CaseDocument) OracleResult{
 	spelled,
 	present,
@@ -453,11 +453,7 @@ func (s *shard) check(ctx context.Context, at []int) (Result, bool) {
 		return Result{Spec: name}, false
 	}
 
-	missing := idle
-	if err != nil {
-		missing = notReached
-	}
-	res := buildResult(name, CaseOracles(), oracleResults, missing)
+	res := buildResult(name, CaseOracles(), oracleResults)
 	if err != nil {
 		res.Outcome, res.Detail = OutcomePanic, panicDetail(err)
 	}

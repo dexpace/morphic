@@ -5,6 +5,7 @@ package harness
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -39,30 +40,29 @@ const maxReverseDepth = 1025
 // whose re-encoding alone is refused (compiled), and proves order-independence
 // only for what its input contains, at the default options.
 func orderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
-	reencoded, why := reencodeMappings(data)
-	if why != "" {
-		return skipped(OracleOrder, why)
-	}
 	reversed, why := reverseMappings(data)
-	if why != "" {
-		return skipped(OracleOrder, why)
-	}
-	if bytes.Equal(reversed, reencoded) {
-		return skipped(OracleOrder, SkipNothingToPermute)
-	}
-	return comparePermuted(ctx, OracleOrder, spec, reencoded, reversed, compiled,
+	return comparePermuted(ctx, OracleOrder, spec, data, reversed, why, compiled,
 		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
 			return OracleOrder.resultOf(diffOrderInvariants(first, firstDiags, second, secondDiags))
 		})
 }
 
-// comparePermuted returns oracle's OracleResult on a source whose re-encoding
-// is reencoded and whose permutation is permuted: it compiles both and compare
-// returns the result on the two. It skips a re-encoding no compiler takes, or
-// one refused where the source compiled.
-func comparePermuted(ctx context.Context, oracle Oracle, spec string, reencoded, permuted []byte, compiled bool,
+// comparePermuted returns oracle's OracleResult on the source data, whose
+// permutation is permuted: it compiles the re-encoding of data and permuted,
+// and compare returns the result on the two. It skips a source that does not
+// re-encode, one with no permutation, for the reason why, one whose permutation
+// changes nothing, and a re-encoding no compiler takes, or one refused where the
+// source compiled.
+func comparePermuted(ctx context.Context, oracle Oracle, spec string, data, permuted []byte, why SkipReason, compiled bool,
 	compare func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult,
 ) OracleResult {
+	reencoded, unencodable := reencodeMappings(data)
+	if why := cmp.Or(unencodable, why); why != "" {
+		return skipped(oracle, why)
+	}
+	if bytes.Equal(permuted, reencoded) {
+		return skipped(oracle, SkipNothingToPermute)
+	}
 	doc, diags, err := compile(ctx, spec, reencoded, defaultPasses())
 	if errors.Is(err, errUnrecognized) {
 		return skipped(oracle, SkipReencodingNoSpec)
@@ -358,6 +358,15 @@ func reverseMappings(src []byte) ([]byte, SkipReason) {
 		if why := reverseNode(doc, 0); why != "" {
 			return nil, why
 		}
+	}
+	return encodePermuted(docs)
+}
+
+// encodePermuted encodes docs, a stream whose entries a permutation moved, each
+// alias the move carried above its anchor moved back (hoistAnchors), or says why
+// it cannot.
+func encodePermuted(docs []*yaml.Node) ([]byte, SkipReason) {
+	for _, doc := range docs {
 		if why := hoistAnchors(doc); why != "" {
 			return nil, why
 		}

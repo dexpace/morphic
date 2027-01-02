@@ -4,7 +4,6 @@
 package harness
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"errors"
@@ -24,18 +23,8 @@ import (
 // sequence of three it tries one other order, and it compiles at the default
 // options alone.
 func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
-	reencoded, why := reencodeMappings(data)
-	if why != "" {
-		return skipped(OracleSequenceOrder, why)
-	}
 	reversed, perm, why := reverseSequences(data)
-	if why != "" {
-		return skipped(OracleSequenceOrder, why)
-	}
-	if bytes.Equal(reversed, reencoded) {
-		return skipped(OracleSequenceOrder, SkipNothingToPermute)
-	}
-	return comparePermuted(ctx, OracleSequenceOrder, spec, reencoded, reversed, compiled,
+	return comparePermuted(ctx, OracleSequenceOrder, spec, data, reversed, why, compiled,
 		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
 			detail, ok, why := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
 			if why != "" {
@@ -133,35 +122,20 @@ func compareForms(first, second *ir.Document, perm permutation, exemptions tieEx
 // (rewriter.identify), as a reference to it is. first and second identify a
 // node in the coordinates of the compile its report came from.
 func sameNodes(left, right []report, first, second func(string) (string, bool)) ([]report, []report) {
-	rightKeys := make([]string, len(right))
-	unmatched := map[string]int{}
-	for i, comparedReport := range right {
-		key := nodeKey(comparedReport, second)
-		rightKeys[i] = key
-		if key != "" {
-			unmatched[key]++
-		}
+	rightKeys, leftKeys := nodeKeys(right, second), nodeKeys(left, first)
+	identified := func(keys []string) []string {
+		return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == "" })
 	}
-	paired := map[string]int{}
-	var keptLeft []report
-	for _, comparedReport := range left {
-		key := nodeKey(comparedReport, first)
-		if key != "" && unmatched[key] > 0 {
-			unmatched[key]--
-			paired[key]++
-			continue
-		}
-		keptLeft = append(keptLeft, comparedReport)
+	return itemsAt(left, unmatched(leftKeys, identified(rightKeys))), itemsAt(right, unmatched(rightKeys, identified(leftKeys)))
+}
+
+// nodeKeys returns the nodeKey of each of reports.
+func nodeKeys(reports []report, identify func(string) (string, bool)) []string {
+	keys := make([]string, len(reports))
+	for i, comparedReport := range reports {
+		keys[i] = nodeKey(comparedReport, identify)
 	}
-	keptRight := make([]report, 0, len(right))
-	for i, comparedReport := range right {
-		if key := rightKeys[i]; key != "" && paired[key] > 0 {
-			paired[key]--
-			continue
-		}
-		keptRight = append(keptRight, comparedReport)
-	}
-	return keptLeft, keptRight
+	return keys
 }
 
 // nodeKey is comparedReport's key with the node it is about (memberOf) as
@@ -222,7 +196,7 @@ type report struct {
 // holding a member a tie decided, whose reports follow it, and the tied members
 // conflicts alone decided (conflictOnlyMembers, uninheritedConflictMembers),
 // whose metadata stays compared.
-type tieExemptions struct{ nodes, members, holders, conflictOnly []string }
+type tieExemptions struct{ nodes, members, holders, conflictOnly map[string]bool }
 
 // reportsOf reads diags, each as every member it is about draws it
 // (byMember), rebasing each pointer and node from the coordinates of from,
@@ -317,19 +291,20 @@ func decidedErased(diagnostic ir.Diagnostic, written sequences) ir.Diagnostic {
 func excludeTiedReports(rs []report, exemptions tieExemptions, written sequences) []report {
 	return slices.DeleteFunc(rs, func(comparedReport report) bool {
 		node := erase(comparedReport.node, written)
-		_, tied := slices.BinarySearch(exemptions.nodes, node)
-		_, holds := slices.BinarySearch(exemptions.holders, node)
-		at := erase(comparedReport.pointer, written)
-		return comparedReport.node != "" && (tied || holds) || atSite(exemptions.members, at)
+		return comparedReport.node != "" && (exemptions.nodes[node] || exemptions.holders[node]) ||
+			atSite(exemptions.members, erase(comparedReport.pointer, written))
 	})
 }
 
 // atSite reports whether erased, an erased pointer, is at or beneath one of
 // sites.
-func atSite(sites []string, erased string) bool {
-	return slices.ContainsFunc(sites, func(site string) bool {
-		return erased == site || strings.HasPrefix(erased, site) && strings.HasPrefix(erased[len(site):], "/")
-	})
+func atSite(sites map[string]bool, erased string) bool {
+	for site := range sites {
+		if rest, beneath := strings.CutPrefix(erased, site); beneath && (rest == "" || rest[0] == '/') {
+			return true
+		}
+	}
+	return false
 }
 
 // renderUnpaired renders left and right, the reports only one order makes, a
@@ -359,10 +334,7 @@ func expandTieClosure(exemptions tieExemptions, doc *ir.Document, seqs sequences
 	if len(exemptions.nodes)+len(exemptions.members) == 0 || doc == nil {
 		return exemptions
 	}
-	tied := map[string]bool{}
-	for _, n := range exemptions.nodes {
-		tied[n] = true
-	}
+	tied := union(exemptions.nodes, nil)
 	models := slices.Sorted(maps.Keys(doc.Types))
 	sites, holders := map[string]bool{}, map[string]bool{}
 	for range len(models) + 1 {
@@ -373,9 +345,8 @@ func expandTieClosure(exemptions tieExemptions, doc *ir.Document, seqs sequences
 	if len(tied) == 0 {
 		return exemptions
 	}
-	exemptions.nodes = slices.Sorted(maps.Keys(tied))
-	exemptions.members = slices.Compact(slices.Sorted(slices.Values(slices.Concat(exemptions.members, slices.Collect(maps.Keys(sites))))))
-	exemptions.holders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(exemptions.holders, slices.Collect(maps.Keys(holders))))))
+	exemptions.nodes = tied
+	exemptions.members, exemptions.holders = union(exemptions.members, sites), union(exemptions.holders, holders)
 	return exemptions
 }
 
@@ -388,11 +359,10 @@ func expandTieClosure(exemptions tieExemptions, doc *ir.Document, seqs sequences
 // member's fold minted it (minted).
 func expandTieClosureStep(doc *ir.Document, models []ir.TypeID, seqs sequences, exemptions tieExemptions, tied, sites, holders map[string]bool) bool {
 	grew := false
-	members := slices.Concat(exemptions.members, slices.Collect(maps.Keys(sites)))
+	members := union(exemptions.members, sites)
 	isTied := func(propertyDecl ir.PropertyDecl) bool {
 		at := erase(string(propertyDecl.Property.Provenance.Pointer), seqs)
-		_, atMember := slices.BinarySearch(exemptions.members, at)
-		return tied[erase(string(propertyDecl.Property.ID), seqs)] || atMember ||
+		return tied[erase(string(propertyDecl.Property.ID), seqs)] || exemptions.members[at] ||
 			minted(members, string(propertyDecl.Property.ID), at)
 	}
 	for _, id := range models {
@@ -449,12 +419,10 @@ func prunedByTie(exemptions tieExemptions, first, second *ir.Document, perm perm
 	}
 	firstIDs := rebasedTypeIDs(first, nil)
 	secondIDs := rebasedTypeIDs(second, perm.moved)
-	extra := appendPruned(nil, first, nil, perm.written, secondIDs, exemptions.nodes)
-	extra = appendPruned(extra, second, perm.moved, perm.moved, firstIDs, exemptions.nodes)
-	if len(extra) == 0 {
-		return exemptions
-	}
-	exemptions.nodes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(exemptions.nodes, extra))))
+	pruned := union(exemptions.nodes, nil)
+	addPruned(pruned, first, nil, perm.written, secondIDs, exemptions.nodes)
+	addPruned(pruned, second, perm.moved, perm.moved, firstIDs, exemptions.nodes)
+	exemptions.nodes = pruned
 	return exemptions
 }
 
@@ -468,10 +436,10 @@ func rebasedTypeIDs(doc *ir.Document, from sequences) map[string]bool {
 	return out
 }
 
-// appendPruned appends the erased ID of each anonymous type in doc absent from
-// other (by rebased ID) that is reachable through anonymous nodes from a tied
-// property (one whose erased ID is in tiedNodes).
-func appendPruned(dst []string, doc *ir.Document, rebaseFrom, eraseSeqs sequences, other map[string]bool, tiedNodes []string) []string {
+// addPruned adds to pruned the erased ID of each anonymous type in doc absent
+// from other (by rebased ID) that is reachable through anonymous nodes from a
+// tied property (one whose erased ID is in tiedNodes).
+func addPruned(pruned map[string]bool, doc *ir.Document, rebaseFrom, eraseSeqs sequences, other, tiedNodes map[string]bool) {
 	seen := map[ir.TypeID]bool{}
 	var stack []ir.TypeID
 	push := func(id ir.TypeID) {
@@ -487,7 +455,7 @@ func appendPruned(dst []string, doc *ir.Document, rebaseFrom, eraseSeqs sequence
 		}
 		for i := range model.Properties {
 			prop := &model.Properties[i]
-			if _, isTied := slices.BinarySearch(tiedNodes, erase(string(prop.ID), eraseSeqs)); isTied {
+			if tiedNodes[erase(string(prop.ID), eraseSeqs)] {
 				push(prop.Type.Target)
 			}
 		}
@@ -500,13 +468,12 @@ func appendPruned(dst []string, doc *ir.Document, rebaseFrom, eraseSeqs sequence
 			continue
 		}
 		if !other[rebase(string(id), rebaseFrom)] {
-			dst = append(dst, erase(string(id), eraseSeqs))
+			pruned[erase(string(id), eraseSeqs)] = true
 		}
 		for next := range ir.TypeEdges(td) {
 			push(next)
 		}
 	}
-	return dst
 }
 
 // difference returns the reports of a that b does not hold and those of b that
@@ -521,18 +488,14 @@ func difference(a, b []report) (onlyA, onlyB []report) {
 // without returns the reports of a left once each report of b takes one of a
 // of the same key, sorted by key.
 func without(a, b []report) []report {
-	taken := make(map[string]int, len(b))
-	for _, comparedReport := range b {
-		taken[comparedReport.key]++
-	}
-	var out []report
-	for _, comparedReport := range a {
-		if taken[comparedReport.key] > 0 {
-			taken[comparedReport.key]--
-			continue
+	keysOf := func(reports []report) []string {
+		keys := make([]string, len(reports))
+		for i, comparedReport := range reports {
+			keys[i] = comparedReport.key
 		}
-		out = append(out, comparedReport)
+		return keys
 	}
+	out := itemsAt(a, unmatched(keysOf(a), keysOf(b)))
 	slices.SortFunc(out, func(leftReport, rightReport report) int { return strings.Compare(leftReport.key, rightReport.key) })
 	return out
 }

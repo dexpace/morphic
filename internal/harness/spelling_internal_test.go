@@ -341,24 +341,27 @@ func TestSpelled_ACaseNamingAPartnerAmissPanics(t *testing.T) {
 	assert.PanicsWithValue(t, "harness: case [1] writes nothing to compile", func() { spelled(t.Context(), caseShard, []int{1}, doc) })
 }
 
-func TestReadTree_RefusesWhatItCannotRelocate(t *testing.T) {
-	_, err := relocatedTree([]byte(`{"`+useAt+`/allOf/1": 1, "`+useAt+`": 2}`), eraseAllOf)
-	require.ErrorIs(t, err, errCollides)
-	assert.Contains(t, err.Error(), `"`+useAt+`"`)
+func TestRelocatedSide_RefusesWhatItCannotRelocate(t *testing.T) {
+	reasonOf := func(text string) SkipReason {
+		_, why, err := relocatedSide([]byte(text), eraseAllOf)
+		require.NoError(t, err)
+		return why
+	}
+	assert.Equal(t, SkipRelocationCollides, reasonOf(`{"`+useAt+`/allOf/1": 1, "`+useAt+`": 2}`))
 
 	deep := strings.Repeat("[", maxSpellingDepth+2) + strings.Repeat("]", maxSpellingDepth+2)
-	_, err = relocatedTree([]byte(deep), eraseAllOf)
-	require.ErrorIs(t, err, errTreeTooDeep)
-	_, err = relocatedTree([]byte(deep[1:len(deep)-1]), eraseAllOf)
-	require.NoError(t, err, "a document at the bound is read")
+	assert.Equal(t, SkipTooDeep, reasonOf(deep))
+	assert.Equal(t, SkipTooDeep, reasonOf(`{"a": `+deep[1:len(deep)-1]+`}`), "an object's level counts as a list's does")
+	assert.Empty(t, reasonOf(deep[1:len(deep)-1]), "a document at the bound is read")
 
 	for _, broken := range []string{`{"a": [1, `, `{"a": {"b": `, `{"a"`, `{"a": 1, `, ``} {
-		_, err := relocatedTree([]byte(broken), eraseAllOf)
+		_, _, err := relocatedSide([]byte(broken), eraseAllOf)
 		require.Error(t, err, broken)
 	}
 
-	tree, err := relocatedTree([]byte(`{"x":"`+useAt+`/allOf/0/y","n":1.50,"t":true,"f":false,"z":null}`), eraseAllOf)
+	tree, why, err := relocatedSide([]byte(`{"x":"`+useAt+`/allOf/0/y","n":1.50,"t":true,"f":false,"z":null}`), eraseAllOf)
 	require.NoError(t, err)
+	assert.Empty(t, why)
 	assert.Equal(t, map[string]any{"x": useAt + "/y", "n": number("1.50"), "t": true, "f": false, "z": nil}, tree)
 }
 
