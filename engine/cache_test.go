@@ -264,10 +264,10 @@ func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 		"Run": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.Run(ctx, onDisk, engine.RunOptions{})
 		},
-		"RunSpec": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+		"RunOverlay": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.RunOverlay(ctx, src, engine.RunOptions{})
 		},
-		"RunSources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+		"RunMemorySources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.RunMemorySources(ctx, []compilers.Source{src}, engine.RunOptions{})
 		},
 	} {
@@ -576,8 +576,9 @@ func TestWithCache_ARemoteDocumentIsFetchedAgain(t *testing.T) {
 }
 
 // TestWithCache_EachRunRereadsThroughItsOwnReader shares a key between two runs
-// that see different documents: Run reaches the one on disk, and RunSources,
-// reading nothing but what it holds, does not. The entry must not answer it.
+// that see different documents: Run reaches the one on disk, and
+// RunMemorySources, reading nothing but what it holds, does not. The entry must
+// not answer it.
 func TestWithCache_EachRunRereadsThroughItsOwnReader(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()

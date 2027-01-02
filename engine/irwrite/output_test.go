@@ -179,11 +179,11 @@ func TestWriteDocument_RefusesAnUnusableCall(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_WritesTheLayoutItIsAsked pins the file's bytes against
+// TestWriteDocumentFile_WritesTheLayoutItIsAsked pins the file's bytes against
 // what WriteDocument writes for the same layout, over a stale destination: the
 // zero Layout is Compact, so an unset layout writes the artifact format, and
 // Indented writes the form a person reads.
-func TestReplaceDocument_WritesTheLayoutItIsAsked(t *testing.T) {
+func TestWriteDocumentFile_WritesTheLayoutItIsAsked(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
@@ -210,11 +210,11 @@ func TestReplaceDocument_WritesTheLayoutItIsAsked(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_BadDocumentLeavesDestinationUntouched pins both halves of
+// TestWriteDocumentFile_BadDocumentLeavesDestinationUntouched pins both halves of
 // encoding into a temporary file instead of marshalling ahead of it: the file
 // exists before the document is known to marshal, and a document that does not
 // must leave nothing behind and the destination as it was, byte for byte.
-func TestReplaceDocument_BadDocumentLeavesDestinationUntouched(t *testing.T) {
+func TestWriteDocumentFile_BadDocumentLeavesDestinationUntouched(t *testing.T) {
 	t.Parallel()
 	const existing = `{"name":"Existing"}` + "\n"
 	for _, tt := range layouts {
@@ -234,11 +234,11 @@ func TestReplaceDocument_BadDocumentLeavesDestinationUntouched(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_RefusesAnUnusableCall pins that a refused call touches no
+// TestWriteDocumentFile_RefusesAnUnusableCall pins that a refused call touches no
 // file: an existing destination keeps its bytes and a missing one is not
 // created. Past the refusal the document would encode, as "null" or as one of
 // the two layouts, and replace the file.
-func TestReplaceDocument_RefusesAnUnusableCall(t *testing.T) {
+func TestWriteDocumentFile_RefusesAnUnusableCall(t *testing.T) {
 	t.Parallel()
 	for _, tt := range badCalls {
 		t.Run(tt.name, func(t *testing.T) {
@@ -259,10 +259,10 @@ func TestReplaceDocument_RefusesAnUnusableCall(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_MissingParentDirectory pins that a destination in a
+// TestWriteDocumentFile_MissingParentDirectory pins that a destination in a
 // directory that is not there fails at creating the temporary file, naming the
 // path the caller gave and wrapping the filesystem's error.
-func TestReplaceDocument_MissingParentDirectory(t *testing.T) {
+func TestWriteDocumentFile_MissingParentDirectory(t *testing.T) {
 	t.Parallel()
 	dest := filepath.Join(t.TempDir(), "missing-dir", "ir.json")
 
@@ -362,10 +362,10 @@ func TestWriteDocument_RefusesNoWriter(t *testing.T) {
 	assert.EqualError(t, err, "irwrite: no writer to write to")
 }
 
-// TestReplaceDocument_RefusesAnEmptyPath pins that a call naming no file is
+// TestWriteDocumentFile_RefusesAnEmptyPath pins that a call naming no file is
 // refused before anything is created, rather than encoding the document into
 // a temporary file in the working directory and failing at the rename.
-func TestReplaceDocument_RefusesAnEmptyPath(t *testing.T) {
+func TestWriteDocumentFile_RefusesAnEmptyPath(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
@@ -395,12 +395,12 @@ func TestWriteDocument_ADoneContextWritesNothing(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_ADoneContextLeavesTheDestination pins that a replace
+// TestWriteDocumentFile_ADoneContextLeavesTheDestination pins that a replace
 // whose context has ended touches no file: an existing destination keeps its
 // bytes, a missing one is not created, and no temporary file is left. It is
 // refused before a temporary file is tried, so a directory that is not there
 // goes unnoticed.
-func TestReplaceDocument_ADoneContextLeavesTheDestination(t *testing.T) {
+func TestWriteDocumentFile_ADoneContextLeavesTheDestination(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -458,12 +458,12 @@ func TestEncode_StopsAtTheWriteAfterTheContextEnds(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_ADirectoryIsRefused pins that a directory at the
+// TestWriteDocumentFile_ADirectoryIsRefused pins that a directory at the
 // destination, reached by its own name or through a symlink, is refused before
 // anything is opened or created: renaming a file over it fails, and writing it
 // is no stream. A symlink is judged by what it names, so it is kept, where a
 // rename would replace it.
-func TestReplaceDocument_ADirectoryIsRefused(t *testing.T) {
+func TestWriteDocumentFile_ADirectoryIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, viaLink := range []bool{false, true} {
 		t.Run(fmt.Sprintf("through a symlink %t", viaLink), func(t *testing.T) {

@@ -99,11 +99,11 @@ func propertyOf(owner ir.TypeID, name string, typ ir.TypeRef, required bool) ir.
 	return ir.Property{ID: ir.PropertyID("property/" + string(owner) + "/" + name), WireName: name, Type: typ, Required: required}
 }
 
-// TestValueAdmissionReader_CountsAUnionsVariants pins how a union answers from
+// TestValueChecker_CountsAUnionsVariants pins how a union answers from
 // its variants: anyOf yes on any yes and no where every variant says no, oneOf
 // yes where exactly one says yes and the rest no, and no where two say yes or
 // none does, and unknown wherever a variant's unknown could decide.
-func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
+func TestValueChecker_CountsAUnionsVariants(t *testing.T) {
 	t.Parallel()
 	short := aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))})
 	patterned := aliasOf("type/patterned", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"})
@@ -135,11 +135,11 @@ func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_ReadsNullFromTheReferenceJudged pins where null is
+// TestValueChecker_ReadsNullFromTheReferenceJudged pins where null is
 // read: from the reference judged and a union's variant, never from a Base on
 // an alias chain, and a chain ending at the top type admits null whatever the
 // reference's bit says.
-func TestValueAdmissionReader_ReadsNullFromTheReferenceJudged(t *testing.T) {
+func TestValueChecker_ReadsNullFromTheReferenceJudged(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		aliasOf("type/nullableBase", nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)), &ir.Constraints{MaxLength: new(int64(9))}),
@@ -163,10 +163,10 @@ func TestValueAdmissionReader_ReadsNullFromTheReferenceJudged(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_JudgesAValueByItsConstraints pins a bound or a
+// TestValueChecker_JudgesAValueByItsConstraints pins a bound or a
 // pattern that excludes the value as a no, and a pattern outside the subset
 // ir reads as unknown, which never refuses.
-func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
+func TestValueChecker_JudgesAValueByItsConstraints(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))}),
@@ -237,12 +237,12 @@ func compositionTypes() []ir.TypeDef {
 	}
 }
 
-// TestValueAdmissionReader_JudgesAModelByItsComposition pins a Model judged as
+// TestValueChecker_JudgesAModelByItsComposition pins a Model judged as
 // JSON Schema judges its composition: every model it composes along Base
 // admits the object, each by its own closure over the members its own
 // flattening declares none for, and a model closed after composition admits
 // the members some model or map of its own composition evaluates.
-func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
+func TestValueChecker_JudgesAModelByItsComposition(t *testing.T) {
 	t.Parallel()
 	reader := readerOver(admissionTypes(compositionTypes()...), nil)
 	for _, tc := range []struct {
@@ -280,10 +280,10 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_ReadsRequiredNamesAndCounts pins the members an
-// object must hold, a declared one and one only Requires names, and the member
+// TestValueChecker_ReadsRequiredNamesAndCounts pins the members an
+// object must hold, a declared one and one only RequiredProperties names, and the member
 // counts the model's composition intersects (PropertyCountBounds).
-func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
+func TestValueChecker_ReadsRequiredNamesAndCounts(t *testing.T) {
 	t.Parallel()
 	undeclared := &ir.Model{ID: "type/Undeclared", RequiredProperties: []string{"q"}}
 	counted := &ir.Model{ID: "type/Counted", Constraints: &ir.Constraints{MaxProperties: new(int64(1))}}
@@ -307,12 +307,12 @@ func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread pins the yes that
+// TestValueChecker_AnswersUnknownWhereAFactIsUnread pins the yes that
 // becomes unknown: a member only a pattern's catch-all could match, a member a
 // union in a composition closed after it might evaluate, and a validation-only
 // or degraded entry kept by a composed model or by a member's declaration, so
 // a oneOf beside them refuses nothing they alone would decide.
-func TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread(t *testing.T) {
+func TestValueChecker_AnswersUnknownWhereAFactIsUnread(t *testing.T) {
 	t.Parallel()
 	integer := primitiveRef(ir.PrimitiveInteger)
 	kept := func(reason ir.UnmodeledReason) ir.Unmodeled {
@@ -358,11 +358,11 @@ func TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds pins a member of
+// TestValueChecker_ReadsATopTypedMemberByItsAliasBounds pins a member of
 // a type whose chain ends at the top type, read inside a judged value by its
 // alias's bounds, so oneOf counts no false yes, and null under a member of the
 // top type admitted.
-func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T) {
+func TestValueChecker_ReadsATopTypedMemberByItsAliasBounds(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		aliasOf("type/P", primitiveRef(ir.PrimitiveAny), &ir.Constraints{MinLength: new(int64(5))}),
@@ -377,12 +377,12 @@ func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T)
 	assert.Equal(t, ir.MatchValid, admitsOf(reader, refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
 }
 
-// TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn pins an
+// TestValueChecker_HoldsAValueToTheBoundsAnAliasChainAgreesOn pins an
 // alias chain whose maximums no one value states, the nearer alias's 5 and the
 // farther one's, which no Decimal reads: neither refuses a number, which the
 // bound may still exclude, so one within the type answers unknown, past the
 // nearer maximum or not, and one the type refuses answers no.
-func TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn(t *testing.T) {
+func TestValueChecker_HoldsAValueToTheBoundsAnAliasChainAgreesOn(t *testing.T) {
 	t.Parallel()
 	small := ir.PrimitiveTypeID(ir.PrimitiveUint8)
 	reader := readerOver(admissionTypes(
@@ -415,12 +415,12 @@ func (sourceFormat recordingSourceFormat) CheckUnmodeled(string, ir.UnmodeledEnt
 	return sourceFormat.answer
 }
 
-// TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead pins a kept
+// TestValueChecker_AsksTheSourceFormatWhatItCannotRead pins a kept
 // unimplemented entry and an encoding ir does not read as the source format's:
 // its yes and its no are facts read, and with no source format to ask each
 // answers unknown, alone and as a variant of an anyOf or a oneOf, since no
 // fact read says yes.
-func TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead(t *testing.T) {
+func TestValueChecker_AsksTheSourceFormatWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	keptLength := aliasOf("type/keptLength", primitiveRef(ir.PrimitiveString), nil)
 	keptLength.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`3`)}}
@@ -458,10 +458,10 @@ func nestedList(depth int) ir.Value {
 	return value
 }
 
-// TestValueAdmissionReader_JudgesNoDeeperThanItsBound pins the value's depth
+// TestValueChecker_JudgesNoDeeperThanItsBound pins the value's depth
 // as the reader's only recursion, held to 64 levels: a value nested 64 lists
 // deep is judged and one 65 deep answers unknown.
-func TestValueAdmissionReader_JudgesNoDeeperThanItsBound(t *testing.T) {
+func TestValueChecker_JudgesNoDeeperThanItsBound(t *testing.T) {
 	t.Parallel()
 	nested := &ir.List{ID: "type/nested", ElementType: refTo("type/listOrText")}
 	registry := admissionTypes(nested,
@@ -472,11 +472,11 @@ func TestValueAdmissionReader_JudgesNoDeeperThanItsBound(t *testing.T) {
 	assert.Equal(t, ir.MatchInvalid, admitsOf(reader, refTo("type/nested"), boolValue(true)), "a shallow value is still refused")
 }
 
-// TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder pins the
+// TestValueChecker_AnswersACycleOfUnionsAlikeInEveryOrder pins the
 // cycle A anyOf [B, C], B anyOf [A, integer], C anyOf [B, string]: every member
 // of a component holding a cycle answers unknown, whichever variant order or
 // entry the walk takes, and a union outside it reads that answer.
-func TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder(t *testing.T) {
+func TestValueChecker_AnswersACycleOfUnionsAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		admissionUnion("type/A", false, refTo("type/B"), refTo("type/C")),
@@ -508,11 +508,11 @@ func chainTypes(count int) ir.TypeRegistry {
 	return registry
 }
 
-// TestValueAdmissionReader_ReadsEachChainOnceForManyValues pins one reader
+// TestValueChecker_ReadsEachChainOnceForManyValues pins one reader
 // judging a default on every link of a long chain: its lookups, the alias
 // index's included, grow linearly in the chain, each link read once for the
 // life of the reader.
-func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
+func TestValueChecker_ReadsEachChainOnceForManyValues(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{1000, 2000, 4000}
 	var costs [3]int
@@ -544,11 +544,11 @@ func unionOfModels(count int) ir.TypeRegistry {
 	return registry
 }
 
-// TestValueAdmissionReader_ReadsEachModelOnceForManyValues pins one reader
+// TestValueChecker_ReadsEachModelOnceForManyValues pins one reader
 // judging many values against a oneOf of many models: its lookups do not grow
 // with the values, each model read once for the reader's life, where reading
 // them again for each value would grow with the values times the models.
-func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
+func TestValueChecker_ReadsEachModelOnceForManyValues(t *testing.T) {
 	t.Parallel()
 	const models = 50
 	var costs [3]int
@@ -565,7 +565,7 @@ func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
 	assert.Equal(t, costs[0], costs[2], "lookups for 50, 100 and 200 values over 50 models: %v", costs)
 }
 
-// TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWould
+// TestValueChecker_RefusesAVariantLackingARequiredMemberAsItsModelWould
 // pins a union's variant refused for a required member an object lacks
 // (requiredBy) to the answer opening its model gives: the variant matching
 // admits, an object lacking both is refused, as is one lacking a member a
@@ -575,7 +575,7 @@ func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
 // shaped answers a string unknown, and a cyclic alias chain beside a refused
 // variant leaves the union unknown; an object of more members than a scan
 // reads is read alike.
-func TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWould(t *testing.T) {
+func TestValueChecker_RefusesAVariantLackingARequiredMemberAsItsModelWould(t *testing.T) {
 	t.Parallel()
 	requiring := func(id ir.TypeID, member string) *ir.Model {
 		return &ir.Model{ID: id, Properties: []ir.Property{propertyOf(id, member, primitiveRef(ir.PrimitiveString), true)}}
@@ -619,13 +619,13 @@ func manyMembers(name string) ir.Value {
 	return value
 }
 
-// TestValueAdmissionReader_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow
+// TestValueChecker_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow
 // pins a variant refused for a required member an object lacks without its
 // model opened: judging an object against a oneOf of 64 models, each requiring
 // a member of its own, allocates no more than against one of 2, where opening
 // each model grows the walk's state with the variants. It is not run in
 // parallel: AllocsPerRun measures the process.
-func TestValueAdmissionReader_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow(t *testing.T) {
+func TestValueChecker_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow(t *testing.T) {
 	var allocations [2]float64
 	for i, models := range []int{2, 64} {
 		reader := readerOver(unionOfModels(models), nil)
@@ -636,13 +636,13 @@ func TestValueAdmissionReader_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotG
 	assert.Equal(t, allocations[0], allocations[1], "allocations against 2 and 64 variants")
 }
 
-// TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode pins what
+// TestValueChecker_TakesAJudgmentForEachTypeAndValueNode pins what
 // Admits counts: one judgment for a leaf, three for a oneOf of two primitives,
 // the union and each variant, and three for a list of two integers, the list
 // and each element. Within that many it answers as unbounded Admits does,
 // spending them all, and one fewer stops it, unknown, as does a negative
 // limit.
-func TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode(t *testing.T) {
+func TestValueChecker_TakesAJudgmentForEachTypeAndValueNode(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		admissionUnion("type/int-or-text", true, primitiveRef(ir.PrimitiveInteger), primitiveRef(ir.PrimitiveString)),
@@ -668,11 +668,11 @@ func TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode(t *testing.T
 	}
 }
 
-// TestValueAdmissionReader_ReadsAnEnumsMembersOnce pins an enum's members
+// TestValueChecker_ReadsAnEnumsMembersOnce pins an enum's members
 // read once for every value judged: a member listed after a first judgment is
-// read neither by that reader nor by one it makes Fresh, which shares what it
+// read neither by that reader nor by one its WithoutModelCache returns, which shares what it
 // read of them, and a new reader reads it.
-func TestValueAdmissionReader_ReadsAnEnumsMembersOnce(t *testing.T) {
+func TestValueChecker_ReadsAnEnumsMembersOnce(t *testing.T) {
 	t.Parallel()
 	enum := &ir.Enum{ID: "type/E", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{{Value: textValue("red")}}}
 	registry := admissionTypes(enum)
@@ -681,7 +681,7 @@ func TestValueAdmissionReader_ReadsAnEnumsMembersOnce(t *testing.T) {
 
 	enum.Members = append(enum.Members, ir.EnumMember{Value: textValue("green")})
 	assert.Equal(t, ir.MatchInvalid, admitsOf(reader, refTo("type/E"), textValue("green")), "the members as the reader first read them")
-	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.ResetModels(), refTo("type/E"), textValue("green")), "and as a Fresh reader shares them")
+	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.WithoutModelCache(), refTo("type/E"), textValue("green")), "and as a WithoutModelCache checker shares them")
 	assert.Equal(t, ir.MatchValid, admitsOf(readerOver(registry, nil), refTo("type/E"), textValue("green")), "a new reader reads them anew")
 }
 
@@ -707,11 +707,11 @@ func nestedUnionTypes(d int) ir.TypeRegistry {
 	return registry
 }
 
-// TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps pins the memo of a
+// TestValueChecker_JudgesNestedUnionsInLinearSteps pins the memo of a
 // closed component's answers: nested unions over a nested value, every variant
 // judged, which without it doubles the judgments at each level, read the
 // registry linearly in the depth, and A_j alone admitting each level.
-func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
+func TestValueChecker_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{4, 8, 16}
 	var costs [3]int
@@ -729,12 +729,12 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, costs, "nested union lookups")
 }
 
-// TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh pins what one reader
+// TestValueChecker_HoldsAModelAsItReadItUntilFresh pins what one reader
 // holds between calls: a model as it first read it, so a member required since
-// goes unread by the next call, while a Fresh reader reads it as it is, as it
+// goes unread by the next call, while a WithoutModelCache checker reads it as it is, as it
 // does an Unmodeled entry kept on the model since and a model registered in its
 // place since.
-func TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
+func TestValueChecker_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "a", primitiveRef(ir.PrimitiveString), false)}}
 	registry := admissionTypes(model, aliasOf("type/M-alias", refTo("type/M"), nil))
@@ -744,23 +744,23 @@ func TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 
 	model.Properties = append(model.Properties, propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true))
 	assert.Equal(t, ir.MatchValid, admitsOf(reader, refTo("type/M-alias"), value), "the model as the reader first read it")
-	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.ResetModels(), refTo("type/M-alias"), value), "a member required since")
+	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.WithoutModelCache(), refTo("type/M-alias"), value), "a member required since")
 
 	model.Properties = model.Properties[:1]
 	model.Unmodeled = ir.Unmodeled{"not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}
-	assert.Equal(t, ir.MatchUnknown, admitsOf(reader.ResetModels(), refTo("type/M-alias"), value), "an entry kept since")
+	assert.Equal(t, ir.MatchUnknown, admitsOf(reader.WithoutModelCache(), refTo("type/M-alias"), value), "an entry kept since")
 
 	registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true)}}
-	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.ResetModels(), refTo("type/M-alias"), value), "a model registered in its place since")
+	assert.Equal(t, ir.MatchInvalid, admitsOf(reader.WithoutModelCache(), refTo("type/M-alias"), value), "a model registered in its place since")
 }
 
-// TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins Admits
+// TestValueChecker_JudgesAPositionsOwnBoundsBesideItsType pins Admits
 // with position bounds: a value is judged against the type and against the
 // bounds the position declares beside it, each binding a value of its kind, a
 // pattern outside the subset ir reads leaving a yes unknown, over a leaf, an
 // enum whose own bound refuses one of its members, and a list a walk of the
 // value judges.
-func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
+func TestValueChecker_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		&ir.Enum{ID: "type/capped", ValueType: ir.PrimitiveInteger, Closed: true,
@@ -801,13 +801,13 @@ func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.
 	}
 }
 
-// TestValueAdmissionReader_JudgesALeafWithoutAllocating holds the claim that
+// TestValueChecker_JudgesALeafWithoutAllocating holds the claim that
 // judging a value of a primitive, an alias bounding one, an enum or a literal
 // allocates nothing of the reader's own, the path every scalar default of a
 // document takes; a number spelled with a point is left out, as reading it
 // (ir.DecimalLiteral.Decimal) allocates. It is not run in parallel: AllocsPerRun
 // measures the process.
-func TestValueAdmissionReader_JudgesALeafWithoutAllocating(t *testing.T) {
+func TestValueChecker_JudgesALeafWithoutAllocating(t *testing.T) {
 	registry := admissionTypes(
 		aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(5))}),
 		&ir.Enum{ID: "type/colors", ValueType: ir.PrimitiveString, Closed: true,
@@ -828,12 +828,12 @@ func TestValueAdmissionReader_JudgesALeafWithoutAllocating(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould pins the
+// TestValueChecker_ComparesTwoScalarsAsTheirSpellingsWould pins the
 // comparison of a literal's or an enum member's scalar value with the value
 // judged, made without spelling either: one kind and value alike, a number by
 // its magnitude, and two kinds or two values apart, a number no Decimal holds
 // left unknown.
-func TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould(t *testing.T) {
+func TestValueChecker_ComparesTwoScalarsAsTheirSpellingsWould(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		&ir.Literal{ID: "type/text", Value: textValue("red")},
@@ -854,11 +854,11 @@ func TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould(t *testing
 	})
 }
 
-// TestValueAdmissionReader_NilZeroAndLimitBounds pins nil/zero safety,
+// TestValueChecker_NilZeroAndLimitBounds pins nil/zero safety,
 // CheckConstraints pattern-cache reuse, limit <= 0 guarding, and budget
 // charging for UniqueItems canonicalization, container walks, and model
 // fields/closures.
-func TestValueAdmissionReader_NilZeroAndLimitBounds(t *testing.T) {
+func TestValueChecker_NilZeroAndLimitBounds(t *testing.T) {
 	t.Parallel()
 	// Nil, zero, and nil-lookup readers behave like an empty registry and never panic.
 	for name, reader := range map[string]*ir.ValueChecker{
@@ -879,7 +879,7 @@ func TestValueAdmissionReader_NilZeroAndLimitBounds(t *testing.T) {
 		assert.Equal(t, []any{ir.MatchInvalid, true}, []any{admission, ok}, "%s: own pattern refuses", name)
 
 		assert.Equal(t, ir.MatchInvalid, reader.CheckConstraints(&ir.Constraints{Pattern: "^a"}, textValue("b")), "%s: CheckConstraints", name)
-		assert.Equal(t, ir.MatchValid, admitsOf(reader.ResetModels(), nullableTo("type/any"), nullValue()), "%s: Fresh", name)
+		assert.Equal(t, ir.MatchValid, admitsOf(reader.WithoutModelCache(), nullableTo("type/any"), nullValue()), "%s: WithoutModelCache", name)
 	}
 
 	// limit == 0 rejects non-null values before compiling patterns.
@@ -937,13 +937,13 @@ func TestValueAdmissionReader_NilZeroAndLimitBounds(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_AliasUnmodeledAndWireRewrite pins that an
+// TestValueChecker_AliasUnmodeledAndWireRewrite pins that an
 // intermediate alias scalar carrying validation_only or degraded_lowering
 // Unmodeled entries keeps AdditionalClosedAfterComposition from refusing
 // undeclared members, whereas ReasonUnimplemented on a composed model or alias does
 // not suppress MatchInvalid, and that an alias encoding rewriting WireType away
 // from its Base turns a positive answer into MatchUnknown.
-func TestValueAdmissionReader_AliasUnmodeledAndWireRewrite(t *testing.T) {
+func TestValueChecker_AliasUnmodeledAndWireRewrite(t *testing.T) {
 	t.Parallel()
 	aliasWithValidation := aliasOf("type/aliasValidation", refTo("type/base"), nil)
 	aliasWithValidation.Unmodeled = ir.Unmodeled{
@@ -1015,9 +1015,9 @@ func TestValueAdmissionReader_AliasUnmodeledAndWireRewrite(t *testing.T) {
 	assert.Positive(t, codes, "source format was consulted for the encoding before WireType uncertainty")
 }
 
-// TestValueAdmissionReader_RequiredMembersOnLargeObjects pins required-member
+// TestValueChecker_RequiredMembersOnLargeObjects pins required-member
 // lookup across the smallObject map-index threshold (>8 object members).
-func TestValueAdmissionReader_RequiredMembersOnLargeObjects(t *testing.T) {
+func TestValueChecker_RequiredMembersOnLargeObjects(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		&ir.Model{ID: "type/req", RequiredProperties: []string{"k09", "missing"}},
@@ -1034,13 +1034,13 @@ func TestValueAdmissionReader_RequiredMembersOnLargeObjects(t *testing.T) {
 		"large object holding every required member is admitted")
 }
 
-// TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly pins the
+// TestValueChecker_LargeObjectRequiredMembersScaleLinearly pins the
 // smallObject map-index path for objects larger than eight members: warm
 // admission allocates the member index once per call, so allocated bytes grow
 // linearly across 50, 100 and 200 required members rather than staying flat
 // (linear scan) or growing quadratically. It does not run in parallel, since
 // MemStats totals are process-wide.
-func TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly(t *testing.T) {
+func TestValueChecker_LargeObjectRequiredMembersScaleLinearly(t *testing.T) {
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	sizes := [3]int{50, 100, 200}
@@ -1194,12 +1194,12 @@ func twoChainsSharedProps(count int) (ir.TypeRegistry, ir.Value) {
 	return registry, ir.Value{Kind: ir.ValueObject, Object: fields}
 }
 
-// TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly pins that
+// TestValueChecker_DeepModelChainObjectExamplesScaleLinearly pins that
 // judging object examples on deep chains, ancestor queries from the chain tip,
 // diamond chains, forked trees, and two chains sharing property names all scale
 // linearly across n = 200, 400, 800 and stop immediately under a tight budget.
 // It does not run in parallel because MemStats totals are process-wide.
-func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testing.T) {
+func TestValueChecker_DeepModelChainObjectExamplesScaleLinearly(t *testing.T) {
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	sizes := [3]int{200, 400, 800}
@@ -1243,7 +1243,7 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 			run := func() {
 				reader := readerOver(registry, nil)
 				require.Equal(t, ir.MatchInvalid, admitsOf(reader, refTo(topID), fullObject), "diamond %d full object", count)
-				admission, spent, ok := reader.ResetModels().Check(refTo(topID), nil, fullObject, 5)
+				admission, spent, ok := reader.WithoutModelCache().Check(refTo(topID), nil, fullObject, 5)
 				require.Equal(t, []any{ir.MatchUnknown, 5, false}, []any{admission, spent, ok}, "diamond %d tight limit", count)
 			}
 			allocatedBytes[i] = minAllocBytes(run)
@@ -1266,7 +1266,7 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 					require.Equal(t, ir.MatchValid, admitsOf(reader, refTo(leafID), small[j]), "leaf %s", leafID)
 				}
 				require.Equal(t, ir.MatchValid, admitsOf(reader, refTo(deepestLeaf), fullObject), "deepest leaf full object")
-				admission, spent, ok := reader.ResetModels().Check(refTo(deepestLeaf), nil, fullObject, 5)
+				admission, spent, ok := reader.WithoutModelCache().Check(refTo(deepestLeaf), nil, fullObject, 5)
 				require.Equal(t, []any{ir.MatchUnknown, 5, false}, []any{admission, spent, ok}, "forked tree %d tight limit", count)
 			}
 			allocatedBytes[i] = minAllocBytes(run)
@@ -1292,7 +1292,7 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 				}
 				require.Equal(t, ir.MatchValid, admitsOf(reader, refTo(tipA), fullObject))
 				require.Equal(t, ir.MatchValid, admitsOf(reader, refTo(tipB), fullObject))
-				admission, spent, ok := reader.ResetModels().Check(refTo(tipA), nil, fullObject, 5)
+				admission, spent, ok := reader.WithoutModelCache().Check(refTo(tipA), nil, fullObject, 5)
 				require.Equal(t, []any{ir.MatchUnknown, 5, false}, []any{admission, spent, ok}, "two chains %d tight limit", count)
 			}
 			allocatedBytes[i] = minAllocBytes(run)
@@ -1301,11 +1301,11 @@ func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testi
 	})
 }
 
-// TestValueAdmissionReader_JudgesDiamondCyclicAndLargeModelCompositions pins
+// TestValueChecker_JudgesDiamondCyclicAndLargeModelCompositions pins
 // SCC-memoized composition and flattening across diamond graphs, cyclic models,
 // forked branches, overridden properties, large own-property sets, duplicate
 // edges, empty targets, and empty AdditionalProperties.
-func TestValueAdmissionReader_JudgesDiamondCyclicAndLargeModelCompositions(t *testing.T) {
+func TestValueChecker_JudgesDiamondCyclicAndLargeModelCompositions(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	integer := primitiveRef(ir.PrimitiveInteger)
@@ -1380,10 +1380,10 @@ func TestValueAdmissionReader_JudgesDiamondCyclicAndLargeModelCompositions(t *te
 	assert.Equal(t, ir.MatchInvalid, admitsOf(reader, refTo("type/Large"), objectOf("f0", numberValue("1"))))
 }
 
-// TestValueAdmissionReader_ForkedSiblingsDoNotShareChainDeclarations pins that
+// TestValueChecker_ForkedSiblingsDoNotShareChainDeclarations pins that
 // closing forked sibling B before sibling C under shared base A never leaks
 // B's property declarations onto C through chainRoot inheritance.
-func TestValueAdmissionReader_ForkedSiblingsDoNotShareChainDeclarations(t *testing.T) {
+func TestValueChecker_ForkedSiblingsDoNotShareChainDeclarations(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	integer := primitiveRef(ir.PrimitiveInteger)
@@ -1424,10 +1424,10 @@ func TestUnmodeled_HasUnreadAssertion(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_CompositionEvaluatesUndeclared pins every node kind,
+// TestValueChecker_CompositionEvaluatesUndeclared pins every node kind,
 // alias-chain form, and nil/uninitialized reader guard for
 // CompositionEvaluatesUndeclared.
-func TestValueAdmissionReader_CompositionEvaluatesUndeclared(t *testing.T) {
+func TestValueChecker_CompositionEvaluatesUndeclared(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	validationEntry := ir.Unmodeled{"openapi:if-then-else": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}
@@ -1500,11 +1500,11 @@ func TestValueAdmissionReader_CompositionEvaluatesUndeclared(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_ModelAdmissionBudgetAndLargeObjectPaths pins budget
+// TestValueChecker_ModelAdmissionBudgetAndLargeObjectPaths pins budget
 // exhaustion across every modelAdmission loop, multi-override chain walks,
 // indexed large-object declaration collection with duplicate keys, and
 // large-object closures.
-func TestValueAdmissionReader_ModelAdmissionBudgetAndLargeObjectPaths(t *testing.T) {
+func TestValueChecker_ModelAdmissionBudgetAndLargeObjectPaths(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	integer := primitiveRef(ir.PrimitiveInteger)

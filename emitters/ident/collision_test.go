@@ -13,15 +13,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func TestCollision_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
+func TestCollisionDiagnostic_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
 	t.Parallel()
-	_, meetings, err := ident.Resolve(scopeOf(t, ident.Folded, "Straße"), tablesOf(t),
+	_, collisions, err := ident.Resolve(scopeOf(t, ident.Folded, "Straße"), tablesOf(t),
 		[]ident.Member{member("type/a", "Straße", "straße"), member("type/b", "Strasse_", "strasse_x")})
 	require.NoError(t, err)
-	require.Len(t, meetings, 1)
+	require.Len(t, collisions, 1)
 	at := ir.Provenance{Source: 0, Node: "type/b"}
 	met := ir.Provenance{Source: 0, Node: "type/a"}
-	diagnostic := ident.CollisionDiagnostic(meetings[0], at, met)
+	diagnostic := ident.CollisionDiagnostic(collisions[0], at, met)
 	assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
 	assert.Equal(t, ident.CodeCollision, diagnostic.Code)
 	assert.Equal(t, at, diagnostic.Provenance)

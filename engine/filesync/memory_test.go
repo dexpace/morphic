@@ -55,7 +55,7 @@ type fakeMemoryVolume struct {
 	// takesNewName makes a replace over a name that folds alike take the
 	// new one, where a volume that joins names otherwise keeps the old.
 	takesNewName bool
-	// pendingLanded marks the pending manifest renamed into place, so a run
+	// pendingLanded marks the write journal renamed into place, so a run
 	// cut before it counts as one that never ran.
 	pendingLanded bool
 	// recorded holds, where recording is set, the tree each operation left,
@@ -68,7 +68,7 @@ type fakeMemoryVolume struct {
 }
 
 // cutPoint is the tree a run cut after one operation leaves, and whether its
-// pending manifest had landed by then.
+// write journal had landed by then.
 type cutPoint struct {
 	tree          *fakeMemoryVolume
 	pendingLanded bool

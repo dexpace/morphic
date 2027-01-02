@@ -12,12 +12,12 @@ import (
 )
 
 var (
-	bigValType    = reflect.TypeFor[ir.DecimalLiteral]()
-	bigValPtrType = reflect.TypeFor[*ir.DecimalLiteral]()
-	bigValFilter  = ir.WalkFilter{Types: []reflect.Type{bigValPtrType, bigValType}}
+	decimalLiteralType    = reflect.TypeFor[ir.DecimalLiteral]()
+	decimalLiteralPtrType = reflect.TypeFor[*ir.DecimalLiteral]()
+	decimalLiteralFilter  = ir.WalkFilter{Types: []reflect.Type{decimalLiteralPtrType, decimalLiteralType}}
 )
 
-// checkBigVals asserts every numeric literal reads back as a JSON number, in
+// checkDecimalLiterals asserts every numeric literal reads back as a JSON number, in
 // the canonical form ir.NewDecimalLiteral produces.
 //
 // ir.DecimalLiteral is a defined string type, so ir.DecimalLiteral(raw) skips ir.NewDecimalLiteral, and
@@ -28,22 +28,22 @@ var (
 // a number; one it refuses for its magnitude is past what a DecimalLiteral holds; one it
 // rewrites is spelled a way JSON does not admit. The walk reaches the literals,
 // so a new numeric field is covered at once.
-func checkBigVals(*ir.Document) walkCheck {
+func checkDecimalLiterals(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		filter: &bigValFilter,
+		filter: &decimalLiteralFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			switch value.Type() {
-			case bigValPtrType:
+			case decimalLiteralPtrType:
 				// A bound carried by pointer is present because something set it,
 				// so an empty literal there is a defect rather than an absence.
 				// Reading it here rather than descending is what tells the two
 				// apart.
 				if !value.IsNil() {
-					vs = appendBigVal(vs, value.Elem().String(), at)
+					vs = appendDecimalLiteral(vs, value.Elem().String(), at)
 				}
 				return false
-			case bigValType:
+			case decimalLiteralType:
 				// Value.Number is not a pointer and is the zero string on every
 				// Value that is not a number — most of the values a document
 				// holds — so an empty one here says the field is unused, not
@@ -52,7 +52,7 @@ func checkBigVals(*ir.Document) walkCheck {
 				// is checkValues' to report (ir/value-missing-payload), not this
 				// check's.
 				if literal := value.String(); literal != "" {
-					vs = appendBigVal(vs, literal, at)
+					vs = appendDecimalLiteral(vs, literal, at)
 				}
 				return false
 			default:
@@ -63,14 +63,14 @@ func checkBigVals(*ir.Document) walkCheck {
 	}
 }
 
-// appendBigVal reports the three ways one literal can break ir.DecimalLiteral's contract.
+// appendDecimalLiteral reports the three ways one literal can break ir.DecimalLiteral's contract.
 // The literal is quoted because the values worth reporting are the ones that do
 // not look like numbers, the empty string among them.
-func appendBigVal(vs []Violation, literal string, at ir.WalkPath) []Violation {
+func appendDecimalLiteral(vs []Violation, literal string, at ir.WalkPath) []Violation {
 	canonical, err := ir.NewDecimalLiteral(literal)
 	if errors.Is(err, ir.ErrExponentRange) {
 		return append(vs, Violation{
-			Code: "ir/bigval-out-of-range",
+			Code: "ir/decimal-literal-out-of-range",
 			Message: "numeric value " + strconv.Quote(literal) + " is a decimal literal whose leading digit " +
 				"carries a power of ten past the ±" + strconv.FormatInt(ir.MaxDecimalExp, 10) + " a DecimalLiteral holds",
 			Path: at.String(),
@@ -78,7 +78,7 @@ func appendBigVal(vs []Violation, literal string, at ir.WalkPath) []Violation {
 	}
 	if err != nil {
 		return append(vs, Violation{
-			Code: "ir/bigval-not-numeric",
+			Code: "ir/decimal-literal-not-numeric",
 			Message: "numeric value " + strconv.Quote(literal) +
 				" is not a decimal literal, so it does not read back as a JSON number",
 			Path: at.String(),
@@ -88,7 +88,7 @@ func appendBigVal(vs []Violation, literal string, at ir.WalkPath) []Violation {
 		return vs
 	}
 	return append(vs, Violation{
-		Code: "ir/bigval-not-canonical",
+		Code: "ir/decimal-literal-not-canonical",
 		Message: "numeric value " + strconv.Quote(literal) + " is not the JSON form " +
 			strconv.Quote(string(canonical)) + " ir.NewDecimalLiteral produces for it",
 		Path: at.String(),

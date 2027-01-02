@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/emitters/ident"
 )
 
-func TestRuneSet_Holds(t *testing.T) {
+func TestRuneSet_Contains(t *testing.T) {
 	t.Parallel()
 	tables := caseTables(t)
 	lowerLatin, err := ident.NewRuneSet(nil, []ident.RuneRange{{First: 'a', Last: 'z'}})

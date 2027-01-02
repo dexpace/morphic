@@ -33,13 +33,13 @@ func walkPaths(root any) ([]string, bool) {
 	return paths, truncated
 }
 
-// TestWalkValues_PathsSpellFieldsIndicesAndKeys pins the three path rules two
+// TestWalkDocument_PathsSpellFieldsIndicesAndKeys pins the three path rules two
 // checkers report against: a field is joined by ".", a slice index and a map key
 // sit in brackets (a key carrying ir.MapKeySuffix so a caller can tell it from a
 // value), and an embedded field contributes no segment of its own — Examples is
 // declared on TypeCommon, and is reached below the model rather than below a
 // ".TypeCommon" step that neither JSON nor Go has.
-func TestWalkValues_PathsSpellFieldsIndicesAndKeys(t *testing.T) {
+func TestWalkDocument_PathsSpellFieldsIndicesAndKeys(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{
 		Name: "api",
@@ -58,13 +58,13 @@ func TestWalkValues_PathsSpellFieldsIndicesAndKeys(t *testing.T) {
 		"an embedded field contributes no path segment")
 }
 
-// TestWalkValues_MapEntriesAreVisitedInRenderedKeyOrder holds the ordering rule
+// TestWalkDocument_MapEntriesAreVisitedInRenderedKeyOrder holds the ordering rule
 // invariant 7 rests on. Go randomizes map iteration, and a pointer reachable
 // from two entries is descended into at whichever entry the walk reaches first —
 // so an unordered walk records a different path for it run to run, which is a
 // different result set rather than a different order, and no later sort repairs
 // that.
-func TestWalkValues_MapEntriesAreVisitedInRenderedKeyOrder(t *testing.T) {
+func TestWalkDocument_MapEntriesAreVisitedInRenderedKeyOrder(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Types: ir.TypeRegistry{}}
 	for _, id := range []ir.TypeID{"type/c", "type/a", "type/d", "type/b"} {
@@ -82,11 +82,11 @@ func TestWalkValues_MapEntriesAreVisitedInRenderedKeyOrder(t *testing.T) {
 	assert.True(t, slices.IsSorted(entries), "entries are walked in rendered-key order, got %v", entries)
 }
 
-// TestWalkValues_NestedMapsAreWalkedEntryByEntry holds a map's entries to the
+// TestWalkDocument_NestedMapsAreWalkedEntryByEntry holds a map's entries to the
 // map that holds them: a walk ranging over an outer map meets an inner one in
 // one of its entries, walks the inner entries there, and goes back to the outer
 // map's next entry, not on to the inner map's.
-func TestWalkValues_NestedMapsAreWalkedEntryByEntry(t *testing.T) {
+func TestWalkDocument_NestedMapsAreWalkedEntryByEntry(t *testing.T) {
 	t.Parallel()
 	paths, truncated := walkPaths(map[string]map[string]int{"a": {"x": 1}, "b": {"y": 2}})
 	require.False(t, truncated)
@@ -166,13 +166,13 @@ func (d deepList) requireDeepestRendered(t *testing.T) {
 		"each level below the first must be spelled in the deepest path as the second is")
 }
 
-// TestWalkValues_DeepValueTreeIsTruncated drives the depth cap from both sides:
+// TestWalkDocument_DeepValueTreeIsTruncated drives the depth cap from both sides:
 // a document nested past it must report truncation rather than be under-checked
 // in silence, and one nested deep but within the bound must not. Its visitor
 // renders the first two levels' paths and the deepest, since rendering one per
 // visit is quadratic in the depth, and the deepest path must spell every level
 // below the first as the second does.
-func TestWalkValues_DeepValueTreeIsTruncated(t *testing.T) {
+func TestWalkDocument_DeepValueTreeIsTruncated(t *testing.T) {
 	t.Parallel()
 	walkDoc := func(depth int) deepList {
 		value := irtest.NestedListValue(depth)
@@ -192,12 +192,12 @@ func TestWalkValues_DeepValueTreeIsTruncated(t *testing.T) {
 	shallow.requireDeepestRendered(t)
 }
 
-// TestWalkValuesContext_WalksAsWalkValuesUnderALiveContext pins that the
+// TestWalkDocumentContext_WalksAsWalkValuesUnderALiveContext pins that the
 // context changes nothing while it is live: the same values in the same order,
 // the same truncation, and no error. A value is told apart by its path where
 // the tree is shallow, and by its kind where the cap truncates it, since a
 // path there is as long as the tree is deep.
-func TestWalkValuesContext_WalksAsWalkValuesUnderALiveContext(t *testing.T) {
+func TestWalkDocumentContext_WalksAsWalkValuesUnderALiveContext(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		depth int
@@ -235,12 +235,12 @@ func (c *shownCounter) Visit(reflect.Value, ir.WalkPath) bool {
 	return true
 }
 
-// TestWalkValuesContext_StopsOnceItsContextIsDone cancels a walk at every check
+// TestWalkDocumentContext_StopsOnceItsContextIsDone cancels a walk at every check
 // of its context a whole one makes, and requires each to end with the
 // context's error, the values before the refusal shown and none after, and no
 // ask after it. The walk asks before its first value and every 256 values
 // after, so a cancel waits out 256 values at most.
-func TestWalkValuesContext_StopsOnceItsContextIsDone(t *testing.T) {
+func TestWalkDocumentContext_StopsOnceItsContextIsDone(t *testing.T) {
 	t.Parallel()
 	root := make([]int, 1000)
 	values := 1 + len(root)
@@ -264,11 +264,11 @@ func TestWalkValuesContext_StopsOnceItsContextIsDone(t *testing.T) {
 	}
 }
 
-// TestWalkValuesContext_AStopEndsEveryTraversal pins a walk carrying more
+// TestWalkDocumentContext_AStopEndsEveryTraversal pins a walk carrying more
 // visitors than one traversal shares: a refusal in the first traversal starts
 // no other, and one in the second leaves the first whole. The 65th visitor is
 // the second traversal's.
-func TestWalkValuesContext_AStopEndsEveryTraversal(t *testing.T) {
+func TestWalkDocumentContext_AStopEndsEveryTraversal(t *testing.T) {
 	t.Parallel()
 	root := make([]int, 1000)
 	values := 1 + len(root)
@@ -302,13 +302,13 @@ func TestWalkValuesContext_AStopEndsEveryTraversal(t *testing.T) {
 	}
 }
 
-// TestWalkValues_SharedPointerIsDescendedIntoFromEachHolder holds the walk to
+// TestWalkDocument_SharedPointerIsDescendedIntoFromEachHolder holds the walk to
 // the document its encoding writes: a pointer two fields hold is written at
 // each, so the walk reads it from each, as it reads a slice or a map. Nothing
 // in a compiled document reaches this, since a Document is a flat registry of
 // values referenced by ID, so no two fields point at one struct; it is a
 // hand-built shape the walk must still read as the decoded copy is read.
-func TestWalkValues_SharedPointerIsDescendedIntoFromEachHolder(t *testing.T) {
+func TestWalkDocument_SharedPointerIsDescendedIntoFromEachHolder(t *testing.T) {
 	t.Parallel()
 	shared := &ir.TypeRef{Target: "type/x/Shared"}
 	doc := &ir.Document{Types: ir.TypeRegistry{"type/m": &ir.Model{
@@ -328,11 +328,11 @@ func TestWalkValues_SharedPointerIsDescendedIntoFromEachHolder(t *testing.T) {
 	assert.Len(t, reached, 2, "each argument holds the pointer, and the walk reads it from both: %v", reached)
 }
 
-// TestWalkValues_CyclicPointerGraphTerminates states the same guard as a
+// TestWalkDocument_CyclicPointerGraphTerminates states the same guard as a
 // liveness claim: a value graph that points back at itself is normal input for a
 // schema language, and the walk has to end on one rather than spin until the
 // depth cap.
-func TestWalkValues_CyclicPointerGraphTerminates(t *testing.T) {
+func TestWalkDocument_CyclicPointerGraphTerminates(t *testing.T) {
 	t.Parallel()
 	type node struct{ Next *node }
 	loop := &node{}
@@ -349,7 +349,7 @@ func TestWalkValues_CyclicPointerGraphTerminates(t *testing.T) {
 // two-node document, and small enough to build inline.
 const payloadBytes = 4096
 
-// TestWalkValues_ByteSequencesAreNotDescendedInto drives the byte-sequence skip,
+// TestWalkDocument_ByteSequencesAreNotDescendedInto drives the byte-sequence skip,
 // which exists for cost rather than for correctness: a uint8 element is none of
 // the things a visitor looks for, so collecting nothing from it is the same
 // result either way and only the price differs.
@@ -357,7 +357,7 @@ const payloadBytes = 4096
 // The visit count is what makes that assertable: since the result is the same
 // with or without the skip, a test reading the result cannot notice the skip
 // going missing. Without it the count grows past the payload's own length.
-func TestWalkValues_ByteSequencesAreNotDescendedInto(t *testing.T) {
+func TestWalkDocument_ByteSequencesAreNotDescendedInto(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Unmodeled: ir.Unmodeled{"openapi:x-thing": {
 		Reason: ir.ReasonVendorExtension,
@@ -370,11 +370,11 @@ func TestWalkValues_ByteSequencesAreNotDescendedInto(t *testing.T) {
 		"walking %d bytes of payload one value at a time is what the skip exists to avoid", payloadBytes)
 }
 
-// TestWalkValues_VisitorPrunesChildren holds the one lever a visitor has over
+// TestWalkDocument_VisitorPrunesChildren holds the one lever a visitor has over
 // the walk: returning false stops the descent at that value, which is how a
 // check that has learned all it needs from a node avoids paying for the subtree
 // below it.
-func TestWalkValues_VisitorPrunesChildren(t *testing.T) {
+func TestWalkDocument_VisitorPrunesChildren(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Name: "api", Types: ir.TypeRegistry{
 		"type/m": &ir.Model{ID: "type/m"},
@@ -392,11 +392,11 @@ func TestWalkValues_VisitorPrunesChildren(t *testing.T) {
 	}
 }
 
-// TestWalkValues_NothingUnreachableIsVisited covers the three ways the walk
+// TestWalkDocument_NothingUnreachableIsVisited covers the three ways the walk
 // reaches nothing: an invalid root, a nil pointer, and a nil interface. None may
 // be handed to a visitor, which would then have to guard every Type() call
 // against the zero reflect.Value.
-func TestWalkValues_NothingUnreachableIsVisited(t *testing.T) {
+func TestWalkDocument_NothingUnreachableIsVisited(t *testing.T) {
 	t.Parallel()
 	paths, truncated := walkPaths(nil)
 	assert.Empty(t, paths, "an invalid root is not visited")
@@ -411,11 +411,11 @@ func TestWalkValues_NothingUnreachableIsVisited(t *testing.T) {
 	assert.NotContains(t, paths, "document.Contact.Name", "nothing behind a nil pointer is reachable")
 }
 
-// TestWalkValues_ArrayElementsAreReached pins that a fixed-size array is walked
+// TestWalkDocument_ArrayElementsAreReached pins that a fixed-size array is walked
 // like a slice. The IR declares none today, so this states the rule rather than
 // guarding a live shape: a kind the walk silently skipped would take references
 // with it.
-func TestWalkValues_ArrayElementsAreReached(t *testing.T) {
+func TestWalkDocument_ArrayElementsAreReached(t *testing.T) {
 	t.Parallel()
 	holder := &struct{ IDs [2]ir.TypeID }{IDs: [2]ir.TypeID{"type/a", "type/b"}}
 
@@ -443,14 +443,14 @@ type (
 	}
 )
 
-// TestWalkValues_StructsAndMapsCostNoAllocation holds the walk's cost per struct
-// and per map at nothing, since pass.Validate walks a whole document on every
+// TestWalkDocument_StructsAndMapsCostNoAllocation holds the walk's cost per struct
+// and per map at nothing, since passes.Validate walks a whole document on every
 // compile. Ranging over reflect.Value.Fields or Seq2 instead of indexing puts
 // the loop body on the heap each time, which on Petstore adds more than half
 // again to Validate's allocations. The visitor reads no path, so any growth
 // with depth is the walk's own. It is not run in parallel: AllocsPerRun
 // measures the process.
-func TestWalkValues_StructsAndMapsCostNoAllocation(t *testing.T) {
+func TestWalkDocument_StructsAndMapsCostNoAllocation(t *testing.T) {
 	var shallow, deep any = walkLevel4{walkEmptyMap: walkEmptyMap{}}, walkLevel1{
 		walkLevel2: walkLevel2{
 			walkLevel3: walkLevel3{
@@ -495,13 +495,13 @@ func walkHolders(count int) []walkHolder {
 	return holders
 }
 
-// TestWalkValues_MapEntriesCostNoAllocation holds the walk's cost per map entry
+// TestWalkDocument_MapEntriesCostNoAllocation holds the walk's cost per map entry
 // at nothing once its map type's storage fits, since every type node of a
-// document sits in Document.Types and pass.Validate walks one on every compile.
+// document sits in Document.Types and passes.Validate walks one on every compile.
 // reflect.MapIter.Key and Value copy each entry into an allocation of its own,
 // two for each of the hundreds of entries more the larger walk reaches. It is
 // not run in parallel: AllocsPerRun measures the process.
-func TestWalkValues_MapEntriesCostNoAllocation(t *testing.T) {
+func TestWalkDocument_MapEntriesCostNoAllocation(t *testing.T) {
 	few, many := walkHolders(4), walkHolders(64)
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
 	assert.Equal(t,
@@ -534,12 +534,12 @@ func nodeNumbers(path string, walkNode walkNode, into map[string]int64) {
 	}
 }
 
-// TestWalkValues_NestedMapsOfOneTypeKeepTheirEntries holds a map's entries to
+// TestWalkDocument_NestedMapsOfOneTypeKeepTheirEntries holds a map's entries to
 // the map: one ranged over inside another of its type takes storage of its own
 // beside the outer one's, whether the storage fits both or has to grow while
 // the outer map is in it. An inner map writing over the outer one's entries
 // would show the walk the inner entries in the outer's place.
-func TestWalkValues_NestedMapsOfOneTypeKeepTheirEntries(t *testing.T) {
+func TestWalkDocument_NestedMapsOfOneTypeKeepTheirEntries(t *testing.T) {
 	t.Parallel()
 	root := struct{ Wide, Nested, Grown walkNode }{
 		// Wide grows the storage to ten entries first, so Nested's maps all fit.
@@ -570,11 +570,11 @@ func TestWalkValues_NestedMapsOfOneTypeKeepTheirEntries(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want, got))
 }
 
-// TestWalkValues_MapEntriesAreTheWalksCopies pins where Visitor.Visit draws a
+// TestWalkDocument_MapEntriesAreTheWalksCopies pins where Visitor.Visit draws a
 // map entry's copy: the key and value, and what the value holds by value, are
 // the walk's own, which a visitor can set without changing the map, while what
 // a slice in it leads to is the document's own.
-func TestWalkValues_MapEntriesAreTheWalksCopies(t *testing.T) {
+func TestWalkDocument_MapEntriesAreTheWalksCopies(t *testing.T) {
 	t.Parallel()
 	type entry struct {
 		Name  string
@@ -597,12 +597,12 @@ func TestWalkValues_MapEntriesAreTheWalksCopies(t *testing.T) {
 	assert.Equal(t, []int{2}, m["a"].Items, "a slice in the entry leads to the document's own elements")
 }
 
-// TestWalkValues_InterfaceInAMapEntryLeadsToTheDocumentsOwn pins the line
+// TestWalkDocument_InterfaceInAMapEntryLeadsToTheDocumentsOwn pins the line
 // Visitor.Visit draws for an interface, the way Document.Types holds its nodes:
 // the walk reuses its copy of the entry, while what the interface holds is the
 // document's own, so a visitor can keep the value the walk shows it past the
 // map. Holding nothing settable, it is told apart only by outliving the reuse.
-func TestWalkValues_InterfaceInAMapEntryLeadsToTheDocumentsOwn(t *testing.T) {
+func TestWalkDocument_InterfaceInAMapEntryLeadsToTheDocumentsOwn(t *testing.T) {
 	t.Parallel()
 	root := []map[string]any{{"a": walkEntry{Name: "first"}}, {"a": walkEntry{Name: "second"}}}
 	var copies, held []reflect.Value
@@ -624,11 +624,11 @@ func TestWalkValues_InterfaceInAMapEntryLeadsToTheDocumentsOwn(t *testing.T) {
 	assert.Equal(t, "first", held[0].Field(0).String(), "what the first entry's interface holds is the document's own")
 }
 
-// TestWalkValues_MapBehindAnUnexportedFieldIsReached holds the walk to a map it
+// TestWalkDocument_MapBehindAnUnexportedFieldIsReached holds the walk to a map it
 // reaches through an unexported field, whose entries it cannot copy into the
 // storage it keeps, since reflect refuses to read such a map that way. It
 // reaches each entry all the same, and reads it right.
-func TestWalkValues_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
+func TestWalkDocument_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
 	t.Parallel()
 	holder := struct{ hidden map[string]int }{hidden: map[string]int{"b": 2, "a": 1}}
 	var got []string
@@ -668,13 +668,13 @@ func growingMaps(count int) []map[string]int {
 	return sized
 }
 
-// TestWalkValues_MapStorageGrowsByDoubling holds the storage a walk copies map
+// TestWalkDocument_MapStorageGrowsByDoubling holds the storage a walk copies map
 // entries into to growing by doubling: a walk meeting ever larger maps of one
 // type pays for each doubling of the largest, so twice as many maps, each
 // larger, cost one doubling more, as the last twice as many did. Growing to
 // fit each map exactly would cost a growth per map. It is not run in parallel:
 // AllocsPerRun measures the process.
-func TestWalkValues_MapStorageGrowsByDoubling(t *testing.T) {
+func TestWalkDocument_MapStorageGrowsByDoubling(t *testing.T) {
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
 	allocs := func(count int) float64 {
 		sized := growingMaps(count)

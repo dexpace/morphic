@@ -15,7 +15,7 @@ import (
 )
 
 // noSourceDiagnostics counts the document's diagnostics that address no input
-// file. Every diagnostic pass.Validate emits is one: it reports on the document
+// file. Every diagnostic passes.Validate emits is one: it reports on the document
 // it was handed, not on a position in a source.
 func noSourceDiagnostics(doc *ir.Document) int {
 	var n int
@@ -30,7 +30,7 @@ func noSourceDiagnostics(doc *ir.Document) int {
 // TestVerify_EngineOutput runs the committed corpus through the whole pipeline
 // and verifies what comes out.
 //
-// What the engine adds over TestVerify_Corpus is pass.Validate's diagnostics,
+// What the engine adds over TestVerify_Corpus is passes.Validate's diagnostics,
 // which engine.Run folds into Document.Diagnostics and which carry ir.NoSource,
 // so this is the only population that exercises the sentinel end to end. A
 // verifier that held them to the source table would report a violation per

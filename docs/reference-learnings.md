@@ -392,7 +392,7 @@ everywhere — the OpenAPI compiler sets `Enum.Closed=true` (JSON-Schema default
 for Smithy(open)/protobuf/Avro(fallback) compilers. Enum specifics: allow **duplicate member
 values** (protobuf `allow_alias`) — ogen's hard rejection is the thing NOT to copy into the shared
 validate pass; capture `x-enum-varnames` member names (openapi-python) so emitters don't invent
-`VALUE_1`. TypeSpec confirms `additionalProperties:false`→`Additional=closed`,
+`VALUE_1`. TypeSpec confirms `additionalProperties:false`→`AdditionalPropertiesMode=closed`,
 `unevaluatedProperties:false`→`closed_after_composition`, and typed map keys
 (`indexer.key: Scalar`).
 
@@ -472,7 +472,7 @@ for parameters only and loses target defaults on $ref-typed fields — the bug).
   datamodel's `_merge_conditional_properties` (folds then/else props up as optional) and
   openapi-generator's ad-hoc mix (some fields, some extensions, some dropped) both **silently change
   the shape** — Morphic's verbatim approach is cleaner. Keep the one carve-back:
-  `unevaluatedProperties:false` → `Additional=closed_after_composition`. Corpus: assert
+  `unevaluatedProperties:false` → `AdditionalPropertiesMode=closed_after_composition`. Corpus: assert
   "preserved-not-modeled".
 
 ## B10. Latent compiler bug #1 — named scalar component registering no node → dangling $ref

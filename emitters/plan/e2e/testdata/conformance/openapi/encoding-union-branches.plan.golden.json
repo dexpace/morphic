@@ -123,7 +123,7 @@
       "flattenedProperties": [
         "property/openapi/paths/~1narrowed/post/requestBody/content/multipart~1form-data/schema/allOf/1/properties/note"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/openapi/components/schemas/Upload"
       ]
     },

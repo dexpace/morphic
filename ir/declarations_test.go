@@ -137,7 +137,7 @@ type (
 	}
 )
 
-// declaredShapes are the cases TestIDReader_ClassifiesEachShape reads: a value
+// declaredShapes are the cases TestIDLookup_ClassifiesEachShape reads: a value
 // and what it declares.
 func declaredShapes() []struct {
 	name     string
@@ -181,14 +181,14 @@ func declaredShapes() []struct {
 	}
 }
 
-// TestIDReader_ClassifiesEachShape pins each clause of the declared-ID
+// TestIDLookup_ClassifiesEachShape pins each clause of the declared-ID
 // predicate: the field is named ID, the struct declares it rather than
 // promotes it, and its type is a named string. A value that is no struct
 // declares nothing, and neither does the zero Value, so no caller can make the
 // lookup panic. The field is found wherever it sits. One reader asked of every
 // shape in turn answers each as a fresh one does, its memory of earlier types
 // included.
-func TestIDReader_ClassifiesEachShape(t *testing.T) {
+func TestIDLookup_ClassifiesEachShape(t *testing.T) {
 	t.Parallel()
 	var shared ir.IDLookup
 	for _, tc := range declaredShapes() {
@@ -202,11 +202,11 @@ func TestIDReader_ClassifiesEachShape(t *testing.T) {
 	}
 }
 
-// TestIDReader_ReadsEachStructTypeOnce holds the rule for where a struct
+// TestIDLookup_ReadsEachStructTypeOnce holds the rule for where a struct
 // declares its identity to one reading per type, however many values of it a
 // walk shows: reading it per value cost more than everything else a visitor
 // does, and no result can show the difference.
-func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
+func TestIDLookup_ReadsEachStructTypeOnce(t *testing.T) {
 	t.Parallel()
 	doc := declaringDoc()
 	doc.Services[0].Groups[0].Operations = append(doc.Services[0].Groups[0].Operations,
@@ -222,7 +222,7 @@ func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
 	require.Greater(t, structs, len(types), "the document must repeat a struct type, or there is nothing to save")
 
 	reads := 0
-	idReader := ir.CountingIDReader(&reads)
+	idReader := ir.CountingIDLookup(&reads)
 	var operations []string
 	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		if class, id, _ := idReader.DeclaredIDOf(value); class == reflect.TypeFor[ir.OperationID]() {

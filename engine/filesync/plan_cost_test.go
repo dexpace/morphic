@@ -52,13 +52,13 @@ func orphaningPlanBytes(t *testing.T, memory *fakeMemoryVolume) uint64 {
 	})
 }
 
-// TestPlan_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth holds the
+// TestReconcile_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth holds the
 // bytes planning allocates for a manifest of fixed size, recording paths 64,
 // 128 and 256 segments deep that the root does not hold, within 1.5 times at
 // every depth: spelling each prefix of a path whole, as exploring the root or
 // gathering what collides with a directory does, grows with the depth times the
 // path's bytes. Not parallel: the count is the process's.
-func TestPlan_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth(t *testing.T) {
+func TestReconcile_CostOfTrackedPathsStaysAtTheirBytesWhateverTheirDepth(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	depths := [3]int{64, 128, 256}
 	var counts [3]uint64
@@ -78,10 +78,10 @@ func assertBytesAnItem(t *testing.T, sizes [3]int, counts [3]uint64) {
 	assert.LessOrEqual(t, float64(counts[2])/float64(sizes[2]), 1.5*float64(counts[0])/float64(sizes[0]), "bytes allocated at %v: %v", sizes, counts)
 }
 
-// TestPlan_CostOfTrackedPathsIsLinearInTheirCount holds the bytes planning a
+// TestReconcile_CostOfTrackedPathsIsLinearInTheirCount holds the bytes planning a
 // manifest listing n, 2n and 4n paths 256 segments deep allocates to linear
 // growth. Not parallel: the count is the process's.
-func TestPlan_CostOfTrackedPathsIsLinearInTheirCount(t *testing.T) {
+func TestReconcile_CostOfTrackedPathsIsLinearInTheirCount(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 64
 	sizes := [3]int{n, 2 * n, 4 * n}
@@ -92,16 +92,16 @@ func TestPlan_CostOfTrackedPathsIsLinearInTheirCount(t *testing.T) {
 	assertBytesAnItem(t, sizes, counts)
 }
 
-// TestPlan_CostOfDeepPathsGrowsAsTheirDepth holds the bytes planning paths of
-// 8,192 segments in all allocates, as chains 64, 128 and 256 deep on disk, to
-// linear growth in the depth: resolving each directory above a path from the
+// TestReconcile_CostOfDeepPathsGrowsAsTheirDepth holds the bytes planning paths
+// of 8,192 segments in all allocates, as chains 64, 128 and 256 deep on disk,
+// to linear growth in the depth: resolving each directory above a path from the
 // root again, or walking a chain once for each directory on it, grows faster.
 // The linear growth is that of the paths' own bytes held in a listing for each
 // directory, and os.Root's, which resolves each name a listing asks for from
 // the root; what planning spells of a path below them stays flat, as
-// TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes holds. Not parallel: the
-// count is the process's.
-func TestPlan_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
+// TestReconcile_CostOfAFileThatExistsStaysAtItsPathsBytes holds. Not parallel:
+// the count is the process's.
+func TestReconcile_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const segments = 8192
 	sizes := [3]int{64, 128, 256}
@@ -147,13 +147,13 @@ func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
 	}), len(chain) + len("f000.go")
 }
 
-// TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes holds the bytes planning
-// a regeneration allocates for each file more under one chain of directories
-// that exist to maxBytesPerPathByte of its path's bytes, as the chain deepens
-// and as its names lengthen, each alone. A path absent from the root ends at
-// its first segment, so it shows nothing of the walk down one that exists. Not
-// parallel: the count is the process's.
-func TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
+// TestReconcile_CostOfAFileThatExistsStaysAtItsPathsBytes holds the bytes
+// planning a regeneration allocates for each file more under one chain of
+// directories that exist to maxBytesPerPathByte of its path's bytes, as the
+// chain deepens and as its names lengthen, each alone. A path absent from the
+// root ends at its first segment, so it shows nothing of the walk down one that
+// exists. Not parallel: the count is the process's.
+func TestReconcile_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const more = 32
 	for _, chain := range []struct{ depth, width int }{{64, 8}, {128, 8}, {256, 8}, {64, 32}, {64, 128}} {
@@ -164,7 +164,7 @@ func TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
 	}
 }
 
-// TestPlan_CostIsLinearInDirectoriesFoldingAlike holds the bytes planning a
+// TestReconcile_CostIsLinearInDirectoriesFoldingAlike holds the bytes planning a
 // root of n, 2n and 4n empty directories whose names fold alike allocates to
 // linear growth, where as many colliding directories are tracked or a path
 // through them has as many children, or as many files are held under one of
@@ -172,7 +172,7 @@ func TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
 // each directory grows with the square. The names hold a letter past ASCII,
 // whose decomposition each comparison allocates. Not parallel: the count is the
 // process's.
-func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
+func TestReconcile_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 128
 	sizes := [3]int{n, 2 * n, 4 * n}
@@ -203,7 +203,7 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 				memory.put(manifest.FileName, manifestOf(t, tracked))
 				generated := generationHolding(held)
 				counts[i] = costtest.FewestBytesAllocated(func() {
-					described, _ := planOn(t, memory, generated)
+					described, _ := reconcileOn(t, memory, generated)
 					require.False(t, described.NoOp, "the directories are removed")
 				})
 			}
@@ -212,10 +212,10 @@ func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
 	}
 }
 
-// TestPlan_CostIsLinearInThePathsItReconciles holds the bytes planning n, 2n
+// TestReconcile_CostIsLinearInThePathsItReconciles holds the bytes planning n, 2n
 // and 4n paths 128 deep allocates to linear growth. Not parallel: the count is
 // the process's.
-func TestPlan_CostIsLinearInThePathsItReconciles(t *testing.T) {
+func TestReconcile_CostIsLinearInThePathsItReconciles(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 8
 	sizes := [3]int{n, 2 * n, 4 * n}
@@ -226,12 +226,12 @@ func TestPlan_CostIsLinearInThePathsItReconciles(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
 
-// TestPlan_CostIsLinearInTrackedPathsFoldingAlike holds the bytes planning a
+// TestReconcile_CostIsLinearInTrackedPathsFoldingAlike holds the bytes planning a
 // manifest recording n, 2n and 4n colliding paths, nothing of them on disk,
 // allocates to linear growth: gathering what is known of the paths by copying
 // what is known so far once for each grows with the square. Not parallel: the
 // count is the process's.
-func TestPlan_CostIsLinearInTrackedPathsFoldingAlike(t *testing.T) {
+func TestReconcile_CostIsLinearInTrackedPathsFoldingAlike(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 64
 	sizes := [3]int{n, 2 * n, 4 * n}
@@ -246,19 +246,19 @@ func TestPlan_CostIsLinearInTrackedPathsFoldingAlike(t *testing.T) {
 		memory.put("kept.go", marked("1"))
 		held := generationHolding(map[string]string{"kept.go": "1"})
 		counts[i] = costtest.FewestBytesAllocated(func() {
-			described, _ := planOn(t, memory, held)
+			described, _ := reconcileOn(t, memory, held)
 			require.Len(t, manifestFiles(t, described.Manifest), 1, "every other path is dropped")
 		})
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
 
-// TestPlan_GathersAChainOnceForEveryPathBelowIt holds planning 64 files under
-// one chain 256 deep to less than 12 times what one file there allocates:
+// TestReconcile_GathersAChainOnceForEveryPathBelowIt holds planning 64 files
+// under one chain 256 deep to less than 12 times what one file there allocates:
 // gathering what collides with every directory on the chain again for each file
 // below it allocates about 18 times. Not parallel: the count is the
 // process's.
-func TestPlan_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
+func TestReconcile_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	one, many := chainBytes(t, 1), chainBytes(t, 64)
 	assert.Less(t, many, 12*one, "bytes planning 64 files and one file under one chain")
@@ -392,11 +392,12 @@ func planAsked(t *testing.T, volume *stubFoldingVolume, count int) {
 	require.Len(t, filesync.Describe(planned).Prunes, count)
 }
 
-// TestPlan_AsksTheVolumeOnlyWhereAPathLeads holds the calls planning n tracked
-// names of one file makes, n directories folding as theirs beside it, to linear
-// growth, and to one Lstat a name: a name is asked for in the directory its path
-// reaches, where asking each directory for each name makes a product of the two.
-func TestPlan_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
+// TestReconcile_AsksTheVolumeOnlyWhereAPathLeads holds the calls planning n
+// tracked names of one file makes, n directories folding as theirs beside it,
+// to linear growth, and to one Lstat a name: a name is asked for in the
+// directory its path reaches, where asking each directory for each name makes a
+// product of the two.
+func TestReconcile_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
 	t.Parallel()
 	const n = 32
 	sizes := [3]int{n, 2 * n, 4 * n}
@@ -410,7 +411,7 @@ func TestPlan_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
 			tracked[names[0]+"/"+names[index]] = marked("1")
 		}
 		memory.put(manifest.FileName, manifestOf(t, tracked))
-		described, _ := planOn(t, memory, generationHolding(map[string]string{"kept.go": "1"}))
+		described, _ := reconcileOn(t, memory, generationHolding(map[string]string{"kept.go": "1"}))
 		require.Len(t, manifestFiles(t, described.Manifest), 1, "every other path is dropped")
 		counts[i] = memory.calls["Lstat"]
 		assert.LessOrEqual(t, counts[i], count+3, "Lstat calls planning %d names in %d directories", count, count)
@@ -418,10 +419,10 @@ func TestPlan_AsksTheVolumeOnlyWhereAPathLeads(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, counts, "Lstat calls")
 }
 
-// TestPlan_AsksForADirectorysNameOnce holds planning files of a directory tracked
-// under another case of its name to asking the volume for that name once, not
-// once a file, whether it finds the directory or none.
-func TestPlan_AsksForADirectorysNameOnce(t *testing.T) {
+// TestReconcile_AsksForADirectorysNameOnce holds planning files of a directory
+// tracked under another case of its name to asking the volume for that name
+// once, not once a file, whether it finds the directory or none.
+func TestReconcile_AsksForADirectorysNameOnce(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
 		memory := newFakeMemoryVolume(kind.joins).put("kept.go", marked("1"))
@@ -443,11 +444,11 @@ func TestPlan_AsksForADirectorysNameOnce(t *testing.T) {
 	}
 }
 
-// TestPlan_AsksForACollidingNameOnce holds finding the entry each of n, 2n and
-// 4n asked names resolves to, among as many that fold alike, to one SameFile
-// call a name on each kind of volume: comparing each with every entry makes a
-// product of the two.
-func TestPlan_AsksForACollidingNameOnce(t *testing.T) {
+// TestReconcile_AsksForACollidingNameOnce holds finding the entry each of n, 2n
+// and 4n asked names resolves to, among as many that fold alike, to one
+// SameFile call a name on each kind of volume: comparing each with every entry
+// makes a product of the two.
+func TestReconcile_AsksForACollidingNameOnce(t *testing.T) {
 	t.Parallel()
 	for _, names := range collidingNamesByVolume() {
 		for _, count := range []int{32, 64, 128} {
@@ -461,11 +462,11 @@ func TestPlan_AsksForACollidingNameOnce(t *testing.T) {
 	}
 }
 
-// TestPlan_CostIsLinearInCollidingNamesAskedFor holds the bytes planning n, 2n
-// and 4n such names allocates to linear growth: indexing the entries again for
-// each name makes the same calls of the volume and allocates the product. Not
-// parallel: the count is the process's.
-func TestPlan_CostIsLinearInCollidingNamesAskedFor(t *testing.T) {
+// TestReconcile_CostIsLinearInCollidingNamesAskedFor holds the bytes planning
+// n, 2n and 4n such names allocates to linear growth: indexing the entries
+// again for each name makes the same calls of the volume and allocates the
+// product. Not parallel: the count is the process's.
+func TestReconcile_CostIsLinearInCollidingNamesAskedFor(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const n = 64
 	sizes := [3]int{n, 2 * n, 4 * n}
@@ -503,11 +504,11 @@ func (v *stubMappedAnswerVolume) SameFile(one, other fs.FileInfo) bool {
 	return v.fakeMemoryVolume.SameFile(one, other)
 }
 
-// TestPlan_FallsBackWhereANarrowerKeyDoesNotMatch holds resolving a name to
+// TestReconcile_FallsBackWhereANarrowerKeyDoesNotMatch holds resolving a name to
 // falling back through uppercased decomposition, simple-folded decomposition,
 // and remaining candidates when finer buckets are empty or miss, checking each
 // candidate at most once.
-func TestPlan_FallsBackWhereANarrowerKeyDoesNotMatch(t *testing.T) {
+func TestReconcile_FallsBackWhereANarrowerKeyDoesNotMatch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name         string
@@ -583,10 +584,10 @@ func (v *stubOpenCountingVolume) Open(name string) (io.ReadCloser, error) {
 	return v.fakeMemoryVolume.Open(name)
 }
 
-// TestPlan_ReadsEachActualFileOnce holds reader.readFile to opening each actual
-// file at most once even when several held and tracked paths resolve to it,
-// in both Plan and Apply's second read.
-func TestPlan_ReadsEachActualFileOnce(t *testing.T) {
+// TestReconcile_ReadsEachActualFileOnce holds reader.readFile to opening each
+// actual file at most once even when several held and tracked paths resolve to
+// it, in both Reconcile and Apply's second read.
+func TestReconcile_ReadsEachActualFileOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		tracked map[string]string
@@ -617,7 +618,7 @@ func TestPlan_ReadsEachActualFileOnce(t *testing.T) {
 			openPlan := func(string) (filesync.Volume, error) { return planStub, nil }
 			planned, _, err := filesync.ReconcileOn(t.Context(), openPlan, testRoot, generationHolding(tc.held), inputs)
 			require.NoError(t, err)
-			assert.Equal(t, 1, planStub.opens["a.go"], "Plan opens the actual file once across all paths")
+			assert.Equal(t, 1, planStub.opens["a.go"], "Reconcile opens the actual file once across all paths")
 
 			applyStub := &stubOpenCountingVolume{fakeMemoryVolume: memory, opens: make(map[string]int)}
 			openApply := func(string) (filesync.Volume, error) { return applyStub, nil }

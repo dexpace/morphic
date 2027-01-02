@@ -24,10 +24,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestPlan_RefusesARootHoldingNoManifestOfItsTarget holds each manifest a
+// TestReconcile_RefusesARootHoldingNoManifestOfItsTarget holds each manifest a
 // root holds that is not this target's, or not one at all, to its error
 // finding, and to a plan holding nothing.
-func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
+func TestReconcile_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 	t.Parallel()
 	foreign := func(t *testing.T) string {
 		t.Helper()
@@ -43,27 +43,27 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 	}{
 		{name: "another target's manifest", want: []string{filesync.CodeManifestTargetMismatch + " " + manifest.FileName},
 			root: func(t *testing.T, memory *fakeMemoryVolume) { t.Helper(); memory.put(manifest.FileName, foreign(t)) }},
-		{name: "another target's pending manifest alone", want: []string{filesync.CodeManifestTargetMismatch + " " + manifest.PendingName},
+		{name: "another target's write journal alone", want: []string{filesync.CodeManifestTargetMismatch + " " + manifest.PendingName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put(manifest.PendingName, `{"schemaVersion":1,"target":"kotlin"}`)
 			}},
-		{name: "a newer manifest and a newer pending manifest",
+		{name: "a newer manifest and a newer write journal",
 			want: []string{filesync.CodeManifestUnsupportedVersion + " " + manifest.FileName, filesync.CodeManifestUnsupportedVersion + " " + manifest.PendingName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.put(manifest.FileName, `{"schemaVersion":2,"whatever":true}`).put(manifest.PendingName, `{"schemaVersion":9}`)
 			}},
 		{name: "bytes that are no manifest", want: []string{filesync.CodeManifestInvalid + " " + manifest.FileName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.put(manifest.FileName, "not json") }},
-		{name: "a directory at the manifest's name and a symlink at the pending manifest's",
+		{name: "a directory at the manifest's name and a symlink at the write journal's",
 			want: []string{filesync.CodeManifestInvalid + " " + manifest.FileName, filesync.CodeManifestInvalid + " " + manifest.PendingName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) {
 				memory.directory(manifest.FileName)
 				memory.symlink(manifest.PendingName)
 			}},
-		{name: "a directory at the pending manifest's temporary name",
+		{name: "a directory at the write journal's temporary name",
 			want: []string{filesync.CodeManifestInvalid + " " + manifest.PendingTemporaryName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.directory(manifest.PendingTemporaryName) }},
-		{name: "a symlink at the pending manifest's temporary name",
+		{name: "a symlink at the write journal's temporary name",
 			want: []string{filesync.CodeManifestInvalid + " " + manifest.PendingTemporaryName},
 			root: func(_ *testing.T, memory *fakeMemoryVolume) { memory.symlink(manifest.PendingTemporaryName) }},
 		{name: "a manifest past the bound", want: []string{filesync.CodeManifestInvalid + " " + manifest.FileName},
@@ -78,7 +78,7 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 			memory := newFakeMemoryVolume(false)
 			tc.root(t, memory)
 			memory.put("a.go", "mine")
-			described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+			described, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 			assert.Equal(t, tc.want, placed(findings))
 			for _, finding := range findings {
 				assert.Equal(t, ir.SeverityError, finding.Severity)
@@ -92,10 +92,10 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 	}
 }
 
-// TestPlan_RefusesWhatItsCallerMustNotHandIt holds Plan to refusing a nil or
-// done context, a relative or uncleaned root, a generation naming no target
-// and inputs with an empty field, before it reads anything.
-func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
+// TestReconcile_RefusesWhatItsCallerMustNotHandIt holds Reconcile to refusing a
+// nil or done context, a relative or uncleaned root, a generation naming no
+// target and inputs with an empty field, before it reads anything.
+func TestReconcile_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 	t.Parallel()
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -165,7 +165,7 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 }
 
 // faultRoot returns a root that makes planning call every method of its volume:
-// both manifests and the pending manifest's temporary file, a file held, one
+// both manifests and the write journal's temporary file, a file held, one
 // dropped and two at colliding paths of a generated path, one of which a
 // tracked path resolves to, and one named as a temporary file but for case.
 func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
@@ -178,11 +178,11 @@ func faultRoot(t *testing.T, joins bool) *fakeMemoryVolume {
 	return memory
 }
 
-// TestPlan_ReportsEachFailureOfTheDisk fails each call planning makes of its
+// TestReconcile_ReportsEachFailureOfTheDisk fails each call planning makes of its
 // volume in turn, every call of every method a plan over faultRoot makes,
 // and holds each to a Go error wrapping the failure, with no plan, and every
 // file it opened closed.
-func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
+func TestReconcile_ReportsEachFailureOfTheDisk(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1", "docs/x.go": "1"})
 	for _, kind := range volumes {
@@ -208,10 +208,10 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 	}
 }
 
-// TestPlan_ReportsFileNameOnCloseError holds close-only errors from both a
+// TestReconcile_ReportsFileNameOnCloseError holds close-only errors from both a
 // regular file (digestOf) and a manifest file (readBounded) to naming the file
 // read while preserving errors.Is on the underlying close failure.
-func TestPlan_ReportsFileNameOnCloseError(t *testing.T) {
+func TestReconcile_ReportsFileNameOnCloseError(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		setup func(t *testing.T, memory *fakeMemoryVolume)
@@ -249,9 +249,9 @@ func TestPlan_ReportsFileNameOnCloseError(t *testing.T) {
 	}
 }
 
-// TestPlan_StopsWhenItsContextIsDone cancels the context at each check
+// TestReconcile_StopsWhenItsContextIsDone cancels the context at each check
 // planning makes of it, and holds each to context.Canceled and no plan.
-func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
+func TestReconcile_StopsWhenItsContextIsDone(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1"})
 	counted := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 20}
@@ -291,7 +291,7 @@ func (s *stubDoneOnceReconciled) Err() error {
 	return nil
 }
 
-func TestPlan_StopsAtACancelMetWhileReconciling(t *testing.T) {
+func TestReconcile_StopsAtACancelMetWhileReconciling(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"models/a.go": "2", "README.md": "1"})
 	memory := faultRoot(t, true)
@@ -308,7 +308,7 @@ type stubAnswersElsewhere struct{ *fakeMemoryVolume }
 
 func (stubAnswersElsewhere) SameFile(fs.FileInfo, fs.FileInfo) bool { return false }
 
-func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
+func TestReconcile_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(true).put("Models/a.go", marked("1"))
 	open := func(string) (filesync.Volume, error) { return stubAnswersElsewhere{memory}, nil }
@@ -316,11 +316,11 @@ func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 	require.ErrorContains(t, err, "does not list")
 }
 
-// TestPlan_RefusesAGenerationItCannotRecord holds a generation the contract
+// TestReconcile_RefusesAGenerationItCannotRecord holds a generation the contract
 // would have refused, two paths folding alike, a path no manifest may record,
 // a configuration of no version or in no canonical form and a key no registry
 // holds, to a Go error.
-func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
+func TestReconcile_RefusesAGenerationItCannotRecord(t *testing.T) {
 	t.Parallel()
 	unversioned, uncanonical, misnamed := generationHolding(map[string]string{"a.go": "1"}), generationHolding(map[string]string{"a.go": "1"}), generationHolding(map[string]string{"a.go": "1"})
 	unversioned.Configuration.Version, uncanonical.Configuration.Canonical, misnamed.Target = 0, "{ }", "../x"
@@ -345,11 +345,11 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	}
 }
 
-// TestPlan_HoldsAPathToTheWalksDepth plans a file where a chain of directories
-// a prune empties stands, its tracked path as deep as a walk reads and one
-// segment past it, and a generated path past it: no walk goes deeper than a
-// path, and a path past the bound is refused before any read.
-func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
+// TestReconcile_HoldsAPathToTheWalksDepth plans a file where a chain of
+// directories a prune empties stands, its tracked path as deep as a walk reads
+// and one segment past it, and a generated path past it: no walk goes deeper
+// than a path, and a path past the bound is refused before any read.
+func TestReconcile_HoldsAPathToTheWalksDepth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		segments int
@@ -376,11 +376,11 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 	require.ErrorIs(t, err, filesync.ErrPastBounds, "a generated path past the bound")
 }
 
-// TestPlan_RefusesARecordPlanningCouldNotReadBack holds a plan whose manifest, or
-// whose pending manifest, recording what the root's two do together, would pass
-// the bytes planning reads of one to a Go error past planning's bounds, with
-// nothing to write, so no run leaves a root the next cannot plan.
-func TestPlan_RefusesARecordPlanningCouldNotReadBack(t *testing.T) {
+// TestReconcile_RefusesARecordPlanningCouldNotReadBack holds a plan whose
+// manifest, or whose write journal, recording what the root's two do together,
+// would pass the bytes planning reads of one to a Go error past planning's
+// bounds, with nothing to write, so no run leaves a root the next cannot plan.
+func TestReconcile_RefusesARecordPlanningCouldNotReadBack(t *testing.T) {
 	t.Parallel()
 	long := inputs
 	long.DocumentDigest = strings.Repeat("d", filesync.MaxManifestBytes)
@@ -399,9 +399,9 @@ func TestPlan_RefusesARecordPlanningCouldNotReadBack(t *testing.T) {
 	assert.ErrorContains(t, err, `plan "go" under "/sdk": morphic.manifest.pending.json would hold `)
 }
 
-// TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth holds the path a plan is
+// TestReconcile_NamesTheFirstOfThePathsPastTheWalksDepth holds the path a plan is
 // refused for to the first in byte order of those too deep, on every run.
-func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
+func TestReconcile_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
 	t.Parallel()
 	tracked := make(map[string]string)
 	for _, name := range []string{"a", "b", "c", "d"} {
@@ -415,9 +415,9 @@ func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
 	}
 }
 
-// TestPlan_ReportsAListingPastItsBound holds a listing the volume refuses as
+// TestReconcile_ReportsAListingPastItsBound holds a listing the volume refuses as
 // past its bound to a Go error wrapping ErrPastBounds.
-func TestPlan_ReportsAListingPastItsBound(t *testing.T) {
+func TestReconcile_ReportsAListingPastItsBound(t *testing.T) {
 	t.Parallel()
 	_, _, err := filesync.ReconcileOn(t.Context(), func(string) (filesync.Volume, error) {
 		return stubPastBounds{newFakeMemoryVolume(false)}, nil
@@ -434,13 +434,14 @@ func (stubPastBounds) ReadDir(_ context.Context, name string, limit int) ([]fs.D
 	return nil, fmt.Errorf("%q holds more than %d entries: %w", name, limit, filesync.ErrPastBounds)
 }
 
-// TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort holds a generation that
-// reports an error and holds no artifact to leaving its root as it was, unread:
-// under a threshold or a triage rule that lets the run go on, a plan of nothing
-// would prune the whole SDK, though an error stopping emission says nothing of
-// what the SDK holds. One that reports a warning in its place empties the root,
-// and one that holds an artifact beside its error is planned as any other.
-func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
+// TestReconcile_LeavesTheRootOfAGenerationAnErrorStoppedShort holds a
+// generation that reports an error and holds no artifact to leaving its root as
+// it was, unread: under a threshold or a triage rule that lets the run go on, a
+// plan of nothing would prune the whole SDK, though an error stopping emission
+// says nothing of what the SDK holds. One that reports a warning in its place
+// empties the root, and one that holds an artifact beside its error is planned
+// as any other.
+func TestReconcile_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
 	t.Parallel()
 	tracked := map[string]string{"a.go": marked("1"), "models/b.go": marked("1")}
 	failing := func(files map[string]string) emitters.TargetOutput {
@@ -484,14 +485,14 @@ func TestPlan_LeavesTheRootOfAGenerationAnErrorStoppedShort(t *testing.T) {
 // errOpen is what an opener failing to open the root returns.
 var errOpen = errors.New("open root: permission denied")
 
-func TestPlan_ReportsARootItCannotOpen(t *testing.T) {
+func TestReconcile_ReportsARootItCannotOpen(t *testing.T) {
 	t.Parallel()
 	_, _, err := filesync.ReconcileOn(t.Context(), func(string) (filesync.Volume, error) { return nil, errOpen },
 		testRoot, generationHolding(nil), inputs)
 	require.ErrorIs(t, err, errOpen)
 }
 
-func TestPlan_ReadsARootNotYetMadeAsEmpty(t *testing.T) {
+func TestReconcile_ReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	t.Parallel()
 	planned, findings, err := filesync.ReconcileOn(t.Context(), func(string) (filesync.Volume, error) {
 		return nil, &fs.PathError{Op: "openat", Path: testRoot, Err: fs.ErrNotExist}
@@ -504,10 +505,10 @@ func TestPlan_ReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	assert.Equal(t, filesync.Observation{Kind: "none"}, described.Observed[manifest.FileName])
 }
 
-// TestPlan_ReadsAManifestUpToItsBound holds the 64 MiB a plan reads of a
+// TestReconcile_ReadsAManifestUpToItsBound holds the 64 MiB a plan reads of a
 // manifest at its edge: one of exactly that size is read, and one a byte
 // longer refused as holding more.
-func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
+func TestReconcile_ReadsAManifestUpToItsBound(t *testing.T) {
 	t.Parallel()
 	encoded := strings.TrimRight(manifestOf(t, map[string]string{"a.go": marked("1")}), "\n")
 	padded := encoded[:len(encoded)-1] + strings.Repeat(" ", filesync.MaxManifestBytes-len(encoded)) + "}"
@@ -517,7 +518,7 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 		refused bool
 	}{{raw: padded}, {raw: padded + " ", refused: true}} {
 		memory := newFakeMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
-		described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+		described, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		if !tc.refused {
 			assert.Empty(t, findings, "a manifest of exactly the bound is read")
 			assert.Empty(t, described.Writes)
@@ -528,12 +529,12 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 	}
 }
 
-// TestPlan_NamesWhatStandsAtAReservedName holds the refusal of a reserved
+// TestReconcile_NamesWhatStandsAtAReservedName holds the refusal of a reserved
 // name to saying what is there: another target's manifest, and what each needs, or
 // a newer Morphic's, neither of which its owner is told to move away; a directory;
 // or anything else but a file, a symlink or a device, as neither a regular file
 // nor a directory.
-func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
+func TestReconcile_NamesWhatStandsAtAReservedName(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		root  func(memory *fakeMemoryVolume)
@@ -551,7 +552,7 @@ func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	} {
 		memory := newFakeMemoryVolume(false)
 		tc.root(memory)
-		_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+		_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 		require.Len(t, findings, 1, name)
 		if tc.whole {
 			assert.Equal(t, tc.says+", so nothing is written to the root", findings[0].Message, name)
@@ -569,9 +570,10 @@ const (
 	temporaryRemedy = "move it away: a run writes its manifests through that name"
 )
 
-// TestPlan_SaysWhatToDoAboutAnUnreadableManifest holds the refusal of what cannot
-// be read at a reserved name, whatever it is, to saying what to do about it.
-func TestPlan_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
+// TestReconcile_SaysWhatToDoAboutAnUnreadableManifest holds the refusal of what
+// cannot be read at a reserved name, whatever it is, to saying what to do about
+// it.
+func TestReconcile_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
 	t.Parallel()
 	for reserved, remedy := range map[string]string{
 		manifest.FileName: manifestRemedy, manifest.PendingName: pendingRemedy, manifest.PendingTemporaryName: temporaryRemedy,
@@ -586,7 +588,7 @@ func TestPlan_SaysWhatToDoAboutAnUnreadableManifest(t *testing.T) {
 			}
 			memory := newFakeMemoryVolume(false)
 			put(memory)
-			_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+			_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 			require.Equal(t, []string{filesync.CodeManifestInvalid + " " + reserved}, placed(findings))
 			assert.Truef(t, strings.HasSuffix(findings[0].Message, ", so nothing is written to the root; "+remedy), "%s: %s", what, findings[0].Message)
 		}
@@ -608,7 +610,7 @@ func editedRoot(t *testing.T, cut bool) (memory *fakeMemoryVolume, edited map[st
 	planned, _, err = filesync.ReconcileOn(t.Context(), memory.opener(), testRoot, generationHolding(first, "plain.json"), inputs)
 	require.NoError(t, err)
 	if cut {
-		// The pending manifest and each file is a temporary file and a rename.
+		// The write journal and each file is a temporary file and a rename.
 		memory.operations, memory.cut = 0, 6
 		require.ErrorIs(t, applyOn(t.Context(), memory, planned), errCut)
 		memory.cut = 0
@@ -637,10 +639,10 @@ func TestApply_RewritesAnEditOnlyWhereARemedySaysItCan(t *testing.T) {
 		putBack  bool
 		lost     []string
 	}{
-		"the manifest moved away":                           {reserved: manifest.FileName, lost: []string{"Setup.kt", "added-edited.go", "edited.go"}},
-		"the manifest put back":                             {reserved: manifest.FileName, putBack: true},
-		"the manifest moved away beside a pending one":      {reserved: manifest.FileName, cut: true},
-		"the pending manifest moved away beside a manifest": {reserved: manifest.PendingName, cut: true, lost: []string{"added-edited.go"}},
+		"the manifest moved away":                        {reserved: manifest.FileName, lost: []string{"Setup.kt", "added-edited.go", "edited.go"}},
+		"the manifest put back":                          {reserved: manifest.FileName, putBack: true},
+		"the manifest moved away beside a pending one":   {reserved: manifest.FileName, cut: true},
+		"the write journal moved away beside a manifest": {reserved: manifest.PendingName, cut: true, lost: []string{"added-edited.go"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -650,7 +652,7 @@ func TestApply_RewritesAnEditOnlyWhereARemedySaysItCan(t *testing.T) {
 				"edited.go": "3", "same.go": "3", "SetUp.kt": "3", "plain.json": "3", "added.go": "3", "added-edited.go": "3",
 			}, "plain.json")
 			memory.put(tc.reserved, `{"sche`)
-			_, findings := planOn(t, memory, held)
+			_, findings := reconcileOn(t, memory, held)
 			require.Equal(t, []string{filesync.CodeManifestInvalid + " " + tc.reserved}, placed(findings))
 
 			delete(memory.entries, tc.reserved)

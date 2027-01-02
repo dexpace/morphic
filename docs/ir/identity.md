@@ -246,7 +246,7 @@ token-keyed; and every field of an `EntityRef` but the one of its entity's class
 those are is one table in `ir`, read by both checkers through `ir.EmptyReferences`.
 
 An empty reference anywhere else is `ir/empty-<noun>-ref`, from `irverify` and, as an error, from
-`passes.Validate` alike, and a `pass` check that reads a required ID leaves an empty one to that
+`passes.Validate` alike, and a `passes` check that reads a required ID leaves an empty one to that
 report, so the defect draws one code (#575). Two empties are outside it, each reported by
 `irverify` alone: an entity's own empty `ID`, which is `ir/empty-<noun>-id`, and an empty
 `TypeRef.Target`, which is `ir/type-ref-no-target` ([type-graph](./type-graph.md#type-references)).

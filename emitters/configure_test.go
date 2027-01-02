@@ -53,9 +53,9 @@ func relatedEntry() ir.Related {
 }
 
 // behind returns the finding of the upgrade report about setting: an info
-// coded emitters/go/options-behind, naming no source and no node.
+// coded emitters/go/outdated-options-version, naming no source and no node.
 func behind(setting string) ir.Diagnostic {
-	diag := finding("emitters/go/options-behind")
+	diag := finding("emitters/go/outdated-options-version")
 	diag.Message = setting + " defaults otherwise at the current version"
 	return diag
 }
@@ -141,10 +141,10 @@ func (e stubFaultyError) Is(target error) bool {
 	return target == emitters.ErrUnknownTarget
 }
 
-// TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
-// the key it was asked for and the configuration that target's generator
-// reported, a hidden target's included, so two targets of one registry are
-// never bound to each other's generator. Each target receives the
+// TestConfigure_BindsTheRegisteredTarget holds the ConfiguredTarget Configure
+// returns to the key it was asked for and the configuration that target's
+// generator reported, a hidden target's included, so two targets of one
+// registry are never bound to each other's generator. Each target receives the
 // configuration its caller passed, byte for byte.
 func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
 	t.Parallel()
@@ -218,13 +218,13 @@ func TestConfigure_ReadsNoKeyOrCapabilitiesAgain(t *testing.T) {
 }
 
 // TestConfigure_RefusesTheCallersMistake holds Configure to a plain error,
-// wrapping no ErrContract, a zero Bound and no findings for each mistake a
-// caller can make: a nil registry, a key no target is registered under, which
-// wraps ErrUnknownTarget, and raw that is not one valid JSON object, a name
-// twice or invalid UTF-8 among them. The target panics in Configure, so a row
-// reaching it fails as a breach: each mistake is refused before the target
-// runs. Where a check reads what one before it refuses, a row says why it
-// pins their order.
+// wrapping no ErrContract, a zero ConfiguredTarget and no findings for each
+// mistake a caller can make: a nil registry, a key no target is registered
+// under, which wraps ErrUnknownTarget, and raw that is not one valid JSON
+// object, a name twice or invalid UTF-8 among them. The target panics in
+// Configure, so a row reaching it fails as a breach: each mistake is refused
+// before the target runs. Where a check reads what one before it refuses, a row
+// says why it pins their order.
 func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 	t.Parallel()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"})
@@ -489,9 +489,9 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 // TestConfigure_RefusesATargetErrorCarryingARegistrySentinel holds a target's
 // own error carrying ErrUnknownTarget or ErrContract, which only the registry
 // assigns, to a breach naming the sentinel, ErrContract where it carries both,
-// and quoting the error's text, bounded, with a zero Bound and no findings.
-// The breach wraps neither the target's error nor ErrUnknownTarget, so
-// errors.Is reads it as no unknown key, in whatever order a caller tests.
+// and quoting the error's text, bounded, with a zero ConfiguredTarget and no
+// findings. The breach wraps neither the target's error nor ErrUnknownTarget,
+// so errors.Is reads it as no unknown key, in whatever order a caller tests.
 func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 	t.Parallel()
 	const carrying = "emitters: configure go: Configure returned an error carrying "
@@ -536,13 +536,13 @@ func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 }
 
 // TestConfigure_RefusesABreach holds Configure to a breach, wrapping
-// ErrContract and naming the key and the rule broken, with a zero Bound and
-// no findings, for each way a target breaks the contract while configuring:
-// a panic, which the breach wraps; no generator; a finding outside its
-// namespaces, failing irverify against no sources, saying nothing was written
-// or outside the upgrade report; and a configuration below version 1 or not
-// in the one canonical form. Each is at most maxBreachLength bytes, the
-// widest quotes included. A thousand-byte severity draws irverify's breach:
+// ErrContract and naming the key and the rule broken, with a zero
+// ConfiguredTarget and no findings, for each way a target breaks the contract
+// while configuring: a panic, which the breach wraps; no generator; a finding
+// outside its namespaces, failing irverify against no sources, saying nothing
+// was written or outside the upgrade report; and a configuration below version
+// 1 or not in the one canonical form. Each is at most maxBreachLength bytes,
+// the widest quotes included. A thousand-byte severity draws irverify's breach:
 // the upgrade report's check, quoting it whole, reads only what irverify
 // admitted.
 func TestConfigure_RefusesABreach(t *testing.T) {
@@ -722,7 +722,7 @@ type stubUnreadableOptions struct{ stubEmitter }
 // Configure panics as json/v2 does.
 func (s stubUnreadableOptions) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic, error) {
 	schema := options.Schema[unreadableOptions]{Versions: []options.Version[unreadableOptions]{{}}}
-	_, _, report, err := options.Decode(schema, raw, "emitters/go/options-behind")
+	_, _, report, err := options.Decode(schema, raw, "emitters/go/outdated-options-version")
 	return s.generator, report, err
 }
 
@@ -784,7 +784,7 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 // the target's: a target changing what it returned once Configure has
 // returned changes nothing the caller holds, and each finding comes back in
 // the order said. No finding Configure admits carries a related entry, so
-// Bound.Generate's tests hold the copy of one.
+// ConfiguredTarget.Generate's tests hold the copy of one.
 func TestConfigure_ReturnsCopies(t *testing.T) {
 	t.Parallel()
 	said := []ir.Diagnostic{behind("package"), behind("ident")}

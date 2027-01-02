@@ -99,7 +99,7 @@ func routesFixture() *ir.Document {
 	})
 }
 
-func TestCorrelation_KeysAnOperationByRouteElseName(t *testing.T) {
+func TestCorrelationKey_KeysAnOperationByRouteElseName(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, routesFixture(), map[string]string{
 		"operation/test/a":    "route:GET ~1a",
@@ -132,7 +132,7 @@ func paramsFixture() *ir.Document {
 	return operationsDoc([]ir.Operation{operation}, anonymousAny("type/anonymous/q"))
 }
 
-func TestCorrelation_KeysAParameterByWhereItTravels(t *testing.T) {
+func TestCorrelationKey_KeysAParameterByWhereItTravels(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, paramsFixture(), map[string]string{
 		"parameter/test/q":    "route:GET ~1a~1{}/param:query q",
@@ -178,7 +178,7 @@ func positionsFixture() *ir.Document {
 	return operationsDoc([]ir.Operation{operation}, defs...)
 }
 
-func TestCorrelation_KeysWhatAnOperationNamesByItsPosition(t *testing.T) {
+func TestCorrelationKey_KeysWhatAnOperationNamesByItsPosition(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, positionsFixture(), map[string]string{
 		"type/anonymous/req":   "route:GET ~1a/request/content:application~1json",
@@ -234,10 +234,10 @@ func prefixesFixture() *ir.Document {
 	return operationsDoc([]ir.Operation{operation}, withAnonymous(nil, "type/anonymous/meta", "type/anonymous/pmeta")...)
 }
 
-// TestCorrelation_KeysAHeaderUnderAPrefixByItsPrefix holds a header under a
+// TestCorrelationKey_KeysAHeaderUnderAPrefixByItsPrefix holds a header under a
 // prefix to its prefix rather than its name, apart from a header named as the
 // prefix is, and keys the empty prefix too (docs/ir/responses.md#prefix-headers).
-func TestCorrelation_KeysAHeaderUnderAPrefixByItsPrefix(t *testing.T) {
+func TestCorrelationKey_KeysAHeaderUnderAPrefixByItsPrefix(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, prefixesFixture(), map[string]string{
 		"property/test/named": "route:GET ~1a/response:200/header:x-meta-",
@@ -247,12 +247,12 @@ func TestCorrelation_KeysAHeaderUnderAPrefixByItsPrefix(t *testing.T) {
 	})
 }
 
-// TestCorrelation_KeysAParameterUnderAPrefixByItsPrefix holds a parameter
+// TestCorrelationKey_KeysAParameterUnderAPrefixByItsPrefix holds a parameter
 // bound under a prefix to where it travels and its prefix rather than its
 // name, apart from a parameter whose wire name is the prefix, keys the empty
 // prefix of a header and of a query apart, and keeps a query prefix's case
 // (docs/ir/http-binding.md#prefix-bindings).
-func TestCorrelation_KeysAParameterUnderAPrefixByItsPrefix(t *testing.T) {
+func TestCorrelationKey_KeysAParameterUnderAPrefixByItsPrefix(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, prefixesFixture(), map[string]string{
 		"parameter/test/named":  "route:GET ~1a/param:header x-meta-",
@@ -293,10 +293,10 @@ func partsFixture() *ir.Document {
 	return doc
 }
 
-// TestCorrelation_KeysAServerALinkNames pins that a server only a link names is
+// TestCorrelationKey_KeysAServerALinkNames pins that a server only a link names is
 // keyed by the response carrying the link and the link's name, on a success
 // response, an error case and a default alike.
-func TestCorrelation_KeysAServerALinkNames(t *testing.T) {
+func TestCorrelationKey_KeysAServerALinkNames(t *testing.T) {
 	t.Parallel()
 	link := func(name string, server ir.ServerID) []ir.OperationLink {
 		return []ir.OperationLink{{Name: ir.Naming{Source: name}, Operation: "operation/test/a", Server: &server}}
@@ -324,7 +324,7 @@ func TestCorrelation_KeysAServerALinkNames(t *testing.T) {
 	}, got))
 }
 
-func TestCorrelation_KeysAPartsHeadersBeneathThePropertyItEncodes(t *testing.T) {
+func TestCorrelationKey_KeysAPartsHeadersBeneathThePropertyItEncodes(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, partsFixture(), map[string]string{
 		"req": "type:Req/prop:part/header:x-part", "type/anonymous/req": "type:Req/prop:part/header:x-part/type",
@@ -334,7 +334,7 @@ func TestCorrelation_KeysAPartsHeadersBeneathThePropertyItEncodes(t *testing.T) 
 	})
 }
 
-func TestCorrelation_WalksGroupsThatShareASliceAsTheIRWalkDoes(t *testing.T) {
+func TestCorrelationKey_WalksGroupsThatShareASliceAsTheIRWalkDoes(t *testing.T) {
 	t.Parallel()
 	looped := []ir.OperationGroup{{ID: "operation-group/test/a"}, {ID: "operation-group/test/b"}}
 	looped[0].Groups, looped[1].Groups = looped, looped
@@ -371,7 +371,7 @@ func layerFixture() *ir.Document {
 	return doc
 }
 
-func TestCorrelation_KeysTheServiceLayerByName(t *testing.T) {
+func TestCorrelationKey_KeysTheServiceLayerByName(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, layerFixture(), map[string]string{
 		"service/test/0":          "service:Svc",
@@ -386,7 +386,7 @@ func TestCorrelation_KeysTheServiceLayerByName(t *testing.T) {
 	})
 }
 
-func TestCorrelation_KeysAGroupOnlyWithinTheDepthBound(t *testing.T) {
+func TestCorrelationKey_KeysAGroupOnlyWithinTheDepthBound(t *testing.T) {
 	t.Parallel()
 	ids := make([]string, ir.MaxGroupDepth+2)
 	nested := make([]ir.OperationGroup, 0, 1)
@@ -434,7 +434,7 @@ func callbacksFixture() *ir.Document {
 		put("operation/test/twiceA"), put("operation/test/twiceB")})
 }
 
-func TestCorrelation_KeysACallbackThroughTheOperationDeclaringIt(t *testing.T) {
+func TestCorrelationKey_KeysACallbackThroughTheOperationDeclaringIt(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, callbacksFixture(), map[string]string{
 		"operation/test/sub":       "route:GET ~1sub",
@@ -483,7 +483,7 @@ func typesFixture() *ir.Document {
 	return doc
 }
 
-func TestCorrelation_KeysWhatATypeHolds(t *testing.T) {
+func TestCorrelationKey_KeysWhatATypeHolds(t *testing.T) {
 	t.Parallel()
 	h := "ns:acme/ns:v1/type:Holder"
 	assertKeys(t, typesFixture(), map[string]string{
@@ -509,7 +509,7 @@ func enumFixture() *ir.Document {
 		&ir.Enum{ID: "Shade", Name: ir.Naming{Source: "Shade"}, Members: []ir.EnumMember{{ID: "enum-member/Shade/string:dark"}}})
 }
 
-func TestCorrelation_KeysAnEnumMemberBeneathItsEnum(t *testing.T) {
+func TestCorrelationKey_KeysAnEnumMemberBeneathItsEnum(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, enumFixture(), map[string]string{
 		"enum-member/test/Color/string:red": "type:Color/member:string:red", "enum-member/test/Color/string:red/2": "type:Color/member:string:red~12",
@@ -558,7 +558,7 @@ func conjunctsFixture() *ir.Document {
 	return doc
 }
 
-func TestCorrelation_KeysAModelsInPlaceConjunctsAsItsOwn(t *testing.T) {
+func TestCorrelationKey_KeysAModelsInPlaceConjunctsAsItsOwn(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, conjunctsFixture(), map[string]string{
 		"property/test/n": "type:N/prop:n", "property/test/x": "type:M/prop:x", "property/test/y1": "", "property/test/y2": "type:M/prop:y",
@@ -593,7 +593,7 @@ func variantsFixture() *ir.Document {
 		"type/anonymous/a", "type/anonymous/b", "type/anonymous/c", "type/anonymous/w", "type/anonymous/n", "type/anonymous/none", "type/anonymous/v", "type/anonymous/bare")...)
 }
 
-func TestCorrelation_KeysAVariantsTypeByWhatNamesTheVariant(t *testing.T) {
+func TestCorrelationKey_KeysAVariantsTypeByWhatNamesTheVariant(t *testing.T) {
 	t.Parallel()
 	assertKeys(t, variantsFixture(), map[string]string{
 		"type/anonymous/a": "type:Mapped/tag:a", "type/anonymous/b": "type:Mapped/tag:b", "type/anonymous/c": "type:Mapped/variant:c",
@@ -615,7 +615,7 @@ func sharedFixture() *ir.Document {
 		anonymousAny("type/anonymous/one"), anonymousAny("type/anonymous/two"), irtest.ModelOf("type/test/Anon", func(*ir.Model) {}))
 }
 
-func TestCorrelation_ASharedKeyKeysNeitherEntityNorWhatTheyName(t *testing.T) {
+func TestCorrelationKey_ASharedKeyKeysNeitherEntityNorWhatTheyName(t *testing.T) {
 	t.Parallel()
 	facts := irfacts.New(sharedFixture())
 	got := keysOf(facts, "type/one/Pet", "type/two/Pet", "property/one/id", "property/two/tag", "type/anonymous/one", "type/test/Anon")
@@ -647,7 +647,7 @@ func leastFixture(swapped bool) *ir.Document {
 	return operationsDoc(operations, anonymousAny("type/anonymous/shared"), anonymousAny("type/anonymous/twice"), anonymousAny("type/anonymous/kv"), pair)
 }
 
-func TestCorrelation_TakesTheLeastKeyAmongThePositionsNamingAType(t *testing.T) {
+func TestCorrelationKey_TakesTheLeastKeyAmongThePositionsNamingAType(t *testing.T) {
 	t.Parallel()
 	for _, swapped := range []bool{false, true} {
 		doc := leastFixture(swapped)
@@ -662,7 +662,7 @@ func TestCorrelation_TakesTheLeastKeyAmongThePositionsNamingAType(t *testing.T) 
 	}
 }
 
-func TestCorrelation_ADocumentWithNothingNamedKeysNothing(t *testing.T) {
+func TestCorrelationKey_ADocumentWithNothingNamedKeysNothing(t *testing.T) {
 	t.Parallel()
 	var zero irfacts.Index
 	_, fromZero := zero.CorrelationKey("type/anonymous/x")

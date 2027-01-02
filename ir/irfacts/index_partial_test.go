@@ -27,7 +27,7 @@ func nestedGroupsDoc(depth int) *ir.Document {
 }
 
 // TestIndex_PartialSaysTheFactsReadPartOfTheDocument holds the index to telling
-// a caller when what it derives from operations, Usage and Correlation, answers
+// a caller when what it derives from operations, Usage and CorrelationKey, answers
 // for part of the document: operations nested past the groups' depth bound are
 // not read.
 func TestIndex_PartialSaysTheFactsReadPartOfTheDocument(t *testing.T) {

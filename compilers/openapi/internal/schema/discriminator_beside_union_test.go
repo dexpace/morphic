@@ -140,7 +140,7 @@ func TestDiscriminatorBesideUnion_SettlesAMapAReferenceNamesFirst(t *testing.T) 
 // TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel pins a body
 // whose catch-all sits beside a required name its properties do not declare,
 // at a position whose discriminator keeps no route typed, so it is kept
-// whole: the name is in Model.Requires, which no map holds, so the body stays
+// whole: the name is in Model.RequiredProperties, which no map holds, so the body stays
 // a Model, nothing kept verbatim for want of a home. It holds for a plain
 // object and a composed one.
 func TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel(t *testing.T) {
@@ -233,7 +233,7 @@ func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 }
 
 // TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth pins that no depth bound
-// sits between a route and Pet: pass.Validate follows a hierarchy to any
+// sits between a route and Pet: passes.Validate follows a hierarchy to any
 // depth, so a bound here would move a discriminator it accepts. The hops the
 // union does not list and no entry routes are subtypes no route reaches.
 func TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth(t *testing.T) {
@@ -340,7 +340,7 @@ const anonymousPetPointer = "/components/schemas/Holder/properties/pet"
 // another document, though its fragment spells a component this one declares,
 // Lone, which is no subtype. Beside a non-subtype the discriminator stays, its
 // routes to Cat set aside. The unresolved $refs are error diagnostics, so the
-// document is checked with pass.Validate directly.
+// document is checked with passes.Validate directly.
 func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 	t.Parallel()
 	const branches = "      oneOf: [{$ref: '#/components/schemas/Cat'}, {$ref: '#/components/schemas/Nope'}, " +

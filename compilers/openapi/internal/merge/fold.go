@@ -32,7 +32,7 @@ type Merger struct {
 	// run, so a chain many models' folds read is read once.
 	AliasChainMemos *AliasChainMemos
 	// ValueChecker judges whether a type admits a value
-	// (NewFoldValueAdmissionReader), over the registry the run's memos
+	// (NewFoldValueChecker), over the registry the run's memos
 	// read: a fold judges each value a declaration gives with it (adopts).
 	ValueChecker *ir.ValueChecker
 	// Discarded, when non-nil, records every TypeID carried by a declaration

@@ -115,7 +115,7 @@ func narrowRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 }
 
 // randomModel is a model id with up to three properties of flatRandom's eight
-// IDs, Required on two, Secret on one and deprecated on two, a Requires on
+// IDs, Required on two, Secret on one and deprecated on two, a RequiredProperties on
 // one name, and entries pick names.
 func randomModel(rng *rand.Rand, id ir.TypeID, pick func() ir.TypeID) *ir.Model {
 	return irtest.ModelOf(id, func(model *ir.Model) {

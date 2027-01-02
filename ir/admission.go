@@ -29,7 +29,7 @@ func MatchResultFromBool(holds bool) MatchResult {
 	return MatchInvalid
 }
 
-// String names the answer: valid, invalid or unknown, and match_result(n) for
+// String names the answer: valid, invalid or unknown, and MatchResult(n) for
 // a value n no constant names.
 func (result MatchResult) String() string {
 	switch result {
@@ -40,6 +40,6 @@ func (result MatchResult) String() string {
 	case MatchUnknown:
 		return "unknown"
 	default:
-		return "match_result(" + strconv.Itoa(int(result)) + ")"
+		return "MatchResult(" + strconv.Itoa(int(result)) + ")"
 	}
 }

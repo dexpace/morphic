@@ -34,7 +34,7 @@ cannot be read or holds a project the [project rules](emitters/contract/project.
 project configuring no target where no `--target` is given; a key given twice; a key no target has,
 whose message lists the targets there are; a key the project does not configure; and options a
 target refuses. The findings are written to stderr as `compile` writes them, what the targets and
-the planning of their writes report rated with the rest under one verdict ([write /
+reconciling their writes report evaluated with the rest under one verdict ([write /
 integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A run that
 verdict does not fail then writes each target's root, in byte order of key, and in text format
 follows the findings with one line per target, in key order:

@@ -38,7 +38,7 @@ const (
 )
 
 // atTemporaryName is one row of the table a plan reconciles a temporary name
-// by: what is there, whether the pending manifest records a path beside it, and
+// by: what is there, whether the write journal records a path beside it, and
 // what is due by the part the plan gives the directory.
 type atTemporaryName struct {
 	put func(memory *fakeMemoryVolume, directory string)
@@ -104,19 +104,19 @@ func rootWithPart(t *testing.T, joins bool, directory, part string, pending bool
 	return memory, held
 }
 
-// TestPlan_ReconcilesWhatIsAtATemporaryName holds a plan, and the run that
+// TestReconcile_ReconcilesWhatIsAtATemporaryName holds a plan, and the run that
 // carries it out, to the table of what can be at the name a write goes through:
 // a file an interrupted run left is pruned before the first write, counted
 // nowhere and reported by nothing; what its owner holds where the run writes,
-// and a file where the run's pending manifest records a path, refuses the plan,
+// and a file where the run's write journal records a path, refuses the plan,
 // naming it; anything else is left as it is.
-func TestPlan_ReconcilesWhatIsAtATemporaryName(t *testing.T) {
+func TestReconcile_ReconcilesWhatIsAtATemporaryName(t *testing.T) {
 	t.Parallel()
 	for _, row := range temporaryNameTable() {
 		for _, kind := range volumes {
 			for part, due := range row.due {
 				if row.pending && part == partUntouched {
-					// A path a pending manifest records is one the plan records.
+					// A path a write journal records is one the plan records.
 					continue
 				}
 				if row.joined && !kind.joins {
@@ -162,16 +162,16 @@ func assertTemporaryNameDue(t *testing.T, memory *fakeMemoryVolume, held map[str
 		assert.Equal(t, entryText(before), entryText(after))
 		assert.Equal(t, before.mode, after.mode)
 	}
-	again, findings := planOn(t, memory, generationHolding(held))
+	again, findings := reconcileOn(t, memory, generationHolding(held))
 	assert.True(t, again.NoOp, "the run after it does nothing")
 	assert.Empty(t, findings)
 }
 
-// TestPlan_LeavesATemporaryNameWhereItChangesNothing holds a plan that finds its
-// root up to date to minding nothing at a temporary name: it writes no file
-// through one and no pending manifest that would have the next run take a file
-// there for a leftover.
-func TestPlan_LeavesATemporaryNameWhereItChangesNothing(t *testing.T) {
+// TestReconcile_LeavesATemporaryNameWhereItChangesNothing holds a plan that
+// finds its root up to date to minding nothing at a temporary name: it writes
+// no file through one and no write journal that would have the next run take a
+// file there for a leftover.
+func TestReconcile_LeavesATemporaryNameWhereItChangesNothing(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for name, put := range map[string]func(memory *fakeMemoryVolume, at string){
@@ -186,12 +186,12 @@ func TestPlan_LeavesATemporaryNameWhereItChangesNothing(t *testing.T) {
 				rootTracking(map[string]string{"a.go": one, "lib/b.go": one}, map[string]string{"a.go": one, "lib/b.go": one})(t, memory)
 				put(memory, manifest.TemporaryName)
 				put(memory, "lib/"+manifest.TemporaryName)
-				described, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1", "lib/b.go": "1"}))
+				described, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1", "lib/b.go": "1"}))
 				assert.True(t, described.NoOp)
 				assert.Empty(t, findings)
 
 				memory.put(manifest.FileName, manifestOf(t, nil))
-				_, findings = planOn(t, memory, generationHolding(map[string]string{"a.go": "1", "lib/b.go": "1"}))
+				_, findings = reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1", "lib/b.go": "1"}))
 				if name == "a file" {
 					assert.Equal(t, []string{wouldOverwrite + manifest.TemporaryName, wouldOverwrite + "lib/" + manifest.TemporaryName}, placed(findings),
 						"a run that records its files again minds it")
@@ -203,13 +203,13 @@ func TestPlan_LeavesATemporaryNameWhereItChangesNothing(t *testing.T) {
 	}
 }
 
-// TestPlan_NamesWhatIsAtATemporaryName holds the finding a temporary name in
+// TestReconcile_NamesWhatIsAtATemporaryName holds the finding a temporary name in
 // use draws to naming what is there as it is stored, once however many files of
 // its directory are written, beside each other thing that refuses the plan.
-func TestPlan_NamesWhatIsAtATemporaryName(t *testing.T) {
+func TestReconcile_NamesWhatIsAtATemporaryName(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(true).put("lib/.Morphic.Tmp", "mine").put("z.go", "mine")
-	_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "1", "lib/b.go": "1", "z.go": "1"}))
+	_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"lib/a.go": "1", "lib/b.go": "1", "z.go": "1"}))
 	require.Equal(t, []string{firstGeneration, wouldOverwrite + "lib/.Morphic.Tmp", wouldOverwrite + "z.go"}, placed(findings))
 	assert.Equal(t, `a run needs the name "lib/.Morphic.Tmp" under the output root "/sdk" for a temporary file, and its owner holds it, `+
 		`so nothing is written to the root; move or remove it to let the target write there`, findings[1].Message)
@@ -219,16 +219,16 @@ func TestPlan_NamesWhatIsAtATemporaryName(t *testing.T) {
 	one := marked("1")
 	memory = newFakeMemoryVolume(false).put("lib/"+manifest.TemporaryName, "mine").put("Models/x.txt", "mine")
 	rootTracking(map[string]string{"lib/b.go": one, "models/a.go": one}, map[string]string{"lib/b.go": one, "models/a.go": one})(t, memory)
-	_, findings = planOn(t, memory, generationHolding(map[string]string{"lib/b.go": "1", "models/a.go": "1"}))
+	_, findings = reconcileOn(t, memory, generationHolding(map[string]string{"lib/b.go": "1", "models/a.go": "1"}))
 	assert.Equal(t, []string{wouldOverwrite + "models/a.go"}, placed(findings), "a run that changes nothing once its owner moves Models needs no name")
 }
 
-// TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords holds a file at
-// the temporary name in a directory the manifest alone records a path in to its
-// owner, whatever a pending manifest records elsewhere: the interrupted run wrote
-// nothing there, so the plan is refused, naming the file and reading none of it,
-// where the one it could have left beside a.go is read and pruned.
-func TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords(t *testing.T) {
+// TestReconcile_TakesALeftoverOnlyBesideAPathTheWriteJournalRecords holds a
+// file at the temporary name in a directory the manifest alone records a path
+// in to its owner, whatever a write journal records elsewhere: the interrupted
+// run wrote nothing there, so the plan is refused, naming the file and reading
+// none of it, where the one it could have left beside a.go is read and pruned.
+func TestReconcile_TakesALeftoverOnlyBesideAPathTheWriteJournalRecords(t *testing.T) {
 	t.Parallel()
 	const saved = "lib/" + manifest.TemporaryName
 	one := marked("1")
@@ -252,28 +252,28 @@ func TestPlan_TakesALeftoverOnlyBesideAPathThePendingManifestRecords(t *testing.
 	}
 }
 
-// TestPlan_NamesATemporaryNameTwoPathsReachOnce holds the one file at the
+// TestReconcile_NamesATemporaryNameTwoPathsReachOnce holds the one file at the
 // temporary name of a directory a rename reaches under two names, on a volume
 // that joins them, to one finding, and to none for the directory it alone keeps.
-func TestPlan_NamesATemporaryNameTwoPathsReachOnce(t *testing.T) {
+func TestReconcile_NamesATemporaryNameTwoPathsReachOnce(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(true).put("Lib/"+manifest.TemporaryName, "mine")
 	rootTracking(map[string]string{"Lib/a.go": one}, map[string]string{"Lib/a.go": one})(t, memory)
-	_, findings := planOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
+	_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"lib/a.go": "2"}))
 	assert.Equal(t, []string{wouldOverwrite + "Lib/" + manifest.TemporaryName}, placed(findings))
 }
 
-// TestPlan_NeedsNoTemporaryNameForACollidingDirectoryAlone holds a root up to
-// date but for its owner's directory at a colliding path to the finding for that
-// directory alone: nothing tracks it, so the plan drops nothing there, and a run
-// that changes nothing once its owner moves it needs no temporary name.
-func TestPlan_NeedsNoTemporaryNameForACollidingDirectoryAlone(t *testing.T) {
+// TestReconcile_NeedsNoTemporaryNameForACollidingDirectoryAlone holds a root up
+// to date but for its owner's directory at a colliding path to the finding for
+// that directory alone: nothing tracks it, so the plan drops nothing there, and
+// a run that changes nothing once its owner moves it needs no temporary name.
+func TestReconcile_NeedsNoTemporaryNameForACollidingDirectoryAlone(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	memory := newFakeMemoryVolume(false).put("A.go/notes.txt", "mine").put(manifest.TemporaryName, "mine")
 	rootTracking(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, memory)
-	_, findings := planOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
+	_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a.go": "1"}))
 	assert.Equal(t, []string{wouldOverwrite + "a.go"}, placed(findings))
 }
 
@@ -295,26 +295,26 @@ func TestApply_MindsATemporaryNameBesideACollidingFileItPrunes(t *testing.T) {
 	memory.put(saved, "mine")
 	require.ErrorIs(t, applyOn(t.Context(), memory, plan), filesync.ErrRootChanged)
 	assert.Zero(t, memory.operations)
-	_, findings := planOn(t, memory, generationHolding(held))
+	_, findings := reconcileOn(t, memory, generationHolding(held))
 	assert.Equal(t, []string{firstGeneration, wouldOverwrite + saved}, placed(findings))
 }
 
-// TestPlan_AsksForATemporaryNameInACollidingDirectory holds a file its owner
+// TestReconcile_AsksForATemporaryNameInACollidingDirectory holds a file its owner
 // keeps under another case of the temporary name, beside a colliding file the
 // plan prunes, to the refusal of one stored as the name where that directory
 // joins the two: a volume can fold names in some directories alone, as ext4 does,
 // so one that tells Models from models may join them within Models.
-func TestPlan_AsksForATemporaryNameInACollidingDirectory(t *testing.T) {
+func TestReconcile_AsksForATemporaryNameInACollidingDirectory(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(true).put("models/x.go", marked("1")).put("Models/user.go", marked("0")).put("Models/.Morphic.Tmp", "mine")
-	_, findings := planOn(t, memory, generationHolding(map[string]string{"models/x.go": "1", "models/user.go": "1"}))
+	_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"models/x.go": "1", "models/user.go": "1"}))
 	assert.Contains(t, placed(findings), wouldOverwrite+"Models/.Morphic.Tmp")
 }
 
-// TestPlan_WritesWhereADirectoryBecomesAFileThroughItsLeftover holds a
+// TestReconcile_WritesWhereADirectoryBecomesAFileThroughItsLeftover holds a
 // directory whose last write was interrupted, and which the generation now
 // writes as a file, to holding nothing its write would meet.
-func TestPlan_WritesWhereADirectoryBecomesAFileThroughItsLeftover(t *testing.T) {
+func TestReconcile_WritesWhereADirectoryBecomesAFileThroughItsLeftover(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
 		memory := newFakeMemoryVolume(kind.joins).put("docs/"+manifest.TemporaryName, "half a wri")
@@ -359,11 +359,11 @@ func TestApply_WritesBesideNamesLikeATemporaryFiles(t *testing.T) {
 	}
 }
 
-// TestPlan_KeepsAFileItsOwnerSavedAfterAnInterruptedRun holds a file its owner
-// saves once a run was cut to staying theirs, at a path that run never wrote,
-// though a later generation holds it: only what stands under the temporary name
-// itself is an interrupted write's.
-func TestPlan_KeepsAFileItsOwnerSavedAfterAnInterruptedRun(t *testing.T) {
+// TestReconcile_KeepsAFileItsOwnerSavedAfterAnInterruptedRun holds a file its
+// owner saves once a run was cut to staying theirs, at a path that run never
+// wrote, though a later generation holds it: only what stands under the
+// temporary name itself is an interrupted write's.
+func TestReconcile_KeepsAFileItsOwnerSavedAfterAnInterruptedRun(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
 		memory := newFakeMemoryVolume(kind.joins)
@@ -373,7 +373,7 @@ func TestPlan_KeepsAFileItsOwnerSavedAfterAnInterruptedRun(t *testing.T) {
 		memory.cut = 0
 		require.Contains(t, memory.entries, manifest.TemporaryName, "%s: the cut run left its temporary file", kind.name)
 		memory.put(".A0", "mine")
-		_, findings := planOn(t, memory, generationHolding(map[string]string{"a": "1", ".A0": "1"}))
+		_, findings := reconcileOn(t, memory, generationHolding(map[string]string{"a": "1", ".A0": "1"}))
 		assert.Equal(t, []string{firstGeneration, wouldOverwrite + ".A0"}, placed(findings), kind.name)
 	}
 }

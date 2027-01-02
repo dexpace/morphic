@@ -14,7 +14,7 @@ var idempotencyType = reflect.TypeFor[ir.Idempotency]()
 
 // checkIdempotency asserts every Idempotency pairs its token with its kind:
 // TokenParam set exactly when Kind is ir.IdempotencyToken, as ir.Idempotency
-// documents. pass.Validate reports the same disagreement in a document from any
+// documents. passes.Validate reports the same disagreement in a document from any
 // producer; this holds a compiler's own output to it.
 //
 // It prunes all but operationPath, for checkStreamingModes's reason.

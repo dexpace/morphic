@@ -26,7 +26,7 @@ func repeated(word string, count int) ident.Name {
 // first, written into a path, capped at limit bytes.
 func cappedType(t *testing.T, limit int) ident.Role {
 	t.Helper()
-	return ident.Role{Convention: pascal, LeadingWord: "type", Start: ident.NoDigitOrMark, MaxPathBytes: capAt(t, limit)}
+	return ident.Role{Convention: pascal, LeadingWord: "type", Start: ident.NoDigitOrMark, MaxPathBytes: byteLimitOf(t, limit)}
 }
 
 // hashOf returns the first eight hex digits of the SHA-256 of identifier.
@@ -35,7 +35,7 @@ func hashOf(identifier string) string {
 	return hex.EncodeToString(digest[:])[:8]
 }
 
-func TestRender_ShortensPastItsCap(t *testing.T) {
+func TestRender_ShortensPastItsByteLimit(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	underscores := func(count int) string { return strings.Repeat("Underscore", count) }
@@ -70,7 +70,7 @@ func TestRender_ShortensPastItsCap(t *testing.T) {
 			"ABC_ABC_ABC_0F15A0CA", "ABC_ABC_ABC_ABC_ABC_ABC", shortened},
 	} {
 		role := tc.role
-		role.MaxPathBytes = capAt(t, tc.limit)
+		role.MaxPathBytes = byteLimitOf(t, tc.limit)
 		got, err := ident.Render("", tc.from, role, tables)
 		require.NoError(t, err, tc.name)
 		assert.Equal(t, tc.identifier, got.Identifier, tc.name)
@@ -90,13 +90,13 @@ func TestRender_ShortensPastItsCap(t *testing.T) {
 func TestRender_CasesTheHashAsItsRestPosition(t *testing.T) {
 	t.Parallel()
 	role := kotlinProperty(t)
-	role.MaxPathBytes = capAt(t, 110)
+	role.MaxPathBytes = byteLimitOf(t, 110)
 	got, err := ident.Render("", repeated("alpha", 23), role, tablesOf(t))
 	require.NoError(t, err)
 	assert.Equal(t, "alpha"+strings.Repeat("Alpha", 19)+"A9fa5cac", got.Identifier, "camel: the hash at Rest, Capital")
 }
 
-func TestRender_ShortensNothingUnderTheZeroCap(t *testing.T) {
+func TestRender_ShortensNothingUnderTheZeroByteLimit(t *testing.T) {
 	t.Parallel()
 	role := cappedType(t, 110)
 	role.MaxPathBytes = ident.ByteLimit{}
@@ -133,7 +133,7 @@ func TestRender_CutsAFirstWordTooLongAtACharactersEnd(t *testing.T) {
 func TestRender_KeepsACharacterWrittenByItsNameWholeOrDropsIt(t *testing.T) {
 	t.Parallel()
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 16)
+	role.MaxPathBytes = byteLimitOf(t, 16)
 	got, err := ident.Render("", nameOf("x"+strings.Repeat("\u0301", 10)), role, tablesOf(t))
 	require.NoError(t, err)
 	kept := strings.TrimSuffix(strings.TrimSuffix(got.Identifier, got.Identifier[len(got.Identifier)-8:]), "_")
@@ -146,17 +146,17 @@ func TestRender_KeepsACharacterWrittenByItsNameWholeOrDropsIt(t *testing.T) {
 func TestRender_SetsTheHashOffAfterTheCharacterAsComposed(t *testing.T) {
 	t.Parallel()
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 20)
+	role.MaxPathBytes = byteLimitOf(t, 20)
 	got, err := ident.Render("", nameOf("x\u030a", strings.Repeat("a", 20)), role, tablesOf(t))
 	require.NoError(t, err)
 	assert.Equal(t, "Xu030a_9b546a4b", got.Identifier,
 		"a mark, written ending in a hex letter, before a hash beginning with a digit takes _")
 }
 
-func TestRender_MeasuresTheCapOnTheIdentifierAsWritten(t *testing.T) {
+func TestRender_MeasuresTheByteLimitOnTheIdentifierAsWritten(t *testing.T) {
 	t.Parallel()
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 20)
+	role.MaxPathBytes = byteLimitOf(t, 20)
 	got, err := ident.Render("", nameOf("x"+strings.Repeat("\u0301", 6)), role, tablesOf(t))
 	require.NoError(t, err)
 	assert.Equal(t, "X"+strings.Repeat("u0301", 6), got.Unshortened, "13 bytes composed, 31 written")
@@ -164,12 +164,12 @@ func TestRender_MeasuresTheCapOnTheIdentifierAsWritten(t *testing.T) {
 	assert.Equal(t, ident.InferredCharacterNames+","+ident.InferredShortened, got.Inferred)
 }
 
-func TestRender_HoldsEachCapUnderAnyPrefix(t *testing.T) {
+func TestRender_HoldsEachByteLimitUnderAnyPrefix(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	role := goField(t)
 	for limit := 16; limit <= 40; limit++ {
-		role.MaxPathBytes = capAt(t, limit)
+		role.MaxPathBytes = byteLimitOf(t, limit)
 		for _, prefix := range []string{"", "X", "X1", "Prefix" + strings.Repeat("Long", 10)} {
 			for _, from := range []ident.Name{
 				nameOf(strings.Repeat("\u0301", 30)), nameOf("1", strings.Repeat("9", 50)), repeated("ab", 30),
@@ -183,11 +183,11 @@ func TestRender_HoldsEachCapUnderAnyPrefix(t *testing.T) {
 	}
 }
 
-func TestRender_ReadsHoldsUnwritableOffWhatItReturns(t *testing.T) {
+func TestRender_ReadsNeedsQuotingOffWhatItReturns(t *testing.T) {
 	t.Parallel()
 	role := kotlinProperty(t)
 	role.Convention = pascal
-	role.MaxPathBytes = capAt(t, 110)
+	role.MaxPathBytes = byteLimitOf(t, 110)
 	from := nameOf(append(slices.Repeat([]string{"alpha"}, 30), "x\u0301")...)
 	got, err := ident.Render("", from, role, tablesOf(t))
 	require.NoError(t, err)
@@ -198,7 +198,7 @@ func TestRender_ReadsHoldsUnwritableOffWhatItReturns(t *testing.T) {
 func TestRender_ListsWhatItInferredInOrder(t *testing.T) {
 	t.Parallel()
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 16)
+	role.MaxPathBytes = byteLimitOf(t, 16)
 	from := ident.Name{Words: unspelled("1", "\u0301"+strings.Repeat("x", 30)), Neutral: "1", Inferred: ident.InferredCharacterNames}
 	got, err := ident.Render("", from, role, tablesOf(t))
 	require.NoError(t, err)

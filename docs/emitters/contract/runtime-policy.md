@@ -157,21 +157,21 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
 - **A request whose outcome is unknown** may have reached the server and acted: one that got no
   response, or a 500, 502 or 504, after which the server or one behind a gateway may have acted
   before failing (RFC 9110 §15.6). So by default it is sent again only where the operation is
-  idempotent, as `OpPlan.Effects` says ([OpPlan](../plan/operations.md)). A 408, 429 or 503 says the
-  server did not act (RFC 9110 §15.5.9 and §15.6.4, RFC 6585 §4), so `Statuses` apply whatever the
-  operation does. An idempotency key the runtime generates (`Idempotency`) makes an operation
-  idempotent only where the IR declares its token, since only then is the server known to honor one.
-  A request whose body the runtime cannot replay, such as a stream the caller gave it, is never sent
-  again, whatever came back: its failure is returned. The lists name HTTP statuses; a protocol with
-  statuses of its own takes lists of its own, each status placed by whether it says the server did
-  not act, as `Policy.Errors` gives such a protocol rows of its own
-  ([failures](../operations/errors.md#error-classes)). An entry below 300, which no
-  failure has, or past 599, which no status has (RFC 9110 §15), is invalid, and so is one the other
-  list names for the same layer and scope, which would say at once that the server did not act and
-  that whether it acted is unknown. Where the two lists resolve from different layers, or from an
-  operation's setting and its layer's document-wide one ([layers](#layers-and-operations)), a
-  status both name stays only in the list set higher, so a configuration moves a status between
-  them by writing the list it joins alone.
+  idempotent, as `plan.Operation.Effects` says ([plan.Operation](../plan/operations.md)). A 408, 429
+  or 503 says the server did not act (RFC 9110 §15.5.9 and §15.6.4, RFC 6585 §4), so `Statuses`
+  apply whatever the operation does. An idempotency key the runtime generates (`Idempotency`) makes
+  an operation idempotent only where the IR declares its token, since only then is the server known
+  to honor one. A request whose body the runtime cannot replay, such as a stream the caller gave it,
+  is never sent again, whatever came back: its failure is returned. The lists name HTTP statuses; a
+  protocol with statuses of its own takes lists of its own, each status placed by whether it says
+  the server did not act, as `Policy.Errors` gives such a protocol rows of its own
+  ([failures](../operations/errors.md#error-classes)). An entry below 300, which no failure has, or
+  past 599, which no status has (RFC 9110 §15), is invalid, and so is one the other list names for
+  the same layer and scope, which would say at once that the server did not act and that whether it
+  acted is unknown. Where the two lists resolve from different layers, or from an operation's
+  setting and its layer's document-wide one ([layers](#layers-and-operations)), a status both name
+  stays only in the list set higher, so a configuration moves a status between them by writing the
+  list it joins alone.
 - **`Retry-After`** is the server saying when to come back. Honoring it is the default, and it never
   waits past the `Max` of the backoff that applies, `Throttled`'s after a throttling failure and
   `Backoff`'s after any other, so a server cannot park a caller indefinitely; a value past it ends
@@ -243,7 +243,7 @@ What a response may hold that the document does not list is not runtime policy, 
 type or a decoder rather than the boilerplate around them, and docs and mocks have to agree with it.
 A union keeps an unknown variant and an enum an unknown value under `plan.Policy`, and a `oneOf` two
 variants admit decodes as `plan.Policy` says ([plan policy](../plan/policy.md)). Unknown members
-follow each model's `Additional`, a declared fact, so no setting widens a model the spec closes or
+follow each model's `AdditionalPropertiesMode`, a declared fact, so no setting widens a model the spec closes or
 closes one it leaves open. An enum and a union differ because an OpenAPI `enum`, `oneOf` or `anyOf`
 can only be closed, so their `Closed` records no choice, where `additionalProperties: false` is one
 its author writes ([unions](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know),
@@ -260,7 +260,7 @@ configuration writes is read as a target's options are ([target options](options
 JSON naming each field in lower camel case (`retry.maxAttempts`), and over the defaults of the
 version the project's configuration states, so a default that changes is a new version and an
 existing configuration keeps generating what it did. Policy is delivered resolved, per operation, in
-`EmitterInput.Policy`; a target's refine steps read it there, and it shapes only the generated
+`emitters.Input.Policy`; a target's refine steps read it there, and it shapes only the generated
 *runtime
 binding* (the retry loop, transport config, user-agent string, telemetry headers, pagination pacing)
 behind the `Transport`/`Serializer` abstraction. It never enters the typed structural model
@@ -269,10 +269,10 @@ methods hold no policy and a template holds no branch ([structure and
 boilerplate](../emit/templates.md)), so what differs by operation is a table in the runtime binding,
 a row per operation, which `BuildOperationSettings` fills ([steps](../refine/steps.md)): the
 operation's resolved settings, whether it retries an uncertain outcome, decided there from
-`RetryOnUncertain` and `OpPlan.Effects`, and the statuses it declares, none of which is followed as a
-redirect. A template renders the rows, each beside the methods that read it, so the runtime's own
-unit names no operation ([output units](../refine/output-units.md#the-runtimes-unit)), and a method
-names only its own.
+`RetryOnUncertain` and `plan.Operation.Effects`, and the statuses it declares, none of which is
+followed as a redirect. A template renders the rows, each beside the methods that read it, so the
+runtime's own unit names no operation ([output units](../refine/output-units.md#the-runtimes-unit)),
+and a method names only its own.
 
 ## What a layer writes
 
@@ -317,7 +317,7 @@ Each leaf's comment above gives its type, its default and its range, and a value
 
 **A header the document writes** shows in no layer's text, so `Resolve`, which reads the document,
 finds it. An operation writes a header itself as a header parameter it declares, or as the slot of
-an `apiKey` scheme its `Auth` names
+an `api_key` scheme its `Auth` names
 ([slots](../operations/auth.md#a-parameter-in-a-credentials-slot)). Where `Telemetry.ClientHeader` names
 such a header, or `Idempotency.Header` does and `Generate` puts a key in it on that operation, the
 names compared without case, the operation resolves with `ClientHeader` empty or with `Generate`

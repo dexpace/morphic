@@ -312,10 +312,10 @@ func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
 		"  5 of 7 findings shown: 1 error, 2 warning, 4 info, 0 suppressed\n", w.String())
 }
 
-// TestWriteText_WithholdsBelowTheLeastSeverity pins MinSeverity: a finding rated
+// TestWriteText_WithholdsBelowTheMinSeverity pins MinSeverity: a finding rated
 // below it is counted, each code on a line of its own, and one at it or above
 // is shown, however it was reported.
-func TestWriteText_WithholdsBelowTheLeastSeverity(t *testing.T) {
+func TestWriteText_WithholdsBelowTheMinSeverity(t *testing.T) {
 	t.Parallel()
 	lowered := finding(ir.SeverityInfo, "lowered", "/3")
 	lowered.Diagnostic.Severity = ir.SeverityError
@@ -343,9 +343,9 @@ func TestWriteText_WithholdsBelowTheLeastSeverity(t *testing.T) {
 		"  1 of 5 findings shown: 1 error, 1 warning, 3 info, 0 suppressed\n", w.String())
 }
 
-// TestWriteText_CountsWhatARuleAccepted pins an accepted finding as counted
+// TestWriteText_CountsWhatARuleSuppressed pins an accepted finding as counted
 // and never shown, at any options, and the tally it brings with it.
-func TestWriteText_CountsWhatARuleAccepted(t *testing.T) {
+func TestWriteText_CountsWhatARuleSuppressed(t *testing.T) {
 	t.Parallel()
 	accepted := finding(ir.SeverityError, "a", "/1")
 	accepted.Suppressed = true

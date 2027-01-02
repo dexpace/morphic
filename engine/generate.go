@@ -66,9 +66,9 @@ type targetRun struct {
 	// registry holds every target the engine registers, run or not.
 	registry *emitters.Registry
 	targets  generation.ConfiguredTargets
-	// cfg is the run's project config, each output root cleaned: the root each
-	// target's writes are reconciled under.
-	cfg                project.Config
+	// projectConfig is the run's project config, each output root cleaned: the
+	// root each target's writes are reconciled under.
+	projectConfig      project.Config
 	projectDiagnostics []ir.Diagnostic
 	generates          bool
 }
@@ -114,7 +114,7 @@ func (e *Engine) prepareGeneration(ctx context.Context, options RunOptions) (tar
 		return targetRun{}, fmt.Errorf("engine: %w", err)
 	}
 	return targetRun{
-		registry: e.targets, targets: configured, cfg: cleaned, projectDiagnostics: diagnostics,
+		registry: e.targets, targets: configured, projectConfig: cleaned, projectDiagnostics: diagnostics,
 		generates: true,
 	}, nil
 }
@@ -136,13 +136,13 @@ func (e *Engine) generate(ctx context.Context, result *Result, run preparedRun) 
 	if err != nil {
 		return nil, fmt.Errorf("engine: generate: %w", err)
 	}
-	changesets, syncDiagnostics, err := reconcileWrites(ctx, e.identity, run.targetRun.cfg, generated)
+	changesets, syncDiagnostics, err := reconcileWrites(ctx, e.identity, run.targetRun.projectConfig, generated)
 	if err != nil {
 		return nil, err
 	}
 	gated.Diagnostics = slices.Concat(gated.Diagnostics, run.targetRun.projectDiagnostics,
 		run.targetRun.targets.Diagnostics(), generated.Diagnostics, syncDiagnostics)
-	gated.TargetOutputs = generated.Generations
+	gated.TargetOutputs = generated.TargetOutputs
 	evaluated, err := run.evaluate(gated, changesets)
 	// Every diagnostic joined since the first verdict was held to the
 	// severities the IR declares by what reported it, so no input is known to
@@ -174,11 +174,11 @@ func checkResolvedRoots(ctx context.Context, cleaned project.Config) error {
 	return nil
 }
 
-// withRoots returns cfg with each target's output passed through rewrite, its
-// targets copied.
-func withRoots(cfg project.Config, rewrite func(root string) string) project.Config {
-	rewritten := cfg
-	rewritten.Targets = maps.Clone(cfg.Targets)
+// withRoots returns projectConfig with each target's output passed through
+// rewrite, its targets copied.
+func withRoots(projectConfig project.Config, rewrite func(root string) string) project.Config {
+	rewritten := projectConfig
+	rewritten.Targets = maps.Clone(projectConfig.Targets)
 	for key, target := range rewritten.Targets {
 		target.Output = rewrite(target.Output)
 		rewritten.Targets[key] = target
@@ -254,7 +254,7 @@ func (t targetRun) unusedRules(unmatched []triage.Rule, changesets []filesync.Ch
 		}
 	}
 	// A run reconciles none but targets its project configures, each once.
-	everyTargetRan := len(ran) > 0 && len(ran) == len(t.cfg.Targets)
+	everyTargetRan := len(ran) > 0 && len(ran) == len(t.projectConfig.Targets)
 
 	var unused []triage.Rule
 	for _, rule := range unmatched {

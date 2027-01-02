@@ -114,7 +114,7 @@ report, which go into the run as they are. A config built in Go starts its polic
 `plan.DefaultPolicy` rather than transcribing it.
 
 ```go
-cfg, projectReport, err := engine.ReadProject(ctx, "morphic.json")
+projectConfig, projectReport, err := engine.ReadProject(ctx, "morphic.json")
 if err != nil {
     return err // a file that cannot be read, or a config project.Decode refuses
 }
@@ -126,7 +126,7 @@ if err != nil {
 
 res, err := eng.Run(ctx, "openapi.yaml", engine.RunOptions{
     Targets:            []emitters.TargetKey{"go"},
-    Project:            &cfg,
+    Project:            &projectConfig,
     ProjectDiagnostics: projectReport,
 })
 if err != nil {

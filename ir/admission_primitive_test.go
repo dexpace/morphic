@@ -17,11 +17,11 @@ func numberValue(text string) ir.Value {
 }
 func textValue(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 
-// TestPrimitiveAdmits_JudgesEachKindExactly pins the boundary of every
+// TestCheckPrimitiveValue_JudgesEachKindExactly pins the boundary of every
 // primitive's judge, the one primitive admission check every reader asks: the
 // last value in and the first value out, the near misses of each grammar, and
 // unknown for a kind it holds no judge of.
-func TestPrimitiveAdmits_JudgesEachKindExactly(t *testing.T) {
+func TestCheckPrimitiveValue_JudgesEachKindExactly(t *testing.T) {
 	t.Parallel()
 	digits35 := "12345678901234567890123456789012345"
 	for _, tc := range []struct {
@@ -221,9 +221,9 @@ func TestPrimitiveAdmits_JudgesEachKindExactly(t *testing.T) {
 	}
 }
 
-// TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt pins that a
+// TestCheckPrimitiveValue_ReadsAHugeExponentWithoutMaterializingIt pins that a
 // literal no machine type holds is refused promptly rather than built.
-func TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt(t *testing.T) {
+func TestCheckPrimitiveValue_ReadsAHugeExponentWithoutMaterializingIt(t *testing.T) {
 	t.Parallel()
 	start := time.Now()
 	for _, primitiveKind := range []ir.PrimitiveKind{ir.PrimitiveInt64, ir.PrimitiveUint64, ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveDecimal128} {
@@ -233,11 +233,11 @@ func TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt(t *testing.T) 
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
-// TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN pins the values the
+// TestCheckPrimitiveValue_AnIEEEKindAdmitsTheInfinitiesAndNaN pins the values the
 // IEEE 754 kinds alone hold (docs/ir/primitives.md#containment): each binary
 // float and decimal128 admits both infinities and NaN, and every other numeric
 // kind, and a string, refuses them, as no decimal holds one.
-func TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
+func TestCheckPrimitiveValue_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
 	t.Parallel()
 	ieee := []ir.PrimitiveKind{ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat, ir.PrimitiveDecimal128}
 	others := []ir.PrimitiveKind{ir.PrimitiveNumber, ir.PrimitiveDecimal, ir.PrimitiveInteger, ir.PrimitiveInt32, ir.PrimitiveUint64, ir.PrimitiveString}
@@ -251,12 +251,12 @@ func TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat pins
+// TestValueChecker_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat pins
 // the reader over a float64 that an alias chain bounds and over one a position
 // bounds: each judges an infinity and NaN by the numeric keywords
 // (CheckConstraints), and a maximum the chain states no one value of leaves
 // what would be a yes unknown, an infinity being a value it binds.
-func TestValueAdmissionReader_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat(t *testing.T) {
+func TestValueChecker_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat(t *testing.T) {
 	t.Parallel()
 	float64Ref := primitiveRef(ir.PrimitiveFloat64)
 	reader := readerOver(admissionTypes(

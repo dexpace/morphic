@@ -14,24 +14,24 @@ import (
 )
 
 // bigValDecimalForms lists spellings NewDecimalLiteral accepts and stores unchanged,
-// because each is already in canonical JSON form. bigval_property_test.go seeds
+// because each is already in canonical JSON form. decimalliteral_property_test.go seeds
 // its fuzz target from this slice rather than restating it, so a form added
 // here cannot go missing there.
 var bigValDecimalForms = []string{"0", "-1", "42", "3.14", "-0.5", "1e10", "2.5E-3", "9007199254740993"}
 
-func TestNewBigVal_AcceptsDecimalForms(t *testing.T) {
+func TestNewDecimalLiteral_AcceptsDecimalForms(t *testing.T) {
 	t.Parallel()
 	for _, s := range bigValDecimalForms {
 		t.Run(s, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewDecimalLiteral(s)
+			decimalLiteral, err := ir.NewDecimalLiteral(s)
 			require.NoError(t, err)
-			assert.Equal(t, s, bigVal.String())
+			assert.Equal(t, s, decimalLiteral.String())
 		})
 	}
 }
 
-func TestNewBigVal_RejectsNonNumeric(t *testing.T) {
+func TestNewDecimalLiteral_RejectsNonNumeric(t *testing.T) {
 	t.Parallel()
 	cases := []string{
 		"", "abc", "1.2.3", "0x10", "NaN", "Infinity", "Inf", "+Inf", "-Inf", ".inf", "1,5", "1_000",
@@ -55,12 +55,12 @@ func TestNewBigVal_RejectsNonNumeric(t *testing.T) {
 	}
 }
 
-// TestNewBigVal_RefusesAnExponentPastTheRange covers the one refusal that
+// TestNewDecimalLiteral_RefusesAnExponentPastTheRange covers the one refusal that
 // outlives the grammar check. Each input is a well-formed decimal whose leading
 // digit carries a power of ten past MaxDecimalExp, whether through its written
 // exponent, its digit count or both, and each is refused with ErrExponentRange
 // rather than as a malformed literal, since nothing about its spelling is wrong.
-func TestNewBigVal_RefusesAnExponentPastTheRange(t *testing.T) {
+func TestNewDecimalLiteral_RefusesAnExponentPastTheRange(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{
 		"1e1000000000000000000", "-1e1000000000000000000", "1e-1000000000000000000",
@@ -70,19 +70,19 @@ func TestNewBigVal_RefusesAnExponentPastTheRange(t *testing.T) {
 	} {
 		t.Run(in, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewDecimalLiteral(in)
+			decimalLiteral, err := ir.NewDecimalLiteral(in)
 
 			require.ErrorIs(t, err, ir.ErrExponentRange)
-			assert.Empty(t, bigVal, "a refused literal is never stored")
+			assert.Empty(t, decimalLiteral, "a refused literal is never stored")
 		})
 	}
 }
 
-// TestNewBigVal_KeepsEveryExponentWithinTheRange pins that the range is the
+// TestNewDecimalLiteral_KeepsEveryExponentWithinTheRange pins that the range is the
 // bound's own and not a binary float's. Each literal was refused when an
 // arbitrary-precision float gated NewDecimalLiteral, and each is carried verbatim now,
 // down to a zero written at an exponent no integer holds.
-func TestNewBigVal_KeepsEveryExponentWithinTheRange(t *testing.T) {
+func TestNewDecimalLiteral_KeepsEveryExponentWithinTheRange(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{
 		"1e2000000000", "9e646456992", "1e-2147483650", "1e999999999999999999",
@@ -90,15 +90,15 @@ func TestNewBigVal_KeepsEveryExponentWithinTheRange(t *testing.T) {
 	} {
 		t.Run(in, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewDecimalLiteral(in)
+			decimalLiteral, err := ir.NewDecimalLiteral(in)
 
 			require.NoError(t, err)
-			assert.Equal(t, in, bigVal.String())
+			assert.Equal(t, in, decimalLiteral.String())
 		})
 	}
 }
 
-func TestNewBigVal_CanonicalizesToJSONForm(t *testing.T) {
+func TestNewDecimalLiteral_CanonicalizesToJSONForm(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		in, want string
@@ -124,31 +124,31 @@ func TestNewBigVal_CanonicalizesToJSONForm(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.in, func(t *testing.T) {
 			t.Parallel()
-			bigVal, err := ir.NewDecimalLiteral(tc.in)
+			decimalLiteral, err := ir.NewDecimalLiteral(tc.in)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, bigVal.String())
+			assert.Equal(t, tc.want, decimalLiteral.String())
 
 			// Canonical form is idempotent and JSON round-trips unchanged.
-			again, err := ir.NewDecimalLiteral(bigVal.String())
+			again, err := ir.NewDecimalLiteral(decimalLiteral.String())
 			require.NoError(t, err)
-			assert.Equal(t, bigVal, again, "canonical form is a fixed point")
+			assert.Equal(t, decimalLiteral, again, "canonical form is a fixed point")
 
-			raw, err := json.Marshal(bigVal)
+			raw, err := json.Marshal(decimalLiteral)
 			require.NoError(t, err)
 			var back ir.DecimalLiteral
 			require.NoError(t, json.Unmarshal(raw, &back))
-			assert.Equal(t, bigVal, back)
+			assert.Equal(t, decimalLiteral, back)
 		})
 	}
 }
 
-// TestNewBigVal_ReturnsAJSONSpelledLiteralAsItIs holds the shortcut that keeps
+// TestNewDecimalLiteral_ReturnsAJSONSpelledLiteralAsItIs holds the shortcut that keeps
 // a literal already in JSON form to exactly the literals jsonSpelling leaves
 // unchanged, over every string of up to six runes drawn from the runes the
 // grammar treats differently: a sign, a zero, another digit, a point and an
 // exponent marker. A literal it takes wrongly would be stored un-canonicalized,
 // and one it misses only costs a string.
-func TestNewBigVal_ReturnsAJSONSpelledLiteralAsItIs(t *testing.T) {
+func TestNewDecimalLiteral_ReturnsAJSONSpelledLiteralAsItIs(t *testing.T) {
 	t.Parallel()
 	const runes, longest = "+-01.e", 6
 	size, width := 1, 1
@@ -177,21 +177,21 @@ func TestNewBigVal_ReturnsAJSONSpelledLiteralAsItIs(t *testing.T) {
 			asIs++
 		}
 		require.Equal(t, spelling == s, spelled, "%q spells as %q", s, spelling)
-		bigVal, err := ir.NewDecimalLiteral(s)
+		decimalLiteral, err := ir.NewDecimalLiteral(s)
 		require.NoError(t, err, s)
-		require.Equal(t, spelling, bigVal.String(), s)
+		require.Equal(t, spelling, decimalLiteral.String(), s)
 	}
 	assert.Positive(t, asIs, "some literal is in JSON form already")
 	assert.Less(t, asIs, read, "some literal is rewritten")
 }
 
-// TestNewBigVal_AllocatesOnlyToRewrite pins NewDecimalLiteral's cost: nothing for a
+// TestNewDecimalLiteral_AllocatesOnlyToRewrite pins NewDecimalLiteral's cost: nothing for a
 // literal in JSON form, whatever its parts, and the one string a rewrite
 // builds otherwise. Reading the range joins no digits, so a literal with digits
 // either side of its point costs no more, even past the length a join could be
 // built on the stack. It is not run in parallel: AllocsPerRun measures the
 // process.
-func TestNewBigVal_AllocatesOnlyToRewrite(t *testing.T) {
+func TestNewDecimalLiteral_AllocatesOnlyToRewrite(t *testing.T) {
 	for _, tc := range []struct {
 		in     string
 		allocs float64
@@ -208,16 +208,16 @@ func TestNewBigVal_AllocatesOnlyToRewrite(t *testing.T) {
 	}
 }
 
-func TestBigVal_JSONRoundTrip(t *testing.T) {
+func TestDecimalLiteral_JSONRoundTrip(t *testing.T) {
 	t.Parallel()
-	bigVal, err := ir.NewDecimalLiteral("123456789012345678901234567890.5")
+	decimalLiteral, err := ir.NewDecimalLiteral("123456789012345678901234567890.5")
 	require.NoError(t, err)
 
-	raw, err := json.Marshal(bigVal)
+	raw, err := json.Marshal(decimalLiteral)
 	require.NoError(t, err)
 	assert.Equal(t, `"123456789012345678901234567890.5"`, string(raw))
 
 	var back ir.DecimalLiteral
 	require.NoError(t, json.Unmarshal(raw, &back))
-	assert.Equal(t, bigVal, back)
+	assert.Equal(t, decimalLiteral, back)
 }

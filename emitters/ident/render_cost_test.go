@@ -22,7 +22,7 @@ func TestRender_CostIsLinearInTheWords(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	tables := tablesOf(t)
 	role := goField(t)
-	role.MaxPathBytes = capAt(t, 110)
+	role.MaxPathBytes = byteLimitOf(t, 110)
 	const n = 256
 	sizes := [3]int{n, 2 * n, 4 * n}
 	var counts [3]uint64

@@ -125,7 +125,7 @@ for an operation stating `[{http_basic}, {mutual_tls}]`, a receiver given the ba
 a check verifying the client certificate answered correct credentials with no certificate 200, the
 check not called, wrong ones with a certificate 200, the check told `mutual_tls`, and wrong ones
 with none 401; a check for an operation stating no security was told no scheme and verified an HMAC
-over the body; and a receiver given no key for an `apiKey`, and one given no setting for an
+over the body; and a receiver given no key for an `api_key`, and one given no setting for an
 operation declaring no security, refused a request, both of which answered 200 when the receiver
 compared the absent key or checked nothing. For an operation stating `[{oauth2: [read], api_key},
 {oauth2: [admin]}]`, a check comparing the token's scopes with `Scopes` passed a `read` token with

@@ -17,9 +17,9 @@ import (
 )
 
 // TestReaders_AnswerAlikeThroughTheContract pins what Memory promises, that
-// it reads as Disk would were each source a file at its Path: the same
+// it reads as Default would were each source a file at its Path: the same
 // requests, made through compilers.DocumentReader, get the same bytes or the
-// same sentinel from a Disk over real files and a Memory over the same paths,
+// same sentinel from a Default over real files and a Memory over the same paths,
 // for a file, a file URI, a confined read, a URL, a limit and a missing file.
 func TestReaders_AnswerAlikeThroughTheContract(t *testing.T) {
 	t.Parallel()
@@ -33,7 +33,7 @@ func TestReaders_AnswerAlikeThroughTheContract(t *testing.T) {
 		{Path: outside, Data: []byte("omega")},
 		{Path: srv.URL + "/doc.yaml", Data: []byte("network")},
 	})
-	readers := map[string]compilers.DocumentReader{"Disk": docloader.Default{}, "Memory": memory}
+	readers := map[string]compilers.DocumentReader{"Default": docloader.Default{}, "Memory": memory}
 	dir := filepath.Dir(inside)
 	tests := []struct {
 		name   string

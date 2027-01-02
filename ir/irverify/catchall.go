@@ -15,7 +15,7 @@ import (
 // states something (docs/ir/payloads.md#a-catch-alls-parts): a value, or a
 // pattern, since a holder of whose parts the source states nothing has no key
 // (ir/catch-all-encoding-empty). Whether a key names a holder among the body's
-// shapes is pass.Validate's, and an empty key checkEmptyRefs's.
+// shapes is passes.Validate's, and an empty key checkEmptyRefs's.
 //
 // It prunes all but operationPath and contentPath, for checkStreamingModes's
 // reason.

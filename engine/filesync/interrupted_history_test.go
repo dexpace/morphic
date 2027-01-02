@@ -36,7 +36,7 @@ func historiesEach() int {
 // What the histories of each volume are drawn to reach, each at least once.
 const (
 	reachedCut              = "a run cut"
-	reachedCutWhileRecorded = "a run cut with its pending manifest landed"
+	reachedCutWhileRecorded = "a run cut with its write journal landed"
 	reachedLeftover         = "a file a cut run left at a temporary name pruned"
 	reachedRefusal          = "a plan refused"
 	reachedTemporaryRefusal = "a plan refused for what its owner holds at a temporary name"
@@ -245,7 +245,7 @@ func (h *randomHistory) ownerSaves(at string) {
 }
 
 // canBeALeftover reports whether stored is a file at the temporary name in a
-// directory of a path a pending manifest records: the one there, or the one a
+// directory of a path a write journal records: the one there, or the one a
 // power loss brings back, a run cut before it synced its removal.
 func (h *randomHistory) canBeALeftover(stored string) bool {
 	if path.Base(stored) != manifest.TemporaryName || h.volume.entries[stored].mode != 0 {
@@ -280,7 +280,7 @@ func (h *randomHistory) ownerDeletes(stored string) {
 
 // ownerDeletesARecord removes either manifest, so nothing it alone tracked is
 // known for the generation's any longer. It is a person's act, long after the
-// disk has settled: a pending manifest removed at once would leave the next run
+// disk has settled: a write journal removed at once would leave the next run
 // no record of what a cut one left unsynced.
 func (h *randomHistory) ownerDeletesARecord(name string) {
 	h.volume.settle()
@@ -332,7 +332,7 @@ func (h *randomHistory) run(generation emitters.TargetOutput, cut int, ownerActs
 
 // countRefusals counts a plan findings refuse, and what its owner saved in its way:
 // a symlink, and anything at a temporary name. A cut run's file there is taken for
-// its owner's too, once its owner deletes the pending manifest.
+// its owner's too, once its owner deletes the write journal.
 func (h *randomHistory) countRefusals(findings []ir.Diagnostic) {
 	refused := h.refusals(findings)
 	if len(refused) == 0 {
@@ -425,7 +425,7 @@ func (h *randomHistory) assertEachRefusalStandsAlone(generation emitters.TargetO
 			return stored == moved || strings.HasPrefix(stored, moved+"/")
 		})
 	}
-	_, findings := planOn(h.testingT, left, generation)
+	_, findings := reconcileOn(h.testingT, left, generation)
 	if !slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool {
 		return finding.Severity == ir.SeverityError && strings.HasPrefix(blockingPathOf(h.testingT, finding)+"/", refused[chosen]+"/")
 	}) {

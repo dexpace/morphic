@@ -150,7 +150,7 @@ document's contract, and who chose it decides what holds it still:
   `IRVersion` as a change to a name does ([IR version](./ir-version.md)). A consumer built against
   one generation therefore reads one vocabulary, which each compiler's specification states rule by
   rule ([`docs/compilers/openapi.md`](../compilers/openapi.md)).
-- **A `unimplemented` entry is promised to leave**, and a `degraded_lowering` one leaves when the IR
+- **An `unimplemented` entry is promised to leave**, and a `degraded_lowering` one leaves when the IR
   gains a faithful home for its shape. The change that adds the field stops writing the entry, and
   its generation's entry in the [version history](./version-history.md) names the key retired with
   the field replacing it. A consumer reading one reads a stopgap with a known end, never a key that
@@ -313,7 +313,7 @@ where it sits, its parameter, its member or the type either names, so each node 
 records it. An operation writing a pagination key `true` reads the walk the document's root states
 under it: the key read is the operation's own `true`, which the operation keeps and marks, and no
 field of the `Document`, which has no marker, is filled from the root's entry. A promoted
-`Pagination` also sets its own `Inferred`, which says the value as a whole is
+`Pagination` also sets its own `IsInferred`, which says the value as a whole is
 a heuristic's ([plan policy](../emitters/plan/policy.md)).
 
 Three other places for the record were weighed:

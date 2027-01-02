@@ -37,13 +37,13 @@ func exposed(id, parties string) ir.Diagnostic {
 	return collision(id, fmt.Sprintf(`in model %s, exposed properties %s share the neutral name "user_id"`, id, parties))
 }
 
-// TestNames_ReadsAPropertyMeetingOneItsModelInherits holds a model that exposes
+// TestNameCollisions_ReadsAPropertyMeetingOneItsModelInherits holds a model that exposes
 // two properties of one neutral name, one of them inherited, to one finding at
 // that model: where a base and a derived model each spell the name their own
 // way, and where two mixins do. A model below the first draws none, since the
 // model it extends already met the pair, and an override, which a target
 // renders as one member, draws none.
-func TestNames_ReadsAPropertyMeetingOneItsModelInherits(t *testing.T) {
+func TestNameCollisions_ReadsAPropertyMeetingOneItsModelInherits(t *testing.T) {
 	t.Parallel()
 	const baseUser = `0 of model Base ("userId") and 0 ("user_id")`
 	for _, tc := range []struct {
@@ -106,12 +106,12 @@ func chainOf(count int) *ir.Document {
 	return doc
 }
 
-// TestNames_ReadingInheritedPropertiesCostsNothingDownAChain holds a chain of
+// TestNameCollisions_ReadingInheritedPropertiesCostsNothingDownAChain holds a chain of
 // models that no two spellings of a name meet in to the cost it has without the
 // check: allocations do not rise with its length, so no model is flattened
 // for a pair that is not there. It is not run in parallel: AllocsPerRun
 // measures the process.
-func TestNames_ReadingInheritedPropertiesCostsNothingDownAChain(t *testing.T) {
+func TestNameCollisions_ReadingInheritedPropertiesCostsNothingDownAChain(t *testing.T) {
 	const short, long = 50, 100
 	require.Empty(t, namesOf(t, chainOf(long)), "the chain is sound, or what is measured is a report")
 

@@ -20,11 +20,11 @@ func nestedListValue(depth int) ir.Value {
 	return nested
 }
 
-// TestConstraintsAdmit_JudgesEachKeyword pins each constraint keyword at its
+// TestCheckConstraints_JudgesEachKeyword pins each constraint keyword at its
 // boundary, the last value in and the first out, a keyword that does not apply
 // to the value's kind, a pattern by whether the text holds a match, and what ir
 // does not read, which answers unknown where it applies.
-func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
+func TestCheckConstraints_JudgesEachKeyword(t *testing.T) {
 	t.Parallel()
 	bytes := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("abc")}
 	for _, tc := range []struct {
@@ -88,13 +88,13 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 	}
 }
 
-// TestConstraintsAdmit_JudgesAnInfinityOrNaNByTheNumericKeywords pins the
+// TestCheckConstraints_JudgesAnInfinityOrNaNByTheNumericKeywords pins the
 // non-finite values against each numeric keyword: an infinity lies past every
 // limit on its side, so it passes each bound below it and fails each above,
 // NaN is ordered against no limit, so it fails every bound, and neither is a
 // multiple of a step. NaN under no numeric keyword is admitted, a precision or
 // a scale leaves a yes unknown, and a bound no Decimal reads is unknown.
-func TestConstraintsAdmit_JudgesAnInfinityOrNaNByTheNumericKeywords(t *testing.T) {
+func TestCheckConstraints_JudgesAnInfinityOrNaNByTheNumericKeywords(t *testing.T) {
 	t.Parallel()
 	infinity, negativeInfinity, nan := ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN}
 	minimum, exclusiveMinimum := &ir.Constraints{Min: new(ir.DecimalLiteral("-1e300"))}, &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("-1e300"))}
@@ -178,15 +178,15 @@ func TestCanonicalValueSpelling_SpellsOneJSONValueOneWay(t *testing.T) {
 	}
 }
 
-// TestAdmission_StringNamesEachAnswer pins the word each answer prints as, and
+// TestMatchResult_StringNamesEachAnswer pins the word each answer prints as, and
 // the plain number a value no constant names prints with.
-func TestAdmission_StringNamesEachAnswer(t *testing.T) {
+func TestMatchResult_StringNamesEachAnswer(t *testing.T) {
 	t.Parallel()
 	for admission, want := range map[ir.MatchResult]string{
 		ir.MatchValid:     "valid",
 		ir.MatchInvalid:   "invalid",
 		ir.MatchUnknown:   "unknown",
-		ir.MatchResult(7): "match_result(7)",
+		ir.MatchResult(7): "MatchResult(7)",
 	} {
 		assert.Equal(t, want, admission.String())
 	}

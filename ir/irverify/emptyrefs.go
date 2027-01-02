@@ -13,7 +13,7 @@ import (
 // leaves a position that requires one reported by nothing (GitHub #473). The
 // answer cannot be keyed by type: Discriminator.Default is a TypeID whose empty
 // value means "none". So it is per position, which ir.EmptyReferences reads
-// from the one table pass.Validate reads too, so the two report an empty
+// from the one table passes.Validate reads too, so the two report an empty
 // reference alike (GitHub #575).
 func checkEmptyRefs(*ir.Document) walkCheck {
 	found := &ir.EmptyReferences{}

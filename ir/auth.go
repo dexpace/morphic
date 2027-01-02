@@ -79,11 +79,11 @@ type AuthScheme struct {
 	Docs Docs `json:"docs"`
 	// Deprecation marks the scheme as deprecated.
 	Deprecation *Deprecation `json:"deprecation,omitzero"`
-	// Location is the apiKey location: header | query | cookie | user | password.
+	// Location is the api_key location: header | query | cookie | user | password.
 	Location string `json:"location,omitempty"`
-	// KeyName is the apiKey name.
+	// KeyName is the api_key name.
 	KeyName string `json:"keyName,omitempty"`
-	// HTTPScheme is the HTTP scheme (bearer, basic, digest…); also legal for apiKey
+	// HTTPScheme is the HTTP scheme (bearer, basic, digest…); also legal for api_key
 	// (Smithy @httpApiKeyAuth scheme).
 	HTTPScheme string `json:"httpScheme,omitempty"`
 	// BearerFormat is the bearer-token format hint.

@@ -523,7 +523,7 @@ func TestEngine_ValidateRuns(t *testing.T) {
 	t.Parallel()
 	// A stub compiler yields a Document with a dangling type ref. The validate
 	// pass must surface it when enabled and report nothing when skipped — so
-	// removing the pass.Validate call from Run would break this test.
+	// removing the passes.Validate call from Run would break this test.
 	eng, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
 	path := writeSpec(t, testspec.Tiny)
@@ -663,9 +663,9 @@ func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
 	require.NoError(t, err)
 	spec := compilers.Source{Path: writeSpec(t, testspec.Tiny), Data: []byte(testspec.Tiny)}
 	for name, call := range map[string]func() (any, error){
-		"Run":     func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
-		"RunSpec": func() (any, error) { return eng.RunOverlay(noContext, spec, engine.RunOptions{}) },
-		"RunSources": func() (any, error) {
+		"Run":        func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
+		"RunOverlay": func() (any, error) { return eng.RunOverlay(noContext, spec, engine.RunOptions{}) },
+		"RunMemorySources": func() (any, error) {
 			return eng.RunMemorySources(noContext, []compilers.Source{spec}, engine.RunOptions{})
 		},
 		"RunDocument": func() (any, error) {

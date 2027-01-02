@@ -180,7 +180,7 @@ func TestParseDecimal_ReadsTheSignAndIntegralityPastTheRange(t *testing.T) {
 func TestParseDecimal_ErrorNamesItsReader(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		in, decimal, bigVal string
+		in, decimal, decimalLiteral string
 	}{
 		{"1p4", `decimal: "1p4": not a decimal numeric literal`, `decimal literal: "1p4": not a decimal numeric literal`},
 		{"1e1000000000000000000", `decimal: "1e1000000000000000000": exponent out of range`,
@@ -189,7 +189,7 @@ func TestParseDecimal_ErrorNamesItsReader(t *testing.T) {
 		_, err := ir.ParseDecimal(tc.in)
 		assert.EqualError(t, err, tc.decimal)
 		_, err = ir.NewDecimalLiteral(tc.in)
-		assert.EqualError(t, err, tc.bigVal)
+		assert.EqualError(t, err, tc.decimalLiteral)
 	}
 }
 
@@ -311,16 +311,16 @@ func TestParseDecimal_ReadsAHugeLiteralWithoutAllocating(t *testing.T) {
 	}
 }
 
-// TestBigVal_DecimalReadsWhatNewBigValBuilt holds the two to one grammar: a
+// TestDecimalLiteral_DecimalReadsWhatNewBigValBuilt holds the two to one grammar: a
 // DecimalLiteral NewDecimalLiteral built always reads back, and a DecimalLiteral that was never built
 // through it, such as one a decoder produced, is refused rather than guessed at.
-func TestBigVal_DecimalReadsWhatNewBigValBuilt(t *testing.T) {
+func TestDecimalLiteral_DecimalReadsWhatNewBigValBuilt(t *testing.T) {
 	t.Parallel()
 	for _, s := range bigValDecimalForms {
-		bigVal, err := ir.NewDecimalLiteral(s)
+		decimalLiteral, err := ir.NewDecimalLiteral(s)
 		require.NoError(t, err, s)
 
-		_, err = bigVal.Decimal()
+		_, err = decimalLiteral.Decimal()
 		assert.NoError(t, err, s)
 	}
 

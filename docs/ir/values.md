@@ -69,13 +69,13 @@ Whether a type admits a value is answered by one value checker
 One checker reads each node, alias chain, model composition, union's variants and enum's members once
 for its life, so a change to one it has read goes unread. `passes.Validate` asks one for its run, the
 document it reads being final. A caller whose types change between calls judges each span of them
-through a reset checker (`ir.ValueChecker.ResetModels`): each fold of the OpenAPI compiler, as
+through a checker of its own (`ir.ValueChecker.WithoutModelCache`): each fold of the OpenAPI compiler, as
 a settlement places members between two folds, and the discriminator route settlement for each
 model's table. A variant whose model requires a member an object lacks, and composes no entry
 the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
 it. Every judgment of one type against one node of a value is counted, and so is each pattern the
 checker compiles for the first time, and `Check` stops at its `limit` argument, unknown. The checker
-lives in `ir` rather than `irfacts` so compilers and `pass` ask it without an `irfacts` dependency
+lives in `ir` rather than `irfacts` so compilers and `passes` ask it without an `irfacts` dependency
 (as [models](./models.md#the-flattening) notes for `FlattenedProperties`).
 
 The same three answers say whether a primitive kind admits a value (`ir.CheckPrimitiveValue`, the
@@ -94,7 +94,7 @@ Two facts are in the terms of the source format the IR was compiled from, which 
 of: an `Encoding` naming a format, and an `Unmodeled` entry kept under `unimplemented`, a keyword with
 no field. The checker asks the source format's checker (`ir.FormatChecker`), which the
 format's compiler supplies, to judge a value against each, and counts its valid and invalid answers as facts
-read. A checker given none, as `pass` builds its own, answers unknown wherever it would have asked:
+read. A checker given none, as `passes` builds its own, answers unknown wherever it would have asked:
 such a fact is then unread, so it never makes a valid answer, and a value only it would refuse is not
 refused.
 
@@ -103,12 +103,12 @@ refused.
 A `Pattern` is an ECMA-262 regular expression, and a text satisfies it where the expression, written
 without flags, finds a match anywhere in it, as ECMA-262's `RegExp.prototype.test` does: `b` admits
 `abc` and `^b` refuses it. ir holds no ECMA-262 engine, only the standard library's RE2, which reads
-much of the same grammar alike and some of it otherwise. So the reader answers yes or no only for a
+much of the same grammar alike and some of it otherwise. So the checker answers valid or invalid only for a
 pattern in the subset both read alike, which it checks on the pattern's text before Go's regexp
 compiles it, and only for a text of characters in the Basic Multilingual Plane, since ECMA-262 reads
 a character past it as two code units where Go reads one. Every other pattern, and a text holding
 such a character or no UTF-8, is unknown, as is bytes beside any pattern, which bounds them as it
-does text ([constraints](./constraints.md#constraints)) but which the reader does not read against
+does text ([constraints](./constraints.md#constraints)) but which the checker does not read against
 octets.
 
 The subset is characters, `\` before ASCII punctuation, `\t`, `\n`, `\v`, `\f`, `\r` and `\x` before
@@ -144,17 +144,17 @@ pattern once for its life, and `ir.CheckConstraints`, which holds no reader, onc
 an example it does not admit, `pass/invalid-example-value`, each a warning. They are two codes because
 a default is written into the code an emitter generates and an example reaches its documentation. The
 reading is an enum's members, a literal's value and null where the position is not nullable, in that
-order, and past those the value is judged as the one value admission reader judges it at the
+order, and past those the value is judged as the one value checker judges it at the
 position (`ir.ValueChecker.Check`), against the type and the bounds the position declares
-beside it, and reported only where it says no. That reads the value's kind and each primitive's
+beside it, and reported only where it answers invalid. That reads the value's kind and each primitive's
 grammar (a fixed-width integer's range, whole numbers for an integer, a date's, a time's, a
 `uuid`'s), the bounds of the type, of the alias scalars it reaches and of the position,
-`MultipleOf`, `UniqueItems` and a `Pattern` the reader reads ([patterns](#patterns)) among them, an
+`MultipleOf`, `UniqueItems` and a `Pattern` the checker reads ([patterns](#patterns)) among them, an
 enum's bounds over a member it lists, a union by its variants, a `Model` by its composition, a
-list's elements and an object's members. These readings stay `pass`'s own, the reader's being
+list's elements and an object's members. These readings stay `passes`'s own, the checker's being
 another and which is not yet settled: a value of another kind than bytes or a string is refused at a
 `bytes` type, a string there is not measured, a number no `Decimal` holds, which `irverify` reports,
-is not judged, and a symbol at a string type is judged as the text it holds. The reader asks no
+is not judged, and a symbol at a string type is judged as the text it holds. The checker asks no
 source format here, so a value only an entry kept verbatim would refuse is not reported. Nor does it
 refuse a value a fact it cannot read may admit: one of another kind than a container or a `Model` a
 heuristic shaped (`Provenance.Inferred`), here at the position too; a member a `Model` closed after
@@ -206,13 +206,13 @@ members (#2367, #2311). The string `"8"` under a `minItems` of two draws nothing
 reported, and `a,b` for a list of integers nothing where `[a, b]` is. A number or a bool holds no
 delimiter, so it is judged as one item: it is never an object's text, and is the text of a list or a
 tuple of leaves, or of a union holding one, only where the style writes a list and the list holding
-that item, or holding its text, goes unrefused by the value admission reader as a value of the type,
+that item, or holding its text, goes unrefused by the value checker as a value of the type,
 counts and the item's bounds included, a union through one of its lists alone. So `true` is four
 characters long, and `8` is an item of a list of integers, of strings, of an enum of `8` and `9` and
 of one of the strings `"8"` and `"9"`, the text of a tuple of one integer, and under `form` that of
 a union of a list of integers and a map, though not under `deepObject`, which writes no list.
 Neither is ever the item of a list or a tuple any of whose items may be bytes, a list of a union
-holding bytes or a tuple holding bytes beside the item's slot among them: the reader refuses no
+holding bytes or a tuple holding bytes beside the item's slot among them: the checker refuses no
 number or bool at bytes by its kind, though bytes hold neither, nor holds it to a length or a
 pattern, the bounds that bind its text, so the item as itself may go unrefused where its text is
 refused, `5` where a `minLength` of 8 refuses `"5"` among them. So one is reported there though its
@@ -234,17 +234,17 @@ unjudged at such a position wherever it could be that value written out, as woul
 form, a decision of its own (#2311).
 
 On a non-flags `Enum`, listed members are values its own bounds hold too (on a `Flags` enum,
-`Constraints` binds the combined bitmask rather than individual bit constants, so `pass` does not
+`Constraints` binds the combined bitmask rather than individual bit constants, so `passes` does not
 judge individual `Flags` members, [enums](./enums.md#bounds)). `passes.Validate` reports a non-flags
 `Enum` whose `Constraints` refuse listed members, `pass/enum-value-out-of-bounds`, a warning at
 the enum naming up to five refused members (summarizing any remainder) with each bound refusing
-each, as the value admission reader judges the member against the enum: a member only a `Pattern`
-outside the subset the reader reads may refuse is not named, as it answers unknown
+each, as the value checker judges the member against the enum: a member only a `Pattern`
+outside the subset the checker reads may refuse is not named, as it answers unknown
 ([patterns](#patterns)). A closed enum whose bounds refuse every member admits no value, one defect
 of the position, which the compiler that wrote it reports (the OpenAPI compiler's
-`openapi/unsatisfiable-schema`), so `pass` draws nothing of it ([enums](./enums.md#bounds)). An open
+`openapi/unsatisfiable-schema`), so `passes` draws nothing of it ([enums](./enums.md#bounds)). An open
 enum whose bounds refuse every listed member still admits unlisted values satisfying `Constraints`,
-so `pass` still warns with `pass/enum-value-out-of-bounds`. Neither draws
+so `passes` still warns with `pass/enum-value-out-of-bounds`. Neither draws
 `pass/enum-value-out-of-bounds` where the enum's bounds admit no value of its kind at all, which
 draws `pass/unsatisfiable-bounds` alone, the bounds being the cause
 ([constraints](./constraints.md#constraints)).
@@ -252,4 +252,4 @@ draws `pass/unsatisfiable-bounds` alone, the bounds being the cause
 Not judged: a content's and a message's examples, which are in a media type's format, not the type's
 value (whether a JSON content's are held is #1949); a scenario's `Body` and `Output`, which are one
 content and one response, so no single type; a variant's and an enum member's examples; and
-`Precision`, `Scale` and a `Pattern` outside the subset the reader reads.
+`Precision`, `Scale` and a `Pattern` outside the subset the checker reads.

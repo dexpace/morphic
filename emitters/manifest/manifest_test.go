@@ -308,7 +308,7 @@ func TestDecode_Refuses(t *testing.T) {
 		{name: "reserved manifest file", raw: withChange(t, func(value *manifest.Manifest) {
 			value.Files[0].Path = manifest.FileName
 		})},
-		{name: "under reserved pending manifest", raw: withChange(t, func(value *manifest.Manifest) {
+		{name: "under reserved write journal", raw: withChange(t, func(value *manifest.Manifest) {
 			value.Files[0].Path = manifest.PendingName + "/x"
 		})},
 		{name: "reserved pending temporary file", raw: withChange(t, func(value *manifest.Manifest) {
@@ -387,7 +387,7 @@ func TestEncode_RefusesWhatDecodeRefuses(t *testing.T) {
 		{name: "reserved manifest file", value: withChange(func(value *manifest.Manifest) {
 			value.Files[0].Path = manifest.FileName
 		})},
-		{name: "under reserved pending manifest", value: withChange(func(value *manifest.Manifest) {
+		{name: "under reserved write journal", value: withChange(func(value *manifest.Manifest) {
 			value.Files[0].Path = manifest.PendingName + "/x"
 		})},
 		{name: "reserved pending temporary file", value: withChange(func(value *manifest.Manifest) {
@@ -532,7 +532,7 @@ func badManifestPaths() []namedString {
 func reservedSpellings() []namedString {
 	return []namedString{
 		{name: "manifest in capitals", value: "MORPHIC.MANIFEST.JSON"},
-		{name: "under the pending manifest in title case", value: "Morphic.Manifest.Pending.json/x"},
+		{name: "under the write journal in title case", value: "Morphic.Manifest.Pending.json/x"},
 		{name: "pending temporary file in capitals", value: ".MORPHIC.MANIFEST.PENDING.JSON.TMP"},
 		{name: "manifest with a long s", value: "morphic.manife\u017ft.json"},
 		{name: "pending temporary file with two long s", value: ".morphic.manife\u017ft.pending.j\u017fon.tmp"},

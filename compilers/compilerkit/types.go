@@ -56,7 +56,7 @@ type TypeInterner struct {
 // refuse records why an entry was rejected. The registry declines to hold it
 // rather than returning an error, because the caller is mid-walk with no useful
 // recovery — but declining silently would make this type the one place able to
-// manufacture the malformed states irverify and pass.Validate exist to report.
+// manufacture the malformed states irverify and passes.Validate exist to report.
 // Finish reports them.
 func (t *TypeInterner) refuse(format string, args ...any) {
 	t.refused = append(t.refused, fmt.Sprintf(format, args...))

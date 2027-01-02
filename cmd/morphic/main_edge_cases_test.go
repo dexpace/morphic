@@ -160,7 +160,7 @@ func TestRun_CompileNilDocumentReturnsOne(t *testing.T) {
 		"nilDocCompiler's SourceTable names the spec even without a Document")
 }
 
-func TestRun_CompileSkipValidateToStdout(t *testing.T) {
+func TestRun_CompileWithValidateDisabledToStdout(t *testing.T) {
 	t.Parallel()
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 	var stdout, stderr bytes.Buffer
@@ -289,7 +289,7 @@ func readOnlyDirDest(t *testing.T) string {
 // refuses the write does not decide the exit code. A spec that reached the
 // --fail-on threshold exits 1 wherever -o pointed; only a run with nothing to
 // report at the threshold exits 2 for the write. Both destinations here are
-// refused for the same reason: irwrite.ReplaceDocument publishes a file by
+// refused for the same reason: irwrite.WriteDocumentFile publishes a file by
 // rename, and their directories will not take a temp file.
 func TestRun_CompileWriteFailureDoesNotMaskDiagnostics(t *testing.T) {
 	t.Parallel()

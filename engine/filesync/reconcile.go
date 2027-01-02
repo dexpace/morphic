@@ -184,7 +184,7 @@ func (r *reconciler) reconcileFoldGroups() {
 // reconcileFoldGroup reconciles the paths of one fold, in byte order: alone by
 // the table where it is one path, and together otherwise, by what either
 // manifest records of any of them. The generation holds one of them at most
-// (emitters.CheckGeneration).
+// (emitters.ValidateTargetOutput).
 func (r *reconciler) reconcileFoldGroup(paths []string, untracked map[string]bool) {
 	recorded := mergedDigests(r.recorded, paths)
 	generatedIndex := slices.IndexFunc(paths, func(requestedPath string) bool {

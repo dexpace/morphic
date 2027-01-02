@@ -46,8 +46,8 @@ func applyOn(ctx context.Context, open opener, create creator, planned Changeset
 	return nil
 }
 
-// apply is applyOn over a plan Plan built, its errors naming neither the
-// target nor the root.
+// apply is applyOn over a changeset Reconcile built, its errors naming neither
+// the target nor the root.
 func (c Changeset) apply(ctx context.Context, open opener, create creator) error {
 	if ctx == nil {
 		return errors.New("nil context")
@@ -70,9 +70,9 @@ func (c Changeset) apply(ctx context.Context, open opener, create creator) error
 
 // checkContent holds each write's bytes, shared with the generation, to the
 // digest planned, checking ctx before each write: bytes the caller changed
-// since to another digest were not reconciled by Plan. A change manifest.Digest
-// normalizes away, such as a line ending, is written because the manifest
-// records it identically.
+// since to another digest were not reconciled by Reconcile. A change
+// manifest.Digest normalizes away, such as a line ending, is written because
+// the manifest records it identically.
 func (c Changeset) checkContent(ctx context.Context) error {
 	for _, write := range c.writes {
 		if err := ctx.Err(); err != nil {
@@ -86,7 +86,7 @@ func (c Changeset) checkContent(ctx context.Context) error {
 }
 
 // openUnchanged opens the root once step 1 finds every path planned on
-// unchanged (docs/emitters/write-integrate.md): a root Plan found absent is
+// unchanged (docs/emitters/write-integrate.md): a root Reconcile found absent is
 // created if still absent, and an existing one is verified again.
 func (c Changeset) openUnchanged(ctx context.Context, open opener, create creator) (rootFS, error) {
 	fsys, err := open(c.root)
@@ -104,7 +104,7 @@ func (c Changeset) openUnchanged(ctx context.Context, open opener, create creato
 	return fsys, nil
 }
 
-// createRoot makes the root Plan found absent, one operation, and opens it.
+// createRoot makes the root Reconcile found absent, one operation, and opens it.
 func (c Changeset) createRoot(ctx context.Context, open opener, create creator) (rootFS, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -192,12 +192,12 @@ func firstDifference(one, other []storedEntry) (string, bool) {
 	return "", false
 }
 
-// carryOut runs steps 2 to 5 on the opened root: the pending manifest written
+// carryOut runs steps 2 to 5 on the opened root: the write journal written
 // (removing any existing temporary file first), the prunes and empty-directory
-// removals, the writes, then the manifest written and the pending manifest
+// removals, the writes, then the manifest written and the write journal
 // removed. Each manifest is synced before what it records is done, and steps
 // 3 and 4 are synced before the manifest records them, so a power loss cannot
-// roll back a record while its effects persist. So is the pending manifest's
+// roll back a record while its effects persist. So is the write journal's
 // removal, since one a power loss brings back has the next run take a file its
 // owner saved at a temporary path meanwhile for a leftover.
 func (c Changeset) carryOut(ctx context.Context, fsys rootFS) error {

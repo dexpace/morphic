@@ -297,7 +297,7 @@ func newMemberJudge(loweringContext schemactx.Context, loweredUnion conjunctionU
 // OpenAPI FormatChecker and a shared PatternCache.
 func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueChecker {
 	node := judgeLookup(j.nodes)
-	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node), patterns)
+	return merge.NewFoldValueChecker(node, ir.NewAliasChainIndex(node), patterns)
 }
 
 // admittedBy is how many of j's branches admit val within *left judgments.

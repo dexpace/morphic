@@ -174,7 +174,7 @@ func TestEnumMembers_AnswerAsEachMemberComparedInTurn(t *testing.T) {
 // TestLacksOwnRequired_AnswersAsTheFlatteningRequires holds a model composing
 // nothing, its members read alone, to its flattening's required members, over
 // objects holding each member and none: a property each declaration requires,
-// one redeclared and required by one declaration of it, and names Requires
+// one redeclared and required by one declaration of it, and names RequiredProperties
 // lists, declared and not.
 func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 	t.Parallel()
@@ -278,10 +278,10 @@ func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
 	assert.Len(t, scanCache.matchers, maxCachedMatchers, "store caps matchers map at maxCachedMatchers")
 }
 
-// TestValueAdmissionReader_CapsMemberDeclarationCache pins that
+// TestValueChecker_CapsMemberDeclarationCache pins that
 // ValueChecker.memberDeclarations never grows past
 // maxMemberDeclarationCache while continuing to judge properties accurately.
-func TestValueAdmissionReader_CapsMemberDeclarationCache(t *testing.T) {
+func TestValueChecker_CapsMemberDeclarationCache(t *testing.T) {
 	t.Parallel()
 	const propCount = maxMemberDeclarationCache + 20
 	properties := make([]Property, propCount)

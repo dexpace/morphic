@@ -29,32 +29,32 @@ func scopeOf(t *testing.T, comparison ident.Comparison, reserved ...string) iden
 
 // resolved resolves members in scope, in each arrival order the permutations
 // of their indexes give, requires one result of all, and returns each
-// member's symbol and the meetings as pairs of IDs.
+// member's symbol and the collisions as pairs of IDs.
 func resolved(t *testing.T, scope ident.Scope, members ...ident.Member) (map[string]string, [][2]string) {
 	t.Helper()
 	var first map[string]ident.Rendered
-	var firstMeetings []ident.Collision
+	var firstCollisions []ident.Collision
 	for i, order := range permutations(len(members)) {
 		arrived := make([]ident.Member, len(members))
 		for position, index := range order {
 			arrived[position] = members[index]
 		}
-		symbols, meetings, err := ident.Resolve(scope, tablesOf(t), arrived)
+		symbols, collisions, err := ident.Resolve(scope, tablesOf(t), arrived)
 		require.NoError(t, err)
 		if i == 0 {
-			first, firstMeetings = symbols, meetings
+			first, firstCollisions = symbols, collisions
 			continue
 		}
 		require.Empty(t, cmp.Diff(first, symbols), "symbols in arrival order %v", order)
-		require.Empty(t, cmp.Diff(firstMeetings, meetings), "meetings in arrival order %v", order)
+		require.Empty(t, cmp.Diff(firstCollisions, collisions), "collisions in arrival order %v", order)
 	}
 	symbols := map[string]string{}
 	for id, rendered := range first {
 		symbols[id] = rendered.Identifier
 	}
-	pairs := make([][2]string, 0, len(firstMeetings))
-	for _, meeting := range firstMeetings {
-		pairs = append(pairs, [2]string{meeting.Renamed.ID, meeting.Existing.ID})
+	pairs := make([][2]string, 0, len(firstCollisions))
+	for _, collision := range firstCollisions {
+		pairs = append(pairs, [2]string{collision.Renamed.ID, collision.Existing.ID})
 	}
 	return symbols, pairs
 }
@@ -105,10 +105,10 @@ func TestResolve_Suffixes(t *testing.T) {
 
 func TestResolve_EscapesAReservedNameAndNeverSuffixesIt(t *testing.T) {
 	t.Parallel()
-	symbols, meetings := resolved(t, scopeOf(t, ident.Exact, "Result"),
+	symbols, collisions := resolved(t, scopeOf(t, ident.Exact, "Result"),
 		member("a", "Result", "result"), member("b", "Result", "result"), member("c", "Result", "result"))
 	assert.Equal(t, map[string]string{"a": "Result_", "b": "Result_2", "c": "Result_3"}, symbols)
-	assert.Empty(t, meetings)
+	assert.Empty(t, collisions)
 
 	symbols, _ = resolved(t, scopeOf(t, ident.Exact, "Error"), member("a", "Error", "error"), member("b", "Error2", "error_2"))
 	assert.Equal(t, map[string]string{"a": "Error_", "b": "Error2"}, symbols, "an escape is no suffix, and takes no one's name")
@@ -125,9 +125,9 @@ func TestResolve_AReservedNameTakesTheCollisionSuffixWhereItsScopeSaysSo(t *test
 	t.Parallel()
 	scope, err := ident.NewScope(ident.Exact, []string{"error", "ctx"}, ident.SuffixNumeric)
 	require.NoError(t, err)
-	symbols, meetings := resolved(t, scope, member("a", "error", "error"))
+	symbols, collisions := resolved(t, scope, member("a", "error", "error"))
 	assert.Equal(t, map[string]string{"a": "error2"}, symbols)
-	assert.Empty(t, meetings, "a reserved name is no member to report")
+	assert.Empty(t, collisions, "a reserved name is no member to report")
 	symbols, _ = resolved(t, scope, member("a", "ctx", "ctx"), member("b", "ctx2", "ctx_2"))
 	assert.Equal(t, map[string]string{"a": "ctx3", "b": "ctx2"}, symbols, "in both ID orders")
 	symbols, _ = resolved(t, scope, member("b", "ctx", "ctx"), member("a", "ctx2", "ctx_2"))
@@ -158,50 +158,50 @@ func TestResolve_ReadsTheSeparatorAndStemOfTheNameAsWritten(t *testing.T) {
 	assert.Equal(t, map[string]string{"a": "X\u0130", "b": "X\u01302"}, symbols, "İ, whose fold ends in a mark, is a letter")
 }
 
-func TestResolve_NamesTheSymbolEachMeetingMemberWasGiven(t *testing.T) {
+func TestResolve_NamesTheSymbolEachCollidingMemberWasGiven(t *testing.T) {
 	t.Parallel()
 	later := member("c", "Foo2", "foo_2")
 	later.Rank = 1
-	_, meetings, err := ident.Resolve(scopeOf(t, ident.Exact), tablesOf(t), []ident.Member{member("a", "Foo", "foo"), member("b", "Foo", "foo"), later})
+	_, collisions, err := ident.Resolve(scopeOf(t, ident.Exact), tablesOf(t), []ident.Member{member("a", "Foo", "foo"), member("b", "Foo", "foo"), later})
 	require.NoError(t, err)
-	require.Len(t, meetings, 1)
+	require.Len(t, collisions, 1)
 	assert.Equal(t, [4]string{"c", "Foo2_2", "b", "Foo2"},
-		[4]string{meetings[0].Renamed.ID, meetings[0].AssignedSymbol, meetings[0].Existing.ID, meetings[0].ExistingSymbol}, "a holder suffixed")
-	_, meetings, err = ident.Resolve(scopeOf(t, ident.Exact, "Type"), tablesOf(t), []ident.Member{member("a", "Type", "type"), member("b", "Type_", "type_x")})
+		[4]string{collisions[0].Renamed.ID, collisions[0].AssignedSymbol, collisions[0].Existing.ID, collisions[0].ExistingSymbol}, "a holder suffixed")
+	_, collisions, err = ident.Resolve(scopeOf(t, ident.Exact, "Type"), tablesOf(t), []ident.Member{member("a", "Type", "type"), member("b", "Type_", "type_x")})
 	require.NoError(t, err)
-	require.Len(t, meetings, 1)
+	require.Len(t, collisions, 1)
 	assert.Equal(t, [4]string{"b", "Type_2", "a", "Type_"},
-		[4]string{meetings[0].Renamed.ID, meetings[0].AssignedSymbol, meetings[0].Existing.ID, meetings[0].ExistingSymbol}, "a holder escaped")
+		[4]string{collisions[0].Renamed.ID, collisions[0].AssignedSymbol, collisions[0].Existing.ID, collisions[0].ExistingSymbol}, "a holder escaped")
 }
 
 func TestResolve_ComparesFoldedWhereTheScopeDoes(t *testing.T) {
 	t.Parallel()
 	pair := []ident.Member{member("a", "Straße", "straße"), member("b", "Strasse", "strasse")}
-	symbols, meetings := resolved(t, scopeOf(t, ident.Folded), pair...)
+	symbols, collisions := resolved(t, scopeOf(t, ident.Folded), pair...)
 	assert.Equal(t, map[string]string{"a": "Straße", "b": "Strasse2"}, symbols)
-	assert.Equal(t, [][2]string{{"b", "a"}}, meetings)
-	symbols, meetings = resolved(t, scopeOf(t, ident.Exact), pair...)
+	assert.Equal(t, [][2]string{{"b", "a"}}, collisions)
+	symbols, collisions = resolved(t, scopeOf(t, ident.Exact), pair...)
 	assert.Equal(t, map[string]string{"a": "Straße", "b": "Strasse"}, symbols)
-	assert.Empty(t, meetings)
+	assert.Empty(t, collisions)
 	symbols, _ = resolved(t, scopeOf(t, ident.Folded, "Error"), member("a", "ERROR", "error"))
 	assert.Equal(t, map[string]string{"a": "ERROR_"}, symbols, "a reserved Error reserves ERROR")
 }
 
 func TestResolve_ReportsOnlyMembersOfDifferentNeutralNames(t *testing.T) {
 	t.Parallel()
-	symbols, meetings := resolved(t, scopeOf(t, ident.Exact), member("a", "Get", "get"), member("b", "Get", "get"))
+	symbols, collisions := resolved(t, scopeOf(t, ident.Exact), member("a", "Get", "get"), member("b", "Get", "get"))
 	assert.Equal(t, map[string]string{"a": "Get", "b": "Get2"}, symbols)
-	assert.Empty(t, meetings)
-	_, meetings = resolved(t, scopeOf(t, ident.Exact), member("a", "UserID", "user_id"), member("b", "UserID", "user_i_d"))
-	assert.Equal(t, [][2]string{{"b", "a"}}, meetings)
+	assert.Empty(t, collisions)
+	_, collisions = resolved(t, scopeOf(t, ident.Exact), member("a", "UserID", "user_id"), member("b", "UserID", "user_i_d"))
+	assert.Equal(t, [][2]string{{"b", "a"}}, collisions)
 }
 
-func TestResolve_SortsItsMeetingsByMember(t *testing.T) {
+func TestResolve_SortsItsCollisionsByMember(t *testing.T) {
 	t.Parallel()
 	later := member("a", "X", "z")
 	later.Rank = 1
-	_, meetings := resolved(t, scopeOf(t, ident.Exact), member("c", "X", "x"), member("d", "X", "y"), later)
-	assert.Equal(t, [][2]string{{"a", "c"}, {"d", "c"}}, meetings, "a later rank's meeting found last, listed first")
+	_, collisions := resolved(t, scopeOf(t, ident.Exact), member("c", "X", "x"), member("d", "X", "y"), later)
+	assert.Equal(t, [][2]string{{"a", "c"}, {"d", "c"}}, collisions, "a later rank's collision found last, listed first")
 }
 
 func TestResolve_NamesALowerRankFirst(t *testing.T) {
@@ -220,11 +220,11 @@ func TestResolve_NamesALowerRankFirst(t *testing.T) {
 func TestResolve_KeepsANameNothingElseRendersBesideASuffixThatWouldTakeIt(t *testing.T) {
 	t.Parallel()
 	for _, ids := range [][3]string{{"a", "b", "c"}, {"a", "c", "b"}, {"b", "a", "c"}, {"c", "b", "a"}} {
-		symbols, meetings := resolved(t, scopeOf(t, ident.Exact),
+		symbols, collisions := resolved(t, scopeOf(t, ident.Exact),
 			member(ids[0], "Get", "get"), member(ids[1], "Get", "get"), member(ids[2], "Get2", "get_2"))
 		assert.Equal(t, "Get2", symbols[ids[2]], "IDs %v: the operation named get2 keeps its name", ids)
 		assert.ElementsMatch(t, []string{"Get", "Get3"}, []string{symbols[ids[0]], symbols[ids[1]]}, "IDs %v", ids)
-		assert.Empty(t, meetings, "IDs %v", ids)
+		assert.Empty(t, collisions, "IDs %v", ids)
 	}
 }
 
@@ -234,9 +234,9 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	led.Rendered.Inferred = ident.InferredLeadingWord
 	for _, ids := range [][2]string{{"p/1000", "p/field_1000"}, {"p/x", "p/a"}} {
 		led.ID = ids[0]
-		symbols, meetings := resolved(t, scopeOf(t, ident.Exact), led, member(ids[1], "Field1000", "field_1000"))
+		symbols, collisions := resolved(t, scopeOf(t, ident.Exact), led, member(ids[1], "Field1000", "field_1000"))
 		assert.Equal(t, map[string]string{ids[0]: "Field1000_2", ids[1]: "Field1000"}, symbols, "a leading word, IDs %v", ids)
-		assert.Equal(t, [][2]string{{ids[0], ids[1]}}, meetings)
+		assert.Equal(t, [][2]string{{ids[0], ids[1]}}, collisions)
 	}
 
 	equal := member("p/=", "Equal", "=")
@@ -246,9 +246,9 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 
 	call := member("op/c", "Call2", "2")
 	call.Rendered.Inferred = ident.InferredLeadingWord
-	symbols, meetings := resolved(t, scopeOf(t, ident.Exact), member("op/a", "Call", "call"), member("op/b", "Call", "call"), call)
+	symbols, collisions := resolved(t, scopeOf(t, ident.Exact), member("op/a", "Call", "call"), member("op/b", "Call", "call"), call)
 	assert.Equal(t, map[string]string{"op/a": "Call", "op/b": "Call3", "op/c": "Call2"}, symbols, "a suffix takes no shaped member's own name")
-	assert.Empty(t, meetings)
+	assert.Empty(t, collisions)
 
 	acronymed := member("p/user_id", "UserID", "user_id")
 	acronymed.Rendered.Inferred = ident.InferredAcronyms
@@ -258,9 +258,9 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	anonymous := member("type/anonymous/components/requestBodies/rulesets_Rule/content", "RulesetsRule", "rulesets_rule")
 	anonymous.Name.FromHint = true
 	declared := member("type/openapi/components/schemas/rulesets_Rule", "RulesetsRule", "rulesets_rule")
-	symbols, meetings = resolved(t, scopeOf(t, ident.Exact), anonymous, declared)
+	symbols, collisions = resolved(t, scopeOf(t, ident.Exact), anonymous, declared)
 	assert.Equal(t, map[string]string{anonymous.ID: "RulesetsRule2", declared.ID: "RulesetsRule"}, symbols, "a hint")
-	assert.Empty(t, meetings)
+	assert.Empty(t, collisions)
 }
 
 func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
@@ -298,9 +298,9 @@ func TestResolve_ASecondScopeOrdersWhatTheFirstSuffixed(t *testing.T) {
 			{ID: ids[1], Name: ident.Name{Neutral: "get"}, Rendered: unitA[ids[1]]},
 			member(ids[2], "Get2", "get_2"),
 		}
-		symbols, meetings := resolved(t, exact, joined...)
+		symbols, collisions := resolved(t, exact, joined...)
 		assert.Equal(t, map[string]string{ids[0]: "Get", ids[1]: "Get2_2", ids[2]: "Get2"}, symbols, "IDs %v", ids)
-		assert.Equal(t, [][2]string{{ids[1], ids[2]}}, meetings, "IDs %v", ids)
+		assert.Equal(t, [][2]string{{ids[1], ids[2]}}, collisions, "IDs %v", ids)
 	}
 }
 

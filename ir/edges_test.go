@@ -234,7 +234,7 @@ func TestTypeEdges_ValueNestingStopsPastTheBound(t *testing.T) {
 // TestTypeEdges_OnlyTruncatesWhereTheWalkAlreadyHas holds the reason TypeEdges
 // can stop silently: every level of a value costs the reflection walk at least
 // two steps against TypeEdges' one, so a value deep enough to cut TypeEdges has
-// already cut WalkDocument, whose truncation pass.Validate reports.
+// already cut WalkDocument, whose truncation passes.Validate reports.
 func TestTypeEdges_OnlyTruncatesWhereTheWalkAlreadyHas(t *testing.T) {
 	t.Parallel()
 	for arm, wrap := range nestingArms {

@@ -360,7 +360,7 @@ func (r *reader) visit(ctx context.Context, at directoryVisit) ([]directoryVisit
 		// What is at a temporary path collides with no path, since neither a
 		// generation nor a manifest holds the name. It is asked for in every
 		// colliding directory, as the plan may prune a file of one, and its
-		// pending manifest then records a path beside the name there.
+		// write journal then records a path beside the name there.
 		if key == manifest.TemporaryName {
 			if err = r.resolveOnVolume(ctx, listed, manifest.TemporaryName); err != nil {
 				return nil, err

@@ -292,7 +292,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 
 // recordInterruptedWrite leaves at root what a write of path interrupted
 // after making its temporary file leaves: a file at the temporary name beside
-// it, and a pending manifest recording the digest path holds.
+// it, and a write journal recording the digest path holds.
 func recordInterruptedWrite(t *testing.T, root, path string) {
 	t.Helper()
 	held, err := os.ReadFile(filepath.Join(root, path))

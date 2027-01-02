@@ -117,11 +117,11 @@ func TestRun_ReturnsEachGenerationAndThePlansFindingsFirst(t *testing.T) {
 
 	result, err := generation.RunBuiltBy(t.Context(), configured, recursiveDocument(), build)
 	require.NoError(t, err)
-	require.Len(t, result.Generations, 2)
-	assert.Equal(t, emitters.TargetKey("a"), result.Generations[0].Target)
-	assert.Equal(t, emitters.TargetKey("b"), result.Generations[1].Target)
-	assert.Equal(t, []byte("a"), result.Generations[0].Artifacts[0].Content)
-	want := []ir.Diagnostic{planNote, result.Generations[0].Diagnostics[0], result.Generations[1].Diagnostics[0]}
+	require.Len(t, result.TargetOutputs, 2)
+	assert.Equal(t, emitters.TargetKey("a"), result.TargetOutputs[0].Target)
+	assert.Equal(t, emitters.TargetKey("b"), result.TargetOutputs[1].Target)
+	assert.Equal(t, []byte("a"), result.TargetOutputs[0].Artifacts[0].Content)
+	want := []ir.Diagnostic{planNote, result.TargetOutputs[0].Diagnostics[0], result.TargetOutputs[1].Diagnostics[0]}
 	assert.Empty(t, cmp.Diff(want, result.Diagnostics), "the plan's findings, then each generation's in key order (-want +got)")
 	assert.Equal(t, "emitters/a/note", result.Diagnostics[1].Code)
 }
@@ -188,7 +188,7 @@ func TestRun_RefusesANilContext(t *testing.T) {
 	assert.Empty(t, log.keys)
 }
 
-func TestRun_RefusesNoPlanAndAPlanWithNoVersion(t *testing.T) {
+func TestRun_RefusesNoPlanAndAPlanWithNoDigest(t *testing.T) {
 	t.Parallel()
 	var log generateLog
 	build := func(document *ir.Document, facts *irfacts.Index, policy plan.Policy) (*plan.Plan, []ir.Diagnostic) {
@@ -235,7 +235,7 @@ func TestRun_StopsAtACancelAtEveryCheck(t *testing.T) {
 		if left == checks {
 			require.NoError(t, err)
 			assert.False(t, ctx.Refused(), "the run asks the context %d times", checks)
-			assert.Len(t, result.Generations, 2)
+			assert.Len(t, result.TargetOutputs, 2)
 			continue
 		}
 		require.ErrorIs(t, err, context.Canceled, "a cancel at check %d", left+1)

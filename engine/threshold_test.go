@@ -28,10 +28,10 @@ var thresholds = []engine.FailThreshold{
 	"", engine.FailOnError, engine.FailOnWarning, engine.FailOnInfo, engine.FailOnNone,
 }
 
-// TestParseFailOn_ReadsEachThreshold pins each spelling as literal text: the
-// text is what a flag or a config file hands over, and a round trip through
+// TestParseFailThreshold_ReadsEachThreshold pins each spelling as literal text:
+// the text is what a flag or a config file hands over, and a round trip through
 // the constants would pass however they were spelt.
-func TestParseFailOn_ReadsEachThreshold(t *testing.T) {
+func TestParseFailThreshold_ReadsEachThreshold(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		text string
@@ -48,12 +48,12 @@ func TestParseFailOn_ReadsEachThreshold(t *testing.T) {
 	}
 }
 
-// TestParseFailOn_RefusesWhatNamesNoThreshold pins the empty string among the
-// refusals: RunOptions reads it as the default, but a caller parsing text was
-// handed a value, and an empty one is a mistake to report. A threshold spelled
-// in another case or padded, and a severity the IR does not define, are
+// TestParseFailThreshold_RefusesWhatNamesNoThreshold pins the empty string
+// among the refusals: RunOptions reads it as the default, but a caller parsing
+// text was handed a value, and an empty one is a mistake to report. A threshold
+// spelled in another case or padded, and a severity the IR does not define, are
 // refused alike.
-func TestParseFailOn_RefusesWhatNamesNoThreshold(t *testing.T) {
+func TestParseFailThreshold_RefusesWhatNamesNoThreshold(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{"", "Error", " none", "warning ", "hint", "fatal"} {
 		_, err := engine.ParseFailThreshold(s)
@@ -180,12 +180,12 @@ func TestEngine_RunWithoutADocumentFails(t *testing.T) {
 	}
 }
 
-// TestEngine_EveryEntryPointJudgesItsRun pins that RunSpec, RunSources and
-// RunDocument judge their Result as Run does: a run whose findings hold an
+// TestEngine_EveryEntryPointJudgesItsRun pins that RunOverlay, RunMemorySources
+// and RunDocument judge their Result as Run does: a run whose findings hold an
 // error fails at the default threshold, passes at FailOnNone, and passes once a
-// rule rates the error a warning. RunSpec and RunSources compile a spec with a
-// reference to a document nothing holds; RunDocument runs validate over a
-// dangling reference.
+// rule rates the error a warning. RunOverlay and RunMemorySources compile a
+// spec with a reference to a document nothing holds; RunDocument runs validate
+// over a dangling reference.
 func TestEngine_EveryEntryPointJudgesItsRun(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
@@ -200,7 +200,7 @@ func TestEngine_EveryEntryPointJudgesItsRun(t *testing.T) {
 		want   bool
 	}{{"", nil, true}, {engine.FailOnNone, nil, false}, {"", lowered, false}} {
 		opts := engine.RunOptions{FailOn: tc.failOn, Triage: tc.triage}
-		t.Run(fmt.Sprintf("fail-on=%q/rules %d/RunSpec", tc.failOn, len(tc.triage)), func(t *testing.T) {
+		t.Run(fmt.Sprintf("fail-on=%q/rules %d/RunOverlay", tc.failOn, len(tc.triage)), func(t *testing.T) {
 			t.Parallel()
 			spec := compilers.Source{Path: filepath.Join(t.TempDir(), "root.yaml"), Data: []byte(splitRoot)}
 			res, err := eng.RunOverlay(t.Context(), spec, opts)
@@ -210,7 +210,7 @@ func TestEngine_EveryEntryPointJudgesItsRun(t *testing.T) {
 			require.NotEmpty(t, unresolved(res.Diagnostics), "the row must hold an error, or it proves nothing")
 			assert.Equal(t, tc.want, res.Failed)
 		})
-		t.Run(fmt.Sprintf("fail-on=%q/rules %d/RunSources", tc.failOn, len(tc.triage)), func(t *testing.T) {
+		t.Run(fmt.Sprintf("fail-on=%q/rules %d/RunMemorySources", tc.failOn, len(tc.triage)), func(t *testing.T) {
 			t.Parallel()
 			res, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(splitRoot)}}, opts)
 
@@ -498,15 +498,15 @@ func TestRun_RefusesAnUnknownSeverityBeforeItGenerates(t *testing.T) {
 	assert.Empty(t, recorded.keys)
 }
 
-// TestVerdict_RefusesARatingNoThresholdRanks holds the verdict to refusing a
+// TestFails_RefusesARatingNoThresholdRanks holds the verdict to refusing a
 // finding rated at a severity it cannot rank, which no checked rule sets: ranked
 // below every threshold, it would pass every gate.
-func TestVerdict_RefusesARatingNoThresholdRanks(t *testing.T) {
+func TestFails_RefusesARatingNoThresholdRanks(t *testing.T) {
 	t.Parallel()
 	diagnostic := placedAt(ir.SeverityError, "/a")
 	_, err := engine.Verdict("", &ir.Document{}, []triage.Finding{{Diagnostic: diagnostic, Severity: "fatal"}})
 	require.ErrorIs(t, err, engine.ErrUnknownSeverity)
-	assert.Contains(t, err.Error(), `diagnostic "x/finding" is rated at severity "fatal"`)
+	assert.Contains(t, err.Error(), `diagnostic "x/finding" has severity "fatal"`)
 
 	failed, err := engine.Verdict("", &ir.Document{}, []triage.Finding{{Diagnostic: diagnostic, Severity: ir.SeverityError}})
 	require.NoError(t, err)

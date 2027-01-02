@@ -4221,7 +4221,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAllOf_EnumPairsAreJudgedByKind`,
   `merge.TestTypeJudge_RelateArms`,
   `merge.TestFoldValueAdmissionReader_AdmitsPerNode`,
-  `ir.TestConstraintsAdmit_JudgesEachKeyword`,
+  `ir.TestCheckConstraints_JudgesEachKeyword`,
   `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
@@ -4245,13 +4245,13 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `typeformat.TestNarrows_OmitsRoundingContainments`,
   `typeformat.TestRelate_ClassifiesEveryAnswer`,
   `typeformat.TestFormatTable_EveryRowNarrowsItsBareType`,
-  `ir.TestPrimitiveAdmits_JudgesEachKindExactly`,
+  `ir.TestCheckPrimitiveValue_JudgesEachKindExactly`,
   `merge.TestAdmitsFormat_JudgesTimeAsAFullTime`,
   `merge.TestAdmitsFormat_SharesNoStringWithAKind`,
   `merge.TestRelateKinds_ReadsAHeldFormatAsAStringFormat`,
   `merge.TestKindOf_TheFirstEncodingDecidesTheFormat`,
   `schema.TestAllOf_ATimeIsJudgedByItsGrammar`,
-  `ir.TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt`,
+  `ir.TestCheckPrimitiveValue_ReadsAHugeExponentWithoutMaterializingIt`,
   `merge.TestFoldValueAdmissionReader_JudgesNullByTheReference`,
   `merge.TestFold_ExamplesAreJudgedAsOneKeyword`,
   `merge.TestFold_AnInadmissibleValueIsKeptNotAdopted`,
@@ -5972,14 +5972,14 @@ over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum`
 no value, and draws nothing. A bound of the members' kind beside the `enum`, written flat, on an
 `allOf` entry or beside the `allOf`, or by a schema a `$ref` beside it reaches, the `$ref` kept
 verbatim, is held in the `Enum`'s `Constraints` ([`constraints`](#constraints)), which keep every
-member as written, one the bound refuses among them: `pass` names such a member
+member as written, one the bound refuses among them: `passes` names such a member
 ([enums](../ir/enums.md#bounds)), so `{$ref: T, enum: [a, abcd]}`, where `T` writes
 `{type: string, maxLength: 3}`, holds and draws what `{type: string, maxLength: 3, enum: [a, abcd]}`
 does. Where the bounds refuse every
 member the `Enum` lists, as `ir.CheckConstraints` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
-at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
-Bounds admitting no value of the members' kind at all (`ir.CheckConstraintsNoValue`), as a
+at the position, and `passes` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
+Bounds admitting no value of the members' kind at all (`ir.ConstraintsUnsatisfiable`), as a
 `minLength` past the `maxLength`, are the cause, which `pass/unsatisfiable-bounds` reports alone,
 so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern` outside
 the subset ir reads ([patterns](../ir/values.md#patterns)) refuses no member. An enumeration an
@@ -6078,7 +6078,7 @@ lowered first.
 `additionalProperties: false` lowers to `Model.AdditionalPropertiesMode` closed, and `additionalProperties: true`
 or a schema to `Model.AdditionalProperties`, whose `Value` types every key no property names. An
 object whose one member fact is that catch-all lowers to a `Map` instead
-([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `Additional` closed
+([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `AdditionalPropertiesMode` closed
 after composition where no `additionalProperties` is written beside it and every evaluator it
 reaches is one the IR types ([`validation-only`](#validation-only)), and an `unevaluatedProperties`
 schema to the catch-all's `Value` where that holds and nothing its composition brings evaluates
@@ -6103,7 +6103,7 @@ position's own types the model and an entry's is kept under its entry key, with 
 `$ref` entry brings, closed by its own closure, that declares no member another conjunct requires
 leaves the position no instance, which one warning at the position says.
 `minProperties` and `maxProperties` lower to the `Model`'s `Constraints`, which bound the property
-set's cardinality as against `Additional`'s openness, or to a `Map`'s, which bound its entry count,
+set's cardinality as against `AdditionalPropertiesMode`'s openness, or to a `Map`'s, which bound its entry count,
 and to the node alone: a property, a parameter or a header naming the node holds neither
 ([`constraints`](#constraints)). Each model states its own, and an instance satisfies the counts of
 every model it composes, which a reader intersects ([the
@@ -6118,14 +6118,14 @@ holding the closure or the catch-all, as beside `type: object`.
 is the empty schema, so it types the catch-all as the top type exactly as `{}` does: alone it is a
 `Map` of the top type, and beside properties an `AdditionalProperties` of the top type. An absent
 `additionalProperties` states nothing, so `{type: object}` stays a `Model` with no properties and
-`Additional` unspecified; whether such an object is a free-form map is a target's policy, not a fact
+`AdditionalPropertiesMode` unspecified; whether such an object is a free-form map is a target's policy, not a fact
 the source declared. Beside `patternProperties` the catch-all's `Value` types a key no pattern
 matches ([catch-alls](../ir/models.md#catch-alls)): absent, such a key is unconstrained, so it is
 the top type, and the IR does not tell an absent `additionalProperties` from `true`; `false` admits
-no such key, so the catch-all holds the patterns and no `Value` beside `Additional` closed. Beside
+no such key, so the catch-all holds the patterns and no `Value` beside `AdditionalPropertiesMode` closed. Beside
 a live `unevaluatedProperties: false`, with no `additionalProperties`, such a key is admitted only
 where composition evaluates it, and the source writes no schema for it, so the catch-all holds the
-patterns and no `Value` beside `Additional` closed after composition. That object stays a
+patterns and no `Value` beside `AdditionalPropertiesMode` closed after composition. That object stays a
 `Model`, since a `Map` has no field for a pattern-scoped value.
 
 `additionalProperties` reads the `properties` and `patternProperties` of the schema object writing
@@ -9528,7 +9528,7 @@ continuing the walk, a cursor beside no next cursor or a next cursor beside no c
 a page number beside no items, which a pager counts to advance an offset and to end either walk
 ([pagination](../emitters/operations/pagination.md#what-a-pager-sends-next)), and a walk with
 neither an input nor a next link are each reported as an info `openapi/degraded-construct`, at the
-value or at the operation, and leave the field unset. The pagination sets its own `Inferred` and
+value or at the operation, and leave the field unset. The pagination sets its own `IsInferred` and
 states no `Stop`, which no extension of either convention states, and each node whose key it read
 lists the marker `extension-promotion`. A later source of a target naming another value than the
 first is reported and loses, as for every target. An operation holding a pagination already is not
@@ -9668,7 +9668,7 @@ every operation. A name is compared by its canonical words (`Naming.Canonical`),
    A plain string `next` beside a string cursor may be the cursor or a link, so where it is
    alone the walk is undecided. Where the body names none, the next cursor is the response header
    every success response declares once whose canonical name, a leading `x_` aside, is the
-   cursor's with `next` before it, or the cursor's own, a `NextCursor` whose `In` is `header`; a
+   cursor's with `next` before it, or the cursor's own, a `NextCursor` whose `Location` is `header`; a
    next cursor the body and a header both name leaves the walk undecided. A `POST` reads no header
    next cursor, as its next cursor is the page's member named as the cursor with `next` before it
    (point 1). Such a walk lists

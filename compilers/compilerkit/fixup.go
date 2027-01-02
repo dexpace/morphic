@@ -64,7 +64,7 @@ func (t *TypeInterner) queue(settlements *[]Fixup, verb string, settlement Fixup
 // It stops once ctx is done. A settlement changing the registry's size
 // otherwise than Register and PrimitiveRef do is refused, a compiler bug; a
 // swap of one node for another leaves its dangling references to
-// pass.Validate and irverify.
+// passes.Validate and irverify.
 func (t *TypeInterner) runFixups(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	completing, deferred := t.completing, t.pending

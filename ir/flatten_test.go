@@ -268,7 +268,7 @@ func TestFlattenedProperties_Required(t *testing.T) {
 			want: []string{"m.id@m < b.id@b required"},
 		},
 		{
-			name: "a Requires names an inherited member, or a sibling's",
+			name: "a RequiredProperties names an inherited member, or a sibling's",
 			doc: irtest.DocOf(
 				owning("m", func(model *ir.Model) {
 					model.Mixins = irtest.RefsTo("a", "b")
@@ -280,7 +280,7 @@ func TestFlattenedProperties_Required(t *testing.T) {
 			want: []string{"a.a@a required", "b.b@b required", "b.c@b"},
 		},
 		{
-			name: "a Requires naming no member is undeclared, once, in layout order",
+			name: "a RequiredProperties naming no member is undeclared, once, in layout order",
 			doc: irtest.DocOf(
 				owning("m", func(model *ir.Model) {
 					model.Base = &ir.TypeRef{Target: "b"}
@@ -693,11 +693,11 @@ func sharedBaseAliasChain(size int) (ir.TypeRegistry, []ir.TypeID) {
 	return doc.Types, roots
 }
 
-// TestFlatteningReader_AgreesWithFlattenedProperties holds a shared
+// TestFlattenedView_AgreesWithFlattenedProperties holds a shared
 // FlattenedView to returning the exact flattening FlattenedProperties
 // computes for every root of every composition shape, regardless of root order,
 // plus nil-registry and zero-value safety.
-func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
+func TestFlattenedView_AgreesWithFlattenedProperties(t *testing.T) {
 	t.Parallel()
 	for name, row := range memberRows() {
 		t.Run(name, func(t *testing.T) {
@@ -746,11 +746,11 @@ func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
 		"a zero reader flattens to an empty shape (-want +got)")
 }
 
-// TestFlatteningReader_WorkGrowsLinearlyAcrossModels holds repeated Flatten
+// TestFlattenedView_WorkGrowsLinearlyAcrossModels holds repeated Flatten
 // calls across models in one registry to linear step growth at n, 2n and 4n on
 // shapes that are quadratic when each model walks sensitivity or alias chains
 // from scratch.
-func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
+func TestFlattenedView_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]struct {
 		build func(size int) (ir.TypeRegistry, []ir.TypeID)
@@ -807,7 +807,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 // ExampleFlattenedProperties lays out an error response composing a success
 // envelope and, after it, a failure schema, as an emitter laying out a struct
 // reads it: the failure's success overrides the envelope's and stays required,
-// the envelope's result is required by the failure's Requires, and a name no
+// the envelope's result is required by the failure's RequiredProperties, and a name no
 // member declares is left to the catch-all.
 func ExampleFlattenedProperties() {
 	reg := ir.TypeRegistry{

@@ -165,7 +165,7 @@ func wrapsAtMost(err error, limit int) bool {
 // each an info finding, coded under emitters/<key>/ and so relaying none,
 // whose own provenance and related entries name no node, since configuring
 // reads no document. Otherwise it returns an error naming the first finding
-// outside it and the rule broken. It runs after checkFindings, so each code
+// outside it and the rule broken. It runs after validateDiagnostics, so each code
 // and severity it reads is one that check admitted.
 func checkUpgradeReport(key TargetKey, diags []ir.Diagnostic) error {
 	namespace := "emitters/" + string(key) + "/"

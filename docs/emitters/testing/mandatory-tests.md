@@ -54,7 +54,7 @@ throughout these documents.
    `emitters/runtimepolicy/class-respelled`
    naming both, whatever order the rows are read in. A `Telemetry.ClientHeader`, and under `unsafe` an
    `Idempotency.Header`, naming in another letter case a header an operation declares as a parameter
-   or an `apiKey` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
+   or an `api_key` scheme of its `Auth` writes, resolves that operation with `ClientHeader` empty or
    `Generate` `declared` and draws the warning `emitters/runtimepolicy/header-taken` naming the member, the
    operation and the parameter or scheme, every other operation resolving as written, a `PUT`
    declaring that header under `unsafe` among them, which as an idempotent operation is given no
@@ -90,8 +90,8 @@ throughout these documents.
     by reflection and fails on one [annotations](../../ir/annotations.md#decorators) has not
     classified.
 17. **T-17 · Type table** — each target's built-in table has, at every options version, a row for
-    every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.Missing` lists
-    none; a user row replaces the built-in row under its key whole, one stating a type alone
+    every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.MissingDefaults`
+    lists none; a user row replaces the built-in row under its key whole, one stating a type alone
     keeping neither the built-in row's codec nor its imports; a configuration behind the current
     options version reports each built-in row a later version changed, added or removed and its
     own table does not replace, and none it does; an encoding with no row is typed as its value
@@ -210,8 +210,8 @@ throughout these documents.
     members in order and each number's text intact; `Default` takes it first; a closed union refuses
     it with a coded error, and a known tag over a body that does not match is an error on both;
     turning `OpenUnions` off closes every union and removes its `Inferred` mark, and a declared
-    answer, once the IR has one, wins; a closed union only requests carry is `Open` as one a
-    response carries is, and a union, a polymorphic base and a narrowing model the IR marks
+    answer, once the IR has one, wins; a closed union only requests carry has `AllowUnknown` set as
+    one a response carries is, and a union, a polymorphic base and a narrowing model the IR marks
     `InputOnly` each stay closed ([plan policy](../plan/policy.md), [unions](../refine/unions.md)).
 23. **T-23 · Errors** — a fixture whose failures have as bodies one model across several statuses, a
     model with a member named `error`, a union, a list and a primitive, beside a case with no body,
@@ -257,66 +257,64 @@ throughout these documents.
     enum value, description and example hold `{{ .X }}`, a `$x` and a `*/` keeps each verbatim and
     compiles. Each function map is held to a literal list, and the lint refuses `call`. One worker
     and many give identical artifacts, and so do two runs under different `LC_ALL`, over a fixture
-    whose sort order a collation would change. `Bound.Generate` refuses an output breaking a rule
-    over its paths, its headers or its findings as a breach of the contract, an error that is
-    `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold and under any
-    triage rule, with a zero `Generation`. `TestGenerate_RefusesABreachOfAPathRule` refuses
-    artifacts out of path order; two on one path, and two whose paths fold alike; a path that is a
-    directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts first, `A`
-    beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside `models/x.go`; two
-    that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
-    `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
-    that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
-    or lies under any of them; one holding `.morphic.tmp` in a segment, at the root and below it, as
-    a file and as a directory, in any letter case; at a directory, as the rules hold for every
-    segment, a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one
-    holding an unassigned code point or a noncharacter, where a private-use one is admitted, and one
-    of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each
-    Windows device name the rule lists, `conin$` and `com¹` among them, before a first dot in two
-    letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`);
-    each character Windows refuses, U+001F among them; a trailing dot or space, where a space inside
-    a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted, as a
-    directory's is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
-    absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
-    `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.ValidateSegment` refuses, so its
-    breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
-    which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.ValidateSegment`
-    admitted.
-    `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
-    `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold `manifest.ValidatePath` itself, `nul` and
-    `C:/a` admitted on every host, and `TestValidatePath_AgreesWithIsLocalOnThisHost` holds it to
-    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`
-    and hold neither `\` nor a reserved name.
-    `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.HasMarker` to its line: `first_line`
-    with the marker on line 2, and `second_line` with it on line 1, on line 3 or on a file of one
-    line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
-    header near the file's start behind a byte-order mark or ending in `\r\n` is marked; and `none`,
-    the empty placement and `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses
-    a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a
-    byte-order mark and a `\r` a checkout may add take, where `Header` places it, a marker ending at
-    byte 1021 on either line among them, and a placement outside `first_line`, `second_line` and
-    `none`, the empty one and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits
-    `first_line` on a Go file
-    and on a file of one line with no newline, `second_line` after a shebang and after an XML
-    declaration, a marker ending at byte 1020 on either line, and `none` on a JSON file; and
+    whose sort order a collation would change. `ConfiguredTarget.Generate` refuses an output
+    breaking a rule over its paths, its headers or its findings as a breach of the contract, an
+    error that is `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold
+    and under any triage rule, with a zero `TargetOutput`. `TestGenerate_RefusesABreachOfAPathRule`
+    refuses artifacts out of path order; two on one path, and two whose paths fold alike; a path
+    that is a directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts
+    first, `A` beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside
+    `models/x.go`; two that spell one directory two ways, `Models/a.go` beside `models/b.go` and
+    beside `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a
+    directory; one that is, in upper case, the manifest's own, its pending twin's or that one's
+    temporary file's, or lies under any of them; one holding `.morphic.tmp` in a segment, at the
+    root and below it, as a file and as a directory, in any letter case; at a directory, as the
+    rules hold for every segment, a segment of 86 three-byte characters, 258 bytes, where one of 85
+    is admitted, one holding an unassigned code point or a noncharacter, where a private-use one is
+    admitted, and one of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class
+    zero, are; each Windows device name the rule lists, `conin$` and `com¹` among them, before a
+    first dot in two letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot
+    (`nul .txt`); each character Windows refuses, U+001F among them; a trailing dot or space, where
+    a space inside a segment is admitted; a file's name of 256 bytes, where one of 255 is admitted,
+    as a directory's is; each path `manifest.ValidatePath` refuses by its spelling, an empty one,
+    `.`, an absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`,
+    `a/`, `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.ValidateSegment`
+    refuses, so its breach names either rule; and a file and a directory not UTF-8 beside one
+    spelled with U+FFFD, which the fold joins them with, as not UTF-8, so the tree folds only what
+    `pathfold.ValidateSegment` admitted. `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row
+    above said to be admitted. `TestValidatePath_Refuses` and `TestValidatePath_Admits` hold
+    `manifest.ValidatePath` itself, `nul` and `C:/a` admitted on every host, and
+    `TestValidatePath_AgreesWithIsLocalOnThisHost` holds it to `filepath.IsLocal` on the host the
+    gate runs on, over their rows that are clean, are not `.` and hold neither `\` nor a reserved
+    name. `TestHasMarker_ReadsThePlacementsLine` holds `HeaderPlacement.HasMarker` to its line:
+    `first_line` with the marker on line 2, and `second_line` with it on line 1, on line 3 or on a
+    file of one line, are not marked; a marker ending at byte 1024 is found and one running past it
+    is not; a header near the file's start behind a byte-order mark or ending in `\r\n` is marked;
+    and `none`, the empty placement and `top` are never marked.
+    `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the marker within the first
+    1020 bytes, `MaxHeaderBytes` less the 4 bytes a byte-order mark and a `\r` a checkout may add
+    take, where `Header` places it, a marker ending at byte 1021 on either line among them, and a
+    placement outside `first_line`, `second_line` and `none`, the empty one and `top` among them;
+    `TestGenerate_AdmitsAMarkedHeader` admits `first_line` on a Go file and on a file of one line
+    with no newline, `second_line` after a shebang and after an XML declaration, a marker ending at
+    byte 1020 on either line, and `none` on a JSON file; and
     `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
-    `ConfiguredTarget.Generate` admits on each line to `HasMarker` once a byte-order mark is put before it and
-    each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
-    format, or naming two segments, an empty one, an upper-case letter or one beginning with `-`, a
-    severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
-    or at source 0 of a document holding none, and a message that is not UTF-8; `no-artifacts`
-    beside an artifact, and with no artifact at info beside an error, at error, or at a severity of
-    a thousand bytes, which `irverify.VerifyDiagnostics` names, since what is said is judged only of
-    severities it admitted; and no artifact with nothing said, or with only a warning another
-    namespace codes
-    `no-artifacts`, `emitters/ident/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
-    no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
-    source or source 0, a code relayed from `emitters/ident/`, and beside an artifact
-    `emitters/go/no-artifacts-x` and `emitters/ident/no-artifacts`, since the code saying nothing
-    was written is matched whole. `TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns` refuses a
-    finding naming a source the target appended to the document, or naming as its writer one the
-    target rewrote as an overlay, since the findings are read against the table as it stood before
-    the target ran.
+    `ConfiguredTarget.Generate` admits on each line to `HasMarker` once a byte-order mark is put
+    before it and each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code
+    of another format, or naming two segments, an empty one, an upper-case letter or one beginning
+    with `-`, a severity the IR does not declare, a provenance or a `Related` entry at a source past
+    the table, or at source 0 of a document holding none, and a message that is not UTF-8;
+    `no-artifacts` beside an artifact, and with no artifact at info beside an error, at error, or at
+    a severity of a thousand bytes, which `irverify.VerifyDiagnostics` names, since what is said is
+    judged only of severities it admitted; and no artifact with nothing said, or with only a warning
+    another namespace codes `no-artifacts`, `emitters/ident/no-artifacts`.
+    `TestGenerate_AdmitsWhatTheFindingsAllow` admits no artifact beside an error alone or the
+    `no-artifacts` warning alone, a finding naming no source or source 0, a code relayed from
+    `emitters/ident/`, and beside an artifact `emitters/go/no-artifacts-x` and
+    `emitters/ident/no-artifacts`, since the code saying nothing was written is matched whole.
+    `TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns` refuses a finding naming a source the
+    target appended to the document, or naming as its writer one the target rewrote as an overlay,
+    since the findings are read against the table as it stood before the target ran.
     `TestGenerate_NamesOneBreachOfMany` holds an output breaking a rule at each of 64 artifacts and
     64 findings to one breach, naming the target once on one line, within the bound a breach's
     quotes set, and the same on a second run.
@@ -390,7 +388,7 @@ throughout these documents.
     member, or a variant that is such a union does, is held by the reference, as a nullable one's
     is. A value no variant admits takes the fallback on an open union and is a coded error on a
     closed one ([unions](../refine/unions.md#a-value-several-variants-admit),
-    [TypePlan](../plan/types.md#variants-that-can-share-a-value)).
+    [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
     and a map of models with a `readOnly` and a `writeOnly` member each, sent in a `POST`, a `PUT`
     and a `PATCH` body and read in a response, gets a declaration per shape for every type holding a
@@ -400,16 +398,16 @@ throughout these documents.
     `ParameterVisibility` and `ReturnTypeVisibility` replace the default filter, a webhook's request
     takes `read`, two shapes whose projections coincide take one answer, and a model no operation
     reaches holds its required `readOnly` and `writeOnly` members and requires neither
-    ([TypePlan](../plan/types.md#a-shape-reaches-what-it-holds)).
-31. **T-31 · Plan identity** — one document under one policy builds plans of one `Version` across
+    ([plan.Type](../plan/types.md#a-shape-reaches-what-it-holds)).
+31. **T-31 · Plan identity** — one document under one policy builds plans of one `Digest` across
     processes and runs, a plan golden holding it across builds, and the policy round-trips through
     JSON unchanged; changing any policy field or the document outside `sources` and `diagnostics`
-    changes the `Version`, and changing only those, as reformatting the spec does, does not. A plan
+    changes the `Digest`, and changing only those, as reformatting the spec does, does not. A plan
     one build cached answers no other build. A configuration that leaves a field out reads the
     default of the version it states, and one stating no version, or none at all, is refused; a
     primary rule outside the vocabulary or listed twice draws `emitters/plan/policy-invalid` and is
     planned as if left out; and the zero `Policy` returns `void` from every operation
-    ([the plan's version](../plan/overview.md#the-plans-version),
+    ([the plan's digest](../plan/overview.md#the-plans-digest),
     [plan policy](../plan/policy.md#the-policy-is-data)).
 32. **T-32 · Envelopes** — on every target, under an envelope matched by `Members`, one matched by
     `Bases`, a body whose type is a listed base among those it matches, and one with a nil `Value`:
@@ -491,20 +489,20 @@ throughout these documents.
     Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
-    carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
-    `ir.ValueChecker.ConstraintsAdmit` are dropped from generated constants while members
-    returning `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is
-    refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
-    open one with every listed member refused stays open and holds unlisted values to `Constraints`;
+    enum declared open has `AllowUnknown` set wherever it is used, with no `Inferred` mark. On a
+    non-flags enum carrying `Enum.Constraints`, members returning `ir.MatchInvalid` under
+    `ir.ValueChecker.CheckConstraints` are dropped from generated constants while members returning
+    `ir.MatchUnknown` are kept; a closed non-flags enum whose every listed member is refused keeps
+    `plan.Type.AllowUnknown` false under `OpenEnums` and lowers as an enum with no members; an open
+    one with every listed member refused stays open and holds unlisted values to `Constraints`;
     where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
-    effective fallback so `OpenEnums` governs `TypePlan.Open` and refine omits fallback substitution
-    with a warning naming the dropped member; and a `Flags` enum keeps every listed bit constant and
-    validates the combined bitmask against `Enum.Constraints` in `Validate()`. A `oneOf` of two
-    string variants only their `pattern`s tell apart decodes each value into the variant whose
-    pattern it meets, in either declaration order; a value both admit and meet decodes into the
-    first, and under `StrictExclusive` is a coded error, as is one both admit and neither meets
-    ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
+    effective fallback so `OpenEnums` governs `plan.Type.AllowUnknown` and refine omits fallback
+    substitution with a warning naming the dropped member; and a `Flags` enum keeps every listed bit
+    constant and validates the combined bitmask against `Enum.Constraints` in `Validate()`. A
+    `oneOf` of two string variants only their `pattern`s tell apart decodes each value into the
+    variant whose pattern it meets, in either declaration order; a value both admit and meet decodes
+    into the first, and under `StrictExclusive` is a coded error, as is one both admit and neither
+    meets ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
     [enums](../refine/enums.md#a-member-the-enums-bounds-refuse),
     [unions](../refine/unions.md#variant-identity-and-recognition)).
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
@@ -611,7 +609,7 @@ throughout these documents.
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
     reports `engine/manifest-absent`, into a root that does not exist yet too, and prunes nothing
-    but what a pending manifest records and a file of the generation's at a path colliding with a
+    but what a write journal records and a file of the generation's at a path colliding with a
     generated one; a regeneration whose inputs all match writes nothing and leaves every
     modification time; a file the generation drops is pruned by its digest, a marked one and one
     that can hold no comment alike, with each directory that leaves empty; an untracked file at a
@@ -647,15 +645,15 @@ throughout these documents.
     above it that leaves empty; a symlink at a generated path or above one is the same error, and
     one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
     written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
-    digest the manifest records; a manifest or a pending manifest that is no manifest, or a
+    digest the manifest records; a manifest or a write journal that is no manifest, or a
     directory or a symlink at its path or at the manifests' temporary path, is
     `engine/invalid-manifest` with nothing written, and a file at that temporary path makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
-    pending manifest; a write interrupted between its temporary file and the rename leaves that file
+    write journal; a write interrupted between its temporary file and the rename leaves that file
     at `.morphic.tmp` beside its destination, and the next run removes it before its first write,
     whether or not it writes that destination, never keeping its bytes as its owner's, counting it
     pruned or reporting it, one either manifest's own write left being removed first before the next
-    pending manifest is written; anything else its owner holds at `.morphic.tmp` where the run
+    write journal is written; anything else its owner holds at `.morphic.tmp` where the run
     writes a file beside it, and a file there where the run records a path beside it, `.Morphic.Tmp`
     among them on a volume that ignores case, is `engine/artifact-would-overwrite` naming it before
     any write, while a run that changes nothing minds none of them and one writing no file beside a
@@ -663,44 +661,43 @@ throughout these documents.
     changing, with its owner saving, deleting and linking between and within them, at that name as
     elsewhere, a manifest deleted among them, and a power loss keeping or rolling back each change
     no sync made durable, loses what its owner saved, but a file saved there beside a path an
-    interrupted run's pending manifest records, or lets a record land before what it records is
+    interrupted run's write journal records, or lets a record land before what it records is
     durable, and none takes back what a finished run did;
-    a root holding another target's manifest, or its pending
-    manifest alone, is `engine/manifest-target-mismatch`, and nothing there is pruned; two targets whose
-    roots are one directory, or one inside the other, by the path fold or through a symlink, are
-    refused before any target runs; of two targets one of which would overwrite a file, neither is
-    written, in either order they are named, and at the `none` threshold, or under a triage rule
+    a root holding another target's manifest, or its write
+    journal alone, is `engine/manifest-target-mismatch`, and nothing there is pruned; two targets
+    whose roots are one directory, or one inside the other, by the path fold or through a symlink,
+    are refused before any target runs; of two targets one of which would overwrite a file, neither
+    is written, in either order they are named, and at the `none` threshold, or under a triage rule
     rating the code below the threshold, the other is written and that root left as it was, as the
     root of a target reporting an error and no artifact is, where one reporting a warning and none
-    has its files pruned; a root
-    changed between its plan and its writes, a file edited or a second plan applied, is refused with
-    nothing written, and a file or an empty directory added under a directory a write replaces is
-    refused when that write meets it and left there, the next run finding it in the write's way;
-    a root planning found absent is made only once its writes are applied, and a refused run leaves
-    none; a write interrupted after any single operation on the disk, a temporary file made, a file
-    removed, a directory removed, the lower of two that one pruned file leaves empty among them, a
-    directory made, the manifests' leftover temporary file removed, or a file written, recovers over
-    any root when the same generation or a later one runs next, itself interrupted at any operation
-    and run again, the tree then an uninterrupted run's, with no empty directory the root did not
-    hold, no temporary file, no pending manifest and no file reported as edited or in the way, and
-    the run after it doing nothing, a run interrupted before its pending manifest landed being one
-    that never ran but for the temporary file the next run removes; so does a first generation over
-    untracked marked files, interrupted before it replaced them, a run interrupted before it
-    replaced an empty directory with a file whose path the next generation drops, and a run
-    interrupted once it replaced a directory `a/b` with a file `a/b`, whose next run removes nothing
-    above the orphaned `a/b/x.go`; an orphaned path below a file such an interruption leaves removes
-    nothing; a pending manifest records no new digest at a path kept as user-edited, so a save of
-    exactly those bytes after an interrupted run stays its owner's; a
-    spec reformatted, one drawing a warning among them, is the same generation; a generated file
-    edited outside its regions is reported `engine/file-edited` and neither overwritten nor pruned,
-    by the next generation too, an entity a rename moves out of it written in its new place and its
-    regions left in the kept file, written once, while one edited only inside a region, or checked
-    out with other line endings, is not an edit; a region follows its entity into the file a rename
-    moves it to, one the declaration enclosed still inside it, and one whose entity is gone is
-    reported and its file kept; a scoped run's manifest keeps every entry it left out; the staleness
-    check lists no entity a correlation key carried across a renamed path variable; a file written
-    once is never written again, even after its user deletes it, nor reported when its user edits
-    it, and one marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
+    has its files pruned; a root changed between its plan and its writes, a file edited or a second
+    plan applied, is refused with nothing written, and a file or an empty directory added under a
+    directory a write replaces is refused when that write meets it and left there, the next run
+    finding it in the write's way; a root planning found absent is made only once its writes are
+    applied, and a refused run leaves none; a write interrupted after any single operation on the
+    disk, a temporary file made, a file removed, a directory removed, the lower of two that one
+    pruned file leaves empty among them, a directory made, the manifests' leftover temporary file
+    removed, or a file written, recovers over any root when the same generation or a later one runs
+    next, itself interrupted at any operation and run again, the tree then an uninterrupted run's,
+    with no empty directory the root did not hold, no temporary file, no write journal and no file
+    reported as edited or in the way, and the run after it doing nothing, a run interrupted before
+    its write journal landed being one that never ran but for the temporary file the next run
+    removes; so does a first generation over untracked marked files, interrupted before it replaced
+    them, a run interrupted before it replaced an empty directory with a file whose path the next
+    generation drops, and a run interrupted once it replaced a directory `a/b` with a file `a/b`,
+    whose next run removes nothing above the orphaned `a/b/x.go`; an orphaned path below a file such
+    an interruption leaves removes nothing; a write journal records no new digest at a path kept as
+    user-edited, so a save of exactly those bytes after an interrupted run stays its owner's; a spec
+    reformatted, one drawing a warning among them, is the same generation; a generated file edited
+    outside its regions is reported `engine/file-edited` and neither overwritten nor pruned, by the
+    next generation too, an entity a rename moves out of it written in its new place and its regions
+    left in the kept file, written once, while one edited only inside a region, or checked out with
+    other line endings, is not an edit; a region follows its entity into the file a rename moves it
+    to, one the declaration enclosed still inside it, and one whose entity is gone is reported and
+    its file kept; a scoped run's manifest keeps every entry it left out; the staleness check lists
+    no entity a correlation key carried across a renamed path variable; a file written once is never
+    written again, even after its user deletes it, nor reported when its user edits it, and one
+    marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
     runtime-policy key, an envelope's `Except` entry and a `Remount` group naming nothing in the
     document each draw `emitters/unmatched-key` once, naming the entity of the same correlation key,
     and no other diagnostic; a README's text outside its blocks and its frozen blocks survive byte
@@ -708,36 +705,37 @@ throughout these documents.
     and draws a warning, a block new to the generation lands beside its neighbours in the generated
     order, the first of them included, a block whose ID holds `-->` keeps its markers whole, one
     frozen before its entity's path variable is renamed gains no twin, and its table of contents
-    lists the user's headings; and a manifest of an older `Schema` is migrated, one of a newer, or a
-    pending manifest of a newer, refused as `engine/unsupported-manifest-version` with nothing written ([write /
-    integrate](../write-integrate.md)).
+    lists the user's headings; and a manifest of an older `SchemaVersion` is migrated, one of a
+    newer, or a write journal of a newer, refused as `engine/unsupported-manifest-version` with
+    nothing written ([write / integrate](../write-integrate.md)).
 41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `OtherResponses` and
     `Errors` with the service's `CommonErrors` among them, the `Default` once wherever the plan
     places it, and every content, the primary response and the chosen content first; a table for
-    each projection a type's `TypePlan.Shapes` gives it, marking the members it requires, a
+    each projection a type's `plan.Type.Shapes` gives it, marking the members it requires, a
     write-only property in no read shape's, a model created by one operation and patched by another
     given a table for each, a model whose members and those of the models it holds carry no
     visibility marker one table for every shape, a patch's apart only where it or a model it holds
     requires a member or gives one a default, a patch table showing no default, and a type no shape
-    reaches one unprojected table anchored by its model alone; each `TypePlan.Undeclared` name a row
-    with no anchor, required save in a patch table, each member anchored once, where the model
-    declaring it is rendered and in the first of its tables that holds it, each table anchored too,
-    once for each shape it shows, through the page's ID-keyed resolution so a member named `create`
-    beside a create table keeps its own anchor, two tables on one page never sharing one and the
-    collision check reading anchors within a page, and a patch body linking to its patch table, a
-    member no table of its declaring model holds anchored in the first table of a model whose
-    flattening holds it, an inherited one linked there and an anonymous model composed in place no
-    table of its own; a model narrowing a union a table for each entry of its `TypePlan.Composed` in
-    each shape, each holding its variant's members beside the model's as the entry's flattening
-    takes them, so `rulesets_ResponseRule`'s tables mark required the five members it requires and
-    its union's variants do not, each naming the variants its `SelectedVariants` lists and the tags routing to
-    it and anchored from the model, that `SelectedVariants` and its shape, a value of it redacted at each member
-    the `Redacted` of an entry admitting it lists, an inclusive one at those of every entry
-    admitting it, and whole where a variant its `SelectedVariants` lists is sensitive, a union of unions a table
-    for each entry it expands to, each member anchored once, one the model declares in the first
-    table holding it and one a variant declares where that variant is rendered, an anonymous union
-    only the model's composition reaches giving its anonymous variants no table of their own and
-    naming them unlinked, a model `TypePlan.Open` marks documented as holding variants the document
+    reaches one unprojected table anchored by its model alone; each `plan.Type.UndeclaredRequired`
+    name a row with no anchor, required save in a patch table, each member anchored once, where the
+    model declaring it is rendered and in the first of its tables that holds it, each table anchored
+    too, once for each shape it shows, through the page's ID-keyed resolution so a member named
+    `create` beside a create table keeps its own anchor, two tables on one page never sharing one
+    and the collision check reading anchors within a page, and a patch body linking to its patch
+    table, a member no table of its declaring model holds anchored in the first table of a model
+    whose flattening holds it, an inherited one linked there and an anonymous model composed in
+    place no table of its own; a model narrowing a union a table for each entry of its
+    `plan.Type.Composed` in each shape, each holding its variant's members beside the model's as the
+    entry's flattening takes them, so `rulesets_ResponseRule`'s tables mark required the five
+    members it requires and its union's variants do not, each naming the variants its
+    `SelectedVariants` lists and the tags routing to it and anchored from the model, that
+    `SelectedVariants` and its shape, a value of it redacted at each member the `Redacted` of an
+    entry admitting it lists, an inclusive one at those of every entry admitting it, and whole where
+    a variant its `SelectedVariants` lists is sensitive, a union of unions a table for each entry it
+    expands to, each member anchored once, one the model declares in the first table holding it and
+    one a variant declares where that variant is rendered, an anonymous union only the model's
+    composition reaches giving its anonymous variants no table of their own and naming them
+    unlinked, a model `plan.Type.AllowUnknown` marks documented as holding variants the document
     does not list, a model adding nothing to its union showing that union and no table, and one the
     plan composes no entry for listing its own members beside its union, linked; each example
     through the shape it is shown in, a write-only member in no response's; a placeholder for every
@@ -758,7 +756,7 @@ throughout these documents.
     as the golden spec's `<img src="cid:logo">` is, an `&#106;avascript:` destination refused once
     decoded and an image's `mailto:` source refused, and a `<td>` or `<li>` with no parent on the
     description's stack rendered as text so a description in a cell adds no cell to the page's
-    table, `Example.Description` and `Link.Description` read as CommonMark like `Docs.Description`,
+    table, `Example.Description` and `ExternalDoc.Description` read as CommonMark like `Docs.Description`,
     and an attribute outside the list, a comment and a placeholder such as `<key>` as text, a
     summary escaped as text; a link from spec text written only under `http`, `https` or `mailto`
     or, in a description, as a relative path resolved against the configured base, a relative URL in
@@ -780,42 +778,40 @@ throughout these documents.
     them, are the error `emitters/docs/route-collision` naming both, also when the URL templates are
     changed; every link, one to a page no entity owns among them, and every `Docs.Refs` span
     resolves through the route plan, a span inside raw HTML, a link, an `a` the description opened
-    or a code span,
-    and one naming a type no route reaches, rendering as its text with no `route-missing`; a version
-    switcher, listing only the labels `Routes` keys in `Document.Versions` order, links one entity
-    across snapshots, a model's page and never one of its tables, the page holding an anonymous
-    model's table where a version gives it no page, from the tables `RoutePlanner` returns, marks the
-    run's `Snapshot` current, and an entity a version lacks to that version's page saying so; two
-    snapshots' pages of one entity lie under their labels' directories, neither run overwriting or
-    pruning the other's, all of them one generation whose manifest holds each run's under its label,
-    a dropped label's and a renamed slug's files pruned, the `""` snapshot written at the root and a
-    label that is no single path segment `engine/snapshot-label-invalid`, `.` and `..` among them,
-    labels `v1`, `V1` and `V1-2`, in that order, writing under `v1`, `V1-2` and `V1-2-2`, labels
-    `v1-2`, `v1` and `V1` under `v1-2`, `v1` and `V1-3`, and `Straße` and `STRASSE` under `Straße`
-    and `STRASSE-2`, the switcher showing `V1` and linking `V1-2`, and a document of `V1` alone
-    under `V1`, a label that is a Windows device name before a first dot, one holding a character
-    Windows refuses, as a `:` is, or ending in a dot or a space, and two of 255 bytes that fold
-    alike, the second's directory passing the limit, each drawing `engine/snapshot-label-invalid`
-    before any target runs, naming the label and the rule it breaks, a label with `#` or `%`
-    percent-encoded in links, a target that is not cross-version named for its artifacts on a
-    sliced document writing the one snapshot T-69 says, run for samples alone on each other, and the
-    last
-    label's run taking a prior's `""` entry when the document gains versions; only the run of the
-    last label `Routes` keys writes the site-scope `llms.txt`, at the output root, one routed under
-    a label's directory refused as a collision, neither pruned nor taken for an edit when another
-    label becomes last, the generation's manifest a `Generations`, and the `""` snapshot's run
-    writes one index for its site and version; a target that becomes cross-version reads its prior
-    `Manifest` as the `""` entry and one that stops being so reads the entry holding the spanning
-    files; a run whose context is done after `RoutePlanner` returns fails; and a target is cross-version
-    exactly where its generator implements `RoutePlanner`, no flag saying so. A CLI's help keeps a
-    placeholder, a comment and a
-    link's URL as text, keeps line feeds and tabs and drops every other control character. A body
-    narrowing a union gives the flags of each of its entries, those of two entries excluding each
-    other, and never echoes one whose member an entry's `Redacted` lists. A nested group's route
-    joins its groups' slugs. Agent documents and `llms.txt`, at site, service, version and target
-    scope, share the pages' URLs, escape spec text, write each description back out within its item,
-    an unclosed fence closed there and a reference definition reaching no other, mark an operation
-    safe or idempotent from `OpPlan.Effects`, and warn of destruction only where the `Destructive`
+    or a code span, and one naming a type no route reaches, rendering as its text with no
+    `route-missing`; a version switcher, listing only the labels `Routes` keys in
+    `Document.Versions` order, links one entity across snapshots, a model's page and never one of
+    its tables, the page holding an anonymous model's table where a version gives it no page, from
+    the tables `RoutePlanner` returns, marks the run's `Snapshot` current, and an entity a version
+    lacks to that version's page saying so; two snapshots' pages of one entity lie under their
+    labels' directories, neither run overwriting or pruning the other's, all of them one generation
+    whose manifest holds each run's under its label, a dropped label's and a renamed slug's files
+    pruned, the `""` snapshot written at the root and a label that is no single path segment
+    `engine/snapshot-label-invalid`, `.` and `..` among them, labels `v1`, `V1` and `V1-2`, in that
+    order, writing under `v1`, `V1-2` and `V1-2-2`, labels `v1-2`, `v1` and `V1` under `v1-2`, `v1`
+    and `V1-3`, and `Straße` and `STRASSE` under `Straße` and `STRASSE-2`, the switcher showing `V1`
+    and linking `V1-2`, and a document of `V1` alone under `V1`, a label that is a Windows device
+    name before a first dot, one holding a character Windows refuses, as a `:` is, or ending in a
+    dot or a space, and two of 255 bytes that fold alike, the second's directory passing the limit,
+    each drawing `engine/snapshot-label-invalid` before any target runs, naming the label and the
+    rule it breaks, a label with `#` or `%` percent-encoded in links, a target that is not
+    cross-version named for its artifacts on a sliced document writing the one snapshot T-69 says,
+    run for samples alone on each other, and the last label's run taking a prior's `""` entry when
+    the document gains versions; only the run of the last label `Routes` keys writes the site-scope
+    `llms.txt`, at the output root, one routed under a label's directory refused as a collision,
+    neither pruned nor taken for an edit when another label becomes last, the generation's manifest
+    a `Generations`, and the `""` snapshot's run writes one index for its site and version; a target
+    that becomes cross-version reads its prior `Manifest` as the `""` entry and one that stops being
+    so reads the entry holding the spanning files; a run whose context is done after `RoutePlanner`
+    returns fails; and a target is cross-version exactly where its generator implements
+    `RoutePlanner`, no flag saying so. A CLI's help keeps a placeholder, a comment and a link's URL
+    as text, keeps line feeds and tabs and drops every other control character. A body narrowing a
+    union gives the flags of each of its entries, those of two entries excluding each other, and
+    never echoes one whose member an entry's `Redacted` lists. A nested group's route joins its
+    groups' slugs. Agent documents and `llms.txt`, at site, service, version and target scope, share
+    the pages' URLs, escape spec text, write each description back out within its item, an unclosed
+    fence closed there and a reference definition reaching no other, mark an operation safe or
+    idempotent from `plan.Operation.Effects`, and warn of destruction only where the `Destructive`
     hint is set. The docs target decodes the `Extra` members it defines strictly, reporting a wrong
     shape as `emitters/docs/extra-invalid` and coercing nothing, and shows a code sample the
     document declares as authored beside the SDK targets' samples, a language that is no single word
@@ -847,55 +843,55 @@ throughout these documents.
     `plan.ProjectExample` alone, an example drops the members the shape does not hold and fills each it
     requires and lacks from that member's set, marked `Inferred`, and fills nothing with `Assemble`
     off, so a response-form example serves a create shape and a patch body's may leave out a
-    required member, one it cannot complete, or a `Strict` union's value two variants admit once
-    shown in the shape, giving way to the set's next, a union value several variants admit refused
-    by `Build` where the union is `Strict` and elsewhere shown by `ProjectExample` through all of them, a key
-    the catch-all admits kept, an `Undeclared` name filled from its catch-all's set and a filled
-    example labelled generated; a property or a parameter declaring none and adding no constraint
-    takes its type's set, an enum member its own value, an operation declaring no success scenario,
-    where every required input's set holds a value, one assembled, each value shown through the
-    shape its operation sends it in, from its required parameters' sets, its optional parameters'
-    declared ones, its body's, required or not, and its return content's, after those it declares,
-    always `Inferred`, its `Input` a `ScenarioInput` keyed by `ParameterID` with the body in `Body`,
-    save on an operation binding a parameter into its body, where those parameters state it and
-    `Body` is nil, and none with `Assemble` off, a position whose type is a decorator its own
-    examples, else the nearest decorator's, else, adding no constraint, its `Alias`'s set, a
-    message's, keyed by its ID, its own declared examples, else those of its payload's contents
-    paired with its headers' set, that pairing `Inferred` and off with `Assemble`, and a content's
-    or a variant's set, read through its one plan function alone, which reports nothing since
-    `Build` reports each refused example once, is its own declared examples, else its type's, which
-    the docs, the samples and the mock read a body's examples from. A model narrowing a union is
-    checked and shown as that union over its `TypePlan.Composed` entries, a value no entry admits
-    refused and one shown through each entry admitting it, filled from what that entry requires in
-    the shape, and a model adding nothing to its union as that union. Where none applies, the value
-    synthesized is valid against its constraints and its type's validation-only constructs, as
-    `browser-rendering`'s body holding `url` or `html` and never both, a value failing them left out
-    and reported and a declared one refused, marked `Inferred`, identical across regenerations and
-    in both declaration orders, seeded from its ID where no correlation key identifies it, a choice
-    on a recurrence or past `ExamplePolicy.MaxDepth` taking the first variant or member from which a
-    value ends, so a required recursive union ends, and the same in the docs, the samples, an SDK's
-    tests and the mock. A synthesized model holds for each member the first value, of its own set
-    and then of the sets of the declarations its flattening overrides, that every declaration of it
-    admits, else its own set's first, so a member a later conjunct redeclares as a plain string
-    keeps the value an earlier one pins and a failure schema's `success: false` is taken over the
-    success shape's `true`, a model narrowing a union a value of one of its entries, chosen as a
-    variant is and the same in both declaration orders, so `rulesets_ResponseRule` has one carrying
-    the tag routing to its variant, and a model adding nothing to its union its union's set where it
-    adds no constraint to it, else a value of one of the union's variants, and a list its set's
-    values in turn, distinct where `uniqueItems` or a map's keys require it, a `uniqueItems` list
-    left below its minimum unsynthesizable, a declared one whole and a synthesized one cut to the
-    depth the bound leaves, so an optional recursive member ends and a required `Nullable` one ends
-    with `null`; the bounds cut only optional members and the entries of a list or map past the
-    larger of `MaxItems` and its minimum, or past its minimum deeper than `ExamplePolicy.MaxDepth`
-    or on a recurrence of its type, so a model requiring a list of itself and a recursion through no
-    model, as `cws_JSONValue`'s, end, so a required member nested deeper than
-    `ExamplePolicy.MaxDepth` and a `minItems` or `minProperties` above `MaxItems` are met; one the
-    synthesizer cannot make valid, a required cycle among them, or holding more than
-    `plan.MaxExampleValues` values is `emitters/plan/example-unsynthesized` and left out; with
-    `Synthesize` and `Assemble` off, no entry of `Plan.Examples` is `Inferred`, and with
-    `Synthesize` off a response content left with none is `emitters/mock/example-missing`, never a
-    body it invents; and a negative bound is `emitters/plan/policy-invalid` ([one set of
-    examples](../docs-and-mock.md#one-set-of-examples)).
+    required member, one it cannot complete, or a `StrictOneOf` union's value two variants admit
+    once shown in the shape, giving way to the set's next, a union value several variants admit
+    refused by `Build` where the union's `StrictOneOf` is set and elsewhere shown by
+    `ProjectExample` through all of them, a key the catch-all admits kept, an `UndeclaredRequired`
+    name filled from its catch-all's set and a filled example labelled generated; a property or a
+    parameter declaring none and adding no constraint takes its type's set, an enum member its own
+    value, an operation declaring no success scenario, where every required input's set holds a
+    value, one assembled, each value shown through the shape its operation sends it in, from its
+    required parameters' sets, its optional parameters' declared ones, its body's, required or not,
+    and its return content's, after those it declares, always `Inferred`, its `Input` a
+    `ScenarioInput` keyed by `ParameterID` with the body in `Body`, save on an operation binding a
+    parameter into its body, where those parameters state it and `Body` is nil, and none with
+    `Assemble` off, a position whose type is a decorator its own examples, else the nearest
+    decorator's, else, adding no constraint, its `Alias`'s set, a message's, keyed by its ID, its
+    own declared examples, else those of its payload's contents paired with its headers' set, that
+    pairing `Inferred` and off with `Assemble`, and a content's or a variant's set, read through its
+    one plan function alone, which reports nothing since `Build` reports each refused example once,
+    is its own declared examples, else its type's, which the docs, the samples and the mock read a
+    body's examples from. A model narrowing a union is checked and shown as that union over its
+    `plan.Type.Composed` entries, a value no entry admits refused and one shown through each entry
+    admitting it, filled from what that entry requires in the shape, and a model adding nothing to
+    its union as that union. Where none applies, the value synthesized is valid against its
+    constraints and its type's validation-only constructs, as `browser-rendering`'s body holding
+    `url` or `html` and never both, a value failing them left out and reported and a declared one
+    refused, marked `Inferred`, identical across regenerations and in both declaration orders,
+    seeded from its ID where no correlation key identifies it, a choice on a recurrence or past
+    `ExamplePolicy.MaxDepth` taking the first variant or member from which a value ends, so a
+    required recursive union ends, and the same in the docs, the samples, an SDK's tests and the
+    mock. A synthesized model holds for each member the first value, of its own set and then of the
+    sets of the declarations its flattening overrides, that every declaration of it admits, else its
+    own set's first, so a member a later conjunct redeclares as a plain string keeps the value an
+    earlier one pins and a failure schema's `success: false` is taken over the success shape's
+    `true`, a model narrowing a union a value of one of its entries, chosen as a variant is and the
+    same in both declaration orders, so `rulesets_ResponseRule` has one carrying the tag routing to
+    its variant, and a model adding nothing to its union its union's set where it adds no constraint
+    to it, else a value of one of the union's variants, and a list its set's values in turn,
+    distinct where `uniqueItems` or a map's keys require it, a `uniqueItems` list left below its
+    minimum unsynthesizable, a declared one whole and a synthesized one cut to the depth the bound
+    leaves, so an optional recursive member ends and a required `Nullable` one ends with `null`; the
+    bounds cut only optional members and the entries of a list or map past the larger of `MaxItems`
+    and its minimum, or past its minimum deeper than `ExamplePolicy.MaxDepth` or on a recurrence of
+    its type, so a model requiring a list of itself and a recursion through no model, as
+    `cws_JSONValue`'s, end, so a required member nested deeper than `ExamplePolicy.MaxDepth` and a
+    `minItems` or `minProperties` above `MaxItems` are met; one the synthesizer cannot make valid, a
+    required cycle among them, or holding more than `plan.MaxExampleValues` values is
+    `emitters/plan/example-unsynthesized` and left out; with `Synthesize` and `Assemble` off, no
+    entry of `Plan.Examples` is `Inferred`, and with `Synthesize` off a response content left with
+    none is `emitters/mock/example-missing`, never a body it invents; and a negative bound is
+    `emitters/plan/policy-invalid` ([one set of examples](../docs-and-mock.md#one-set-of-examples)).
 43. **T-43 · Redaction** — on every target, a value redacted through `Property.Secret`, through
     `Parameter.Secret` and a response header's `Secret`, through a sensitive component and a type
     whose `Base` reaches one, through a list's sensitive element and a map's sensitive key and
@@ -918,10 +914,10 @@ throughout these documents.
     never panicking; a raw body holding one is never logged or printed
     ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
-    none when no group states one, each resolved once in `OpPlan.Stability`; an `alpha` and a `beta`
-    operation's documentation names its tier and what it means on every target, an unstated one
-    names none and no badge reads it as `stable`, and each target's opt-in requirement is held where
-    it has one, on each method the operation lowers to, its `WithResponse` method among them
+    none when no group states one, each resolved once in `plan.Operation.Stability`; an `alpha` and
+    a `beta` operation's documentation names its tier and what it means on every target, an unstated
+    one names none and no badge reads it as `stable`, and each target's opt-in requirement is held
+    where it has one, on each method the operation lowers to, its `WithResponse` method among them
     ([stability](../operations/stability.md)).
 45. **T-45 · Page walks** — on every target, a pager ends at the first page meeting each condition
     `PagePlan.Stop` lists, alone and together, `short` against the limit the call sent, `total`
@@ -944,11 +940,12 @@ throughout these documents.
     `int32` input's range fails the walk naming it, unsent; each next request is the last with the
     cursor or token read at `CursorIn`, the offset plus the items read, or the number plus one, the
     first counted from a declared default, unmarked, else `plan.Policy.FirstPage`, marked under
-    `Page.FirstPage` in `OpPlan.Inferred`, a declared minimum of 0 beside a default of 1 starting at
-    1, and a string input sent the number's decimal text, and with that null an operation whose
-    input declares no default has no pager and draws `emitters/plan/first-page-unknown`; and a link
-    is a `GET` of it, on a `POST` operation too, resolved against its page's URL, sending no body
-    and each header input again, carrying credentials to another origin only as a redirect would
+    `Page.FirstPage` in `plan.Operation.Inferred`, a declared minimum of 0 beside a default of 1
+    starting at 1, and a string input sent the number's decimal text, and with that null an
+    operation whose input declares no default has no pager and draws
+    `emitters/plan/first-page-unknown`; and a link is a `GET` of it, on a `POST` operation too,
+    resolved against its page's URL, sending no body and each header input again, carrying
+    credentials to another origin only as a redirect would
     ([pagination](../operations/pagination.md#what-a-pager-sends-next), [plan
     policy](../plan/policy.md#a-page-walks-first-page)). A pager that ends on a repeat under a
     listed condition or on a page holding items, follows one on a page holding none under an empty
@@ -962,35 +959,36 @@ throughout these documents.
     union one of whose variants is a union, a union a subtype composes as a `Mixin`, under its
     base's discriminator, and a union the model reaches through a model it composes. A variant's
     `readOnly` member is in no create or patch shape of the model's, and each variant composed there
-    requires what its entry's `Required` lists, redacts what its entry's `Redacted` lists and marks
-    deprecated each member its entry's `Deprecated` holds, so each of `rulesets_ResponseRule`'s
-    variants requires the five members the model requires beside those its union's variant does, and
-    a member only one of the union's variants redacts is redacted in the variant composed over it
-    alone. Adding a variant to the union renames no variant composed there and no union nesting
-    entries, each keyed by the model and its `SelectedVariants`, or the start of `SelectedVariants` its entries share. Read
-    by a client under `OpenUnions`, such a model keeps a variant its union does not list, and one
-    whose variant holds the model compiles, the union breaking the cycle. Each target declares one
-    variant for each entry of the model's `TypePlan.Composed`, each a shape `ir.NarrowedShapes`
-    lists ([the shapes of a model narrowing a
+    requires what its entry's `RequiredProperties` lists, redacts what its entry's `Redacted` lists
+    and marks deprecated each member its entry's `Deprecated` holds, so each of
+    `rulesets_ResponseRule`'s variants requires the five members the model requires beside those its
+    union's variant does, and a member only one of the union's variants redacts is redacted in the
+    variant composed over it alone. Adding a variant to the union renames no variant composed there
+    and no union nesting entries, each keyed by the model and its `SelectedVariants`, or the start
+    of `SelectedVariants` its entries share. Read by a client under `OpenUnions`, such a model keeps
+    a variant its union does not list, and one whose variant holds the model compiles, the union
+    breaking the cycle. Each target declares one variant for each entry of the model's
+    `plan.Type.Composed`, each a shape `ir.NarrowedShapes` lists ([the shapes of a model narrowing a
     union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)), and no other, entries
-    sharing the start of their `SelectedVariants` nested as a union of them, and a model composing its union
-    through an alias scalar, as a 3.1 `$ref` beside a `description` hoists, narrows it as one naming
-    the union does. An entry requiring a member that the model and a variant it is over pin to
-    finite sets sharing no value is left out: `Item: {allOf: [Leaf, Node]}` over a `Node` of `Group`
-    and `Leaf`, each pinning `kind`, declares the one variant over `Leaf`, still as a union, routes
-    the tag `group` to no variant and has no table, flag or example over `Group`; an entry is kept
-    where the member the two pin apart is one its `Required` does not list; a model every entry of
-    which is such keeps them all, each member as its flattening takes it; and a variant that pins a
-    member both ways itself keeps its entry under a model pinning it as the variant's later
-    declaration does, `SelfBody: {allOf: [Env, Failure]}` keeping its entry over `ErrBody: {allOf:
-    [OkB, Failure]}`, since neither side reads a declaration its own flattening overrides. A model
-    its union lists is that variant, a model the union's sum holds. A model adding nothing to its
-    union aliases it, and one narrowing two unions, one whose union has a variant composing it or
-    reaches itself through its variants, one over a key-tagged, enveloped or index-tagged union, and
-    one whose entries, with what their walks read, would pass `plan.MaxComposedSize`, among them one
-    holding few members over a long composition and one over unions nested deep, each beside one
-    leaf, which `Build` reports as `emitters/plan/composed-limit`, each draw a diagnostic and
-    degrade ([inheritance](../refine/models.md#inheritance)).
+    sharing the start of their `SelectedVariants` nested as a union of them, and a model composing
+    its union through an alias scalar, as a 3.1 `$ref` beside a `description` hoists, narrows it as
+    one naming the union does. An entry requiring a member that the model and a variant it is over
+    pin to finite sets sharing no value is left out: `Item: {allOf: [Leaf, Node]}` over a `Node` of
+    `Group` and `Leaf`, each pinning `kind`, declares the one variant over `Leaf`, still as a union,
+    routes the tag `group` to no variant and has no table, flag or example over `Group`; an entry is
+    kept where the member the two pin apart is one its `RequiredProperties` does not list; a model
+    every entry of which is such keeps them all, each member as its flattening takes it; and a
+    variant that pins a member both ways itself keeps its entry under a model pinning it as the
+    variant's later declaration does, `SelfBody: {allOf: [Env, Failure]}` keeping its entry over
+    `ErrBody: {allOf: [OkB, Failure]}`, since neither side reads a declaration its own flattening
+    overrides. A model its union lists is that variant, a model the union's sum holds. A model
+    adding nothing to its union aliases it, and one narrowing two unions, one whose union has a
+    variant composing it or reaches itself through its variants, one over a key-tagged, enveloped or
+    index-tagged union, and one whose entries, with what their walks read, would pass
+    `plan.MaxComposedSize`, among them one holding few members over a long composition and one over
+    unions nested deep, each beside one leaf, which `Build` reports as
+    `emitters/plan/composed-limit`, each draw a diagnostic and degrade
+    ([inheritance](../refine/models.md#inheritance)).
 47. **T-47 · Values as text** — on every target, under T-12's interception, a value of each
     primitive sent in a path, a query, a header, a cookie, a form field and a `text/plain` body is
     the text [values as text](../refine/text.md) gives it: a `float64` 1 as `1` and 10²¹ in plain
@@ -1039,32 +1037,32 @@ throughout these documents.
     encoding are each a list of pairs of strings in the SDK; a header list of objects, a path
     parameter of a list of objects, a `host` label of an object and a `text/plain` request body of
     an object are each a string; and each is reported as `emitters/plan/unarranged-value` and marked
-    in `ParamBind.AsText`, `ResponsePlan.Text` or `OpPlan.RequestText`, where no other position is.
-    The pairs `deep[a][b]` and `x` of an input `deep`, `ids[]` and `1` and `ids[]` and `2` of `ids`,
-    `a` and `1` and `b[c]` and `2` of an exploded object declaring members `a` and `b`, and `search`
-    and `[{"field":"value","op":"in","value":["evil.com","bad.org"]}]` of `search` are sent as
-    parameters in that order, each name percent-encoded as a parameter's name is and each value as a
-    string's text is, whatever the binding's `Style` and `Explode`, and as fields of a form body and
-    parts of a multipart one, a part's name as it is, `name="deep[a][b]"`, none with a
-    `Content-Type` of its own; a cookie input sends a pair named `filters.0.key` as it is and fails
-    before anything is sent for one named `filters[0][key]`; the string is sent as its header's
-    value, in its segment, in its label and as the body's UTF-8 octets. A pair with an empty name,
-    `filter` for `filters`, one naming another parameter of the operation, `name.exact` for `name`
-    where the query declares both, `k` for `y` where exploded objects `x` and `y` each declare `k`,
-    `filter.x.y` for `filter` where the query declares inputs `filter` and `filter.x`, `deep[a]` for
-    an input exploding an object whose member is `deep` beside a `deepObject` parameter `deep`, and
-    a required input holding no pair each fail before anything is sent, while an input exploding a
-    map of lists sends `k1[x]` and `zz`, and `filter` sends `filter.xy` beside `filter.x`. Exploded
-    objects `a` declaring `k` and `b` declaring a required `a` draw no diagnostic and send
-    `k=1&a=2`; an arranged exploded object declaring a member `a` beside an input named `a`, two
-    exploded objects each declaring `k`, two exploded maps `m1` and `m2`, and a `deepObject` map `d`
-    beside an input `d[x]` each draw one `emitters/plan/name-owned-twice` at the query naming the
-    binding the name goes to, `a`, the object of the smaller wire name, `m1` and `d[x]`, and the
-    other's member or entry under it is left out, no call failing. A multipart part of a string that
-    declares no encoding is its text with no `Content-Type` of its own, one of a list of strings a
-    part for each element, and one of a list of strings declaring `text/plain`, or of objects
-    declaring `application/json`, a list too, a part of that type for each element; a `deepObject`
-    object of leaves whose `Explode` is false or unset is arranged, sent as
+    in `ParamBind.AsText`, `ResponsePlan.Text` or `plan.Operation.RequestText`, where no other
+    position is. The pairs `deep[a][b]` and `x` of an input `deep`, `ids[]` and `1` and `ids[]` and
+    `2` of `ids`, `a` and `1` and `b[c]` and `2` of an exploded object declaring members `a` and
+    `b`, and `search` and `[{"field":"value","op":"in","value":["evil.com","bad.org"]}]` of `search`
+    are sent as parameters in that order, each name percent-encoded as a parameter's name is and
+    each value as a string's text is, whatever the binding's `Style` and `Explode`, and as fields of
+    a form body and parts of a multipart one, a part's name as it is, `name="deep[a][b]"`, none with
+    a `Content-Type` of its own; a cookie input sends a pair named `filters.0.key` as it is and
+    fails before anything is sent for one named `filters[0][key]`; the string is sent as its
+    header's value, in its segment, in its label and as the body's UTF-8 octets. A pair with an
+    empty name, `filter` for `filters`, one naming another parameter of the operation, `name.exact`
+    for `name` where the query declares both, `k` for `y` where exploded objects `x` and `y` each
+    declare `k`, `filter.x.y` for `filter` where the query declares inputs `filter` and `filter.x`,
+    `deep[a]` for an input exploding an object whose member is `deep` beside a `deepObject`
+    parameter `deep`, and a required input holding no pair each fail before anything is sent, while
+    an input exploding a map of lists sends `k1[x]` and `zz`, and `filter` sends `filter.xy` beside
+    `filter.x`. Exploded objects `a` declaring `k` and `b` declaring a required `a` draw no
+    diagnostic and send `k=1&a=2`; an arranged exploded object declaring a member `a` beside an
+    input named `a`, two exploded objects each declaring `k`, two exploded maps `m1` and `m2`, and a
+    `deepObject` map `d` beside an input `d[x]` each draw one `emitters/plan/name-owned-twice` at
+    the query naming the binding the name goes to, `a`, the object of the smaller wire name, `m1`
+    and `d[x]`, and the other's member or entry under it is left out, no call failing. A multipart
+    part of a string that declares no encoding is its text with no `Content-Type` of its own, one of
+    a list of strings a part for each element, and one of a list of strings declaring `text/plain`,
+    or of objects declaring `application/json`, a list too, a part of that type for each element; a
+    `deepObject` object of leaves whose `Explode` is false or unset is arranged, sent as
     `color%5BR%5D=100&color%5BG%5D=200`. The mock server and an inbound request's reader give back
     each input's pairs, in order, `search` and `searchBranches` sharing one query each their own,
     and the string sent, for the values `a&b=c`, `a+b c`, `100%`, `é` and an empty string too, a
@@ -1082,7 +1080,8 @@ throughout these documents.
     operation declaring the model as multipart and as `application/json` reads a multipart request
     into the content's fields, `metadata` as pairs, and a JSON one into the model's own field, each
     leaving the other's unset; a form body's catch-all of objects is one list of pairs, marked in
-    `CatchAll`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a `string
+    `CatchAll`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a
+    `string
     | list of string` part under `RepeatsPerArrayItem` holding the string is one part, and a form field of it
     under `style: form, explode: false` holding `a` and `b` one field `u=a,b`. A `text/plain`
     response declaring an object, and a response header of a list of objects, each return their text
@@ -1286,20 +1285,21 @@ throughout these documents.
     entry takes or of one it overrides, a member redeclared with no bound over a declaration
     bounding its length refusing a value past the bound in a model narrowing no union too, or
     carries a tag routing to no entry, the model's own members admitting all of them. It refuses, in
-    a request, an enum value and a variant the document does not list whatever `TypePlan.Open` says,
-    and accepts one where the IR declares the type open; and it tries each entry of a body narrowing
-    an untagged union at most once ([what a mock accepts](../docs-and-mock.md#what-a-mock-accepts)).
+    a request, an enum value and a variant the document does not list whatever
+    `plan.Type.AllowUnknown` says, and accepts one where the IR declares the type open; and it tries
+    each entry of a body narrowing an untagged union at most once ([what a mock
+    accepts](../docs-and-mock.md#what-a-mock-accepts)).
 58. **T-58 · A declaration no operation moves** — adding to a fixture an operation that returns an
     enum, a union, a polymorphic base and a model narrowing a union until then only sent, and
-    removing the one operation returning others, changes no declaration on any target: each is
-    `Open` before and after, marked `Inferred`. On Multiplatform an open enum, a flags enum, a
-    scalar's declaration over a string, over a number and over `bytes`, and the runtime's `Decimal`
-    each reach the Swift export as a class a Swift caller names, constructs and compares with `==`,
-    an enum's with a constant for each member, with which that caller builds a request and reads a
-    value the SDK kept, a sensitive scalar printing `[REDACTED]` there; a Swift call passing a
-    string or a number where one is asked does not compile; and on both Kotlin targets each encodes
-    as its wire form, never as an object holding it, as a map's key too, and decodes back equal
-    ([plan policy](../plan/policy.md#neither-policy-reads-which-way-a-type-travels),
+    removing the one operation returning others, changes no declaration on any target: each has
+    `AllowUnknown` set before and after, marked `Inferred`. On Multiplatform an open enum, a flags
+    enum, a scalar's declaration over a string, over a number and over `bytes`, and the runtime's
+    `Decimal` each reach the Swift export as a class a Swift caller names, constructs and compares
+    with `==`, an enum's with a constant for each member, with which that caller builds a request
+    and reads a value the SDK kept, a sensitive scalar printing `[REDACTED]` there; a Swift call
+    passing a string or a number where one is asked does not compile; and on both Kotlin targets
+    each encodes as its wire form, never as an object holding it, as a map's key too, and decodes
+    back equal ([plan policy](../plan/policy.md#neither-policy-reads-which-way-a-type-travels),
     [Swift](../targets/kotlin/swift.md#no-value-class)).
 59. **T-59 · What a patch relaxes** — on every target, in the docs and in a mock, a `PATCH` body
     sent as `application/json` requires each member its schema requires, a builder refusing a
@@ -1318,7 +1318,7 @@ throughout these documents.
     and a catch-all whose value admits null send `{"k": null}` for an entry and read it back, a null
     marked `Inferred` as one declared, and a member or a value admitting none has no form that sends
     `null`, on Go and on both Kotlin targets; and a `POST` sent as a merge patch relaxes nothing
-    ([TypePlan](../plan/types.md#what-a-patch-relaxes), [one
+    ([plan.Type](../plan/types.md#what-a-patch-relaxes), [one
     choice](../plan/responses.md#one-choice)).
 60. **T-60 · The declaration a shape takes** — a model with a `readOnly` and a `writeOnly` member,
     read by one operation and written by a `POST`, a `PUT`, a `PATCH` and a merge patch, is declared
@@ -1348,7 +1348,7 @@ throughout these documents.
     lifecycles whose words join alike, `Foo:BarBaz` and `FooBar:Baz`, give two declarations told
     apart by a suffix; two lifecycles whose keys would join alike, one holding a `,`, key apart; and
     the `create` shape of a property `x`'s type keys apart from the type of a property `x#create`
-    beside it ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)).
+    beside it ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)).
 61. **T-61 · Integers by value** — on every target, a member of each integer kind, bare, optional,
     nullable, in a list, as a map's value, in a declaration over the kind and in a union's variant,
     decoded by the client and by a caller's own decoder call, reads `1`, `1.0`, `1e0`, `10e-1` and
@@ -1445,7 +1445,7 @@ throughout these documents.
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose
-    credential is a value the test can search for, configured in turn for an `apiKey` in a header,
+    credential is a value the test can search for, configured in turn for an `api_key` in a header,
     in the query and in a cookie, for `http_basic` and `http_bearer`, and through an `Authenticator`
     writing a header, a query parameter and a cookie no document names, over a base URL holding a
     user, a password, a path segment and a query of that value, and over a server whose host holds a
@@ -1634,7 +1634,7 @@ throughout these documents.
     MiB body sent to a bound of 1,024 bytes no more than 1,025 are read or held, by Go's parse
     method and by a JVM server reading to the Kotlin receiver's `maxBodyBytes`, a body of exactly
     the bound parses, and a parse method refuses a body past its own operation's bound where another
-    operation's is larger; an `apiKey` in a header, a query parameter and a cookie, and basic and
+    operation's is larger; an `api_key` in a header, a query parameter and a cookie, and basic and
     bearer credentials, are each refused, a request carrying none among them, by a receiver given no
     value for that scheme and no check; an operation declaring no security, and an alternative of no
     scheme, are refused by a receiver given neither a check nor the unauthenticated setting and
@@ -1737,12 +1737,12 @@ throughout these documents.
     and an unknown key beside such a configuration as unknown, since the error refusing it names the
     key; it hands the target a copy of `raw` of its own, returns findings the target can no longer
     change, and wraps a target's own refusal with its key, an error it wraps reachable too, with no
-    `Bound`, though a finding and a configuration returned beside it each break the contract. A
-    refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
-    bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` panics as a
-    sentinel is sought, one carrying a sentinel whose `Error` panics as it is quoted and one whose
-    `Unwrap` returns itself, alone or in a list, or that wraps more than 1,024 others. A breach
-    wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
+    `ConfiguredTarget`, though a finding and a configuration returned beside it each break the
+    contract. A refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that
+    quotes it, bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is`
+    panics as a sentinel is sought, one carrying a sentinel whose `Error` panics as it is quoted and
+    one whose `Unwrap` returns itself, alone or in a list, or that wraps more than 1,024 others. A
+    breach wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
     admits `go`, `kotlin-jvm` and `mock/go`.

@@ -289,7 +289,7 @@ type MessageBinding struct {
 	// Direction is send | receive (application perspective).
 	Direction MessageDirection `json:"direction,omitempty"`
 	// Messages are which of the channel's messages this operation uses; it must be
-	// a subset of the channel's own Messages, which pass.Validate checks. No entry
+	// a subset of the channel's own Messages, which passes.Validate checks. No entry
 	// is empty.
 	Messages []MessageID `json:"messages,omitempty"`
 	// Reply carries request-reply semantics; nil = none. A send-op with no Reply
@@ -314,7 +314,7 @@ type Reply struct {
 	// Operation Reply Address runtime expressions).
 	Address *PropertyPath `json:"address,omitzero"`
 	// Messages is the reply payload message set; when Channel is set it must be a
-	// subset of that channel's own Messages, which pass.Validate checks. No entry
+	// subset of that channel's own Messages, which passes.Validate checks. No entry
 	// is empty.
 	Messages []MessageID `json:"messages,omitempty"`
 	// Docs is the reply's documentation.

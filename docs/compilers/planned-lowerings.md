@@ -42,7 +42,7 @@ highlights, and the list moves to a specification of its own when the compiler l
 - versioning decorators incl. `@typeChangedFrom`/`@madeOptional`/`@madeRequired` and add/remove
   cycles → Availability timeline (on members/variants/params too)
 - pagination decorators incl. prev/first/last links and header continuation tokens → Pagination
-  PropertyPaths (In:"header"), and a `@continuationToken` or `@pageSize` on a body property → an
+  PropertyPaths (Location:"header"), and a `@continuationToken` or `@pageSize` on a body property → an
   `InputPath` with no `Param`
 - Azure.Core `@pollingOperation`/`@finalOperation` → LongRunning
 - multipart w/ parts → Content.Encoding/PartEncoding, `Http.File` → FileInfo (content-type set,
@@ -138,7 +138,7 @@ highlights, and the list moves to a specification of its own when the compiler l
   AsyncAPI reads it as available on ([servers](../ir/servers.md))
 - operations send/receive → Operation + MessageBinding, no-reply sends → OneWay
 - reply objects → Reply (static channel + dynamic PropertyPath address + message set)
-- correlation IDs → PropertyPath (In: header|payload)
+- correlation IDs → PropertyPath (Location: header|payload)
 - message headers → hoisted header model (Headers *TypeRef)
 - message examples → Example{Headers, Value} pairs
 - multi-format payload schemas → Content.SchemaFormat + verbatim schema in Unmodeled (Avro payloads
