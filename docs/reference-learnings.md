@@ -59,7 +59,7 @@ this via a dependency connector). TypeSpec's `typeDependencyConnector` (yields b
 tuple/param edges) + `scc-set` is the reference design for both import routing *and* topological file
 ordering. Morphic can walk the same edges cheaper because they're already IDs, not live nodes.
 
-## A2. oneOf/anyOf → Go lowering: lift ogen's decision *taxonomy* into refine, make "no strategy" a fallback not a fatal — HIGH
+## A2. oneOf/anyOf → Go lowering: lift ogen's decision *taxonomy* into refine, make "no strategy" never fatal — HIGH
 
 `ogen/gen/schema_gen_sum.go` (1200+ lines) is the richest artifact in any reference. Its union
 discrimination tries, in order: (1) explicit discriminator+mapping → (2) implicit discriminator
@@ -76,7 +76,7 @@ refine layer:** (1) port ogen's ordered strategy taxonomy as the union-strategy 
 Morphic's `Union` node already carries `Variants[].{Name,WireName,WireID}`, `Exclusive`, `WireTagged`,
 and `Discriminator` un-lowered (everything ogen's tree needs as *input*), the Go emitter can **degrade
 gracefully** (e.g. `jsontext.Value` / sealed-interface with a fallback) where ogen aborts the whole
-spec. Make "no strategy found" try each variant, never fatal — this is the concrete payoff of
+spec. Make "no strategy found" ask each variant by the admission rule, never fatal — this is the concrete payoff of
 having the ABI seam ogen lacks. (3) Preserve `Exclusive` in the decoder: oneOf must reject
 multi-match, anyOf must not (datamodel/openapi-python collapse both — the bug to avoid). (4) Generate
 **O(1) tag-dispatch** decoders when a discriminator exists; openapi-python's trial-decode is the

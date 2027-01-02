@@ -70,10 +70,9 @@ leaves constraints to validation ([below](#variant-admission)) and a `pattern` m
 two string variants apart. So, of the variants that admit it, the one naming the most of its
 members, at any depth, holds it, then the first whose constraints it meets, then the first listed:
 one of the events GitHub answers with is `type: object` alone, and listed ninth of 16 it would take
-each event after it. Under `plan.Type.StrictOneOf` ([plan policy](../plan/policy.md)) the variants
-are tried so whatever recognition names, and a value two of them admit is a coded decode error
-unless its constraints single one out. A `pattern` a target drops ([constraints](constraints.md))
-counts as met there, as its validation counts it.
+each event after it. Under `plan.Type.StrictOneOf` ([plan policy](../plan/policy.md)) a value two of
+them admit is a coded decode error unless its constraints single one out. A `pattern` a target drops
+([constraints](constraints.md)) counts as met there, as its validation counts it.
 
 ## A null a variant admits
 
@@ -113,16 +112,17 @@ list that the shape it travels in holds and keeps required
 ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), a `ClientOptional` one
 aside, and a tuple the positions its `MinItems` requires and none past its `ElementTypes` without a
 `Rest` ([tuples](../../ir/containers.md#tuples)). What a model does not declare it passes over, a
-closed one under `OpenModels` as well. A `null` fits where the position admits it, and at an
-optional member it reads as absent, as [outside a
-union](models.md#optionality--nullability--presence-inv8). A polymorphic base reads what its own
-decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fallback aside.
+closed one under `OpenModels` as well, but one with no catch-all does not read an object that holds
+members and none it names. A `null` fits where the position admits it, and at an optional member it
+reads as absent, as [outside a union](models.md#optionality--nullability--presence-inv8). A
+polymorphic base reads what its own decode order [below](#a-value-no-variant-recognizes) holds in a
+variant, its fallback aside.
 
 **A variant admits a value it reads, unless it would drop a member it does not name, at any depth,
-that another variant names there or, reading the value too, would keep there, and that other names
-at least as many of the value's own members**, or of its elements' where the value is a list. An
-inclusive union asks this once, of the variants that read the value as if they were one, which drop
-what none of them holds, and sets all of them or none.
+that another variant names there, and that other names at least as many of the value's own
+members**, or of its elements' where the value is a list. An inclusive union asks this once, of the
+variants that read the value as if they were one, which drop what none of them holds, and sets all
+of them or none.
 
 So a value its own variant no longer reads is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
@@ -133,10 +133,11 @@ first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The r
 some values a document admits: Okta's example of a signing key holds a `use` its variant does not
 declare and the encryption key beside it lists one other value for, and read as the signing key it
 would lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes
-4,830 leave it unrecognized, and 10 lose a member to a sibling that names more. A rule that asked
-instead whether the sibling's required and single-valued members are there left 2,690, and lost a
-member in 646 of the 11,324. Over 11 pairs of published revisions of four APIs the two differ on 8
-of 14,404 values, 2 of which are unrecognized here. T-29 holds this section.
+4,830 leave it unrecognized, 10 lose a member to a sibling that names more, and the rest lose at
+most the new member, where the sibling names fewer. A rule that asked instead whether the sibling's
+required and single-valued members are there left 2,690, and lost a member in 646 of the 11,324.
+Over 11 pairs of published revisions of four APIs the two differ on 63 of 14,404 values, 59 of which
+go here to their own variant alone and 4 to none. T-29 holds this section.
 
 A model names what it declares, a member its shape leaves out among them, and what it requires with
 no property declared. A union, a polymorphic base and a model narrowing a union each name what any

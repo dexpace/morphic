@@ -400,47 +400,47 @@ them.
     any place of a value a variant holds, a member no variant declares, one another variant does, a
     value not listed of an enum of several or of a nested union, a required member missing or `null`
     in the variant or in a model it holds, and a `null` at an optional member, leaves the value in
-    its variant, in one that drops nothing another names, or whole and unrecognized: made so in turn
-    to one full value of each variant, of an open union, a `oneOf` and an `anyOf`, over open and
-    closed models, in a list and under a variant that is a union. A member another variant declares
-    leaves the value in its variant where the other names fewer of the value's own members, and may
-    move it to one that names more; and in a `oneOf` two closed variants only their constraints tell
-    apart leave it in the one whose constraints it meets, while a free-form variant listed first
-    takes no value of a model beside it, and of two variants, one typing a member the other leaves
-    free-form, the typed one takes a value, but none holding there what the other alone would keep;
-    in Go, a struct of a caller's holding an inclusive union, a closed one of a number, a string and
-    a model with a list, and a tagged one that leaves the tag optional reads back equal to what it
-    wrote, through `encoding/json` too, with one text however often it is written, under
-    `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a
-    time and one that buffers a model, each element of a list of such unions keeping its own value,
-    two of them their fallbacks; and two closed variants each requiring a member of its own that
-    neither declares are told apart by it, as a free-form object requiring one is from a closed
-    model without it. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as
-    the text it arrived as. A value one set variant holds within its bounds validates though
-    another's bound fails, where the target checks a constraint, and a member one variant marks
-    `Secret` is redacted in the union's rendering though the other declares it plainly. A union of
-    two models that both hold a list of the union decodes a value nested 64 deep, each position once
-    per type, and does so under a caller's own json/v2 options, which stop at the union, or a
-    caller's own `Json`, whose settings keep applying inside the variants; two elements of a list,
-    each an inclusive union reached through a closed one at the same place, each decode to their own
-    value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and by a member one
-    model requires and the other cannot hold, lowers as a closed sum and decodes each value into the
-    one variant admitting it, by trying each where the ladder tells none apart or names one that
-    does not admit it, while a closed model with a catch-all governing that member separates
-    nothing, nor does a `ClientOptional` member, a member compared under any name but its JSON one,
-    or, where the union is read, a `writeOnly` member or one an open model declares at another type
-    only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is
-    the same in either order the unions are planned. An `anyOf` of `string` and `integer` that a
-    query parameter carries is inclusive, and a mock reads `since=-10` into both. A union of two
-    models a required member separates, sent in a merge-patch body and read in a response, is
-    inclusive in its patch shape and a closed sum where it is read, and adding the `PATCH` operation
-    changes no other declaration; sent as that body's list, its elements keep the member and it
-    stays closed. A required member no shape holds (`Visibility.None`) is required of no value, and
-    of two tuple variants, one with two required positions and one with one and no `Rest`, each
-    admits only its own length. A `null` that two nullable variants admit, one of them a nullable
-    reference to an enum with no member, or a variant that is such a union does, is held by the
-    reference, as a nullable one's is. A value no variant admits takes the fallback on an open union
-    and is a coded error on a closed one
+    variants that drop no member another names, but where they name more of the value's own members
+    than that other does, or whole and unrecognized: made so in turn to one full value of each
+    variant, of an open union, a `oneOf` and an `anyOf`, over open and closed models, in a list and
+    under a variant that is a union. A member another variant declares leaves the value in its
+    variant where the other names fewer of the value's own members; and in a `oneOf` two closed
+    variants only their constraints tell apart leave it in the one whose constraints it meets, while
+    a free-form variant listed first takes no value of a model beside it, and of two variants, one
+    typing a member the other leaves free-form, the typed one takes a value, but none whose object
+    there holds only members it does not name; in Go, a struct of a caller's holding an inclusive
+    union, a closed one of a number, a string and a model with a list, and a tagged one that leaves
+    the tag optional reads back equal to what it wrote, through `encoding/json` too, with one text
+    however often it is written, under `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler
+    and an unmarshaler of its own for a time and one that buffers a model, each element of a list of
+    such unions keeping its own value, two of them their fallbacks; and two closed variants each
+    requiring a member of its own that neither declares are told apart by it, as a free-form object
+    requiring one is from a closed model without it. A `string` variant beside a `datetime_offset`
+    one re-encodes a timestamp as the text it arrived as. A value one set variant holds within its
+    bounds validates though another's bound fails, where the target checks a constraint, and a
+    member one variant marks `Secret` is redacted in the union's rendering though the other declares
+    it plainly. A union of two models that both hold a list of the union decodes a value nested 64
+    deep, each position once per type, and does so under a caller's own json/v2 options, which stop
+    at the union, or a caller's own `Json`, whose settings keep applying inside the variants; two
+    elements of a list, each an inclusive union reached through a closed one at the same place, each
+    decode to their own value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and
+    by a member one model requires and the other cannot hold, lowers as a closed sum and decodes
+    each value into the one variant admitting it, by trying each where the ladder tells none apart
+    or names one that does not admit it, while a closed model with a catch-all governing that member
+    separates nothing, nor does a `ClientOptional` member, a member compared under any name but its
+    JSON one, or, where the union is read, a `writeOnly` member or one an open model declares at
+    another type only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and
+    `Inclusive` is the same in either order the unions are planned. An `anyOf` of `string` and
+    `integer` that a query parameter carries is inclusive, and a mock reads `since=-10` into both. A
+    union of two models a required member separates, sent in a merge-patch body and read in a
+    response, is inclusive in its patch shape and a closed sum where it is read, and adding the
+    `PATCH` operation changes no other declaration; sent as that body's list, its elements keep the
+    member and it stays closed. A required member no shape holds (`Visibility.None`) is required of
+    no value, and of two tuple variants, one with two required positions and one with one and no
+    `Rest`, each admits only its own length. A `null` that two nullable variants admit, one of them
+    a nullable reference to an enum with no member, or a variant that is such a union does, is held
+    by the reference, as a nullable one's is. A value no variant admits takes the fallback on an
+    open union and is a coded error on a closed one
     ([unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
