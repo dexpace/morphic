@@ -13,15 +13,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// bigValDecimalForms lists spellings NewDecimalLiteral accepts and stores unchanged,
+// decimalLiteralDecimalForms lists spellings NewDecimalLiteral accepts and stores unchanged,
 // because each is already in canonical JSON form. decimalliteral_property_test.go seeds
 // its fuzz target from this slice rather than restating it, so a form added
 // here cannot go missing there.
-var bigValDecimalForms = []string{"0", "-1", "42", "3.14", "-0.5", "1e10", "2.5E-3", "9007199254740993"}
+var decimalLiteralDecimalForms = []string{"0", "-1", "42", "3.14", "-0.5", "1e10", "2.5E-3", "9007199254740993"}
 
 func TestNewDecimalLiteral_AcceptsDecimalForms(t *testing.T) {
 	t.Parallel()
-	for _, s := range bigValDecimalForms {
+	for _, s := range decimalLiteralDecimalForms {
 		t.Run(s, func(t *testing.T) {
 			t.Parallel()
 			decimalLiteral, err := ir.NewDecimalLiteral(s)

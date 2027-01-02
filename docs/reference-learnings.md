@@ -115,7 +115,7 @@ non-object because Pydantic can't express it — **target capability leaking int
 exact anti-pattern.
 
 **Recommendation:** Morphic's
-`Discriminator{Property | PropertyName | Index, Mapping map[string] TypeID, Default, Envelope, EnvelopeValueName, Inferred}`
+`Discriminator{Property | PropertyName | Index, Mapping map[string] TypeID, Default, Envelope, EnvelopeValueName, IsInferred}`
 already covers all of this and points mappings at **TypeIDs not names** (severing
 openapi-generator's triple-name coupling). Two concrete emitter obligations the references surface:
 (1) the plan/emit layer **must be able to materialize a discriminator property that is not

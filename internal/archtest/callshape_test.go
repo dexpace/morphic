@@ -159,7 +159,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// filtered visitor for). The lookup an ir.AliasChainIndex and an
 		// ir.ValueChecker read their types through, and the
 		// ir.AliasChainStep implementations an ir.AliasChainValues is built of,
-		// operation's, merge's, convention's and pass's run memos among them:
+		// operation's, merge's, convention's and passes's run memos among them:
 		// designed seams (GitHub #1478). And the fold's
 		// ir.FormatChecker, which the reader asks what ir cannot read:
 		// an immediate callback (GitHub #2208).

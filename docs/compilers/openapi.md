@@ -2761,7 +2761,7 @@ but saying anything else, a `type` or a bound, it is one so too: JSON equality j
 alike, so `2` is `2.0`, and the rest's keywords judge each through the value checker, its kinds and
 each of its conjuncts read as a branch beside a value set is
 ([`union-beside-structure`](#union-beside-structure)), a member one refuses dropped and reported, a
-pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns)) leaving it in.
+pattern outside the subset the checker reads ([patterns](../ir/values.md#patterns)) leaving it in.
 The position is what a flat `enum` of the members left lowers to beside the rest
 ([`enum-const`](#enum-const)), each member, or its `Literal`, holding what the branch writing it
 alone, by a `const` or an `enum` of one, says of it, its docs, deprecation, examples and extensions,
@@ -3826,7 +3826,7 @@ admit it, judged per keyword and all or nothing: the run's value checker judges 
 the field's type, a union by its variants, a model by its composition, a kind by its grammar, the
 `full-time` grammar where a `Scalar` is hoisted for `time`, and the constraints a node carries, each
 bound, `multipleOf`, a length counted in code points, an item or property count, `uniqueItems` and a
-`pattern` in the subset the reader reads ([patterns](../ir/values.md#patterns)), while what it
+`pattern` in the subset the checker reads ([patterns](../ir/values.md#patterns)), while what it
 cannot read, a `pattern` outside that subset or a step past the digits it reads, leaves the value
 unknown, and unknown refuses nothing. A keyword another declaration keeps verbatim with no IR home
 is read by its keyword. Every declaration's value is held by the same checks to each bound the field
@@ -4369,8 +4369,8 @@ property required without declaring it a second time.
 
 - Cases: `allof-required-only`
 - Tests: `schema.TestAllOf_CompositionRequiredAttaches`,
-  `schema.TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires`,
-  `schema.TestAllOf_RequiredNameNothingDeclaresLandsInRequires`,
+  `schema.TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequiredProperties`,
+  `schema.TestAllOf_RequiredNameNothingDeclaresLandsInRequiredProperties`,
   `schema.TestAllOf_NestedWrapperRequiredAttaches`,
   `schema.TestAllOf_NestedWrapperRequiredAttachesBesideUnion`
 
@@ -6206,10 +6206,10 @@ stays one when a discriminator moves off it. A `required` beside a `$ref` lands 
 `Model` over `User` whose `RequiredProperties` names `id`, at a property as at a component.
 
 - Cases: `allof-required-only`, `required-members`
-- Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequires`,
+- Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties`,
   `schema.TestObject_ACatchAllBesideARequiredNameStaysAModel`,
   `schema.TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel`,
-  `schema.TestAllOf_RequiresIsTheSameInEitherComponentOrder`,
+  `schema.TestAllOf_RequiredPropertiesIsTheSameInEitherComponentOrder`,
   `schema.TestAllOf_ARequiredNameWrittenInSeveralListsIsListedOnce`,
   `schema.TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody`
 

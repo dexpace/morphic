@@ -113,13 +113,13 @@ func TestAllOf_CompositionRequiredAttaches(t *testing.T) {
 	}
 }
 
-// TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires pins an
+// TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequiredProperties pins an
 // allOf composed of a sole $ref (its Base) and a required-only entry naming a
 // property only the base declares. docs/ir/models.md#composition stores a
 // model's own properties, never a flattened view, so the name lands in
 // Model.RequiredProperties: the composed model makes the inherited property required, and
 // nothing is misattached to an unrelated property or reported as lost.
-func TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires(t *testing.T) {
+func TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequiredProperties(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Human:
       type: object
@@ -148,12 +148,12 @@ func TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires(t *testin
 	assert.Empty(t, diags, "the requirement is carried, so nothing is reported")
 }
 
-// TestAllOf_RequiredNameNothingDeclaresLandsInRequires covers an allOf with no
+// TestAllOf_RequiredNameNothingDeclaresLandsInRequiredProperties covers an allOf with no
 // $ref entry at all, so nothing becomes Base or a Mixin and the required name
 // is one no schema declares: legal JSON Schema, which requires the member
 // whatever its value. It lands in Model.RequiredProperties as the inherited one does,
 // with no property invented for it.
-func TestAllOf_RequiredNameNothingDeclaresLandsInRequires(t *testing.T) {
+func TestAllOf_RequiredNameNothingDeclaresLandsInRequiredProperties(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Thing:
       allOf:
@@ -211,13 +211,13 @@ func TestAllOf_RefEntryWithSiblingRequired31(t *testing.T) {
 		"a required sibling on a $ref entry is read off the entry's own local schema and attaches to level")
 }
 
-// TestAllOf_RequiresIsTheSameInEitherComponentOrder pins that an allOf making
+// TestAllOf_RequiredPropertiesIsTheSameInEitherComponentOrder pins that an allOf making
 // an inherited property required, and naming one nothing declares, lands both
 // names in Model.RequiredProperties whichever of the composed model and its base is
 // declared first. The composed model has no property of its own to hold either
 // name, and the names come from the composition's required lists alone, so
 // nothing about the base's declaration may reach them.
-func TestAllOf_RequiresIsTheSameInEitherComponentOrder(t *testing.T) {
+func TestAllOf_RequiredPropertiesIsTheSameInEitherComponentOrder(t *testing.T) {
 	t.Parallel()
 	const (
 		user    = "    User: {type: object, properties: {id: {type: string}}}\n"

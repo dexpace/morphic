@@ -57,7 +57,7 @@ func TestFold_TwoUnionsAlikeIntersectTheirBoundsWhereTheirVariantsAreOne(t *test
 
 // TestTypeJudge_NullAloneIsJudgedByWhatTheOtherAdmits pins a declaration
 // admitting null alone against another, in both orders: within one admitting
-// null, disjoint from one refusing it, and unrelated where the reader cannot
+// null, disjoint from one refusing it, and unrelated where the checker cannot
 // tell.
 func TestTypeJudge_NullAloneIsJudgedByWhatTheOtherAdmits(t *testing.T) {
 	t.Parallel()
@@ -242,7 +242,7 @@ func TestTypeJudge_ModelsComposingOneSetOfPartsAreCopies(t *testing.T) {
 // for a deprecation are unrelated; two object literals of one value, one
 // keeping what validates it, overlap; and a literal of a held format lies
 // within a scalar of it whose pattern it matches, and is undecided against one
-// whose pattern the reader cannot read.
+// whose pattern the checker cannot read.
 func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)

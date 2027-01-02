@@ -93,7 +93,7 @@ func TestCheckConstraints_JudgesEachKeyword(t *testing.T) {
 // limit on its side, so it passes each bound below it and fails each above,
 // NaN is ordered against no limit, so it fails every bound, and neither is a
 // multiple of a step. NaN under no numeric keyword is admitted, a precision or
-// a scale leaves a yes unknown, and a bound no Decimal reads is unknown.
+// a scale leaves a valid answer unknown, and a bound no Decimal reads is unknown.
 func TestCheckConstraints_JudgesAnInfinityOrNaNByTheNumericKeywords(t *testing.T) {
 	t.Parallel()
 	infinity, negativeInfinity, nan := ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN}

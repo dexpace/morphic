@@ -22,8 +22,9 @@ const (
 	// type that is not a variant or subtype of the discriminated type.
 	CodeDiscriminatorMissingVariant = "pass/discriminator-missing-variant"
 	// CodeDiscriminatorTagNotAdmitted reports a union variant that admits no
-	// payload carrying the discriminator's tag: it declares no member of the
-	// tag's name, and a closure along its composition refuses one.
+	// payload carrying the discriminator's tag: a type of its composition,
+	// itself included, holds no member of the tag's name and refuses one by
+	// its closure.
 	CodeDiscriminatorTagNotAdmitted = "pass/discriminator-tag-not-admitted"
 	// CodeDiscriminatorUnknownProperty reports a discriminator referencing a
 	// property ID not exposed by the discriminated model.

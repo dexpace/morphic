@@ -16,7 +16,7 @@ import (
 // holds (GitHub #2004): a default an open enum does not list is judged by its
 // kind and against the enum's bounds, refused only past them or of another
 // kind; a closed enum refuses one it does not list, within its bounds or not,
-// and a listed value past its bounds, as the IR's admission reader does; a
+// and a listed value past its bounds, as the IR's value checker does; a
 // flags enum's unlisted value is not judged; and an enum whose own bounds
 // cross admits no value, closed or open.
 func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {

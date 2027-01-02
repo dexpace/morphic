@@ -24,8 +24,8 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** A lowering changing a position's node kind, as a `Model` becoming a `Union`, has
   readers outside the changed package that no getter search finds. List them, `<Kind>` the old one
-  as `ir.Kind<Kind>` names it, `T?` reaching `Map`:
-  `git grep -nE '\*(ir\.)?<Kind>T?([^A-Za-z0-9_]|$)|Kind<Kind>([^A-Za-z0-9_]|$)' -- '*.go' ':!*_test.go' ':(exclude,glob)compilers/openapi/internal/<package>/*'`;
+  as `ir.Kind<Kind>` names it:
+  `git grep -nE '\*(ir\.)?<Kind>([^A-Za-z0-9_]|$)|Kind<Kind>([^A-Za-z0-9_]|$)' -- '*.go' ':!*_test.go' ':(exclude,glob)compilers/openapi/internal/<package>/*'`;
   a hit in `ir` serves a fact, as `IsSubtype`, whose callers read it too. Ask each what the new
   kind gives it, compile as each consumer names it
   (`references/openapi-lessons.md#changed-kind-at-each-consumer`), and take

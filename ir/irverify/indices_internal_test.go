@@ -179,13 +179,13 @@ var integerFields = map[string]string{
 	"flattener.index":             "where a wire name sits among a flattening's own members, not a position in any IR slice",
 	"flattener.aliasReads":        "how many alias scalars a flattening's own alias index has read, a count",
 	"flattener.steps":             "how much a flattening has read, not a position",
-	"FlattenedView.aliasReads":    "how many alias scalars a flattening reader's alias index has read, a count",
-	"FlattenedView.steps":         "how much a flattening reader's walks have read, not a position",
+	"FlattenedView.aliasReads":    "how many alias scalars a flattened view's alias index has read, a count",
+	"FlattenedView.steps":         "how much a flattened view's walks have read, not a position",
 	"PropertyLookup.own": "where each declaration of a wire name sits in a model's own Properties, read off " +
 		"that slice by the reader, not IR data",
-	"PropertyLookup.aliasReads": "how many alias scalars a member reader's alias index has read, a count",
-	"PropertyLookup.steps":      "how much a member reader's walks have read, not a position",
-	"SensitivityLookup.steps":   "how much a sensitivity reader's walks have read, not a position",
+	"PropertyLookup.aliasReads": "how many alias scalars a property lookup's alias index has read, a count",
+	"PropertyLookup.steps":      "how much a property lookup's walks have read, not a position",
+	"SensitivityLookup.steps":   "how much a sensitivity lookup's walks have read, not a position",
 	"countedComponents.of": "where a model's composition component sits in a property-count reader's own lists, " +
 		"not a position in any IR slice",
 	"narrowState.at":    "where a union sits in a narrowing walk's own list of variants to read, not a position in any IR slice",

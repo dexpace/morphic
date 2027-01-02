@@ -19,12 +19,12 @@ import (
 	"github.com/dexpace/morphic/ir/irverify"
 )
 
-// TestModel_PlainRequiredUndeclaredPropertyLandsInRequires pins the plain,
+// TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties pins the plain,
 // non-allOf path to the composition's rule: a required name no declared
 // property matches is legal JSON Schema (required does not imply declaration),
 // so it lands in Model.RequiredProperties, silently, with no property invented for it,
 // while one a property declares marks that property.
-func TestModel_PlainRequiredUndeclaredPropertyLandsInRequires(t *testing.T) {
+func TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Plain:
       type: object
