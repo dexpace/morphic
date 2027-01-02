@@ -425,7 +425,7 @@ var sharedPositions = map[string]struct {
 	"a response stream": {"a event", operationHolding(func(operation *ir.Operation) {
 		operation.ResponseStream = &ir.StreamDetail{Events: &ir.TypeRef{Target: "held"}}
 	})},
-	"a request stream's start": {"a request_initial", operationHolding(func(operation *ir.Operation) {
+	"a request stream's initial message": {"a request_initial", operationHolding(func(operation *ir.Operation) {
 		operation.RequestStream = &ir.StreamDetail{Initial: &ir.TypeRef{Target: "held"}}
 	})},
 	"an RPC input": {"a request", operationHolding(func(operation *ir.Operation) {
@@ -459,8 +459,11 @@ func operationHolding(fill func(operation *ir.Operation)) func(doc *ir.Document,
 }
 
 // heldHeader is a header typed by the type held.
-func heldHeader() []ir.Header {
-	return []ir.Header{{Name: ir.NamingFor("X-Tier"), Type: useRef("held")}}
+func heldHeader() []ir.Header { return headerOf("held") }
+
+// headerOf is a header typed by the type id.
+func headerOf(id ir.TypeID) []ir.Header {
+	return []ir.Header{{Name: ir.NamingFor("X-Tier"), Type: useRef(id)}}
 }
 
 // contentOf is a payload of content alone.
@@ -514,10 +517,10 @@ func TestOwnerPath_SharedWithinOperation(t *testing.T) {
 		"an item and its stream":                                   {ir.Operation{Responses: []ir.Response{{Payload: contentOf(ir.Content{Item: held})}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response item"},
 		"a parameter and the response stream":                      {ir.Operation{Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: *held}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get order"},
 		"a parameter and the RPC input":                            {ir.Operation{Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: *held}}, Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "limited"},
-		"one type as a stream's start and its event":               {ir.Operation{ResponseStream: &ir.StreamDetail{Events: held, Initial: held}}, "get event"},
+		"one type as a stream's initial message and its event":     {ir.Operation{ResponseStream: &ir.StreamDetail{Events: held, Initial: held}}, "get event"},
 		"one type as the element of both streams":                  {ir.Operation{RequestStream: &ir.StreamDetail{Events: held}, ResponseStream: &ir.StreamDetail{Events: held}}, "get event"},
 		"one type as a long-running operation's polling and final": {ir.Operation{LongRunning: &ir.LongRunning{PollingType: held, FinalType: held}}, "get final"},
-		"a request and its stream's start":                         {ir.Operation{Request: jsonBody("held"), RequestStream: &ir.StreamDetail{Initial: held}}, "get request"},
+		"a request and its stream's initial message":               {ir.Operation{Request: jsonBody("held"), RequestStream: &ir.StreamDetail{Initial: held}}, "get request"},
 		"a body and the long-running result":                       {ir.Operation{Responses: []ir.Response{ok}, LongRunning: &ir.LongRunning{PollingType: held, FinalType: held}}, "get response"},
 		"a body and the RPC input":                                 {ir.Operation{Request: jsonBody("held"), Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "get request"},
 	} {
@@ -534,6 +537,11 @@ func TestOwnerPath_SharedWithinOperation(t *testing.T) {
 	operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{ok} })(doc, "a")
 	operationHolding(func(operation *ir.Operation) { operation.ResponseStream = &ir.StreamDetail{Events: held} })(doc, "b")
 	assert.Equal(t, "a response", ownerPathsOf(doc)["held"], "one operation's body and another's stream")
+
+	doc = documentHolding()
+	sharedPositions["a response body"].add(doc, "a")
+	sharedPositions["an auth scheme's credentials"].add(doc, "k")
+	assert.Equal(t, "limited", ownerPathsOf(doc)["held"], "an operation's body and an auth scheme's credentials")
 }
 
 // TestOwnerPath_StreamWithinBody holds a stream's element and a long-running
@@ -668,6 +676,14 @@ func TestOwnerPath_SharedBeneathPositions(t *testing.T) {
 				inlineModel("leaf", "leaf", memberOf("node", "node"), memberOf("two", "held"))},
 			want: map[ir.TypeID]string{"node": "node", "leaf": "leaf", "held": "limited", "kind": "limited kind"},
 		},
+		"what the elements of two operations' streams hold": {
+			operations: []ir.Operation{
+				{ID: "m", Name: ir.NamingFor("m"), ResponseStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "body"}}},
+				{ID: "a", Name: ir.NamingFor("a"), ResponseStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "other"}}},
+			},
+			defs: []ir.TypeDef{inlineModel("body", "event", memberOf("zone", "held")), inlineModel("other", "event", memberOf("area", "held"))},
+			want: map[ir.TypeID]string{"body": "m event", "other": "a event", "held": "limited", "kind": "limited kind"},
+		},
 		"a field's argument": {
 			operations: []ir.Operation{operationAnswering("m", "body"), operationAnswering("a", "held")},
 			defs: []ir.TypeDef{inlineModel("body", "response",
@@ -744,6 +760,14 @@ func TestOwnerPath_OneOwnerAcrossRoles(t *testing.T) {
 		"a request and a parameter":  {inOperation(ir.Operation{Request: payload, Params: []ir.Parameter{{Name: ir.NamingFor("zone"), Type: useRef("right")}}}), "a request own"},
 		"two streams": {inOperation(ir.Operation{RequestStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "left"}},
 			ResponseStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "right"}}}), "a event own"},
+		"a stream and a long-running result": {inOperation(ir.Operation{ResponseStream: &ir.StreamDetail{Events: &ir.TypeRef{Target: "left"}},
+			LongRunning: &ir.LongRunning{FinalType: &ir.TypeRef{Target: "right"}}}), "a event own"},
+		"a response's body and its header":  {inOperation(ir.Operation{Responses: []ir.Response{{Payload: payload, Headers: headerOf("right")}}}), "a response own"},
+		"the default's body and its header": {inOperation(ir.Operation{Default: &ir.Response{Payload: payload, Headers: headerOf("right")}}), "a default_response own"},
+		"two common errors of a service": {func(doc *ir.Document) {
+			doc.Services[0].Name = ir.NamingFor("a")
+			doc.Services[0].CommonErrors = []ir.ErrorCase{{Name: ir.Naming{Hint: "404"}, Payload: payload}, {Name: ir.Naming{Hint: "409"}, Payload: jsonBody("right")}}
+		}, "a 404_error own"},
 		"a message's payload and headers": {func(doc *ir.Document) {
 			doc.Messages["a"] = ir.Message{Name: ir.NamingFor("a"), Payload: *payload, Headers: &ir.TypeRef{Target: "right"}}
 		}, "a headers own"},
@@ -811,6 +835,24 @@ func TestOwnerPath_InlineConjuncts(t *testing.T) {
 	assert.Equal(t, map[ir.TypeID]string{"conjunct": "holder rule", "status": "holder rule status", "extra": "holder rule value",
 		"inner": "holder rule mixin", "depth": "holder rule depth"},
 		ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{holder, conjunct, inner}, "status", "extra", "depth")...)), "a member holding the conjunct itself")
+}
+
+// TestOwnerPath_ConjunctFields composes one anonymous model by each field that
+// composes one: what it declares is the composing model's own.
+func TestOwnerPath_ConjunctFields(t *testing.T) {
+	t.Parallel()
+	for step, compose := range map[string]func(model *ir.Model){
+		"base":      func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "held"} },
+		"mixin":     func(model *ir.Model) { model.Mixins = irtest.RefsTo("held") },
+		"interface": func(model *ir.Model) { model.Implements = irtest.RefsTo("held") },
+	} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			rule := modelNamed("rule", "Rule")
+			compose(rule)
+			assert.Equal(t, map[ir.TypeID]string{"held": "rule " + step, "kind": "rule kind"}, ownerPathsOf(documentHolding(rule)))
+		})
+	}
 }
 
 func TestOwnerPath_DiscriminatorRoutes(t *testing.T) {

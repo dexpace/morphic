@@ -241,10 +241,12 @@ type with no owner path, which no declaration holds, is named from its `Hint` by
 A target always takes the whole path. Taking only as much as tells two types apart was weighed: its
 names are shorter, and a type added elsewhere lengthens one that stood alone, so an edit would
 rename types it does not touch. The hint alone, the rule before this one, gave 21,448 of the golden
-spec's 29,549 models, enums and unions a numeric suffix, and an operation added to it renamed 8,447
-of them, where owner paths give 52 a suffix and the operation renames none (spec @490dda2e, compiled
-by morphic @3afbe988, each name its words joined in PascalCase and resolved by `Resolve` in one
-scope).
+spec's 29,549 models, enums and unions a numeric suffix, and an operation added to it, a `GET` of
+`/accounts/{account_id}/aaa_brand_new` with its body inline, renamed 8,447 of them, where owner
+paths give 52 a suffix and the operation renames none (spec @490dda2e, compiled by morphic
+@3afbe988, each name its words joined in PascalCase and resolved by `Resolve` in one scope). A path
+is as long as its type is deep, 12 names at most on that spec, so naming every type of a chain of
+anonymous types costs the square of its length.
 
 A schema's `title` is its compiler's hint ([`title-names`](../../cli.md#inference-and-naming)), so
 it names a type only where a hint does: at a union's branch, and where the type's path is its own

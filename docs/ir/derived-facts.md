@@ -225,8 +225,8 @@ spelling kept, or a word for a position no source names:
   long-running operation can name again what a body holds, so it names a type, and what the type
   holds, only where no other position does, whatever its length, and is otherwise no owner of it. No
   declaration order is read but the one a step states: an element's index in a tuple, `item_1`, and
-  a union's inline branch of no title and no base, which its compiler hints by its index,
-  `variant_0`.
+  a union's inline branch that neither a title nor a `$ref` names, which its compiler hints by its
+  index, `variant_0`.
 - **A type two owners reach is named by neither.** A parameter, a header or a body that two
   operations use, or a type that the bodies of two hold at any depth, could be given a lesser path
   by an operation added later. So where no declared type holds it, its path is its own `Hint` alone,
@@ -257,7 +257,7 @@ bounds of `ir.ForEachOperation` is not read, and `Index.OperationsTruncated` say
 
 **What an edit renames.** An operation added to the golden spec renames none of its 29,549 models,
 enums and unions, whether it writes its bodies inline or uses the spec's shared parameters, where
-naming them by their hints renames thousands. 52 of them render as another type does and take a
+naming them by their hints can rename thousands. 52 of them render as another type does and take a
 numeric suffix (spec @490dda2e, compiled by morphic @3afbe988, each name its words joined in
 PascalCase and resolved by `ident.Resolve` in one scope). What moves a type's path is an edit to a
 name along it, and one that changes which positions hold it or the shape its holder lowers to, such
@@ -266,7 +266,8 @@ as:
 - a second owner reaching a type one alone reached, and the removal of the second: a second
   operation using a component's body, or one that refers to a member written inside a body two
   others share, which that body named until then. A further use of a type two owners reach moves
-  nothing;
+  nothing, bar the first body, parameter or header to hold one that only streams and long-running
+  operations named;
 - a reference from a declared type: the first, whatever its length, and a later one giving a shorter
   path, or an equal one lesser by name;
 - a status lower than the one its response has, as a `2XX` is beside a `201`;
