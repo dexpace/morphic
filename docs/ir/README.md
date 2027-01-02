@@ -78,8 +78,9 @@ compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-l
 ## Words
 
 These documents, and the compilers' rules that cite them, give each term below one fixed sense, and
-the last column names the word they still write for it, in that same sense: a change that edits such
-a sentence writes the term. A change that needs a new term adds it here, to the Words table opening
+the last column names the word they still write for it. Where a sentence uses that word in the
+term's sense, a change that edits the sentence writes the term; the word's other uses are plain
+English and stay. A change that needs a new term adds it here, to the Words table opening
 the [OpenAPI compiler's rules](../compilers/openapi.md), or to the [emitter
 glossary](../emitters/README.md#words) using standard compiler, type-system, OpenAPI, JSON Schema,
 or Go terminology.

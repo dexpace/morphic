@@ -349,9 +349,9 @@ These all exist already — extend them rather than building a parallel mechanis
   keyword of the rule table at two values), a second construct (`none` at the core, outside it
   another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
   groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
-  placed as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The rest-split spellings
-  write the target's own keywords split across `allOf` entries, and must lower as those keywords
-  written flat do.
+  placed as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The inline allOf-split
+  spellings write the target's own keywords split across `allOf` entries, and must lower as those
+  keywords written flat do.
   The split-constructs spellings, outside the core, put the construct and the second construct in
   separate conjuncts, one adjacent to the `allOf` and one on an entry, and must lower as the two
   written together do.
@@ -359,7 +359,7 @@ These all exist already — extend them rather than building a parallel mechanis
   spelling, as it does for a split-constructs spelling, and the presence oracle then compares the
   two relocated, as the spelling oracle compares a spelling with its partner
   (`CaseDocument.RelocateAbsent`). `internal/harness`'s case oracles judge each case,
-  the first two against a neighbour: spelling (a use spelt another way lowers equivalently, up to
+  the first two against a neighbour: spelling (a use spelt another way lowers to the same IR, up to
   decorators), presence (a keyword changes what compiles, and again when its
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
   are accepted; the validate pass leaves alone a value of another kind than a node a heuristic
@@ -459,8 +459,8 @@ assertion shapes:
   (`uninheritedConflictMembers`), since a tie any other report carrying a pair states, a docs report
   among them, decides what the member folds over every declaration. So a dependence of a member
   derived from a tied one that the tie does not explain passes, but for a member naming in each order
-  another of two equivalent nodes: that is found unless the cascade explains it, a declaration the
-  member overrides naming another type reversed only where a tied or derived member is declared
+  another of two nodes saying the same: that is found unless the cascade explains it, a declaration
+  the member overrides naming another type reversed only where a tied or derived member is declared
   (`orderDependentEquivalentTypes` and `explainedByConflictCascade` in `ties.go`). Of a member no
   tie decided, a report's chosen place is compared as written, erased, since of agreeing declarations
   it names the first written, whichever the order; where the member takes a node the fold minted, it

@@ -33,11 +33,12 @@ gives the reason a code has no rule. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 
 ## Words the rules use
 
 Each row gives a term one fixed sense, and the last column names the word the rules below still
-write for it, in that same sense: a change that edits such a sentence writes the term. The IR's own
-terms (*type node*, *matches*, *match result*, *alias chain*, *chain target*, *Unmodeled entry*,
-*typed field*, *precedent* and *affected node*, and *intersection*), with the words the rules still
-write for them, are in [the IR design's words](../ir/README.md#words). A rule that needs a new term
-adds it here in the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
+write for it. Where a sentence uses that word in the term's sense, a change that edits the sentence
+writes the term; the word's other uses are plain English and stay. The IR's own terms (*type node*,
+*matches*, *match result*, *alias chain*, *chain target*, *Unmodeled entry*, *typed field*,
+*precedent* and *affected node*, and *intersection*), with the words the rules still write for them,
+are in [the IR design's words](../ir/README.md#words). A rule that needs a new term adds it here in
+the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 
 | Term | Meaning | Still written |
 |---|---|---|
@@ -50,8 +51,8 @@ adds it here in the same change, using standard OpenAPI, JSON Schema, or compile
 | outer conjunction | The conjunction outside the union a schema position lowers. A *body* is always an HTTP body. | rest |
 | flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). | |
 | preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). | keep, kept |
-| pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep; settle, for resolving them |
-| precedent, superseded | The declaration a conflict-resolution rule takes (`ir.RelatedPrecedent`), and each declaration it does not take. | chosen, passed over |
+| pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep |
+| precedent, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrecedent`. | chosen, passed over |
 | unconsumed | Read by no lowering. | unread |
 | unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
 | unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under `ir.ReasonDegradedLowering` where one does. | unhomed, no home |
@@ -65,10 +66,10 @@ adds it here in the same change, using standard OpenAPI, JSON Schema, or compile
 | reachable | Graph reachability: one node reaches another along references between them. | reaches |
 | keyword scope | The conjuncts a keyword's meaning depends on (for example, `additionalProperties` depends on adjacent `properties`). | |
 | branch, variant | A `oneOf` or `anyOf` element in the source schema, and the corresponding `Union` variant in the IR. | |
-| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata. | carrier |
+| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata; of a vendor extension, any node that keeps its key, an operation among them. | carrier |
 | declaration | One place a schema or property is written. A property declared in several `allOf` entries has multiple declarations reconciled by a fold. | |
 | redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). | restates |
-| overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | writer, of an action that writes |
+| overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | |
 
 Retired in the senses given, so written in no rule: *stand* (use a literal verb), *voice*, *claim*
 and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser* / *keeper* (use
