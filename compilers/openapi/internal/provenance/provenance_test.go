@@ -50,7 +50,7 @@ func TestAttribution_WriterOfNamesTheOverlayWhenItWroteEveryPosition(t *testing.
 	}
 }
 
-// TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter pins Doc.At over the
+// TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter pins DocLocator.At over the
 // attribution it carries: every pointer is placed in the document, one the
 // overlay supplied names the overlay as its writer, and a record assembled from
 // several positions names it only where it supplied all of them.
@@ -62,7 +62,7 @@ func TestDoc_AtPlacesAPointerInItsDocumentAndNamesTheWriter(t *testing.T) {
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/b"}, doc.At("/b"))
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/s", WrittenBy: 5}, doc.At("/s", "/s/if", "/s/then"))
 	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/s"}, doc.At("/s", "/s/if", "/s/else"))
-	assert.Equal(t, ir.Provenance{Pointer: "/a"}, provenance.DocLocator{}.At("/a"), "the zero Doc places in source 0")
+	assert.Equal(t, ir.Provenance{Pointer: "/a"}, provenance.DocLocator{}.At("/a"), "the zero DocLocator places in source 0")
 }
 
 // TestTree_NodePlacesANodeAndTheDocumentForNone pins the tree with no pointers

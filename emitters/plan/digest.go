@@ -32,7 +32,7 @@ func DocumentDigest(document *ir.Document) (string, error) {
 
 // documentDigestSum returns the raw SHA-256 bytes of document's canonical JSON
 // with its sources and diagnostics left out, shared by DocumentDigest and
-// digestOf so the plan digest hashes the 32 bytes directly. Its error is the
+// planDigest so the plan digest hashes the 32 bytes directly. Its error is the
 // codec's, for each caller to say what the encoding was for, and document is
 // not nil.
 func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
@@ -48,12 +48,12 @@ func documentDigestSum(document *ir.Document) ([sha256.Size]byte, error) {
 	return sum, nil
 }
 
-// digestOf returns the plan digest of document under policy
-// (docs/emitters/plan/overview.md#the-plans-version): the SHA-256, in
+// planDigest returns the plan digest of document under policy
+// (docs/emitters/plan/overview.md#the-plans-digest): the SHA-256, in
 // hexadecimal, of the 32 bytes document's digest names followed by policy's
-// canonical JSON. The digest's fixed length ends it where the policy's bytes
-// begin. It fails for a document that does not encode.
-func digestOf(document *ir.Document, policy Policy) (string, error) {
+// canonical JSON. The document digest's fixed length ends it where the
+// policy's bytes begin. It fails for a document that does not encode.
+func planDigest(document *ir.Document, policy Policy) (string, error) {
 	sum, err := documentDigestSum(document)
 	if err != nil {
 		return "", err

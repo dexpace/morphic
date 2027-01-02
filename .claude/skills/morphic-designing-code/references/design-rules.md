@@ -95,7 +95,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists what to type or justify:
   `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
-## Name a declaration for what it holds, in the domain's term written out
+## Declaration naming form
 `name-what-it-holds`
 
 - **Rule.** A name is the domain's term, written out, for what it declares: the specification's
@@ -151,9 +151,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** `whole`, `encoded`, `unencoded` and `invalid` passed the one-letter grep and a first
   reading of the type table's packages, found a round later (#2240 at #2305's `006e245ff`); a test
   field `tableRow` held a kind (#2241 at #2305's `ac199cb0b`).
-- **Probe.** This lists each declaration and assignment to read, a struct field by the lines
-  reading it:
-  `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*:= |^\+(.*[^[:alnum:]_])?(var|const|func|type) '`.
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py identifiers`
+  lists each name Go declares on the lines a change adds, bar `_`, a dot import, a package clause and
+  a one-letter name where `references/design-rules.md#one-letter-names-by-kind` passes one.
 
 ## After a tool renames a declaration, read every comment naming the old or the new word
 `read-comments-after-a-rename`
@@ -184,19 +184,33 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 
-## Take the term a compiler or SDK-generator engineer recognizes on sight
+## Domain-term sources
 `term-an-engineer-would-use`
 
-- **Rule.** Every name and normative term is one the domain already uses in that sense: the source
-  format's specification first, else compilers, type systems, SDK generators or Go. Plain English
-  describing behaviour is none, nor is a coined word or a metaphor, however clear. No document
-  here is evidence for a term: it changes to the name in the same change. A package, type or term
-  names what it is, never what code does with it (`decisions`, #2532).
-- **Why.** Code copied the documents' figurative "travels as", kept by this rule (#2395);
-  `beside`, for "adjacent keywords", and `decisions` placed nothing (#2532).
-- **Probe.** For each added name, quote a specification, compiler, SDK generator or Go package
-  using it so; rename one with none. Its senses:
+- **Rule.** A name or a normative term takes its word, in the sense its source gives it, from the
+  source format's specification first, else from compilers, type systems, SDK generators or Go.
+  `CLAUDE.md`'s "Domain terminology" says what fails, and what becomes of a document here that uses
+  another word: it is no source.
+- **Why.** Code copied the documents' figurative "travels as", and this rule kept it (#2395);
+  `beside`, for "adjacent keywords", and `decisions`, an activity, placed nothing (#2532).
+- **Probe.** For each added name, or each term it composes, quote a specification, compiler, type
+  system, SDK generator or Go package using it so; rename one with none. Its senses:
   `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
+
+## Domain terminology
+`domain-terminology`
+
+- **Rule.** Each name a change writes passes `CLAUDE.md`'s "Domain terminology", which says what is
+  a name, which kinds fail, and how a heading, a rule key, a test's scenario and an identifier are
+  read. Its word comes from `references/design-rules.md#term-an-engineer-would-use`. In review, a
+  failing name is an `issue:` no justification closes.
+- **Why.** Only one skill cited that rule, and #2620 added `make interrupted`, for crash-recovery
+  tests, after #2534.
+- **Probe.** With new files staged, and a stacked branch's base for `origin/main`:
+  `references/design-rules.md#read-each-declared-name`;
+  `git diff --name-only --diff-filter=AR "$(git merge-base origin/main HEAD)"`; and, for headings,
+  keys, targets, codes, options and table terms, any other name read by eye,
+  ``git diff -U0 "$(git merge-base origin/main HEAD)" -- ':!*testdata/*' ':!*_test.go' | grep -E '^\+(\+\+ |#+ |\||`[a-z0-9-]+`$|[A-Za-z0-9_-]+:|.*(json:|"(--)?[A-Za-z][A-Za-z0-9_./-]*"|`--[a-z][a-z0-9-]*`))'``.
 
 ## Place shared code by its second user
 `second-user`
@@ -346,7 +360,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** When a new caller reuses a reader, name the decision its fallback (its answer for what
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
-  the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
+  the reader reports that it fell back, as `Counter.Exhausted` reports a cut, and the caller takes
   its own safe answer.
 - **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, leaving
   `allof-disjoint-conjuncts` unreported. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,
@@ -371,9 +385,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Code needing no morphic concept, such as a bounded count, a panic barrier, a graph walk
   or a URL or pointer grammar, names no IR or format type and lives in a package named for what it
-  does, never `utils`, `helpers` or `common`. It stays under its first user's `internal/` until a
-  second tree needs it, then moves down a layer under its own `internal/archtest` entry. Generic
-  means free of a domain it does not need, not parameterized for users it lacks.
+  is (`references/design-rules.md#domain-terminology`), never `utils`, `helpers` or
+  `common`. It stays under its first user's `internal/` until a second tree needs it, then moves
+  down a layer under its own `internal/archtest` entry. Generic means free of a domain it does not
+  need, not parameterized for users it lacks.
 - **Why.** The compiler's bounds were a dozen hand-written counters until one type counted them all
   (#785, #1140), and five panic barriers rendered what they caught each its own way until
   `panicguard.Catch` alone did (#1130).

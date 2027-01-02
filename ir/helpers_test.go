@@ -621,7 +621,7 @@ func flatLines(flattening ir.FlattenedModel) []string {
 
 // flatRandom is withinRandom with a wire name on every property, its eight
 // property IDs sharing three names, Required on two of the IDs, Secret on one
-// and a Deprecation naming its declaration on two, and a Requires on each
+// and a Deprecation naming its declaration on two, and a RequiredProperties on each
 // model declaring one property: one name some model may declare, one none
 // does. A source of its own, which leaves the composition withinRandom's,
 // types each property ID at one of the type IDs withinRandom returns and makes

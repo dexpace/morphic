@@ -83,7 +83,7 @@ func TestDeclaredAt_NamesNoUndeclaredComponentOrUnreadDocument(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, loaded)
 	unlisted := *loaded
-	unlisted.ExternalDocs = load.ExternalDocs{}
+	unlisted.ExternalDocuments = load.ExternalDocuments{}
 	serviceContext := servicectx.New(0, &unlisted, servicectx.Policy{})
 	jsonSchema, ok := serviceContext.Doc.Components.GetSchemas().Get("Pet")
 	require.True(t, ok)

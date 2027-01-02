@@ -173,7 +173,7 @@ type Kind int
 // (attachDeclaredAnnotations), and a component that aliases another keeps the
 // target's annotations reachable through its Base. A reader that inherits,
 // FillPropertyDetail (schema/property.go) or fillParamSchema, builds its own
-// SchemaPositionAnnotationSources (schema.UseOf).
+// SchemaPositionAnnotationSources (schema.ResolvePositionAnnotationSources).
 type SchemaPositionAnnotationSources struct {
 	Node *schemaast.Schema
 	// FlattenedAllOfEntries are the entries read as written at Node
@@ -313,12 +313,12 @@ func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc
 	return out, reports
 }
 
-// HasUnmodeledKeywords reports whether Read, reading schema as a declaration's own schema
+// HasAnnotationsOrUnmodeled reports whether Read, reading schema as a declaration's own schema
 // in dialect, with no folded entry, referent or closure, keeps anything of it
 // that only a node holds. A false answer where the node would hold something
 // drops it, while a true one where it holds nothing costs only a build, so XML
 // hints count however empty.
-func HasUnmodeledKeywords(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
+func HasAnnotationsOrUnmodeled(schema *schemaast.Schema, dialect unmodeled.Dialect) bool {
 	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.DocLocator{})
 	if set.Deprecated || set.Sensitive || set.XML != nil {
 		return true
@@ -343,8 +343,8 @@ type FlattenedEntryKept struct {
 // written at the position or a flattened allOf entry, whose dialect keywords,
 // discriminator and unevaluated keywords no fold reads and the entry keeps,
 // dialect is what its dialect spells otherwise
-// (SchemaPositionAnnotationSources.Dialect), and typed is
-// SchemaPositionAnnotationSources.Typed.
+// (SchemaPositionAnnotationSources.Dialect), and lowered is
+// SchemaPositionAnnotationSources.LoweredUnevaluated.
 func readLocal(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenance.DocLocator, role unmodeled.SchemaRole, dialect unmodeled.Dialect, lowered unmodeled.LoweredUnevaluated) (Set, unmodeled.KeptReports) {
 	var out Set
 	out.XML = XMLHints(schema.XML())
@@ -416,10 +416,10 @@ func DiscriminatorKeys(schema *schemaast.Schema, pointer jsontext.Pointer, doc p
 // the parser's model has no field for (GitHub #615), and returns the keys it
 // read for the census to leave alone. It reads at every version, as load
 // reports the field below 3.2 (diag.LaterVersionConstruct). A non-empty value
-// outside the five the specification defines is kept verbatim on unmodeled
+// outside the five the specification defines is kept verbatim on target
 // instead, as nothing else may fill XMLHints.NodeType. An attribute flag the
 // nodeType contradicts, which 3.2 forbids writing beside it, is kept verbatim
-// on unmodeled rather than placed, so the hints never name two kinds of node.
+// on target rather than placed, so the hints never name two kinds of node.
 func applyNodeType(target *ir.Unmodeled, hints *ir.XMLHints, xml *schemaast.XML, doc provenance.DocLocator, owner jsontext.Pointer) ([]string, unmodeled.KeptReports) {
 	nodeType, read, diags := unmodeled.TakeString(target, xml.Node, "nodeType", definedNodeType, doc, owner, "xml")
 	reports := unmodeled.ReportsOf(unmodeled.EntryKey("xml", "nodeType"), diags...)
@@ -456,7 +456,7 @@ func definedNodeType(typeName string) bool {
 // instead of modelling, each under the reason saying which it is
 // (docs/ir/unmodeled.md#reasons): validation logic the IR draws a boundary
 // against (docs/ir/boundaries.md#validation-only-constructs), and JSON Schema
-// resource/dialect metadata the IR excludes on purpose. role and typed are
+// resource/dialect metadata the IR excludes on purpose. role and lowered are
 // readLocal's.
 //
 // The content vocabulary is not read here even though it is data with an IR
@@ -532,7 +532,7 @@ func dialectAt(schema *schemaast.Schema, pointer jsontext.Pointer, doc provenanc
 }
 
 // KeepDialectKeyword keeps keyword, one of dialectKeywords or draft 4's `id`,
-// verbatim on unmodeled where schema, the schema at pointer, writes it, out of
+// verbatim on target where schema, the schema at pointer, writes it, out of
 // scope, and announces it at the keyword, as dialectAt does for each one a site
 // writes.
 func KeepDialectKeyword(target *ir.Unmodeled, schema *schemaast.Schema, keyword string, pointer jsontext.Pointer,

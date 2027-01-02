@@ -3,13 +3,13 @@
     "type/openapi/components/schemas/StringOrNumber": {
       "union": "any_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/StringOrNumber",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/integer": {},
     "type/primitive/string": {}

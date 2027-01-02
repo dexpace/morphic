@@ -44,7 +44,7 @@ func (p *Parsed) Root() *yaml.Node { return p.doc.Root }
 // follows it (sourceparse.Read), held to maxNodes, for detection to read the same
 // document the compile will (GitHub #481) and to leave the parse behind for it
 // (Parsed). The error is the reader's own, unwrapped, since detection quotes
-// it; the compile wraps it as ErrParse.
+// it; the compile wraps it as ErrDecode.
 func Decode(ctx context.Context, data []byte, maxNodes budget.Limit) (*Parsed, error) {
 	doc, err := sourceparse.Read(ctx, data, maxNodes)
 	if err != nil {

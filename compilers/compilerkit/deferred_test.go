@@ -131,7 +131,7 @@ func TestTypes_FulfilRefusesABuildThatBuildsNothing(t *testing.T) {
 }
 
 // TestTypes_FulfilStopsBetweenBuildsOnCancellation pins that Fulfil honours
-// ctx as Settle does: once it is done, no further build is taken, and what
+// ctx as RunFixups does: once it is done, no further build is taken, and what
 // the ones before it reported is returned.
 func TestTypes_FulfilStopsBetweenBuildsOnCancellation(t *testing.T) {
 	t.Parallel()

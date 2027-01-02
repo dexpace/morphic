@@ -156,7 +156,7 @@ func TestValidateSegment_Admits(t *testing.T) {
 		{name: "leading space before con", segment: " con"},
 		{name: "nul with underscore", segment: "nul_"},
 		{name: "dotfile", segment: ".gitignore"},
-		{name: "pending manifest temporary name", segment: ".morphic.manifest.pending.json.tmp"},
+		{name: "write journal temporary name", segment: ".morphic.manifest.pending.json.tmp"},
 		{name: "leading double dot", segment: "..a"},
 		{name: "non-ASCII letter", segment: "\u00e9"},
 		{name: "30 marks", segment: "a" + strings.Repeat("\u0301", 30)},

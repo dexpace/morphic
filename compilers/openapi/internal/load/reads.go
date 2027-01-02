@@ -141,7 +141,7 @@ func (r *externalReads) judgementAt(key string, reach compilers.AddressSpace,
 	rd := r.reading(key)
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
-	if rd.answer.bound != compilers.AddressSpaceUnspecified {
+	if rd.answer.bound != compilers.AddressSpaceUnset {
 		return beyond(key, rd.answer.bound, reach)
 	}
 	if err, judged := rd.judgements[reach]; judged {
@@ -162,17 +162,17 @@ func (r *externalReads) judgementAt(key string, reach compilers.AddressSpace,
 // wider reports whether a read bounded by reach may dial further than one
 // bounded by than: unbounded, or bounded by a more private space.
 func wider(reach, than compilers.AddressSpace) bool {
-	return reach == compilers.AddressSpaceUnspecified || reach > than
+	return reach == compilers.AddressSpaceUnset || reach > than
 }
 
 // spaceOf returns the space the document under key was read from, or
-// AddressSpaceUnspecified where it was read from none or is not read.
+// AddressSpaceUnset where it was read from none or is not read.
 func (r *externalReads) spaceOf(key string) compilers.AddressSpace {
 	r.mu.Lock()
 	rd, ok := r.answers[key]
 	r.mu.Unlock()
 	if !ok {
-		return compilers.AddressSpaceUnspecified
+		return compilers.AddressSpaceUnset
 	}
 	rd.mu.Lock()
 	defer rd.mu.Unlock()

@@ -40,7 +40,7 @@ type Options struct {
 	OnObjectVisited func(kind Kind, node *yaml.Node)
 	// Skip, when set, is asked of each mapping about to be read as an object
 	// of a kind, its aliases followed; one it answers true for is not read, so
-	// a caller handing it what Seen recorded reads each (node, kind) once.
+	// a caller handing it what OnObjectVisited recorded reads each (node, kind) once.
 	Skip func(kind Kind, node *yaml.Node) bool
 	// OnValueValidated, when set, is told each value the check refuses as the wrong type
 	// where it is written (a value with none of the shapes its field admits, or
@@ -53,7 +53,7 @@ type Options struct {
 	Referenced func(kind Kind, node *yaml.Node)
 	// SchemaRulesAtRoot, when set, returns the rows the schema at a pointer, Root
 	// included, is read with where it roots a dialect of its own, which
-	// sit over Rows and the rows of a schema holding it.
+	// sit over DefaultSchemaRules and the rows of a schema holding it.
 	SchemaRulesAtRoot func(at jsontext.Pointer) (SchemaRules, bool)
 	// OnDeferredSchema, when set, is handed each Schema Object no schema holds, which
 	// the check then does not read: the rows it is read with are not known
@@ -64,13 +64,13 @@ type Options struct {
 	Root jsontext.Pointer
 	// DefaultSchemaRules is the rows a Schema Object no schema holds is read with, its
 	// document's; one a schema holds reads the rows of the schema holding
-	// it. The zero Rows are the declared minor's own.
+	// it. The zero SchemaRules are the declared minor's own.
 	DefaultSchemaRules SchemaRules
 	// Budget bounds the work: how many objects, entries and items a check
 	// reads. Unset, it is unbounded, as the zero budget.Limit is.
 	Budget budget.Limit
 	// Shared, when set, reads the root as an object other places may read as
-	// other kinds, so Judged is told every value the check accepts, not only
+	// other kinds, so OnValueValidated is told every value the check accepts, not only
 	// those an alias, an anchor or a `<<` merge shares.
 	Shared bool
 	// Start is the kind of the object the root node is. Unset, the root is
@@ -82,7 +82,7 @@ type Options struct {
 	AnnotateReadPointer bool
 }
 
-// Pending is a Schema Object a check handed back unread (Options.Later): where
+// Pending is a Schema Object a check handed back unread (Options.OnDeferredSchema): where
 // it is read and how deep, so CheckPending reads it as the check would have.
 type Pending struct {
 	at    objectToCheck
@@ -122,7 +122,7 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 }
 
 // CheckPending judges each Schema Object a check handed back unread
-// (Options.Later), in the order given, as that check would have read it, with
+// (Options.OnDeferredSchema), in the order given, as that check would have read it, with
 // opts' rows. One walk reads them all, so a node two of them mount draws one
 // finding and one budget bounds them.
 func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared string, opts Options) []ir.Diagnostic {
@@ -181,8 +181,8 @@ type walker struct {
 	referenced func(Kind, *yaml.Node)
 	skip       func(Kind, *yaml.Node) bool
 	// rows is the rows a Schema Object no schema holds is read with
-	// (Options.Rows), rootRows those of a dialect root (Options.RootRows),
-	// and later what is handed a schema left unread (Options.Later).
+	// (Options.DefaultSchemaRules), rootRows those of a dialect root (Options.SchemaRulesAtRoot),
+	// and later what is handed a schema left unread (Options.OnDeferredSchema).
 	rows     SchemaRules
 	rootRows func(jsontext.Pointer) (SchemaRules, bool)
 	later    func(Pending)
@@ -251,7 +251,7 @@ func writesMerge(node *yaml.Node) bool {
 	return false
 }
 
-// refuse tells Options.Judged that node, the value a field holds, is refused
+// refuse tells Options.OnValueValidated that node, the value a field holds, is refused
 // as the wrong type where it is written, unless it is a null, which every
 // reader already takes for the field left out.
 func (w *walker) refuse(node *yaml.Node) {
@@ -260,7 +260,7 @@ func (w *walker) refuse(node *yaml.Node) {
 	}
 }
 
-// accept tells Options.Judged that node, its alias followed, is accepted, when
+// accept tells Options.OnValueValidated that node, its alias followed, is accepted, when
 // another place may read it too: a place that reads a node as well-typed keeps
 // it as written whatever another refuses.
 func (w *walker) accept(shared bool, node *yaml.Node) {
@@ -428,8 +428,8 @@ func (w *walker) unknown(current frame) {
 }
 
 // rowsAt returns the rows the Schema Object target names is read with: a
-// dialect root's own (Options.RootRows), else those of the schema holding it,
-// else its document's (Options.Rows).
+// dialect root's own (Options.SchemaRulesAtRoot), else those of the schema holding it,
+// else its document's (Options.DefaultSchemaRules).
 func (w *walker) rowsAt(target objectToCheck) SchemaRules {
 	if w.rootRows != nil {
 		if rows, root := w.rootRows(w.rootAt + w.path.Pointer()); root && rows.rows != nil {
@@ -453,7 +453,7 @@ func frameOf(current frame, node *yaml.Node, view *yamltree.View) frame {
 }
 
 // notMapping reports a node that is no mapping where current's kind needs
-// one, unless the kind admits a boolean there, and tells Options.Judged which.
+// one, unless the kind admits a boolean there, and tells Options.OnValueValidated which.
 func (w *walker) notMapping(current frame, node *yaml.Node) {
 	if current.obj.Boolean.Holds(w.minor) && matches(Boolean, node) {
 		w.accept(current.shared, node)

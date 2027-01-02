@@ -83,7 +83,7 @@ func containsCombined(schema *schemaast.Schema, render memberRendering) (ir.RawV
 }
 
 // ExamplesRaw combines example and examples into one raw JSON object, and names
-// the keywords it combines: Set.Examples holds the two as one list.
+// the keywords it combines: annotation.Set.Examples holds the two as one list.
 func ExamplesRaw(schema *schemaast.Schema) (ir.RawValue, []string, error) {
 	return CombinedRaw(schema, "example", "examples")
 }

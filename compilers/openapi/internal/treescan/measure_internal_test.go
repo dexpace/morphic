@@ -58,7 +58,7 @@ func TestMeasure_EndsAnAliasCycleNoAncestorHolds(t *testing.T) {
 	idx := Build(t.Context(), root, MaxIndexedNodes)
 	assert.Empty(t, idx.AnchorCycles(), "neither alias names its own ancestor")
 	assert.False(t, idx.Truncated())
-	assert.Equal(t, 4, idx.CheckNestingDepth(), "root, a, b through a's alias, and a again, whose alias back is cut")
+	assert.Equal(t, 4, idx.Nesting(), "root, a, b through a's alias, and a again, whose alias back is cut")
 }
 
 // TestMeasure_StopsAtItsLimit drives the measure's own bound, which only a
@@ -156,7 +156,7 @@ func TestMeasure_ShapesATreeAsTheIndexWalksIt(t *testing.T) {
 			t.Parallel()
 			idx := Build(t.Context(), root, MaxIndexedNodes)
 			measured := NewDepthMeasurer(MaxIndexedNodes).shapeOf(t.Context(), idx.Root())
-			assert.Equal(t, measured.nesting, idx.CheckNestingDepth())
+			assert.Equal(t, measured.nesting, idx.Nesting())
 			assert.Equal(t, measured.pointers, idx.PointerBytes())
 			assert.Positive(t, idx.PointerBytes())
 		})

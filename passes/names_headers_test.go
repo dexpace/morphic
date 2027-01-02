@@ -27,13 +27,13 @@ func inOperation(operation ir.Operation) *ir.Document {
 	return inGroup(ir.OperationGroup{ID: "g", Operations: []ir.Operation{operation}})
 }
 
-// TestNames_ReadsTheHeadersOfAResponseAndAnErrorCaseAsAScope holds each place
+// TestNameCollisions_ReadsTheHeadersOfAResponseAndAnErrorCaseAsAScope holds each place
 // headers sit in a response or an error to a scope of its own, reported at the
 // operation or the service that holds it and naming the response or error
 // the pair sits in, by the first of its source, canonical and hint spellings,
 // and "" where there is none. The same headers in two responses are no
 // collision.
-func TestNames_ReadsTheHeadersOfAResponseAndAnErrorCaseAsAScope(t *testing.T) {
+func TestNameCollisions_ReadsTheHeadersOfAResponseAndAnErrorCaseAsAScope(t *testing.T) {
 	t.Parallel()
 	const pair = `headers 0 ("X-Rate-Limit") and 1 ("X_Rate_Limit") share the neutral name "x_rate_limit"`
 	for _, tc := range []struct {
@@ -88,11 +88,11 @@ func TestNames_ReadsTheHeadersOfAResponseAndAnErrorCaseAsAScope(t *testing.T) {
 	}
 }
 
-// TestNames_ReadsTheHeadersOfTwoResponsesAtTheOperationInEitherOrder holds the
+// TestNameCollisions_ReadsTheHeadersOfTwoResponsesAtTheOperationInEitherOrder holds the
 // finding of a pair of headers to the operation and the code whatever order the
 // responses are declared in, and to the label of the response that holds the
 // pair: it is placed at the operation and no index of it.
-func TestNames_ReadsTheHeadersOfTwoResponsesAtTheOperationInEitherOrder(t *testing.T) {
+func TestNameCollisions_ReadsTheHeadersOfTwoResponsesAtTheOperationInEitherOrder(t *testing.T) {
 	t.Parallel()
 	plain := func(label string) ir.Response {
 		return ir.Response{Name: hinted(label), Headers: []ir.Header{headerOf("h/quota", "X-Quota")}}

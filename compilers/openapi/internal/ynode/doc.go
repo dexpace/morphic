@@ -6,6 +6,6 @@
 // compiler's depth bounds are measured against.
 //
 // It imports nothing of the compiler, so any package's internal tests can build
-// trees with it. That includes nodeview's, which a home above nodeview could not
+// trees with it. That includes yamltree's, which a home above yamltree could not
 // serve: an internal test file cannot import a package that imports its own.
 package ynode

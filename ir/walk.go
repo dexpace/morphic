@@ -88,7 +88,7 @@ type CycleVisitor interface {
 // Map keys are reached, some being references, in rendered-key order; bytes
 // are skipped. Interface() panics behind an unexported field: read fields.
 func WalkDocument(root any, path string, visitors ...Visitor) bool {
-	return walkValues(nil, MaxWalkValues, root, path, visitors).truncated
+	return walkDocument(nil, MaxWalkValues, root, path, visitors).truncated
 }
 
 // WalkDocumentContext is [WalkDocument] stopped once ctx is done. It asks ctx before
@@ -96,7 +96,7 @@ func WalkDocument(root any, path string, visitors ...Visitor) bool {
 // visitor another value, in any traversal. A walk it stopped has answered in
 // part, so ctx's error comes back beside whether a bound truncated it.
 func WalkDocumentContext(ctx context.Context, root any, path string, visitors ...Visitor) (bool, error) {
-	out := walkValues(ctx.Err, MaxWalkValues, root, path, visitors)
+	out := walkDocument(ctx.Err, MaxWalkValues, root, path, visitors)
 	return out.truncated, out.err
 }
 
@@ -112,10 +112,10 @@ type walkEnd struct {
 	err       error
 }
 
-// walkValues walks root for visitors, one traversal per maxSharedVisitors of
+// walkDocument walks root for visitors, one traversal per maxSharedVisitors of
 // them, showing each at most limit values, and asking ask whether to stop as
 // WalkDocumentContext says, or never for a nil ask.
-func walkValues(ask func() error, limit int, root any, path string, visitors []Visitor) walkEnd {
+func walkDocument(ask func() error, limit int, root any, path string, visitors []Visitor) walkEnd {
 	rootValue := reflect.ValueOf(root)
 	var out walkEnd
 	for group := range slices.Chunk(visitors, maxSharedVisitors) {

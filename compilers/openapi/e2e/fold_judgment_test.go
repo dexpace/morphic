@@ -90,7 +90,7 @@ func componentMemberOf(t *testing.T, doc *ir.Document, name, wire string) ir.Pro
 func fieldComparisonReports(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrecedent })
+		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrevailing })
 		if aboutTwo || strings.Contains(diagnostic.Message, "the type its declarations merge to refuses the ") {
 			out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 		}
@@ -452,8 +452,8 @@ func TestFoldJudgment_AFieldsCompositionChoosesItsBaseAsAWrittenAllOfDoes(t *tes
 	})
 }
 
-// TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds holds pass
-// to the value admission reader at a position: the default an int32 range, a
+// TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds holds passes
+// to the value checker at a position: the default an int32 range, a
 // date's grammar, a step, uniqueItems, an element type or a minimum refuses
 // is reported at its property, each judged against the type and the bounds
 // written beside it, and the nearest one each admits is not.
@@ -586,10 +586,10 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 }
 
 // TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted holds the
-// fold to the value admission reader on a member another declaration types
+// fold to the value checker on a member another declaration types
 // with an enum whose own bound refuses one of its members: the default 2 a
 // declaration writes alone is not adopted, and is reported and kept, in
-// either order of the entries, so pass finds no default to report.
+// either order of the entries, so passes.Validate finds no default to report.
 func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
@@ -606,10 +606,10 @@ func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T
 }
 
 // TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted holds the fold to the
-// value admission reader where a declaration writes a value beside the type
-// the field keeps: a default the enum's own bound or a pattern the reader reads
+// value checker where a declaration writes a value beside the type
+// the field keeps: a default the enum's own bound or a pattern the checker reads
 // refuses is not adopted, and is reported and kept, while one only a pattern
-// the reader cannot read might refuse is adopted, in either order of the
+// the checker cannot read might refuse is adopted, in either order of the
 // entries.
 func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
@@ -647,7 +647,7 @@ func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 // On the node the bound makes that type the narrower, so the field keeps it; on
 // the property the field keeps the other's type. Either way a length or a
 // pattern refusing the value keeps it off the field, reported at the
-// declaration, and a pattern outside the subset the reader reads does not.
+// declaration, and a pattern outside the subset the checker reads does not.
 func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 	t.Parallel()
 	field := func(name, valued string) string {
@@ -730,7 +730,7 @@ func TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants(t *testing.T) {
 
 // TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted holds a value a
 // declaration broader than the field's type writes to a refusal only where the
-// value admission reader says no, in either order of the entries: a default a
+// value checker answers invalid, in either order of the entries: a default a
 // lookahead pattern on the narrower node leaves unjudged is adopted, and one
 // the node's length refuses is reported and kept.
 func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {

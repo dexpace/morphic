@@ -28,17 +28,17 @@ var ErrOverlappingRoots = errors.New("two targets have overlapping output roots"
 // segments, so the first refusal is one on every run, and each key and root it
 // names is quoted bounded. PlanPolicy is not refused here: Build reports a
 // policy's faults.
-func Validate(cfg Config) error {
-	keys := slices.Sorted(maps.Keys(cfg.Targets))
+func Validate(config Config) error {
+	keys := slices.Sorted(maps.Keys(config.Targets))
 	for _, key := range keys {
 		if err := key.Validate(); err != nil {
 			return fmt.Errorf("project: target key %.64q: %w", key, err)
 		}
-		if err := checkTarget(cfg.Targets[key]); err != nil {
+		if err := checkTarget(config.Targets[key]); err != nil {
 			return fmt.Errorf("project: target %.64q: %w", key, err)
 		}
 	}
-	return checkRoots(cfg, keys)
+	return checkRoots(config, keys)
 }
 
 // keyedRoot is a target's key beside its root's folded segments.
@@ -47,16 +47,16 @@ type keyedRoot struct {
 	segments []string
 }
 
-// checkRoots refuses two targets of cfg whose roots are one directory or
+// checkRoots refuses two targets of config whose roots are one directory or
 // one inside the other. Sorted by their folded segments, a root holding
 // another sorts before it, and every root between the two shares it as a
 // prefix, so comparing each root with the one before it finds an overlapping
 // pair wherever one exists, in n log n rather than n² comparisons. keys are in
 // byte order, which the stable sort keeps among equal roots.
-func checkRoots(cfg Config, keys []emitters.TargetKey) error {
+func checkRoots(config Config, keys []emitters.TargetKey) error {
 	roots := make([]keyedRoot, 0, len(keys))
 	for _, key := range keys {
-		roots = append(roots, keyedRoot{key: key, segments: rootSegments(cfg.Targets[key].Output)})
+		roots = append(roots, keyedRoot{key: key, segments: rootSegments(config.Targets[key].Output)})
 	}
 	slices.SortStableFunc(roots, func(a, b keyedRoot) int { return slices.Compare(a.segments, b.segments) })
 	for index := 1; index < len(roots); index++ {
@@ -66,7 +66,7 @@ func checkRoots(cfg Config, keys []emitters.TargetKey) error {
 		}
 		first, second := min(outer.key, inner.key), max(outer.key, inner.key)
 		return fmt.Errorf("project: targets %.64q and %.64q, at %s and %s: %w", first, second,
-			pathfmt.Quote(cfg.Targets[first].Output), pathfmt.Quote(cfg.Targets[second].Output), ErrOverlappingRoots)
+			pathfmt.Quote(config.Targets[first].Output), pathfmt.Quote(config.Targets[second].Output), ErrOverlappingRoots)
 	}
 	return nil
 }

@@ -59,7 +59,7 @@ type Context struct {
 	// chain names weigh, and each additionalOperations entry what it copies of
 	// its path item (ChargeExpansion). Copies share it on purpose: the budget is
 	// the run's, so once it is crossed no copy lowers a $ref or such an entry,
-	// and the run is refused (ExpansionBudgetError).
+	// and the run is refused (ExpansionBudgetDiagnostic).
 	expansion *expansion
 }
 
@@ -72,7 +72,7 @@ type Context struct {
 type loaded struct {
 	siblings load.PathItemSiblings
 	media    load.MediaTypes
-	others   load.ExternalDocs
+	others   load.ExternalDocuments
 	encoding map[reftable.DocID]specrules.EncodingRules
 }
 
@@ -99,7 +99,7 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 	documents, encoding := documentsOf(srcIndex, doc)
 	streaming, binary := policy.StreamingInference, policy.BinaryInference
 	return Context{
-		Context: schemactx.New(schemactx.Inputs{Location: doc.Location, FileResolver: doc.PathResolver, Bindings: doc.Bindings,
+		Context: schemactx.New(schemactx.Inputs{Location: doc.Location, FileResolver: doc.FileResolver, Bindings: doc.Bindings,
 			Declares:  refmodel.NewNames(slices.Collect(doc.Doc.Components.GetSchemas().Keys())...),
 			Documents: documents, Rules: doc.Dialects, Sources: sourcesOf(doc)}, policy.Schema),
 		Doc:               doc.Doc,
@@ -108,7 +108,7 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 		GroupingExtension: policy.GroupingExtension,
 		streaming:         mediaTypeSet(streaming.Disabled, streaming.MediaTypes, DefaultStreamingMediaTypes()),
 		binary:            mediaTypeSet(binary.Disabled, binary.MediaTypes, DefaultBinaryMediaTypes()),
-		loaded:            &loaded{siblings: doc.PathItemSiblings, media: doc.MediaTypes, others: doc.ExternalDocs, encoding: encoding},
+		loaded:            &loaded{siblings: doc.PathItemSiblings, media: doc.MediaTypes, others: doc.ExternalDocuments, encoding: encoding},
 		expansion:         newExpansion(policy.MaxReferenceExpansion),
 	}
 }
@@ -118,8 +118,8 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 // reads its Encoding Objects with: the source at srcIndex, where the overlay
 // is named as the writer of a position it introduced or rewrote, read with its
 // own rows, and each other whose name the documents a reference read beside
-// the source know (load.ExternalDocs.Named), at the minor and in the dialect it is
-// read in (load.ExternalDoc.Rows). Two names one document is read by are two
+// the source know (load.ExternalDocuments.Named), at the minor and in the dialect it is
+// read in (load.ExternalDocument.RuleSet). Two names one document is read by are two
 // entries naming one Document.Sources entry.
 func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx.BoundDocument, map[reftable.DocID]specrules.EncodingRules) {
 	documents := map[reftable.DocID]schemactx.BoundDocument{
@@ -132,7 +132,7 @@ func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx
 	}
 	for id := range reftable.DocID(table.DocumentCount()) {
 		name := table.Document(id).Name
-		other, ok := doc.ExternalDocs.Named(name)
+		other, ok := doc.ExternalDocuments.Named(name)
 		if !ok || id == reftable.Source {
 			continue
 		}
@@ -144,13 +144,13 @@ func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx
 
 // sourcesOf returns doc's input files, in the order Provenance.Source indexes
 // them: the source being lowered, then the overlay applied to it if there was
-// one, then each document a reference read beside it (load.ExternalDocs).
+// one, then each document a reference read beside it (load.ExternalDocuments).
 func sourcesOf(doc *load.Document) []ir.SourceInfo {
 	out := []ir.SourceInfo{doc.Source}
 	if doc.Overlay.Applied() {
 		out = append(out, doc.Overlay.Source())
 	}
-	for _, other := range doc.ExternalDocs.List() {
+	for _, other := range doc.ExternalDocuments.List() {
 		out = append(out, other.Info)
 	}
 	return out
@@ -169,19 +169,19 @@ func InDocument(serviceContext Context, id reftable.DocID) (Context, bool) {
 	return serviceContext, true
 }
 
-// ExpansionBudgetError returns the error refusing the document when the copies its
-// $refs and path items made weighed past [Policy.MaxReferenceExpansion], and
+// ExpansionBudgetDiagnostic returns the finding refusing the document when the
+// copies its $refs and path items made weighed past [Policy.MaxReferenceExpansion], and
 // false when they did not. It is meant to be asked once every lowering has
 // returned: a copy past the budget lowers nothing, so a crossing after the
 // question goes unreported.
-func (c Context) ExpansionBudgetError() (ir.Diagnostic, bool) {
+func (c Context) ExpansionBudgetDiagnostic() (ir.Diagnostic, bool) {
 	return c.expansion.refusal(c.SrcIndex)
 }
 
-// ExternalDocNamespaces returns how the IDs of what each document a reference read beside
+// ExternalDocumentNamespaces returns how the IDs of what each document a reference read beside
 // the source declares name it, in the order Document.Sources lists them: the
 // documents whose namespaces the compile declares beside the source's.
-func ExternalDocNamespaces(serviceContext Context) []ids.DocNamespace {
+func ExternalDocumentNamespaces(serviceContext Context) []ids.DocNamespace {
 	others := serviceContext.loaded.others.List()
 	out := make([]ids.DocNamespace, 0, len(others))
 	for _, other := range others {
@@ -217,7 +217,7 @@ func EncodingRules(serviceContext Context) specrules.EncodingRules {
 // ends on, in whichever document (InDocument), as the bindings' table places
 // it, or, for an inline entry, serviceContext and usePtr themselves. Past
 // [Policy.MaxReferenceExpansion] a $ref resolves to nothing
-// ([Context.ExpansionBudgetError]).
+// ([Context.ExpansionBudgetDiagnostic]).
 func ResolveObjectRef[T, S any, R chainable[T, S], P interface {
 	*T
 	GetRootNode() *yaml.Node

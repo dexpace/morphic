@@ -446,7 +446,7 @@ func TestNamesDialect_ReadsTheKeyAndTheField(t *testing.T) {
 // under testdata writing no `$schema` to one judgement whether its Schema
 // Objects are read at once or handed back and read with CheckPending, as a
 // document that may name a dialect has them read: the same findings, in a
-// permuted order at most, and the same objects told to Seen. A spec whose
+// permuted order at most, and the same objects told to OnObjectVisited. A spec whose
 // aliases expand it past a bound the corpus's ordinary specs stay under is
 // passed over.
 func TestJudgeSource_DeferringASchemaChangesNoFinding(t *testing.T) {
@@ -479,7 +479,7 @@ func TestJudgeSource_DeferringASchemaChangesNoFinding(t *testing.T) {
 }
 
 // judgedSchemas returns what the table finds in root, a document declaring
-// version, and the objects it tells Seen of, its Schema Objects read at once
+// version, and the objects it tells OnObjectVisited of, its Schema Objects read at once
 // or, where deferred, handed back and read with CheckPending.
 func judgedSchemas(t *testing.T, root *yaml.Node, version string, deferred bool) ([]ir.Diagnostic, map[objectKey]bool) {
 	t.Helper()

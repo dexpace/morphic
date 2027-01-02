@@ -190,13 +190,13 @@ func coreNumber(text string) reading {
 
 // coreInteger reads text, an integer of the core schema (coreInt).
 func coreInteger(text string) reading {
-	nodeviewCoreInteger, _ := yamltree.ParseCoreInteger(text)
-	if nodeviewCoreInteger.Base == 10 {
-		reading, _ := decimalOf(nodeviewCoreInteger.Negative, nodeviewCoreInteger.Digits)
+	parsed, _ := yamltree.ParseCoreInteger(text)
+	if parsed.Base == 10 {
+		reading, _ := decimalOf(parsed.Negative, parsed.Digits)
 		reading.integer = true
 		return reading
 	}
-	return integerOf(false, nodeviewCoreInteger.Digits, nodeviewCoreInteger.Base)
+	return integerOf(false, parsed.Digits, parsed.Base)
 }
 
 // yaml11Reading reads text, a plain scalar, by YAML 1.1's types: null, bool,

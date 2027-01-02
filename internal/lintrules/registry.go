@@ -21,7 +21,7 @@ import (
 // an ir.Editor.
 //
 // A registry is matched by its map type, whatever it is named, and a generic
-// by its type arguments. A compilerkit.Fixup's Settle may rewrite the type
+// by its type arguments. A compilerkit.Fixup's Apply may rewrite the type
 // registry it is handed, in its own body, and compilerkit.TypeInterner checks the count.
 func (l layout) registryWrites() *analysis.Analyzer {
 	return &analysis.Analyzer{
@@ -120,7 +120,7 @@ type registryCheck struct {
 	pass *analysis.Pass
 	// regs are the registries the package is held to.
 	regs []registryType
-	// settled is what the package's Settle methods may write.
+	// settled is what the package's Apply methods may write.
 	settled settlement
 	// ways is how the package under check reaches a registry instead.
 	ways ways
@@ -146,13 +146,13 @@ func (l layout) ways(path string) ways {
 // qualifier spells a type of package ir as ir spells it to its importers.
 func qualifier(p *types.Package) string { return p.Name() }
 
-// built reports reg built at pos.
+// built reports registry built at pos.
 func (c registryCheck) built(pos token.Pos, registry registryType) {
 	c.pass.Reportf(pos, "builds %s registry (a map from %s to %s) outside %s; %s", registry.named(),
 		types.TypeString(registry.core.Key(), qualifier), types.TypeString(registry.core.Elem(), qualifier), registry.writers, c.ways.built)
 }
 
-// written reports reg written at pos.
+// written reports registry written at pos.
 func (c registryCheck) written(pos token.Pos, registry registryType) {
 	c.pass.Reportf(pos, "writes %s registry outside %s; %s", registry.named(), registry.writers, c.ways.written)
 }
@@ -209,7 +209,7 @@ func (c registryCheck) node(n ast.Node) {
 }
 
 // target reports e when it is an element of a registry, other than one of the
-// type registry a Settle method is handed, written in its own body while the
+// type registry an Apply method is handed, written in its own body while the
 // parameter stays bound to it.
 func (c registryCheck) target(e ast.Expr) {
 	ix, ok := ast.Unparen(e).(*ast.IndexExpr)

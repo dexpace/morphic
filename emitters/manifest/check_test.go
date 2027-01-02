@@ -49,7 +49,7 @@ func refusedPaths() []refusedPath {
 		{name: "backslash", path: `a\b`, rule: "contains a backslash"},
 		{name: "manifest", path: "morphic.manifest.json", rule: reservedNameRule},
 		{name: "under the manifest in capitals", path: "MORPHIC.MANIFEST.JSON/x", rule: reservedNameRule},
-		{name: "pending manifest", path: "morphic.manifest.pending.json", rule: reservedNameRule},
+		{name: "write journal", path: "morphic.manifest.pending.json", rule: reservedNameRule},
 		{name: "pending temporary file", path: ".morphic.manifest.pending.json.tmp", rule: reservedNameRule},
 		{name: "temporary file", path: ".morphic.tmp", rule: temporaryNameRule},
 		{name: "temporary file below the root, in capitals", path: "models/deep/.MORPHIC.TMP", rule: temporaryNameRule},

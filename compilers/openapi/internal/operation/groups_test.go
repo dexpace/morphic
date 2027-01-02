@@ -593,7 +593,7 @@ var groupedByExtension = servicectx.GroupingExtension{
 }
 
 // extensionGroupingSpec states a group path each way a document can, and
-// leaves it out, so every groupAssignment GroupByExtension makes is beside the others.
+// leaves it out, so every assignment GroupByExtension makes is beside the others.
 // The nested path is declared before the one it nests in, the order in which
 // the inner group is met first, and one path item writes the key itself, which
 // files none of its operations.
@@ -841,7 +841,7 @@ func TestGrouping_ByExtensionMintsAGroupForEachAlias(t *testing.T) {
 	assert.Equal(t, []string{"info at /paths/~1bad/get/x-aliases"}, found)
 	listQueries := svc.Groups[2].Operations[0]
 	require.Equal(t, ir.OperationID("operation/openapi/paths/~1queries/get"), listQueries.ID)
-	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no groupAssignment, so the fallback's marker remains")
+	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no assignment, so the fallback's marker remains")
 	assert.JSONEq(t, `[{"x-group":"o11y.queries"}]`, string(listQueries.Unmodeled["openapi:x-aliases"].Value),
 		"the aliases stay kept whole")
 }
@@ -875,7 +875,7 @@ func TestGrouping_ByExtensionRemountsAreIndependentOfDeclarationOrder(t *testing
 }
 
 // TestGrouping_ByExtensionReadsAReferencedPathItemWhereItIsDeclared pins the
-// groupAssignment of an operation a path item $ref mounts: the extension is the
+// group assignment of an operation a path item $ref mounts: the extension is the
 // declaration's, so a path item mounted twice files both mounts in one group,
 // and a value stating no path is reported where it is written, which two
 // mounts make one finding rather than one at each.

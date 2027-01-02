@@ -141,7 +141,7 @@ func TestUnformedTier_ReportsATierOnATagFormingNoGroup(t *testing.T) {
 // TestShadowed_ReturnsWhatCarriedPassesOver holds Shadowed to the scoped
 // statements of a read key that the carrier's own key or a nearer scope also
 // writes, one layer per scope keyed unscoped, nearest first: a key no nearer
-// position writes is Carried's and stays out, and so does a key the policy
+// position writes is ScopedExtensions's and stays out, and so does a key the policy
 // does not read.
 func TestShadowed_ReturnsWhatCarriedPassesOver(t *testing.T) {
 	t.Parallel()
@@ -161,7 +161,7 @@ func TestShadowed_ReturnsWhatCarriedPassesOver(t *testing.T) {
 
 	delete(own, "openapi:x-stability")
 	assert.Empty(t, cmp.Diff([]ir.Unmodeled{{"openapi:x-stability": vendorExtension(`6`)}},
-		promotion.Shadowed(promoter, own, "content/m", "content/m/schema")), "the nearest scope is Carried's")
+		promotion.Shadowed(promoter, own, "content/m", "content/m/schema")), "the nearest scope is ScopedExtensions'")
 	assert.Nil(t, promotion.Shadowed(promoter, own, "schema"), "nothing nearer writes the key")
 }
 

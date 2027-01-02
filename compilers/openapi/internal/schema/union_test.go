@@ -22,7 +22,7 @@ import (
 // TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody pins that every
 // variant model a union is distributed into takes the whole body's required
 // list: a declared name is Required on the variant's copy of the property, and
-// one nothing declares is in the variant's Requires. Each variant is a model of
+// one nothing declares is in the variant's RequiredProperties. Each variant is a model of
 // its own, so a variant that lowered the body's properties but not its
 // required list would leave a name required on one reading and not the other.
 func TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody(t *testing.T) {
@@ -115,7 +115,7 @@ func TestDistributedUnion_VariantCarriesTheBranchNullability(t *testing.T) {
 // or keyword. Choice/oneOf/0 targets X's inline first branch and Choice/oneOf/1
 // a plain structural position (A's items). The other variants target a branch
 // that is itself a $ref, so naming them chases it on to its own target
-// (naming.Namer.Through): Choice/oneOf/2 and Z/oneOf/0 take two hops to reach Y's items,
+// (schemaname.Namer.Through): Choice/oneOf/2 and Z/oneOf/0 take two hops to reach Y's items,
 // and Choice/oneOf/3 three, so a hop cap below three fails that row.
 func TestUnionVariant_IsNamedAsTheNodeItHolds(t *testing.T) {
 	t.Parallel()

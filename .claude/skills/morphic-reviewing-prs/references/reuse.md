@@ -48,8 +48,8 @@ each addition with what each search returned.
   which v2 moved from a flag into the configuration (#2495); a copy of two listing flags lacked
   the third, keeping one finding a line (#2543).
 - **Probe.** `golangci-lint run --dupl-threshold 50 ./passes/` prints `unknown flag: --dupl-threshold`.
-  At `3146099` the file at threshold 50 reports 75 `dupl` issues over
-  `./passes/... ./compilers/openapi/internal/merge/...`, 70 without `--uniq-by-line=false`, and 10
+  At `3146099` the file at threshold 50 reports 75 `dupl` issues over `pass`, now `passes`, and
+  `./compilers/openapi/internal/merge/...`, 70 without `--uniq-by-line=false`, and 10
   with `--tests=false`.
 
 ## Search the harness for each addition, and a tool's own docs before judging its command
@@ -62,7 +62,7 @@ each addition with what each search returned.
   tool's own source or `--help`.
 - **Why.** #2379 held #2372's lesson as rules asking for hand-written one-hop and two-hop `$ref`
   twins, which the spelling oracle compares once the cases write them (#2404). `-cases full` read
-  as useless until `cmd/morphic-harness/main.go` showed it reports only what the records leave
+  as useless until `cmd/morphic-harness/main.go` showed it reports only what the baselines leave
   unexplained (#2405).
 - **Probe.** `git grep -n -i '<concept>' -- internal/harness cmd/morphic-harness` lists the oracles
   and case axes naming a concept, and `go run ./cmd/morphic-harness -h` what `-cases` reports.

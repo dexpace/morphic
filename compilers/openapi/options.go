@@ -497,7 +497,7 @@ type Limits struct {
 
 // URIMapping maps the documents a URI prefix names to where their bytes are:
 // the URI Prefix + rest is read at Location + rest. Prefix is an absolute
-// URI ending in "/", with no query or refuri. Location is a directory, a
+// URI ending in "/", with no query or fragment. Location is a directory, a
 // relative one read against the source's, or an http(s) URL ending in "/".
 type URIMapping struct {
 	Prefix   string `json:"prefix"`
@@ -508,7 +508,7 @@ type URIMapping struct {
 //
 // The document arrives as bytes, or is read through compilers.Options.Reader,
 // as every document beyond the source is, within the source's byte budget. A
-// programmatic caller sets this through engine.RunOptions.FormatOptions; a
+// programmatic caller sets this through engine.RunOptions.TypedCompilerOptions; a
 // caller with only text names the file with the "overlay" setting.
 //
 // An applied overlay becomes a second entry in Document.Sources, and every

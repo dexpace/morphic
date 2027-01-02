@@ -33,7 +33,7 @@ type unionBoundsReading struct {
 	pointer         jsontext.Pointer
 }
 
-// Settle warns when every variant of the closed Union id is a closed finite
+// Apply warns when every variant of the closed Union id is a closed finite
 // value set whose every value is refused by the union's Constraints.
 func (r unionBoundsReading) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	union, ok := registry[r.id].(*ir.Union)

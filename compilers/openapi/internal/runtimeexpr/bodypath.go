@@ -19,7 +19,7 @@ import (
 // apart: each other content is asked for that member alone
 // (irindex.Index.Member). It returns why, and false, where
 // payload holds no body or the tokens name no such members.
-func BodyPath(compiledDocumentView *irindex.Index, payload *ir.Payload, tokens []string, side string) (segments []ir.PropertyID, why string, ok bool) {
+func BodyPath(documentIndex *irindex.Index, payload *ir.Payload, tokens []string, side string) (segments []ir.PropertyID, why string, ok bool) {
 	if payload == nil || len(payload.Contents) == 0 {
 		return nil, fmt.Sprintf("reads a %s body the document does not describe", side), false
 	}
@@ -27,13 +27,13 @@ func BodyPath(compiledDocumentView *irindex.Index, payload *ir.Payload, tokens [
 		return nil, "", true
 	}
 	first := &payload.Contents[0]
-	chain, walked := compiledDocumentView.Walk(first.Type.Target, tokens)
+	chain, walked := documentIndex.Walk(first.Type.Target, tokens)
 	if !walked {
 		return nil, noChain(tokens, side, first.MediaType), false
 	}
 	for i := 1; i < len(payload.Contents); i++ {
 		ct := &payload.Contents[i]
-		member, held := compiledDocumentView.Member(ct.Type.Target, tokens[0])
+		member, held := documentIndex.Member(ct.Type.Target, tokens[0])
 		if !held {
 			return nil, noChain(tokens, side, ct.MediaType), false
 		}

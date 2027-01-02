@@ -254,6 +254,6 @@ func TestDerivation_NamesTheFunctionsCompileDeclares(t *testing.T) {
 				"compilerkit.%s must return the ID type it is named for", kind)
 			continue
 		}
-		assert.Contains(t, derivation(kind), "has no function for ir."+kind, "compile declares no %s", kind)
+		assert.Contains(t, derivation(kind), "has no function for ir."+kind, "compilerkit declares no %s", kind)
 	}
 }

@@ -60,8 +60,8 @@ would overwrite among those, or the spec lowers to no document, and `2` when the
 filesystem or Morphic itself failed, or the run was stopped. `--explain` reports what compiling
 produced at one place in the spec instead of writing the document.
 
-The [CLI reference](docs/cli.md) covers every flag, the triage file that rates or accepts findings,
-the JSON report, and the options the OpenAPI compiler takes.
+The [CLI reference](docs/cli.md) covers every flag, the triage file that overrides the severity
+of findings or suppresses them, the JSON report, and the options the OpenAPI compiler takes.
 
 ## Library
 
@@ -82,7 +82,7 @@ if res.Failed {
 }
 
 // Canonical, deterministic bytes, replacing the file atomically as `-o` does.
-return output.ReplaceDocument(ctx, "api.ir.json", res.Document, output.Compact)
+return irwrite.WriteDocumentFile(ctx, "api.ir.json", res.Document, irwrite.Compact)
 ```
 
 [Morphic as a Go library](docs/library.md) covers compiling a spec held in memory, typed options,
@@ -147,7 +147,7 @@ and [IR design](docs/ir/README.md) give the reasoning.
 |---|---|---|
 | 1 | IR package + OpenAPI 3.x compiler, `validate` pass, golden corpus, JSON round-trip | **Implemented** |
 | 2 | Swagger 2.0 lift into the OpenAPI compiler (format-version-normalization seam) | Planned |
-| 3 | First emitters: Go, Kotlin/JVM and Kotlin Multiplatform end to end from one plan (plan / refine / emit boundary) | Planned |
+| 3 | First emitters: Go, TypeScript and Kotlin/JVM in parallel, end to end from one plan (plan / refine / emit boundary) | Planned |
 | 4 | Second family compiler (TypeSpec or Smithy), proving the spec-agnostic claim | Planned |
 | 5 | Event-shaped compiler (AsyncAPI), then GraphQL, Protobuf, Erlang/OTP | Planned |
 

@@ -12,18 +12,18 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Infer fills what compiledDocumentView's names imply, under each policy of
+// Infer fills what documentIndex's names imply, under each policy of
 // policy it honours, and returns what the readings report. promoter is the
-// run's promoter, whose keys a reading defers to, and compiledDocumentView the
+// run's promoter, whose keys a reading defers to, and documentIndex the
 // document its lowerings built, whose service tree and registry are whole.
-func Infer(policy Policy, promoter promotion.Promoter, compiledDocumentView *irindex.Index) (diags []ir.Diagnostic) {
-	chains := newAliasChainCache(promoter, compiledDocumentView)
-	for _, irOperation := range compiledDocumentView.Operations {
-		diags = append(diags, applyOperation(policy, promoter, chains, compiledDocumentView, irOperation)...)
+func Infer(policy Policy, promoter promotion.Promoter, documentIndex *irindex.Index) (diags []ir.Diagnostic) {
+	chains := newAliasChainCache(promoter, documentIndex)
+	for _, irOperation := range documentIndex.Operations {
+		diags = append(diags, applyOperation(policy, promoter, chains, documentIndex, irOperation)...)
 	}
 	// Each member is read alone and none is reported, so the registry's order,
 	// which no sort fixes here, decides nothing.
-	for _, td := range compiledDocumentView.Types {
+	for _, td := range documentIndex.Types {
 		model, ok := td.(*ir.Model)
 		if !ok || model == nil {
 			continue
@@ -38,15 +38,15 @@ func Infer(policy Policy, promoter promotion.Promoter, compiledDocumentView *iri
 // applyOperation fills what irOperation's names imply: its idempotency token,
 // the redaction of its parameters and of every header it declares, and the text
 // of each of its header parameters and its responses' headers.
-func applyOperation(policy Policy, promoter promotion.Promoter, chains *aliasChainCache, compiledDocumentView *irindex.Index,
+func applyOperation(policy Policy, promoter promotion.Promoter, chains *aliasChainCache, documentIndex *irindex.Index,
 	irOperation *ir.Operation,
 ) []ir.Diagnostic {
-	diags := idempotency(policy.Idempotency, compiledDocumentView, irOperation)
+	diags := idempotency(policy.Idempotency, documentIndex, irOperation)
 	for i := range irOperation.Params {
 		param := &irOperation.Params[i]
 		redactUse(policy.Secret, promoter, chains, param.Name, param.Type, param.Unmodeled, &param.Secret, &param.Provenance)
 	}
-	diags = append(diags, httpDateParam(policy.HTTPDate, chains, compiledDocumentView, irOperation)...)
+	diags = append(diags, httpDateParam(policy.HTTPDate, chains, documentIndex, irOperation)...)
 	for _, hs := range responseHeaders(irOperation) {
 		for i := range hs {
 			redact(policy.Secret, promoter, chains, &hs[i].Property)
@@ -161,10 +161,10 @@ func (step chainAnswerStep) FromNext(scalar *ir.Scalar, next chainAnswer) chainA
 	return next
 }
 
-// newAliasChainCache returns the memo of the answers for compiledDocumentView's
+// newAliasChainCache returns the memo of the answers for documentIndex's
 // chains, a redaction key read as promoter reads it.
-func newAliasChainCache(promoter promotion.Promoter, compiledDocumentView *irindex.Index) *aliasChainCache {
-	return &aliasChainCache{values: ir.NewAliasChainValues[chainAnswer](compiledDocumentView.AliasChains(), chainAnswerStep{promoter: promoter})}
+func newAliasChainCache(promoter promotion.Promoter, documentIndex *irindex.Index) *aliasChainCache {
+	return &aliasChainCache{values: ir.NewAliasChainValues[chainAnswer](documentIndex.AliasChains(), chainAnswerStep{promoter: promoter})}
 }
 
 // read returns what the chain from id leads to, through each scalar's Base

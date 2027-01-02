@@ -64,11 +64,13 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A test written inside the package that could be external compiles and
   runs.
 - **A test is named for what it tests.** A `TestFunc_Scenario` name is a function's or a type's, and
-  the file follows from it as above. A test that pins a construct or a lowering rule may take the
-  construct's name instead, as the `TestPathItemRefSiblings` tests do, and then sits in the file of
-  the construct or of the entry point it runs through. A function that asserts on a test's behalf
-  calls `t.Helper`, except one a table runs as a case's body, as the conformance corpus's assertions
-  and the canaries are: it is the case, so its failure reports the line in it that fails.
+  the file follows from it as above. The scenario, or a table case's name, takes the form
+  `CLAUDE.md`'s "Domain terminology" gives it, as in `TestCheckDeclaredIDs_EmptyPropertyID`. A test
+  that pins a construct or a lowering rule may take the construct's name instead, as the
+  `TestPathItemRefSiblings` tests do, and then sits in the file of the construct or of the entry
+  point it runs through. A function that asserts on a test's behalf calls `t.Helper`, except one a
+  table runs as a case's body, as the conformance corpus's assertions and the canaries are: it is
+  the case, so its failure reports the line in it that fails.
   *Fails if missed:* nothing checks a test's name. `TestTestHelpers_StartWithHelper` holds a function
   a test calls directly to `t.Helper`, by that use and not by its signature, which is all `thelper`
   could read.
@@ -86,8 +88,8 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A copy compiles beside the original.
 - **Code only tests call is test code.** A production function no binary reaches, itself or
   through what calls it, is deleted or moved into the tests it serves: into the test file that
-  calls it, or into the package's `export_test.go` when an external test does, as `compilerkit`'s
-  `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
+  calls it, or into the package's `export_test.go` when an external test does, as
+  `compilerkit`'s `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
   `internal/archtest`'s `uncalledLibraryRoots`, and a package whose production files exist for
   tests, such as `openapitest`, in its `testHelperPackages`.
@@ -217,16 +219,16 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
 
   A run that is not cut shows its label alone. A line naming no cut reports a fault that needs no
   interruption, in what planning decides or applying does on an ordinary run. Where applying leaves
-  its pending manifest behind, the scenario `change, add, drop` prints these among its lines:
+  its write journal behind, the scenario `change, add, drop` prints these among its lines:
 
   ```text
-  root "empty", uninterrupted 1: a pending manifest left
+  root "empty", uninterrupted 1: a write journal left
   root "empty", (1): a run left 8 trees to cut it at, where its plan takes 9 operations or more
-  root "empty", (2) then 1: a pending manifest left
+  root "empty", (2) then 1: a write journal left
   ```
 
   The first is generation 1 run whole over the root, with no run before it. The second is the same
-  run, which made an operation fewer than its plan asks for, here the removal of that manifest: a
+  run, which made an operation fewer than its plan asks for, here the removal of that journal: a
   sweep has no more places to cut a run at than it makes operations, so where no line beside it says
   what is left undone, the modelled volume fails to record one. The third is generation 2 run whole,
   then 1. Read such lines first, since the same fault shows again in lines naming a cut. A line with
@@ -243,7 +245,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   Under `TestInterrupted_EveryRandomHistoryRecovers` the subtest names the volume, and the lines
   above `seed N:` say what went wrong at the end of the history below it, one event a line: a run by
   its files, how it ended and after how many operations, and what it found; what its owner saved or
-  deleted; and what a power loss left. Where applying leaves its pending manifest behind, the first
+  deleted; and what a power loss left. Where applying leaves its write journal behind, the first
   history on the volume `joins_none` fails, and this is how its report opens:
 
   ```text
@@ -261,13 +263,13 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   ```
 
   A line `no history reached` names no seed. The histories drew nothing of the kind it goes on to
-  name, such as a run cut with its pending manifest landed, so they show nothing of it: mend the
+  name, such as a run cut with its write journal landed, so they show nothing of it: mend the
   draws.
 
   No record excuses a sequence or a history: the fault is in what planning decides or in the order
   applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
-  root and generation as a row of `TestPlan_ReconcilesEachPathByTheRules`, or a records test where the
-  pending manifest lost what the next run needed, and fix it there, by the rules in
+  root and generation as a row of `TestReconcile_ReconcilesEachPathByTheRules`, or a records test where the
+  write journal lost what the next run needed, and fix it there, by the rules in
   `docs/emitters/write-integrate.md`. The sweep and the histories are what show a rule complete, so
   run `make test-crash-recovery` before relying on a change to either half.
 

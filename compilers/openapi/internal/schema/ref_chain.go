@@ -76,7 +76,7 @@ func runEnd(loweringContext schemactx.Context, schemaStatement *schemaast.Normal
 
 // declaredOf returns the statement of the schema written where
 // schemaStatement's $ref lands, as the bindings resolved its first hop
-// (typed.Bindings.DeclaredAt), and the position it lands at; nil and the zero
+// (refmodel.Bindings.DirectTargetAt), and the position it lands at; nil and the zero
 // position where it lands on none.
 func declaredOf(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) (*schemaast.NormalizedSchema, reftable.DocumentPointer) {
 	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || schemaStatement.Ref.Entry.Hop.Status != reftable.Resolved {
@@ -85,7 +85,7 @@ func declaredOf(loweringContext schemactx.Context, schemaStatement *schemaast.No
 	return loweringContext.Statements().At(schemaStatement.Ref.Entry.Hop.Target), schemaStatement.Ref.Entry.Hop.Target
 }
 
-// declared returns the statement declaredOf does, and an Unwritten one where
+// declared returns the statement declaredOf does, and a FormAbsent one where
 // the $ref lands on none.
 func declared(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) *schemaast.NormalizedSchema {
 	if target, _ := declaredOf(loweringContext, schemaStatement); target != nil {
@@ -104,7 +104,7 @@ func siteOf(schema *schemaast.Schema) (reftable.DocumentPointer, bool) {
 }
 
 // refKeyword returns the keyword schemaStatement is a reference site under
-// (typed.Bindings.RefKeyword), "" for one writing no reference.
+// (refmodel.Bindings.RefKeyword), "" for one writing no reference.
 func refKeyword(schemaStatement *schemaast.NormalizedSchema) string {
 	if schemaStatement.Ref == nil {
 		return ""

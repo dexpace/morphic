@@ -58,12 +58,12 @@ const (
 	objFields
 )
 
-// fieldsOf returns the fixed fields of targetObject, as the Overlay
+// fieldsOf returns the fixed fields of overlayObject, as the Overlay
 // Specification gives them, each with the version that first defines it. An
 // overlay's version and its actions are read apart, since what they refuse is
 // said otherwise.
-func fieldsOf(targetObject object) []field {
-	switch targetObject {
+func fieldsOf(overlayObject object) []field {
+	switch overlayObject {
 	case objOverlay:
 		return []field{{"overlay", formString, v10, false}, {"info", formObject, v10, true},
 			{"extends", formString, v10, false}, {"actions", formList, v10, false},
@@ -84,10 +84,10 @@ func fieldsOf(targetObject object) []field {
 	}
 }
 
-// fieldOf returns the field of targetObject named name, and whether targetObject
+// fieldOf returns the field of overlayObject named name, and whether overlayObject
 // has one.
-func fieldOf(targetObject object, name string) (field, bool) {
-	for _, field := range fieldsOf(targetObject) {
+func fieldOf(overlayObject object, name string) (field, bool) {
+	for _, field := range fieldsOf(overlayObject) {
 		if field.name == name {
 			return field, true
 		}
@@ -141,12 +141,12 @@ func (r *reader) invalid(at jsontext.Pointer, format string, args ...any) {
 		ir.Provenance{Source: r.at.Source, Pointer: at}, "invalid overlay: "+format, args...))
 }
 
-// object reads node, at the pointer at, as the object targetObject, named what
+// object reads node, at the pointer at, as the object overlayObject, named what
 // in a finding: each fixed field the version defines in its form, each x- field
 // taken as an extension, and any other refused, as is a required field missing.
 // It returns the fields written, a field of the wrong form held as nil, and nil
 // where node is no object.
-func (r *reader) object(node *yaml.Node, at jsontext.Pointer, targetObject object, what string) map[string]*yaml.Node {
+func (r *reader) object(node *yaml.Node, at jsontext.Pointer, overlayObject object, what string) map[string]*yaml.Node {
 	if node == nil || node.Kind != yaml.MappingNode {
 		r.invalid(at, "%s is no object", what)
 		return nil
@@ -159,10 +159,10 @@ func (r *reader) object(node *yaml.Node, at jsontext.Pointer, targetObject objec
 	got := map[string]*yaml.Node{}
 	for _, pair := range pairs {
 		if !strings.HasPrefix(pair.Key, "x-") {
-			got[pair.Key] = r.field(targetObject, what, jsonpointer.Append(at, pair.Key), pair)
+			got[pair.Key] = r.field(overlayObject, what, jsonpointer.Append(at, pair.Key), pair)
 		}
 	}
-	for _, field := range fieldsOf(targetObject) {
+	for _, field := range fieldsOf(overlayObject) {
 		if _, written := got[field.name]; field.required && field.since <= r.version && !written {
 			r.invalid(at, "%s names no %s", what, field.name)
 		}
@@ -170,11 +170,11 @@ func (r *reader) object(node *yaml.Node, at jsontext.Pointer, targetObject objec
 	return got
 }
 
-// field returns the value pair writes for a field of targetObject, or nil,
-// refusing it, where targetObject defines no such field at the version read or
+// field returns the value pair writes for a field of overlayObject, or nil,
+// refusing it, where overlayObject defines no such field at the version read or
 // pair's value is of the wrong form.
-func (r *reader) field(targetObject object, what string, at jsontext.Pointer, pair yamltree.Pair) *yaml.Node {
-	field, defined := fieldOf(targetObject, pair.Key)
+func (r *reader) field(overlayObject object, what string, at jsontext.Pointer, pair yamltree.Pair) *yaml.Node {
+	field, defined := fieldOf(overlayObject, pair.Key)
 	switch {
 	case !defined:
 		r.invalid(at, "%s sets %q, a field Overlay 1.%d does not define for it", what, pair.Key, r.version)

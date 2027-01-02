@@ -150,7 +150,7 @@ func TestPropertyIndex_AComposedModelDeclaresItsMemberAnAllOfDeeper(t *testing.T
 // declaration beside an entry's, read where the walk met each: the later is
 // chosen a tie, and the result replaces the own declaration at the composed
 // identity, which, passed over, is kept verbatim; a name the model requires and
-// declares only through an entry is the member's, leaving Requires.
+// declares only through an entry is the member's, leaving RequiredProperties.
 func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 	t.Parallel()
 	model, diags := settled(t, membersRegistry(), own("p", "type/primitive/string", "0"), composes("type/B", "1"))

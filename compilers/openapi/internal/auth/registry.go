@@ -25,7 +25,7 @@ type Registry struct {
 	// what another's key names.
 	entries map[string]bool
 	// near indexes the names of the entries that reach a mechanism, which an
-	// unresolved name's error may name (nearIndex.nearest), and missed holds
+	// unresolved name's report may name (nearIndex.nearest), and missed holds
 	// the one each minted name is a near miss of, read once, as it is minted.
 	near   nearIndex
 	missed map[string]string
@@ -62,7 +62,7 @@ func (r *Registry) Schemes() map[ir.AuthID]ir.AuthScheme {
 	return maps.Clone(r.byID)
 }
 
-// unresolvedClauses returns what an unresolved scheme's error adds about the key
+// unresolvedClauses returns what an unresolved scheme's report adds about the key
 // a requirement writes: the declared scheme near names, if any, and why, where
 // the key is a reference, it lands on no Security Scheme Object.
 func unresolvedClauses(near, why string) string {

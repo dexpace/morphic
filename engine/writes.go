@@ -41,16 +41,16 @@ func readBuildIdentity() string {
 // and writes nothing. Each changeset records the document, the plan, the build
 // and the target's configuration it was made from. It returns the changesets
 // and their diagnostics, each changeset's in turn.
-func reconcileWrites(ctx context.Context, identity string, cfg project.Config, generated generation.Result) ([]filesync.Changeset, []ir.Diagnostic, error) {
-	changesets := make([]filesync.Changeset, 0, len(generated.Generations))
+func reconcileWrites(ctx context.Context, identity string, projectConfig project.Config, generated generation.Result) ([]filesync.Changeset, []ir.Diagnostic, error) {
+	changesets := make([]filesync.Changeset, 0, len(generated.TargetOutputs))
 	var diagnostics []ir.Diagnostic
-	for _, targetGeneration := range generated.Generations {
+	for _, targetGeneration := range generated.TargetOutputs {
 		configurationDigest := sha256.Sum256([]byte(targetGeneration.Configuration.Canonical))
 		inputs := manifest.Inputs{
 			DocumentDigest: generated.DocumentDigest, PlanDigest: generated.PlanDigest, MorphicBuild: identity,
 			ConfigDigest: hex.EncodeToString(configurationDigest[:]),
 		}
-		changeset, found, err := filesync.Reconcile(ctx, cfg.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
+		changeset, found, err := filesync.Reconcile(ctx, projectConfig.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
 		if err != nil {
 			return nil, nil, fmt.Errorf("engine: %w", err)
 		}

@@ -18,8 +18,8 @@ import (
 // property the model does not expose, a union variant no payload carrying its
 // tag can be, and a variant or subtype no route names, stopping promptly once
 // ctx is done. facts indexes doc, live is its sorted live types, chains the
-// run's memo of its alias chains, and admission its budgeted value admission
-// reader.
+// run's memo of its alias chains, and admission its budgeted value
+// checker.
 func checkDiscriminators(ctx context.Context, doc *ir.Document, live []ir.TypeID, facts *irfacts.Index,
 	chains *aliasChains, admission *valueAdmission,
 ) ([]ir.Diagnostic, error) {

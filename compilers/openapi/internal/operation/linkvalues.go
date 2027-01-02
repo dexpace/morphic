@@ -139,8 +139,8 @@ func (ex exchange) response(expression runtimeexpr.Expression) (ir.LinkValue, *l
 
 // targetParam returns the parameter of operation that a link's parameters key
 // names (irindex.ParamIndex.Named), which must name one parameter only.
-func targetParam(compiledDocumentView *irindex.Index, operation *ir.Operation, key string) (ir.ParameterID, *linkFailure) {
-	id, matched := compiledDocumentView.Params(operation).Named(key)
+func targetParam(documentIndex *irindex.Index, operation *ir.Operation, key string) (ir.ParameterID, *linkFailure) {
+	id, matched := documentIndex.Params(operation).Named(key)
 	switch matched {
 	case 1:
 		return id, nil

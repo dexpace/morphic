@@ -584,7 +584,7 @@ func encodedRegistry() map[ir.TypeID]ir.TypeDef {
 	return reg
 }
 
-// TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel pins travelsAs and
+// TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel pins instanceTypeOf and
 // rewritesText: a Scalar whose WireType does not spell its base is read as
 // that type, as seconds written as an integer are an integer, while a base
 // its WireType spells keeps its kind, as bytes do under base64; and a string
@@ -671,7 +671,7 @@ func TestValueKind_AnUnjudgedKindAnswersUnknown(t *testing.T) {
 	assert.Equal(t, relDisjoint, literalAgainst(stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), offset, false))
 }
 
-// TestKindOf_ANumberAsTextIsAString pins travelsAs: a Scalar whose Encoding
+// TestKindOf_ANumberAsTextIsAString pins instanceTypeOf: a Scalar whose Encoding
 // carries a number as a string has a string's instances, so it relates to a
 // string and not to its number, while bytes, which JSON spells as a string
 // already, keeps its own kind however it is encoded, a kind with no judge
@@ -707,11 +707,11 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 	assert.Equal(t, relDisjoint, relateKinds(number, text), "a JSON number is no string")
 }
 
-// TestFoldValueAdmissionReader_AdmitsPerNode pins the fold's value admission
-// reader (NewFoldValueAdmissionReader) over the nodes a fold intersects, a held
+// TestFoldValueChecker_AdmitsPerNode pins the fold's value
+// checker (NewFoldValueChecker) over the nodes a fold intersects, a held
 // format's grammar among them (sourceFormatAdmissions): a value is adopted
-// only where it says yes.
-func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
+// only where it answers valid.
+func TestFoldValueChecker_AdmitsPerNode(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
 	reg["type/enum-1"] = &ir.Enum{ID: "type/enum-1", ValueType: ir.PrimitiveInteger, Closed: true,
@@ -723,7 +723,7 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 		Constraints: &ir.Constraints{MaxLength: &short}}
 	reg["type/list-pair"] = &ir.List{ID: "type/list-pair", ElementType: ref("type/enum-1"), Constraints: &ir.Constraints{MaxItems: &two}}
 	reg["type/map-pair"] = &ir.Map{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
-	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
+	reader := NewFoldValueChecker(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
 		admission, _, _ := reader.Check(typeRef, nil, value, math.MaxInt)
 		return admission == ir.MatchValid
@@ -780,13 +780,13 @@ func TestRelation_Flipped(t *testing.T) {
 	assert.Equal(t, relFirstNarrower, relSecondNarrower.flipped())
 }
 
-// TestFoldValueAdmissionReader_JudgesNullByTheReference pins null as the
+// TestFoldValueChecker_JudgesNullByTheReference pins null as the
 // fold's reader reads it: by the reference's bit, and always for the top type.
-func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
+func TestFoldValueChecker_JudgesNullByTheReference(t *testing.T) {
 	t.Parallel()
 	null := ir.Value{Kind: ir.ValueNull}
 	lookup := stubResolve(narrowingRegistry())
-	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+	reader := NewFoldValueChecker(lookup, ir.NewAliasChainIndex(lookup), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
 		admission, _, _ := reader.Check(typeRef, nil, value, math.MaxInt)
 		return admission == ir.MatchValid
@@ -1213,7 +1213,7 @@ func TestTypeJudge_AUnionWithinATypeStopsAtTheBudget(t *testing.T) {
 // its value.
 func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 	t.Parallel()
-	for primitiveKind, want := range map[ir.PrimitiveKind]JSONTypeKeyword{
+	for primitiveKind, want := range map[ir.PrimitiveKind]JSONInstanceType{
 		ir.PrimitiveBool: InstanceBoolean, ir.PrimitiveInt32: InstanceInteger, ir.PrimitiveInteger: InstanceInteger,
 		ir.PrimitiveUint64: InstanceInteger, ir.PrimitiveFloat64: InstanceNumber, ir.PrimitiveNumber: InstanceNumber,
 		ir.PrimitiveDecimal: InstanceNumber, ir.PrimitiveString: InstanceString, ir.PrimitiveBytes: InstanceString,
@@ -1223,7 +1223,7 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		typeDef ir.TypeDef
-		want    JSONTypeKeyword
+		want    JSONInstanceType
 	}{
 		{&ir.Model{}, InstanceObject},
 		{&ir.Map{}, InstanceObject},

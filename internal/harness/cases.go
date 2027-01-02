@@ -370,8 +370,8 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 }
 
 // caseChecks holds the case oracles CheckCase applies, in CaseOracles' order,
-// each answering for the case at, which writes doc, and compiling through cache
-// what it compares. A case oracle with no entry is skipped as idle.
+// each answering for the case at, which writes doc, and compiling through
+// caseShard what it compares. A case oracle with no entry is skipped as idle.
 var caseChecks = []func(ctx context.Context, caseShard *shard, at []int, doc CaseDocument) OracleResult{
 	spelled,
 	present,
@@ -409,8 +409,8 @@ func newShard(cases Cases, axes []Axis, at []int) *shard {
 // holds reports whether the case at belongs to s.
 func (s *shard) holds(at []int) bool { return slices.Equal(s.key, at[:len(s.key)]) }
 
-// compile returns what the case at compiles to, compiling it the first time s
-// is evaluated, and false where the case writes nothing. A case outside the
+// compile returns what the case at compiles to, compiling it on the first call
+// for that case, and false where the case writes nothing. A case outside the
 // product compiles to an error.
 func (s *shard) compile(ctx context.Context, at []int) (compilation, bool) {
 	if !inProduct(s.axes, at) {

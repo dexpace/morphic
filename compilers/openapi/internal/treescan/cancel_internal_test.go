@@ -47,8 +47,8 @@ func TestPointers_IndexesNoFurtherOnceTheContextIsDone(t *testing.T) {
 	assert.Equal(t, 2, cut.Calls, "one ask passed, one refused, and none after")
 }
 
-// TestLeast_IndexesUnderItsContext pins that Least builds its index under the
-// context it is given, as Pointers does.
+// TestLeast_IndexesUnderItsContext pins that MinPointerNode builds its index under the
+// context it is given, as NewPointerIndex does.
 func TestLeast_IndexesUnderItsContext(t *testing.T) {
 	t.Parallel()
 	root, first := wideTree(4 * yamltree.AskEvery)

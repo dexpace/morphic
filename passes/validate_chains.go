@@ -89,9 +89,9 @@ type valueAdmission struct {
 	judgments        int
 }
 
-// newValueAdmission returns a budgeted value admission reader over lookup and
+// newValueAdmission returns a budgeted value checker over lookup and
 // index, retaining declared patterns to pre-admit in canonical order on the
-// first admission check and asking no source format because pass holds none.
+// first admission check and asking no source format because passes holds none.
 func newValueAdmission(lookup ir.TypeLookup, index *ir.AliasChainIndex, declared []string) *valueAdmission {
 	patterns := ir.NewPatternCache(ir.DefaultPatternCompileBudget)
 	return &valueAdmission{

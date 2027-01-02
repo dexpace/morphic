@@ -18,21 +18,21 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// How a construct is kept verbatim is annotation's: the key its entry takes, the
+// How a construct is kept verbatim is unmodeled's: the key its entry takes, the
 // position it is located at, the conversion of its value, and the report when
-// it cannot be kept. This package calls annotation for that directly, with
+// it cannot be kept. This package calls unmodeled for that directly, with
 // c.Place(). What it decides is what a position keeps and why: which
 // keywords, under which reason, announced how. KeepUnknownKeywords is one
 // such decision, reading the dialect a schema is read in. A preservation
 // function that decides nothing and only keys, locates or converts belongs in
-// annotation, or the same call gains a second spelling.
+// unmodeled, or the same call gains a second spelling.
 //
 // ReadAnnotations, keepNode, keepSchemaKeyword, and
 // keepValidationOnlyKeyword are deliberate departures from calling
-// annotation directly: each feeds failed conversions into RecordDiscardedSite
+// annotation and unmodeled directly: each feeds failed conversions into RecordDiscardedSite
 // on schemactx.Context so post-settlement pruning removes landings beneath
 // unpreservable constructs without inspecting diagnostics by code or pulling
-// schemactx.Context down into annotation, and keeps whole each discriminator within
+// schemactx.Context down into annotation or unmodeled, and keeps whole each discriminator within
 // what it keeps (KeepDiscriminatorsWithin), whose values are references.
 
 // ReadAnnotations reads site's annotations at pointer, records any
@@ -49,7 +49,7 @@ func ReadAnnotations(loweringContext schemactx.Context, site annotation.SchemaPo
 	return set, reports
 }
 
-// keepNode converts node into unmodeled at at and records at as a
+// keepNode converts node into keptMap at at and records at as a
 // discarded site when conversion fails.
 func keepNode(loweringContext schemactx.Context, keptMap *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, at jsontext.Pointer,
@@ -65,7 +65,7 @@ func keepNode(loweringContext schemactx.Context, keptMap *ir.Unmodeled, key stri
 	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, at)...)
 }
 
-// keepSchemaKeyword keeps keyword of schema at pointer in unmodeled and
+// keepSchemaKeyword keeps keyword of schema at pointer in keptMap and
 // records the keyword's provenance as a discarded site when conversion fails.
 func keepSchemaKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer,
@@ -81,7 +81,7 @@ func keepSchemaKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled,
 }
 
 // keepValidationOnlyKeyword keeps a validation-only keyword of schema at
-// pointer in unmodeled and records the keyword's provenance as a discarded
+// pointer in keptMap and records the keyword's provenance as a discarded
 // site when conversion fails.
 func keepValidationOnlyKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	pointer jsontext.Pointer,

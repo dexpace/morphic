@@ -60,7 +60,7 @@ func operationIDs(doc *ir.Document) []ir.OperationID {
 	return ids
 }
 
-// TestBuild_PlansEveryOperation holds Ops to one entry for each operation the
+// TestBuild_PlansEveryOperation holds Operations to one entry for each operation the
 // walk visits, across services and at every depth, and to nil where there is
 // none.
 func TestBuild_PlansEveryOperation(t *testing.T) {
@@ -87,7 +87,7 @@ func TestBuild_PlansEveryOperation(t *testing.T) {
 	assert.Nil(t, empty.Operations, "a document with no operation plans none")
 }
 
-// TestBuild_KeepsTheFirstOperationOfAnID holds Ops, of two operations sharing
+// TestBuild_KeepsTheFirstOperationOfAnID holds Operations, of two operations sharing
 // an ID, to the first, as irverify reads one: the second, declared public,
 // would replace the first's own requirement.
 func TestBuild_KeepsTheFirstOperationOfAnID(t *testing.T) {

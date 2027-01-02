@@ -84,7 +84,7 @@ from that exchange, and an error response can lead somewhere as a success can.
 
 **A value is resolved to what it reads, not kept as an expression.** A value read from the request
 is an `InputPath`, the parameter of the operation answered or the request body and members within
-it, and one read from the response a `PropertyPath` into its body, or `In: "header"` and the
+it, and one read from the response a `PropertyPath` into its body, or `Location: "header"` and the
 header's ID. That is the IR's spelling of a value of an exchange wherever one is read, as pagination
 reads its cursor ([interaction patterns](./interaction-patterns.md#pagination)), and it names
 members by ID, so a renamed property renames nothing here (invariant 3). An `InputPath` with neither

@@ -85,7 +85,7 @@ func NewPropertyCountBounds(lookup TypeLookup, aliases *AliasChainIndex) *Proper
 // Of returns the property counts an instance of the model root names is held
 // to, root read through alias scalars: nil where root names no model, or no
 // model, [Map], or alias chain its composition brings writes a count. For a
-// shape [NarrowedShapes] lists, over is its Over, intersecting too each
+// shape [NarrowedShapes] lists, over is its SelectedVariants, intersecting too each
 // variant reaching a model (with its composition) or [Map] and its alias
 // scalars. Any other type intersects none. A caller writes nothing to the
 // value returned, which later calls share.

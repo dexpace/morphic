@@ -71,7 +71,7 @@ func compileVerified(t *testing.T, src compilers.Source, opts openapi.Options) (
 	t.Helper()
 	compileEngine, err := engine.New()
 	require.NoError(t, err)
-	res, err := compileEngine.RunOverlay(t.Context(), src, engine.RunOptions{TypedCompilerOptions: opts, Verify: true})
+	res, err := compileEngine.RunMemorySpec(t.Context(), src, engine.RunOptions{TypedCompilerOptions: opts, Verify: true})
 	require.NoError(t, err, "a compiled document breaks no invariant")
 	return res.Document, res.Diagnostics
 }

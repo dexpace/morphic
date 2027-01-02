@@ -16,7 +16,7 @@ type Narrowing struct {
 	// Shapes are the shapes an instance takes, one for each variant of Union
 	// and, where the composition over one narrows a union in turn, one for each
 	// variant of that union instead, in source order and depth first. It is
-	// empty where DistributionFailure says why, and for a union with no variant.
+	// empty where Failure says why, and for a union with no variant.
 	Shapes []NarrowedShape
 	// Failure says why the composition narrows a union and Shapes lists
 	// no shape of it; "" where it lists them or the composition narrows none.
@@ -49,10 +49,10 @@ const (
 	// read in a union's place composes the model in turn, or a union reaches
 	// itself through the unions among its variants.
 	DistributionCyclic DistributionFailure = "unending"
-	// DistributionTaggedUnion is a composition narrowing a union whose variants
+	// DistributionWrappedVariant is a composition narrowing a union whose variants
 	// are not the values it admits: one tagged by a key, an envelope or a tuple
 	// element.
-	DistributionTaggedUnion DistributionFailure = "not_values"
+	DistributionWrappedVariant DistributionFailure = "not_values"
 )
 
 // NarrowedShapes returns how the composition of the model root names narrows a
@@ -132,7 +132,7 @@ type pendingShape struct {
 func deeper(pending []pendingShape, over []substitution, met metUnion) ([]pendingShape, DistributionFailure) {
 	union := met.union
 	if discriminator := union.Discriminator; union.WireTagged && (discriminator == nil || discriminator.Envelope != "" || discriminator.TupleElementIndex != nil) {
-		return pending, DistributionTaggedUnion
+		return pending, DistributionWrappedVariant
 	}
 	for _, variant := range slices.Backward(union.Variants) {
 		if variant.Type.Target == "" {

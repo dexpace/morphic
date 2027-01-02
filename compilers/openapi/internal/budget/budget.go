@@ -3,7 +3,7 @@
 
 package budget
 
-// Counter counts what is spent against a Limit. The zero Budget is unbounded
+// Counter counts what is spent against a Limit. The zero Counter is unbounded
 // and has spent nothing. It is a value: a copy counts on its own.
 type Counter struct {
 	limit Limit
@@ -13,7 +13,7 @@ type Counter struct {
 	cut bool
 }
 
-// New returns a Budget of limit with nothing spent.
+// New returns a Counter of limit with nothing spent.
 func New(limit Limit) Counter { return Counter{limit: limit} }
 
 // Spend charges n and reports whether the budget is still within its limit.

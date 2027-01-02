@@ -27,7 +27,7 @@ import (
 func conflictAt(seqs sequences, passedOver string, chosen []string, members ...string) report {
 	irDiagnostic := diagnostic(ir.SeverityWarning, "x/conflict", passedOver, "")
 	for _, at := range chosen {
-		irDiagnostic.Related = append(irDiagnostic.Related, ir.Related{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: jsontext.Pointer(at)}})
+		irDiagnostic.Related = append(irDiagnostic.Related, ir.Related{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: jsontext.Pointer(at)}})
 	}
 	for _, member := range members {
 		irDiagnostic.Related = append(irDiagnostic.Related, ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: member}})
@@ -35,7 +35,7 @@ func conflictAt(seqs sequences, passedOver string, chosen []string, members ...s
 	return reportsOf([]ir.Diagnostic{irDiagnostic}, nil, seqs)[0]
 }
 
-// atSeverity is entry said at sev, as reportsOf reads a report.
+// atSeverity is comparedReport said at sev, as reportsOf reads a report.
 func atSeverity(comparedReport report, sev ir.Severity) report {
 	comparedReport.rebased.Severity = sev
 	return comparedReport
@@ -93,7 +93,7 @@ func TestSayingOf_ReadsWhatAReportSaysBesideItsPlaces(t *testing.T) {
 	want := sayingOf(base, member, seqs)
 
 	moved := diagnostic(ir.SeverityWarning, "x/conflict", "/B/p", "property/N/p")
-	moved.Related = []ir.Related{{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/A/p"}}}
+	moved.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: "/A/p"}}}
 	assert.Equal(t, want, sayingOf(moved, ir.Provenance{Source: ir.NoSource, Node: "property/N/p"}, seqs), "places and the member are not read")
 	assert.Equal(t, sayingOf(base, ir.Provenance{Source: ir.NoSource, Pointer: "/M/allOf/0"}, seqs),
 		sayingOf(base, ir.Provenance{Source: ir.NoSource, Pointer: "/M/allOf/1"}, seqs), "an index of a reversed sequence is erased")
@@ -406,11 +406,11 @@ func TestContradicted_FindsATiedMemberTakingWhatItsReportsSayWasPassedOver(t *te
 // returns both documents and what was reversed.
 func bothWays(t *testing.T, src string) (first, second *ir.Document, perm permutation) {
 	t.Helper()
-	baseline, why := reencodeMappings([]byte(src))
+	reencoded, why := reencodeMappings([]byte(src))
 	require.Empty(t, why)
 	reversed, perm, why := reverseSequences([]byte(src))
 	require.Empty(t, why)
-	first, _, err := compile(context.Background(), "spec.yaml", baseline, defaultPasses())
+	first, _, err := compile(context.Background(), "spec.yaml", reencoded, defaultPasses())
 	require.NoError(t, err)
 	second, _, err = compile(context.Background(), "spec.yaml", reversed, defaultPasses())
 	require.NoError(t, err)
@@ -509,11 +509,11 @@ func TestOrderDependentEquivalentTypes_TieCascade(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			baseline, why := reencodeMappings(data)
+			reencoded, why := reencodeMappings(data)
 			require.Empty(t, why)
 			reversed, perm, why := reverseSequences(data)
 			require.Empty(t, why)
-			first, firstDiags, err := compile(context.Background(), "spec.json", baseline, defaultPasses())
+			first, firstDiags, err := compile(context.Background(), "spec.json", reencoded, defaultPasses())
 			require.NoError(t, err)
 			second, secondDiags, err := compile(context.Background(), "spec.json", reversed, defaultPasses())
 			require.NoError(t, err)
@@ -726,7 +726,7 @@ func TestDiagnosticKey_ReadsWhatElseADiagnosticConcerns(t *testing.T) {
 	base := func() ir.Diagnostic {
 		irDiagnostic := diagnostic(ir.SeverityWarning, "x/conflict", "/A/p", "")
 		irDiagnostic.Related = []ir.Related{
-			{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/B/p"}},
+			{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: "/B/p"}},
 			{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/M/p"}},
 		}
 		return irDiagnostic

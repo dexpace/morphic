@@ -22,7 +22,7 @@ var (
 	snake         = ident.Convention{Separator: "_", First: ident.Lower, Rest: ident.Lower}
 )
 
-// wordsOf returns the words NameOf reads in a source name, each spelled.
+// wordsOf returns the words FromIR reads in a source name, each spelled.
 func wordsOf(t *testing.T, source string) []ident.Word {
 	t.Helper()
 	name, err := ident.FromIR(ir.NamingFor(source), tablesOf(t))

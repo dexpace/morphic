@@ -26,7 +26,7 @@ type position struct {
 	encoded bool
 	// writtenShapes are the structured shapes the position's style can write
 	// as text, so a scalar example of one of them may be that value written
-	// out, as writtenOut judges.
+	// out, as matchesSerializedStyle judges.
 	// Its default is a value of the type all the same. An example does not say
 	// which form it is in, so a string written as the value's data goes
 	// unjudged (docs/ir/values.md#values-held-to-their-type).

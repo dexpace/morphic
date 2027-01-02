@@ -15,12 +15,12 @@ import (
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
-// TestDisk_ReadDocumentConfinedOpenFailureNamesTheRequestedPath pins that a
+// TestDefault_ReadDocumentConfinedOpenFailureNamesTheRequestedPath pins that a
 // confined read whose file cannot be opened fails as os.Open would: with an
 // *fs.PathError whose Op is "open" and whose Path is the path the request
 // named, wrapping the cause. os.Root names the file relative to the directory,
 // which means nothing to a caller that never spelled it so.
-func TestDisk_ReadDocumentConfinedOpenFailureNamesTheRequestedPath(t *testing.T) {
+func TestDefault_ReadDocumentConfinedOpenFailureNamesTheRequestedPath(t *testing.T) {
 	t.Parallel()
 	root := diskTree(t)
 	in := filepath.Join(root, "in")

@@ -169,7 +169,7 @@ func TestBind_ReferenceObjectsAnswerAlikeInEitherOrder(t *testing.T) {
 	reversed := before + "  parameters:\n" + strings.Join(lines, "") + "  requestBodies:\n" + after
 	forward, backward := bound(t, objectsSpec, self), bound(t, reversed, self)
 	assert.Equal(t, forward.ObjectRefs(), backward.ObjectRefs())
-	assert.Equal(t, forward.ExternalObjectTargets(), backward.ExternalObjectTargets())
+	assert.Equal(t, forward.RawObjectTargets(), backward.RawObjectTargets())
 	assert.Equal(t, forward.Loops(), backward.Loops())
 }
 
@@ -250,13 +250,13 @@ func TestBind_PlacesEachObjectLandingAtTheLeastReferenceReachingIt(t *testing.T)
 	t.Parallel()
 	table := bound(t, head+"components:\n  parameters:\n    B: {$ref: '#/x-p/q'}\n    A: {$ref: '#/x-p/r'}\n"+
 		"x-p:\n  r: {$ref: '#/x-p/q'}\n  q: {name: q, in: query}\n", self)
-	reached := func(pointer, site jsontext.Pointer) reftable.ExternalObjectTarget {
-		return reftable.ExternalObjectTarget{At: documentPointerAt(pointer), Kind: reftable.RefParameter, Name: "spec.yaml", Site: documentPointerAt(site), Reached: true}
+	reached := func(pointer, site jsontext.Pointer) reftable.RawObjectTarget {
+		return reftable.RawObjectTarget{At: documentPointerAt(pointer), Kind: reftable.RefParameter, Name: "spec.yaml", Site: documentPointerAt(site), Reached: true}
 	}
-	assert.Equal(t, []reftable.ExternalObjectTarget{
+	assert.Equal(t, []reftable.RawObjectTarget{
 		reached("/x-p/q", "/components/parameters/A"),
 		reached("/x-p/r", "/components/parameters/A"),
-	}, table.ExternalObjectTargets())
+	}, table.RawObjectTargets())
 }
 
 // TestBind_AReferenceObjectWaitsForAHeldDocument pins reference objects whose
@@ -302,7 +302,7 @@ x-l:
   q: {name: q, in: query, schema: {type: string}}
 `, self)
 	var kinds []reftable.RefKind
-	for _, objectLanding := range table.ExternalObjectTargets() {
+	for _, objectLanding := range table.RawObjectTargets() {
 		if objectLanding.At == documentPointerAt("/x-l/q") {
 			kinds = append(kinds, objectLanding.Kind)
 		}

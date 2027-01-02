@@ -10,12 +10,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// bigValAdversarialSeeds seeds the fuzzer with the spellings that make the
+// decimalLiteralAdversarialSeeds seeds the fuzzer with the spellings that make the
 // grammar's hard cases reachable at all, as naming_property_test.go's
 // adversarialRunes does: a fuzzer exploring bytes at random is unlikely to
 // construct any of these itself, and #45 lived in two of them that no table
 // test included. Each group's reason sits beside it.
-var bigValAdversarialSeeds = []string{
+var decimalLiteralAdversarialSeeds = []string{
 	// p/P exponents, what #45 reported: math/big's base-10 parser accepts one
 	// regardless of base ("1p4" is 1×2⁴ = 16, not the decimal its digits
 	// suggest), so these are the regression this property exists to catch.
@@ -42,30 +42,30 @@ var bigValAdversarialSeeds = []string{
 	"-", "+", ".", "e5", "1e", "1e+", "--5", " 1", "1 ",
 }
 
-// FuzzNewBigVal_AcceptedFormsAreJSONValid pins DecimalLiteral's contract, "a DecimalLiteral is
+// FuzzNewDecimalLiteral_AcceptedFormsAreJSONValid pins DecimalLiteral's contract, "a DecimalLiteral is
 // always a JSON-valid numeric literal", for any accepted input rather than for
-// the rows TestNewBigVal_CanonicalizesToJSONForm's table lists (#45).
+// the rows TestNewDecimalLiteral_CanonicalizesToJSONForm's table lists (#45).
 //
 // A rejected input carries no claim: NewDecimalLiteral need only never accept what
 // json.Valid would refuse. The seeds carry most of the weight, since an
 // ordinary `go test` runs them without searching and the gate's search is
 // bounded to seconds (scripts/fuzz.sh). They are chosen adversarially, not
-// drawn from real specs, for the reason bigValAdversarialSeeds gives.
-func FuzzNewBigVal_AcceptedFormsAreJSONValid(f *testing.F) {
-	for _, seed := range bigValAdversarialSeeds {
+// drawn from real specs, for the reason decimalLiteralAdversarialSeeds gives.
+func FuzzNewDecimalLiteral_AcceptedFormsAreJSONValid(f *testing.F) {
+	for _, seed := range decimalLiteralAdversarialSeeds {
 		f.Add(seed)
 	}
-	for _, form := range bigValDecimalForms {
+	for _, form := range decimalLiteralDecimalForms {
 		f.Add(form)
 	}
 
 	f.Fuzz(func(t *testing.T, text string) {
-		bigVal, err := ir.NewDecimalLiteral(text)
+		decimalLiteral, err := ir.NewDecimalLiteral(text)
 		if err != nil {
 			return // NewDecimalLiteral rejected s; it makes no promise about a rejection.
 		}
-		if !jsontext.Value(bigVal.String()).IsValid() {
-			t.Fatalf("NewDecimalLiteral(%q) = %q, which jsontext.Value.IsValid rejects", text, bigVal.String())
+		if !jsontext.Value(decimalLiteral.String()).IsValid() {
+			t.Fatalf("NewDecimalLiteral(%q) = %q, which jsontext.Value.IsValid rejects", text, decimalLiteral.String())
 		}
 	})
 }

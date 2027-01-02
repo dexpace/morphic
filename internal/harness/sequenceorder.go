@@ -24,7 +24,7 @@ import (
 // sequence of three it tries one other order, and it compiles at the default
 // options alone.
 func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
-	baseline, why := reencodeMappings(data)
+	reencoded, why := reencodeMappings(data)
 	if why != "" {
 		return skipped(OracleSequenceOrder, why)
 	}
@@ -32,10 +32,10 @@ func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compi
 	if why != "" {
 		return skipped(OracleSequenceOrder, why)
 	}
-	if bytes.Equal(reversed, baseline) {
+	if bytes.Equal(reversed, reencoded) {
 		return skipped(OracleSequenceOrder, SkipNothingToPermute)
 	}
-	return comparePermuted(ctx, OracleSequenceOrder, spec, baseline, reversed, compiled,
+	return comparePermuted(ctx, OracleSequenceOrder, spec, reencoded, reversed, compiled,
 		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
 			detail, ok, why := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
 			if why != "" {
@@ -164,11 +164,11 @@ func sameNodes(left, right []report, first, second func(string) (string, bool)) 
 	return keptLeft, keptRight
 }
 
-// nodeKey is entry's key with the node it is about (memberOf) as identify
-// writes it, where it names it or lists it as decided, and no pointer, its own
-// or that of the model declaring a member it decided, or empty, pairing with
-// nothing, where entry is about no node or identify cannot tell the node by
-// what it holds.
+// nodeKey is comparedReport's key with the node it is about (memberOf) as
+// identify writes it, where it names it or lists it as decided, and no pointer,
+// its own or that of the model declaring a member it decided, or empty, pairing
+// with nothing, where comparedReport is about no node or identify cannot tell
+// the node by what it holds.
 func nodeKey(comparedReport report, identify func(string) (string, bool)) string {
 	member := memberOf(comparedReport.raw)
 	if member == "" {
@@ -273,8 +273,8 @@ func memberOf(diagnostic ir.Diagnostic) string {
 }
 
 // isChosen reports whether related names a place a report chose
-// (ir.RelatedPrecedent).
-func isChosen(related ir.Related) bool { return related.Role == ir.RelatedPrecedent }
+// (ir.RelatedPrevailing).
+func isChosen(related ir.Related) bool { return related.Role == ir.RelatedPrevailing }
 
 // isDecided reports whether related names a node a report decided
 // (ir.RelatedAffectedNode).

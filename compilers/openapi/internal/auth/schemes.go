@@ -35,7 +35,7 @@ func LowerSecuritySchemes(serviceContext servicectx.Context) (map[ir.AuthID]ir.A
 	declared := map[ir.AuthID]ir.AuthScheme{}
 	var diags []ir.Diagnostic
 	for name, rs := range serviceContext.Doc.Components.GetSecuritySchemes().All() {
-		if hasNonStringRef(rs) {
+		if hasNullOrCollectionRef(rs) {
 			continue
 		}
 		scheme, schemeDiags := lowerEntry(serviceContext, name, rs)
@@ -51,11 +51,11 @@ func LowerSecuritySchemes(serviceContext servicectx.Context) (map[ir.AuthID]ir.A
 	return declared, diags
 }
 
-// hasNonStringRef reports whether rs writes a $ref that is no string, which names
-// nothing: the entry is read as left out, and the load phase's error at the
+// hasNullOrCollectionRef reports whether rs writes a $ref that is a null, a
+// mapping or a list, which names nothing: the entry is read as left out, and the load phase's error at the
 // $ref is the one report of it (docs/compilers/openapi.md#references).
-func hasNonStringRef(rs *soa.ReferencedSecurityScheme) bool {
-	return rs != nil && yamltree.IsNonString(rs.GetCore().Reference.ValueNode)
+func hasNullOrCollectionRef(rs *soa.ReferencedSecurityScheme) bool {
+	return rs != nil && yamltree.IsNullOrCollection(rs.GetCore().Reference.ValueNode)
 }
 
 // lowerEntry lowers the securitySchemes entry called name, as written in rs.
@@ -268,7 +268,7 @@ func mechanismFieldNames() []string {
 //
 // mutualTLS is the whole mechanism and defines none of them. Nor does an
 // unrecognized type: the custom kind it degrades to already spends its one
-// Scheme field on the type token, so a `scheme` written beside it has no home
+// HTTPScheme field on the type token, so a `scheme` written beside it has no home
 // left even though the same field would have held it under `type: http`.
 func fieldsDefinedBy(t soa.SecuritySchemaType) []string {
 	switch t {

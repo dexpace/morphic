@@ -74,11 +74,11 @@ func shownBy(root any) int {
 	return counting.n
 }
 
-// TestWalkValues_ReadsToItsLimit holds a visitor to the values its limit lets
+// TestWalkDocument_ReadsToItsLimit holds a visitor to the values its limit lets
 // it be shown, and the result to whether any were left. A list holding the
 // level below twice, which shares one slice between its elements, is read from
 // each, so it shows 2^depth leaves and what lies between them.
-func TestWalkValues_ReadsToItsLimit(t *testing.T) {
+func TestWalkDocument_ReadsToItsLimit(t *testing.T) {
 	t.Parallel()
 	const limit = 1 << 16
 	for _, tc := range []struct {
@@ -93,17 +93,17 @@ func TestWalkValues_ReadsToItsLimit(t *testing.T) {
 		value := doublingValue(tc.depth)
 		var counting shownCounter
 
-		cut := ir.WalkValuesWithin(limit, &value, "document", &counting)
+		cut := ir.WalkDocumentWithin(limit, &value, "document", &counting)
 
 		assert.Equal(t, tc.wantShown, counting.n, "depth %d: values shown", tc.depth)
 		assert.Equal(t, tc.wantCut, cut, "depth %d: whether the walk stopped", tc.depth)
 	}
 }
 
-// TestWalkValues_TheLimitAndOneFewer holds the edge of the limit: a walk whose
+// TestWalkDocument_TheLimitAndOneFewer holds the edge of the limit: a walk whose
 // limit is the values it shows is whole, and one value fewer stops it with that
 // many shown.
-func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
+func TestWalkDocument_TheLimitAndOneFewer(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{1, 5, 100, 1000} {
 		flat := make([]ir.Value, n)
@@ -111,9 +111,9 @@ func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
 		require.Greater(t, whole, n, "the walk shows each of %d values and more", n)
 
 		var atLimit, below shownCounter
-		assert.False(t, ir.WalkValuesWithin(whole, &flat, "document", &atLimit), "the limit of %d is what the walk shows", whole)
+		assert.False(t, ir.WalkDocumentWithin(whole, &flat, "document", &atLimit), "the limit of %d is what the walk shows", whole)
 		assert.Equal(t, whole, atLimit.n)
-		assert.True(t, ir.WalkValuesWithin(whole-1, &flat, "document", &below), "one fewer than %d", whole)
+		assert.True(t, ir.WalkDocumentWithin(whole-1, &flat, "document", &below), "one fewer than %d", whole)
 		assert.Equal(t, whole-1, below.n)
 	}
 }
@@ -122,12 +122,12 @@ func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
 // sharedExamples shows an unpruned visitor.
 const sharedExamplesLeastLimit = 42_442
 
-// TestWalkValues_ASharedPointerIsReadFromEveryHolder holds the walk to the
+// TestWalkDocument_ASharedPointerIsReadFromEveryHolder holds the walk to the
 // document its encoding writes: a pointer two fields hold is read from each,
 // so the least limit that leaves nothing unread is the same for one list shared
 // by 21 examples and for 21 lists of their own, and does not move with the
 // visitors beside the one that is shown it all, whatever they prune.
-func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
+func TestWalkDocument_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 	t.Parallel()
 	const least = sharedExamplesLeastLimit
 	pruning := ir.VisitFunc(valueOrHeaders)
@@ -137,9 +137,9 @@ func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 			"one visitor":                    {&shownCounter{}},
 			"beside one that prunes at will": {&shownCounter{}, pruning},
 		} {
-			assert.False(t, ir.WalkValuesWithin(least, examples, "document", visitors...),
+			assert.False(t, ir.WalkDocumentWithin(least, examples, "document", visitors...),
 				"shared %t, %s: %d values are the whole", shared, name, least)
-			assert.True(t, ir.WalkValuesWithin(least-1, examples, "document", visitors...),
+			assert.True(t, ir.WalkDocumentWithin(least-1, examples, "document", visitors...),
 				"shared %t, %s: one fewer leaves a value unread", shared, name)
 		}
 	}
@@ -157,32 +157,32 @@ func cycleExamples() []ir.Example {
 	}
 }
 
-// TestWalkValues_ACycleIsCutWhereItCloses holds a reference met again inside
+// TestWalkDocument_ACycleIsCutWhereItCloses holds a reference met again inside
 // itself to ending the walk there, for each visitor that entered it: the walk
 // of two examples sharing one constructor that holds itself has a whole of 6,091
 // values, and is not left to run to the limit. One visitor enters the pointer
 // first, at the Value holder, and the other meets its back edge fresh, which a
 // cycle guard that remembers what an earlier visitor entered would take for
 // sharing.
-func TestWalkValues_ACycleIsCutWhereItCloses(t *testing.T) {
+func TestWalkDocument_ACycleIsCutWhereItCloses(t *testing.T) {
 	t.Parallel()
 	const least = 6091
 	examples := cycleExamples()
 	skipping := ir.VisitFunc(skipsHeaders)
 
-	assert.False(t, ir.WalkValuesWithin(least, examples, "document", &shownCounter{}, skipping),
+	assert.False(t, ir.WalkDocumentWithin(least, examples, "document", &shownCounter{}, skipping),
 		"the cycle ends the walk at %d values", least)
-	assert.True(t, ir.WalkValuesWithin(least-1, examples, "document", &shownCounter{}, skipping),
+	assert.True(t, ir.WalkDocumentWithin(least-1, examples, "document", &shownCounter{}, skipping),
 		"one fewer than the whole is cut")
-	assert.False(t, ir.WalkValuesWithin(least, examples, "document", skipping, &shownCounter{}),
+	assert.False(t, ir.WalkDocumentWithin(least, examples, "document", skipping, &shownCounter{}),
 		"in either order of the visitors")
 }
 
-// TestWalkValues_ACycleIsToldOncePerHolderEntered holds a visitor told of
+// TestWalkDocument_ACycleIsToldOncePerHolderEntered holds a visitor told of
 // cycles to being told of the one it enters at each holder, and to being told
 // what it would alone with the others beside it: the visitor skipping Headers
 // enters the pointer once, at Value, and is told once.
-func TestWalkValues_ACycleIsToldOncePerHolderEntered(t *testing.T) {
+func TestWalkDocument_ACycleIsToldOncePerHolderEntered(t *testing.T) {
 	t.Parallel()
 	examples := cycleExamples()
 	rules := []func(string) bool{nil, func(path string) bool { return strings.HasSuffix(path, ".Headers") }}
@@ -219,10 +219,10 @@ func countersOf(count int) ([]*shownCounter, []ir.Visitor) {
 	return counters, visitors
 }
 
-// TestWalkValues_AVisitorIsShownTheSameWalkBesideOthers holds the limit to each
+// TestWalkDocument_AVisitorIsShownTheSameWalkBesideOthers holds the limit to each
 // visitor alone: what one is shown, and whether it is cut, is the same alone,
 // beside any others, and beside enough of them to need more than one traversal.
-func TestWalkValues_AVisitorIsShownTheSameWalkBesideOthers(t *testing.T) {
+func TestWalkDocument_AVisitorIsShownTheSameWalkBesideOthers(t *testing.T) {
 	t.Parallel()
 	const limit = 1500
 	root := ir.Value{Kind: ir.ValueList, List: stringValues(1000)}
@@ -230,7 +230,7 @@ func TestWalkValues_AVisitorIsShownTheSameWalkBesideOthers(t *testing.T) {
 	t.Run("130 visitors are each shown the limit", func(t *testing.T) {
 		t.Parallel()
 		counters, visitors := countersOf(130)
-		assert.True(t, ir.WalkValuesWithin(limit, &root, "document", visitors...))
+		assert.True(t, ir.WalkDocumentWithin(limit, &root, "document", visitors...))
 		var total int
 		for i, shownCounter := range counters {
 			assert.Equal(t, limit, shownCounter.n, "visitor %d", i)
@@ -244,7 +244,7 @@ func TestWalkValues_AVisitorIsShownTheSameWalkBesideOthers(t *testing.T) {
 		for _, beside := range []int{0, 1, 199} {
 			var pruning pruneAtRoot
 			_, others := countersOf(beside)
-			ir.WalkValuesWithin(limit, &root, "document", append([]ir.Visitor{&pruning}, others...)...)
+			ir.WalkDocumentWithin(limit, &root, "document", append([]ir.Visitor{&pruning}, others...)...)
 			assert.Equal(t, 1, pruning.n, "beside %d visitors", beside)
 		}
 	})
@@ -255,8 +255,8 @@ func TestWalkValues_AVisitorIsShownTheSameWalkBesideOthers(t *testing.T) {
 		for _, atLimit := range []int{1, 100, ir.MaxWalkValues} {
 			alone := &recorder{prune: func(path string) bool { return strings.HasSuffix(path, ".Headers") }}
 			beside := &recorder{prune: alone.prune}
-			ir.WalkValuesWithin(atLimit, examples, "document", alone)
-			ir.WalkValuesWithin(atLimit, examples, "document", &shownCounter{}, beside)
+			ir.WalkDocumentWithin(atLimit, examples, "document", alone)
+			ir.WalkDocumentWithin(atLimit, examples, "document", &shownCounter{}, beside)
 
 			require.NotEmpty(t, alone.paths, "limit %d", atLimit)
 			assert.LessOrEqual(t, len(alone.paths), atLimit)

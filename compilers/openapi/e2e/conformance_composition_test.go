@@ -150,7 +150,7 @@ func assertAllOfRequiredOnly(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 
 // assertRequiredMembers pins where a `required` name lands when no property of
 // the object it is written for declares it
-// (docs/ir/models.md#required-members): in Model.Requires, once, beside the
+// (docs/ir/models.md#required-members): in Model.RequiredProperties, once, beside the
 // Required on the properties it does name. The four shapes are four ways an
 // object lowers: a plain object, an allOf making a property its base declares
 // required, an object whose catch-all governs the name, which stays a Model
@@ -704,9 +704,9 @@ func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.
 // whatever the document said, so the spec below failed to compile and the field
 // had no witness.
 func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	assert.Empty(t, diagsAt(diags, "openapi/validation/validation-invalid-schema",
-		"/components/schemas/Pet/discriminator/defaultMapping"),
-		"a 3.2 keyword in a 3.2 document is not an invalid schema")
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "a 3.2 keyword in a 3.2 document is valid: %+v", diagnostic)
+	}
 
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok)

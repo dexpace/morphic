@@ -80,10 +80,10 @@ func assertSameWalks(t *testing.T, shared, alone []*recorder, context any) {
 	}
 }
 
-// TestWalkValues_VisitorsShareOneTraversal holds the visitors to one traversal,
+// TestWalkDocument_VisitorsShareOneTraversal holds the visitors to one traversal,
 // called in the order given: each value is shown to every visitor before the
 // walk moves on, which separate walks, one per visitor, would not do.
-func TestWalkValues_VisitorsShareOneTraversal(t *testing.T) {
+func TestWalkDocument_VisitorsShareOneTraversal(t *testing.T) {
 	t.Parallel()
 	var log []string
 	first, second := &recorder{name: "first", log: &log}, &recorder{name: "second", log: &log}
@@ -97,12 +97,12 @@ func TestWalkValues_VisitorsShareOneTraversal(t *testing.T) {
 	}
 }
 
-// TestWalkValues_APrunedVisitorStillMeetsASharedPointerElsewhere holds the walk
+// TestWalkDocument_APrunedVisitorStillMeetsASharedPointerElsewhere holds the walk
 // to reading a pointer from each holder for each visitor. Here one pointer is
 // held at document.A and at document.B; the first visitor prunes document.A, so
 // it meets the pointer at document.B alone, and the second, which prunes
 // nothing, meets it at both.
-func TestWalkValues_APrunedVisitorStillMeetsASharedPointerElsewhere(t *testing.T) {
+func TestWalkDocument_APrunedVisitorStillMeetsASharedPointerElsewhere(t *testing.T) {
 	t.Parallel()
 	shared := &ptrNode{}
 	root := struct{ A, B *ptrNode }{A: shared, B: shared}
@@ -116,12 +116,12 @@ func TestWalkValues_APrunedVisitorStillMeetsASharedPointerElsewhere(t *testing.T
 	assertSameWalks(t, got, want, root)
 }
 
-// TestWalkValues_EachVisitorSeesTheWalkItWouldSeeAlone draws documents of
+// TestWalkDocument_EachVisitorSeesTheWalkItWouldSeeAlone draws documents of
 // shared and cyclic values at random, and visitors each pruning a different
 // share of them, and holds every visitor of the one walk to the paths, cycles
 // and truncation it meets walking alone. The seed is fixed, so a failure can be
 // drawn again.
-func TestWalkValues_EachVisitorSeesTheWalkItWouldSeeAlone(t *testing.T) {
+func TestWalkDocument_EachVisitorSeesTheWalkItWouldSeeAlone(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(813, 962))
 	rules := []func(string) bool{nil, pruneOneIn(3, "a"), pruneOneIn(4, "b"), pruneOneIn(5, "c")}
@@ -145,10 +145,10 @@ func TestWalkValues_EachVisitorSeesTheWalkItWouldSeeAlone(t *testing.T) {
 	assert.Greater(t, differ, 100, "the rules must prune often enough to give visitors different walks")
 }
 
-// TestWalkValues_TruncationIsAnyVisitorsWalk holds the flag to what the
+// TestWalkDocument_TruncationIsAnyVisitorsWalk holds the flag to what the
 // visitors' own walks report: cut short when any of them reaches past the cap,
 // and not when the only one that would have pruned above it.
-func TestWalkValues_TruncationIsAnyVisitorsWalk(t *testing.T) {
+func TestWalkDocument_TruncationIsAnyVisitorsWalk(t *testing.T) {
 	t.Parallel()
 	deep := irtest.NestedListValue(ir.MaxWalkDepth)
 	stops := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return false })
@@ -158,10 +158,10 @@ func TestWalkValues_TruncationIsAnyVisitorsWalk(t *testing.T) {
 	assert.True(t, ir.WalkDocument(deep, "document", stops, walks), "one visitor reaching the cap truncates the walk")
 }
 
-// TestWalkValues_MoreVisitorsThanOneTraversalCarries holds the walk to its claim
+// TestWalkDocument_MoreVisitorsThanOneTraversalCarries holds the walk to its claim
 // however many visitors share it: past the number one traversal carries, each
 // is still shown the walk it would see alone, cycles included.
-func TestWalkValues_MoreVisitorsThanOneTraversalCarries(t *testing.T) {
+func TestWalkDocument_MoreVisitorsThanOneTraversalCarries(t *testing.T) {
 	t.Parallel()
 	loop := &ptrNode{}
 	loop.Next = loop
@@ -179,11 +179,11 @@ func TestWalkValues_MoreVisitorsThanOneTraversalCarries(t *testing.T) {
 	assertSameWalks(t, shared, alone, "130 visitors")
 }
 
-// TestWalkValues_TruncationReachesPastOneTraversal holds the flag to the same
+// TestWalkDocument_TruncationReachesPastOneTraversal holds the flag to the same
 // rule when the visitors outnumber one traversal: a walk of 130 is cut short
 // when any one of them reaches the cap, the first or the last, each in a
 // traversal the others do not share, and not when every one prunes at the root.
-func TestWalkValues_TruncationReachesPastOneTraversal(t *testing.T) {
+func TestWalkDocument_TruncationReachesPastOneTraversal(t *testing.T) {
 	t.Parallel()
 	deep := irtest.NestedListValue(ir.MaxWalkDepth)
 	stops := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return false })
@@ -203,10 +203,10 @@ func TestWalkValues_TruncationReachesPastOneTraversal(t *testing.T) {
 	assert.True(t, ir.WalkDocument(deep, "document", visitorsWith(129)...), "the last visitor's traversal reaches the cap")
 }
 
-// TestWalkValues_NilVisitorsAreSkipped pins the two ways to pass a visitor that
+// TestWalkDocument_NilVisitorsAreSkipped pins the two ways to pass a visitor that
 // is not there: a nil Visitor is skipped, and a nil VisitFunc prunes at the root.
 // Neither panics, and a walk with no visitor reaches nothing and cuts nothing.
-func TestWalkValues_NilVisitorsAreSkipped(t *testing.T) {
+func TestWalkDocument_NilVisitorsAreSkipped(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Name: "api"}
 	recorder := &recorder{}

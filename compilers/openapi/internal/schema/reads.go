@@ -80,7 +80,7 @@ func scalarTypeRead(schema *schemaast.Schema) keySet {
 
 // boundsRead returns the value bounds schema writes that a reader of the kinds
 // held reads: those of its kinds, a count the load phase refuses, which no
-// reader holds, and one the reader kept on its node, unmodeled (keptCounts,
+// reader holds, and one the reader kept on its node, keptMap (keptCounts,
 // keepTextBounds).
 func boundsRead(schema *schemaast.Schema, held kindSet, keptMap ir.Unmodeled) keySet {
 	var out keySet

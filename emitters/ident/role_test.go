@@ -21,8 +21,8 @@ func marks(t *testing.T) ident.RuneSet {
 	return set
 }
 
-// capAt returns the cap of bytes.
-func capAt(t *testing.T, bytes int) ident.ByteLimit {
+// byteLimitOf returns the byte limit of bytes.
+func byteLimitOf(t *testing.T, bytes int) ident.ByteLimit {
 	t.Helper()
 	limit, err := ident.NewByteLimit(bytes)
 	require.NoError(t, err)
@@ -50,7 +50,7 @@ func TestRole_ValidateTakesTheFirstTargetsRoles(t *testing.T) {
 	for _, role := range []ident.Role{
 		goField(t), kotlinProperty(t),
 		{Convention: upperSnake, LeadingWord: "value", Start: ident.NoDigitOrMark},
-		{Convention: pascal, LeadingWord: "type", Start: ident.NoDigitOrMark, MaxPathBytes: capAt(t, 110)},
+		{Convention: pascal, LeadingWord: "type", Start: ident.NoDigitOrMark, MaxPathBytes: byteLimitOf(t, 110)},
 		{Convention: snake, LeadingWord: "arg", Start: ident.NoDigitOrMark},
 	} {
 		assert.NoError(t, role.Validate(tables), "%+v", role)
@@ -173,7 +173,7 @@ func TestRole_ValidateTakesCapitalsKeptOrOtherwiseWritten(t *testing.T) {
 	assert.NoError(t, symbols.Validate(tables), "a range holding no upper-case letter")
 }
 
-func TestCapAt(t *testing.T) {
+func TestNewByteLimit(t *testing.T) {
 	t.Parallel()
 	for _, bytes := range []int{-1, 0, 1, 15} {
 		_, err := ident.NewByteLimit(bytes)

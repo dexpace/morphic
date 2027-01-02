@@ -62,7 +62,7 @@ The kernel is tiers 0 to 2. What the table implies:
 
 - **No kernel package imports `emitters`.** The contract sits above the kernel, so a mechanism is
   tested with no target and no engine.
-- **No kernel package imports a sibling the table does not list.** `naming` does not know the
+- **No kernel package imports a sibling the table does not list.** `ident` does not know the
   manifest: a shipped name reaches it as a plain value its caller fills
   ([naming](refine/naming.md)). `typemap` does not know the plan: a refine helper resolves a
   reference to its key.
@@ -72,7 +72,7 @@ The kernel is tiers 0 to 2. What the table implies:
   the contract, and runtime policy and hints are two packages of one shape.
 - **`pathfold`, `pathfmt` and `jsonerror` are top-level**, in Layer 0 beside `panicguard`, since
   none names a Morphic concept and packages outside `emitters/` import each. The engine, the
-  contract, `naming` and `manifest` compare by the fold; the engine, the CLI, the contract,
+  contract, `ident` and `manifest` compare by the fold; the engine, the CLI, the contract,
   `options` and `manifest` quote through `pathfmt`, and `typemap` is to (#2522); and `options`,
   `manifest`, `engine/triage` and the OpenAPI compiler's options refuse JSON a user wrote in
   `jsonerror`'s words.
@@ -105,8 +105,14 @@ emitters/
 │   ├── naming/        #   Go's naming data: each role's convention, the reserved names, the
 │   │                  #   default tables of each options version
 │   └── mergeadapter.go#   dst additive-merge adapter (write-integrate.md)
-├── kotlin/            # ◀ FIRST TARGETS (TargetKeys "kotlin-jvm" and "kotlin-multiplatform")
-│   ├── emitter.go     #   NewJVM() and NewMultiplatform(): one pipeline, two Platform profiles
+├── typescript/        # ◀ FIRST TARGET (TargetKey "typescript")
+│   ├── emitter.go     #   New() returns the target the engine registers
+│   ├── tsast/         #   typed TypeScript AST (sealed sum) + printer
+│   ├── refine/        #   IR+Plan → tsast — the ordered lowering pipeline (refine/pipeline.md)
+│   ├── emit/          #   tsast → []byte via printer; the runtime's files
+│   └── naming/        #   TypeScript's naming data: each role's convention, the reserved names
+├── kotlin/            # ◀ FIRST TARGET (TargetKey "kotlin-jvm"), and later "kotlin-multiplatform"
+│   ├── emitter.go     #   NewJVM(), and later NewMultiplatform(): one pipeline, two Platform profiles
 │   ├── platform.go    #   Platform: the built-in type table, identifier rules, transport
 │   ├── ktast/         #   typed Kotlin AST (sealed sum) + printer
 │   ├── refine/        #   IR+Plan+Platform → ktast — the ordered lowering pipeline (refine/pipeline.md)
@@ -119,7 +125,7 @@ emitters/
 
 `goast` lives *under* `emitters/golang`, not in the kernel, because a target AST is per-language by
 definition. The kernel's packages are shared because they are language-neutral: `typemap` holds a
-table's shape and rules, and each target its rows; `naming` holds the rules two targets must agree
+table's shape and rules, and each target its rows; `ident` holds the rules two targets must agree
 on, and each target the data it hands them. This document lays out Morphic's own packages; how a
 generated SDK divides into packages of its own, by source document or by group, is in [output
 units](refine/output-units.md).
@@ -135,6 +141,6 @@ asserts: it may import `emitters`, any kernel package, `ir` and `ir/irfacts`; it
 `module.CheckPath` its options decoding calls ([package
 directories](targets/go/naming.md#package-directories)), and no other package may import either.
 Its severity test's oracle, `golang.org/x/exp/apidiff` (T-75), is a test's import alone.
-**Switch-completeness tests** live beside `goast` and `ktast` (over each one's `NodeKind`) and
-beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every dispatch
-that must handle it (the `assertNever` obligation).
+**Switch-completeness tests** live beside `goast`, `tsast` and `ktast` (over each one's `NodeKind`)
+and beside every refiner (over every `ir.TypeKind`): adding an IR kind fails the test of every
+dispatch that must handle it (the `assertNever` obligation).

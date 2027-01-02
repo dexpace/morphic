@@ -37,7 +37,7 @@ type componentWalkPool[Vertex comparable] struct {
 type schemaRunStoresKey struct{}
 
 // schemaRunStores consolidates all per-run schema memo tables and walk pools
-// behind a single ReadOncePerRun lookup to avoid extra cross-package closures
+// behind a single Memoize lookup to avoid extra cross-package closures
 // and interface boxing.
 type schemaRunStores struct {
 	reachedRoots       map[*schemaast.NormalizedSchema]boundRoot
@@ -59,7 +59,7 @@ func schemaRunStoresOf(loweringContext schemactx.Context) *schemaRunStores {
 	return schemactx.Memoize(loweringContext, schemaRunStoresKey{}, func() *schemaRunStores {
 		return &schemaRunStores{
 			memberSummaries:    memberSummaryIndex{of: map[*schemaast.Schema]memberSummary{}},
-			fallback:           fallbackStore{of: map[*schemaast.Schema]UseSite{}},
+			fallback:           fallbackStore{of: map[*schemaast.Schema]PositionAnnotationSources{}},
 			reachedRoots:       map[*schemaast.NormalizedSchema]boundRoot{},
 			deprecatedBase:     map[*schemaast.NormalizedSchema]bool{},
 			nullIdiom:          map[*schemaast.Schema]bool{},

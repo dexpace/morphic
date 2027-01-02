@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestServer_JSONContract pins that Name, Description and Provenance carry no
+// TestServer_JSONContract pins that Name, Docs and Provenance carry no
 // omitempty (every server has all three), and Auth carries omitzero rather
 // than omitempty because an empty non-nil slice ("explicitly public") must
 // stay distinguishable from nil ("no server-scoped override") — the same

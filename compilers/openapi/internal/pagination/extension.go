@@ -29,7 +29,7 @@ func responseTargets() []promotion.ExtensionTarget {
 	}
 }
 
-// Promote fills the pagination each operation of compiledDocumentView, the
+// Promote fills the pagination each operation of documentIndex, the
 // document, declares through the extensions the promotion policy maps to it,
 // where the operation holds none
 // (docs/compilers/openapi.md#extension-pagination), whole or not at all: one
@@ -40,16 +40,16 @@ func responseTargets() []promotion.ExtensionTarget {
 // filled or not: those an inference leaves alone, by that rule's precedence.
 // root is the document root's Unmodeled, which an operation's key written
 // true reads (promotion.PaginationExtensionOf).
-func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index, root ir.Unmodeled) (stated map[ir.OperationID]bool, diags []ir.Diagnostic) {
+func Promote(promoter promotion.Promoter, documentIndex *irindex.Index, root ir.Unmodeled) (stated map[ir.OperationID]bool, diags []ir.Diagnostic) {
 	if root == nil {
 		root = ir.Unmodeled{} // the nodes read are operations, whose root states nothing
 	}
-	pg := pager{p: promoter, w: compiledDocumentView, root: root}
+	pg := pager{p: promoter, w: documentIndex, root: root}
 	if !pg.maps() {
 		return nil, nil
 	}
 	stated = map[ir.OperationID]bool{}
-	for _, operation := range compiledDocumentView.Operations {
+	for _, operation := range documentIndex.Operations {
 		if operation.Pagination != nil {
 			continue
 		}

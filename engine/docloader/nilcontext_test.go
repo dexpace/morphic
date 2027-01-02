@@ -15,8 +15,8 @@ import (
 )
 
 // TestReader_RefusesANilContext holds each way into the package that takes a
-// context, and each reader a Layered hands its own to, to an error for a nil
-// one, the caller's mistake, where asking it would panic.
+// context, and each reader a MemoryWithFallback hands its own to, to an error
+// for a nil one, the caller's mistake, where asking it would panic.
 func TestReader_RefusesANilContext(t *testing.T) {
 	t.Parallel()
 	held, err := docloader.NewMemory([]compilers.Source{{Path: "/specs/held.yaml", Data: []byte("held")}})
@@ -31,11 +31,11 @@ func TestReader_RefusesANilContext(t *testing.T) {
 		"ReadRegularFile": func(ctx context.Context) ([]byte, error) {
 			return docloader.ReadRegularFile(ctx, "/specs/held.yaml", 0)
 		},
-		"Default, a file":        reading(docloader.Default{}, "/specs/held.yaml"),
-		"Default, a URL":         reading(docloader.Default{}, "http://127.0.0.1:1/held.yaml"),
-		"Memory":                 reading(held, "/specs/held.yaml"),
-		"Overlay, a held one":    reading(docloader.Overlay{Memory: held}, "/specs/held.yaml"),
-		"Overlay, one from disk": reading(docloader.Overlay{Memory: held}, "/specs/other.yaml"),
+		"Default, a file":                   reading(docloader.Default{}, "/specs/held.yaml"),
+		"Default, a URL":                    reading(docloader.Default{}, "http://127.0.0.1:1/held.yaml"),
+		"Memory":                            reading(held, "/specs/held.yaml"),
+		"MemoryWithFallback, a held one":    reading(docloader.MemoryWithFallback{Memory: held}, "/specs/held.yaml"),
+		"MemoryWithFallback, one from disk": reading(docloader.MemoryWithFallback{Memory: held}, "/specs/other.yaml"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -19,12 +19,12 @@ import (
 )
 
 // paramRepeatComponents are the components every case below draws on: two
-// parameters holding one slot, and a third holding another.
+// parameters holding one key, and a third holding another.
 const paramRepeatComponents = `components:
   parameters:
     Limit: {name: limit, in: query, schema: {type: integer}}
     Limit2: {name: limit, in: query, schema: {type: string}}
-    ExternalDoc: {name: other, in: query, schema: {type: string}}
+    Other: {name: other, in: query, schema: {type: string}}
 `
 
 // repeatsAt loads src and returns each openapi/duplicate-parameter it draws,
@@ -48,7 +48,7 @@ func repeatsAt(t *testing.T, src string) map[jsontext.Pointer]string {
 // parameter list is written, lowered or not: a path item's entries an operation
 // shadows, a path item with no operation, a component path item nothing
 // mounts, a component callback, and a webhook. Each repeat is reported once, at
-// itself, naming the first entry holding its slot, whether its entries are
+// itself, naming the first entry holding its key, whether its entries are
 // inline or $refs.
 func TestParameterRepeats_ReportsEveryListTheSourceWrites(t *testing.T) {
 	t.Parallel()
@@ -95,7 +95,7 @@ func TestParameterRepeats_ReportsEveryListTheSourceWrites(t *testing.T) {
         - {name: a, in: header, schema: {type: string}}
       get:
         parameters:
-          - $ref: "#/components/parameters/ExternalDoc"
+          - $ref: "#/components/parameters/Other"
           - $ref: "#/components/parameters/Limit"
           - $ref: "#/components/parameters/Limit2"
           - $ref: "#/components/parameters/Limit"
@@ -407,7 +407,7 @@ paths: {}
 // entry with no name or an empty one holds none, and a name may recur across
 // lists, since a path item's or an operation's servers replace the ones above
 // them rather than join them. Names equal only once canonicalized are the
-// document package's TestDuplicateServerName_CanonicalCollisionsAreNotReported,
+// servers package's TestDuplicateServerName_CanonicalCollisionsAreNotReported,
 // which proves each collision is real.
 func TestServerRepeats_ReportsOnlyANameOneListRepeatsExactly(t *testing.T) {
 	t.Parallel()

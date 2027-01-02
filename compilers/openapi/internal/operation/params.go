@@ -129,7 +129,7 @@ func fillParamType(serviceContext servicectx.Context, loweringState operationLow
 
 // fillParamSchema reads a parameter schema's default value and scalar
 // constraints through the readers a property's go through
-// (schema.UseSite.Default, schema.UseSiteConstraints), so the two carriers
+// (schema.PositionAnnotationSources.Default, schema.UseSiteConstraints), so the two carriers
 // cannot read one schema apart. What no field of the parameter holds goes to
 // written, for the caller to key beneath the schema's scope.
 //
@@ -149,10 +149,10 @@ func fillParamSchema(serviceContext servicectx.Context, ts *compilerkit.TypeInte
 	if oasSchema == nil {
 		return nil
 	}
-	// schema.ResolveUseSite reads the end of a $ref chain, since one hop would take the
+	// schema.ResolvePositionAnnotationSources reads the end of a $ref chain, since one hop would take the
 	// default and description off an intermediate reference instead of the
 	// schema that declares them.
-	use := schema.ResolveUseSite(serviceContext.Context, serviceContext.Statements().Of(js), param.Type, pointer)
+	use := schema.ResolvePositionAnnotationSources(serviceContext.Context, serviceContext.Statements().Of(js), param.Type, pointer)
 	def, diags := use.Default(serviceContext.Context, serviceContext.Statements().Of(js).Schema, pointer)
 	param.Default = def
 
@@ -181,7 +181,7 @@ func fillParamSchema(serviceContext servicectx.Context, ts *compilerkit.TypeInte
 // visibility keywords stay with the position, which they describe, and its
 // flattened entries, each added to pendingKeeps by its conjunct.
 func fillParamSchemaAnnotations(serviceContext servicectx.Context, param *ir.Parameter, pendingKeeps *unmodeled.Collector,
-	statementSchema *schemaast.Schema, use schema.UseSite, pointer jsontext.Pointer,
+	statementSchema *schemaast.Schema, use schema.PositionAnnotationSources, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	// Visibility is kept before the own-node guard, not after it. The guard
 	// exists so an annotation with a home on the node is not also copied to the
@@ -246,13 +246,13 @@ func keepParamXML(serviceContext servicectx.Context, written *ir.Unmodeled, stat
 }
 
 // paramXMLKeeper implements schema.UseSiteKeywordPreserver for an ir.Parameter's
-// xml hint, keeping xml onto unmodeled while leaving other keywords to the
+// xml hint, keeping xml onto keptMap while leaving other keywords to the
 // schema readers.
 type paramXMLKeeper struct {
 	serviceContext servicectx.Context
 }
 
-// KeepCarrierKeyword keeps xml hints on unmodeled when keyword is "xml".
+// KeepCarrierKeyword keeps xml hints on keptMap when keyword is "xml".
 func (keeper paramXMLKeeper) KeepCarrierKeyword(keyword string, keptMap *ir.Unmodeled, statementSchema *schemaast.Schema, at jsontext.Pointer) ([]ir.Diagnostic, bool) {
 	if keyword != "xml" {
 		return nil, false
@@ -335,7 +335,7 @@ func fillParamDetail(serviceContext servicectx.Context, param *ir.Parameter, par
 }
 
 // promoteShadowed reads, for its findings alone, the deprecation and redaction
-// each statement Carried passes over beneath scopes states (promotion.Shadowed),
+// each statement ScopedExtensions passes over beneath scopes states (promotion.Shadowed),
 // so a misfit behind a nearer statement of its key is reported once, at its own
 // key, as the nearest statement's is by schema.PromoteUse.
 func promoteShadowed(serviceContext servicectx.Context, own ir.Unmodeled, scopes ...string) []ir.Diagnostic {
@@ -481,7 +481,7 @@ func paramKey(bindings *refmodel.Bindings, rp *soa.ReferencedParameter) (ids.Par
 }
 
 // parameterNumbering numbers the parameters of one operation, or of a path item
-// mounting none, in list order, and finds each repeat by its slot
+// mounting none, in list order, and finds each repeat by its key
 // (ids.ParamKeyOf). A repeat is numbered among those spelled alike, as an ID is
 // derived from the name as written (ids.Param), so X-Trace and x-trace keep
 // the IDs each has alone, and deleting one renames neither.

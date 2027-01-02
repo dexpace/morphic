@@ -452,7 +452,7 @@ func TestIndex_ComponentsAgreeWithReachability(t *testing.T) {
 				}
 			}
 			slices.Sort(want)
-			require.Equal(t, want, facts.TypeSCC(a), "seed %d: Component(%q)", seed, a)
+			require.Equal(t, want, facts.TypeSCC(a), "seed %d: TypeSCC(%q)", seed, a)
 			require.Equal(t, reach[a][a], facts.Recursive(a), "seed %d: Recursive(%q)", seed, a)
 			if reach[a][a] {
 				cyclic++

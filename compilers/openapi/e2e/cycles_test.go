@@ -99,7 +99,7 @@ var referenceObjectCycles = []struct {
 // cycle_*.yaml added to the corpus and left out of all is compiled by nothing
 // here, and the suite stays green while the corpus grows past it.
 //
-// The scan package keeps tables of the same fixtures for its own assertion and
+// The treescan package keeps tables of the same fixtures for its own assertion and
 // carries the twin of this test. Holding both to one directory is what stops the
 // two from drifting apart as well as from the corpus, which neither package can
 // check directly — a test package cannot import another's.
@@ -770,7 +770,7 @@ components:
 // `<<` merge chain runs past the mapping view's depth bound is compiled. The
 // alias scan weighs aliases rather than expanding merges through that view, so
 // the chain leaves its protection complete, and no diagnostic refuses the
-// source or reports an incomplete treescan.
+// source or reports an incomplete scan.
 func TestCompile_MergeChainPastBoundStillCompiles(t *testing.T) {
 	t.Parallel()
 	doc, diags, err := openapi.New().Compile(t.Context(),

@@ -42,7 +42,7 @@ func (t *TypeInterner) ReserveNodeAtCoordinate(coordinate string, build func() [
 // another's context; each coordinate is queued once, which bounds the rounds
 // by the coordinates promised.
 //
-// Like settle, it checks ctx before each build and stops once it is done. A
+// Like runFixups, it checks ctx before each build and stops once it is done. A
 // build leaving no node at its coordinate is refused: every reference holding
 // that coordinate's ID would dangle.
 func (t *TypeInterner) fulfil(ctx context.Context) []ir.Diagnostic {

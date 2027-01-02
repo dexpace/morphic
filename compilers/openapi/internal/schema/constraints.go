@@ -62,7 +62,7 @@ func enumBoundsReader(loweringContext schemactx.Context) *ir.ValueChecker {
 
 // ConstraintsOf returns the value constraints schema and flattenedEntries,
 // written at pointer, write for the kinds takes and each conjunct's
-// (conjunctTakes) name, nil where none are, and keeps on unmodeled what no
+// (conjunctTakes) name, nil where none are, and keeps on keptMap what no
 // field holds (docs/compilers/openapi.md#constraints). takes is what the node's
 // frame decided its homes hold, or the kinds of its own bounds where it reads
 // no flattened entry.
@@ -150,7 +150,7 @@ func modelTakes(takes kindSet) kindSet {
 }
 
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
-// unmodeled under openapi:<keyword> with unimplemented, with an info at each, for
+// keptMap under openapi:<keyword> with unimplemented, with an info at each, for
 // a position whose value is text of another kind, root says which, so its
 // Constraints hold none (boundRoot). Only the node or carrier holding the
 // position's bounds keeps them.

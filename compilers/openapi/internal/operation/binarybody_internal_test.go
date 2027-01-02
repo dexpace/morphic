@@ -29,11 +29,11 @@ func TestLeastOf_StopsAtOther(t *testing.T) {
 		want  binaryKind
 		reads int
 	}{
-		{"none", nil, binaryExplicit, 0},
-		{"raw bytes alone", []binaryKind{binaryExplicit, binaryExplicit}, binaryExplicit, 2},
-		{"the least of open readings", []binaryKind{binaryUntyped, binaryExplicit, binaryString, binaryUntyped}, binaryString, 4},
-		{"other first", []binaryKind{binaryOther, binaryExplicit, binaryUntyped}, binaryOther, 1},
-		{"other among them", []binaryKind{binaryUntyped, binaryOther, binaryString, binaryExplicit}, binaryOther, 2},
+		{"none", nil, schemaBinary, 0},
+		{"raw bytes alone", []binaryKind{schemaBinary, schemaBinary}, schemaBinary, 2},
+		{"the least of open readings", []binaryKind{schemaUntyped, schemaBinary, schemaPlainString, schemaUntyped}, schemaPlainString, 4},
+		{"other first", []binaryKind{schemaNotBinary, schemaBinary, schemaUntyped}, schemaNotBinary, 1},
+		{"other among them", []binaryKind{schemaUntyped, schemaNotBinary, schemaPlainString, schemaBinary}, schemaNotBinary, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

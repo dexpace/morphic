@@ -10,13 +10,13 @@
     "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/ModelThenUnion/allOf/1/properties/data",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Owner/properties/address": {
       "flattenedProperties": [
@@ -67,13 +67,13 @@
     "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/UnionThenModel/allOf/0/properties/data",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data": {
       "flattenedProperties": [
@@ -121,7 +121,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/MapThenModel/allOf/0/properties/data"
       ]
     },
@@ -136,7 +136,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/ModelThenMap/allOf/1/properties/data"
       ]
     },
@@ -144,7 +144,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data"
       ]
     },
@@ -232,7 +232,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data"
       ]
     },
@@ -375,13 +375,13 @@
         "wireKey": "kind"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Pet",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Recording": {
       "flattenedProperties": [

@@ -13,7 +13,7 @@ import (
 // a test can observe each step that records one.
 func (t *TypeInterner) Violations() []string { return t.refused }
 
-// Settle is settle, for the tests that drive a settlement on its own.
+// RunFixups is runFixups, for the tests that drive a settlement on its own.
 func (t *TypeInterner) RunFixups(ctx context.Context) []ir.Diagnostic { return t.runFixups(ctx) }
 
 // Fulfil is fulfil, for the tests that drive the promised builds on their own.

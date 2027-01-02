@@ -3,7 +3,7 @@
 Status: **implemented**. This is a record of a restructuring that happened, not a proposal —
 `compilers/openapi` is now its public face over thirteen internal packages, the god object §1 is
 about is gone, and the caps that stop it regrowing are in force. §12 remains the row-by-row record.
-Scope: `compilers/compilerkit`, `compilers/openapi`, `internal/archtest`, `internal/harness`,
+Scope: `compilers/compile`, `compilers/openapi`, `internal/archtest`, `internal/harness`,
 `ir/irverify`.
 
 To read the shape it describes off the tree rather than off this page, see
@@ -83,7 +83,7 @@ expresses that with parameters and return values. A combinator library was evalu
 
 ## 3. The framework boundary
 
-`compilers/compilerkit` owns what every compiler must agree on. The governing asymmetry: **promoting
+`compilers/compile` owns what every compiler must agree on. The governing asymmetry: **promoting
 into the framework later is additive; demoting is a breaking change across every compiler.** So
 promotion requires evidence from all three, not two and an expectation.
 
@@ -121,7 +121,7 @@ Two boundaries were listed here as beyond that check and are no longer. The lett
 (`foo2bar` against `foo_2_bar`) is decidable from the neutral name alone. The camel-case split is
 not — lowercasing erases the case change that marked it — so the grammar itself moved to `ir`,
 beside the field whose doc comment already states it in prose, and `irverify` recomputes a canonical
-from the `Naming.Source` next to it. `compilers/compilerkit` kept `NamingFor`, the compiler-facing
+from the `Naming.Source` next to it. `compilers/compile` kept `NamingFor`, the compiler-facing
 constructor that pairs the two; what moved is the derivation, not the API a compiler calls.
 `NamingFor` followed it into `ir` once a pass, which imports `ir` alone, named an enum member.
 
@@ -197,7 +197,7 @@ primitive has no path. It derives from no source position at all — its identit
 `PrimitiveKind`, which is an `ir` type — so `ir.PrimitiveTypeID` is the one ID `ir` *can* derive,
 and it derives it (#73's second acceptance bullet).
 
-Placement follows the same argument that took the naming grammar past `compilers/compilerkit` in §3.1,
+Placement follows the same argument that took the naming grammar past `compilers/compile` in §3.1,
 and it is worth stating because the two look like different cases and are not. What a compiler must
 agree on can be enforced by an architecture sweep; what *any producer* must agree on cannot, because
 the sweep reaches only this repository's production packages. A `Document` decoded from JSON,
@@ -449,7 +449,7 @@ during implementation, not decided here.
 ### 5.1 Target layout
 
 ```
-compilers/compilerkit/                  framework — imports ir only
+compilers/compile/                  framework — imports ir only
   types.go       interning and the type registry                (exists)
   diags.go       accumulation and identity dedup                (exists)
   naming.go      canonical word grammar                         (promoted, §3.1)
@@ -503,7 +503,7 @@ source is this compiler's. The root now holds the face this layout names, with `
 
 `diag` sits at the bottom because its constructor is the single one that populates severity, code and
 provenance, and eight files call it. The OpenAPI diagnostic codes are format-specific strings, so
-they stay in the compiler rather than moving to `compilers/compilerkit`; whether the constructor itself later
+they stay in the compiler rather than moving to `compilers/compile`; whether the constructor itself later
 promotes is left open, since the promotion rule in §3 requires evidence from all three compilers
 and the drafts' constructors have not been compared.
 
@@ -693,13 +693,13 @@ position. What holds them instead is `ir/primitive-id-not-derived`, which asks t
 the `PrimitiveKind` it keys rather than with a pointer there is none of — see §3.4.
 
 `irverify` cannot host this as things are — it is Layer 0 and imports only `ir`, while the grammar
-is headed for `compilers/compilerkit`. `internal/harness` is outside the pipeline and can, which is the
+is headed for `compilers/compile`. `internal/harness` is outside the pipeline and can, which is the
 fallback. The better answer, to be settled when the grammar moves, is whether the ID *shape* belongs
 in `ir` with compilers choosing only the namespace — in which case `irverify` enforces it for every
 compiler permanently rather than only under test.
 
 *As landed*: the better answer was taken, so neither assertion lives in the harness. The kind
-prefixes moved to `ir` and `compilers/compilerkit` spells its grammar from them, which lets
+prefixes moved to `ir` and `compilers/compile` spells its grammar from them, which lets
 `irverify.checkIDs` hold every compiler's IDs to the shape and to `path == Provenance.Pointer` —
 permanently, for every consumer of a `Document`, rather than only under test.
 
@@ -831,8 +831,8 @@ Each row is one PR unless noted. "Done when" is the acceptance test, not a summa
 | ~~0.1~~ | ~~Fix archtest prefix matching so one compiler cannot import another (#57)~~ | **Landed.** Allowlist entries are exact unless suffixed `/...`, and a planted sibling import now fails | — |
 | ~~0.2~~ | ~~General two-order oracle in `internal/harness`~~ | **Landed.** Reverses every mapping across the conformance corpus and diffs the registry and the diagnostic set; reverting #108's fix reddens the sweep | — |
 | ~~0.3~~ | ~~ID-collision oracle~~ | **Landed**, split by where each half is decidable (§8.2): `irverify.checkIDs` holds every ID to its shape and to `path == Provenance.Pointer`, and `compile.Types` refuses a derivation that collapses two coordinates. Both proven by planting one | — |
-| ~~1.1~~ | ~~Promote the ID grammar into `compilers/compilerkit`~~ | **Landed.** `compilers/openapi` derives no ID except through the framework, goldens byte-identical, and the minted-namespace rule is refused by `compile.Types` rather than asserted in a comment | — |
-| ~~1.2~~ | ~~Promote the canonical naming grammar (the segmentation is decided — §3.1)~~ | **Landed.** `compilers/compilerkit` holds the one implementation, an architecture test keeps a second from being written, and each rebasing draft carries its own golden update | — |
+| ~~1.1~~ | ~~Promote the ID grammar into `compilers/compile`~~ | **Landed.** `compilers/openapi` derives no ID except through the framework, goldens byte-identical, and the minted-namespace rule is refused by `compile.Types` rather than asserted in a comment | — |
+| ~~1.2~~ | ~~Promote the canonical naming grammar (the segmentation is decided — §3.1)~~ | **Landed.** `compilers/compile` holds the one implementation, an architecture test keeps a second from being written, and each rebasing draft carries its own golden update | — |
 | ~~1.3~~ | ~~Extend `irverify` to check segmentation, not only casing (#73, #54)~~ | **Landed with #161**, ahead of 1.2: `ir/naming-not-words` rejects a lowercase but unsegmented canonical, proven by planting the old grammar and watching the corpus sweep redden. #54 extended the same rules to `Hint` | — |
 | ~~2.1~~ | ~~Tier-0 extraction: `diag`~~ | **Landed.** Goldens byte-identical, its own rules entry admits `ir` alone, and the package carries table-driven tests needing no document | 0.1 |
 | ~~2.2–2.7~~ | ~~The remaining Tier-0 extractions: `load`, `scan`, `ids`, `value`, `annotation` (+ site), `merge`~~ | **Landed.** Goldens byte-identical, each package carries its own rules entry proven by planting a forbidden import, and each carries unit tests needing no document. Two departures from the plan above: the scan took `nodeview` with it as a package of its own, because `schema` and `compose` read the source through it too, and `annotation` took the readers `schema.go` declared as well as the four in `resolve.go` — the two files were mutually dependent | 0.1 |
@@ -853,7 +853,7 @@ landing them first would only encode the current one.
 | Issue | Disposition |
 |---|---|
 | #57 archtest cannot enforce compiler isolation | **Closed.** Landed with #161/#143; it was a prerequisite for every package boundary here |
-| #73 naming grammar and primitive IDs are cross-compiler ABI in one compiler | **Closed, and its own proposal was right about both halves.** The naming grammar lives in `ir` with `irverify` validating against it. The ID grammar stayed in `compilers/compilerkit` — a compiler's path is its own and nothing in `ir` can compute one — but `type/primitive/<kind>` is the path there is none of, so `ir.PrimitiveTypeID` went to `ir` with it, and `irverify` holds every producer to it: §3.4 |
+| #73 naming grammar and primitive IDs are cross-compiler ABI in one compiler | **Closed, and its own proposal was right about both halves.** The naming grammar lives in `ir` with `irverify` validating against it. The ID grammar stayed in `compilers/compile` — a compiler's path is its own and nothing in `ir` can compute one — but `type/primitive/<kind>` is the path there is none of, so `ir.PrimitiveTypeID` went to `ir` with it, and `irverify` holds every producer to it: §3.4 |
 | #54 cased `Naming.Hint` passes the neutrality check | **Closed**, as its own entry said it would have to be: by changing how the compilers derive hints — `compile.NamingHint` and `compile.SubHint` run the grammar — and regenerating every golden, not by tightening the checker alone |
 | #83 enforce size and complexity caps in lint | **Closed by 4.2**, deliberately last |
 | #66 extract a shared JSON-Schema→IR lowering core before the next compilers land | **Superseded.** Its premise expired — the next compilers landed without it (#20, #21). §3 replaces it with evidence-based promotion. To be closed with that reasoning, not silently |

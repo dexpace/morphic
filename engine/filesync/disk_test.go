@@ -34,7 +34,7 @@ func writeTree(t *testing.T, directory string, files map[string]string) {
 	}
 }
 
-func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
+func TestReconcile_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	held := generationHolding(map[string]string{"a.go": "1", "models/b.go": "1"})
@@ -56,7 +56,7 @@ func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
 	assert.Empty(t, findings)
 }
 
-func TestPlan_OnDiskReadsARootNotYetMadeAsEmpty(t *testing.T) {
+func TestReconcile_OnDiskReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "sdk", "go")
 	planned, findings, err := filesync.Reconcile(t.Context(), directory, generationHolding(map[string]string{"a.go": "1"}), inputs)
@@ -67,7 +67,7 @@ func TestPlan_OnDiskReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist, "planning wrote nothing")
 }
 
-func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
+func TestReconcile_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{"sdk": "a file"})
@@ -85,12 +85,12 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	assert.NotContains(t, err.Error(), long, "a long root is quoted within its bound alone")
 }
 
-// TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath
+// TestReconcile_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath
 // holds a generated Foo, beside a tracked foo and an owner's FOO/ holding a
 // file, to engine/artifact-would-overwrite with nothing written, on a disk that
 // tells the three apart: pruning foo and writing Foo would leave Foo beside
 // FOO/, which no volume that ignores case can hold.
-func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath(t *testing.T) {
+func TestReconcile_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	tracked := map[string]string{"foo": marked("1")}
@@ -105,11 +105,12 @@ func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryAtACollidingPath(t *test
 	assert.True(t, filesync.Describe(planned).NoOp)
 }
 
-// TestPlan_OnDiskMeetsASymlinkAsItself holds a symlink at or above a generated
-// path to an error, and one at or above an orphaned path to a file kept
-// as edited: nothing is written or pruned through either, though os.Root would
-// follow the symlink above to a file with the digest the manifest records.
-func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
+// TestReconcile_OnDiskMeetsASymlinkAsItself holds a symlink at or above a
+// generated path to an error, and one at or above an orphaned path to a file
+// kept as edited: nothing is written or pruned through either, though os.Root
+// would follow the symlink above to a file with the digest the manifest
+// records.
+func TestReconcile_OnDiskMeetsASymlinkAsItself(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for _, tc := range []struct {
@@ -152,10 +153,10 @@ func TestPlan_OnDiskMeetsASymlinkAsItself(t *testing.T) {
 	}
 }
 
-// TestPlan_OnDiskReadsNoReservedNameThroughASymlink holds a symlink at each of
-// the root's reserved names, leading to what a run would read there, to an
-// error with nothing planned, as os.Root would follow each to the file.
-func TestPlan_OnDiskReadsNoReservedNameThroughASymlink(t *testing.T) {
+// TestReconcile_OnDiskReadsNoReservedNameThroughASymlink holds a symlink at
+// each of the root's reserved names, leading to what a run would read there, to
+// an error with nothing planned, as os.Root would follow each to the file.
+func TestReconcile_OnDiskReadsNoReservedNameThroughASymlink(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
 	for reserved, content := range map[string]string{
@@ -177,7 +178,7 @@ func TestPlan_OnDiskReadsNoReservedNameThroughASymlink(t *testing.T) {
 }
 
 // stubSavingOwner is a volume over the disk where an owner saves a file in
-// directory once applying, its pending manifest landed, has asked method of it,
+// directory once applying, its write journal landed, has asked method of it,
 // the last call before its removal.
 type stubSavingOwner struct {
 	filesync.Volume
@@ -239,7 +240,7 @@ func TestApply_OnDiskKeepsAFileSavedInADirectoryItFoundEmpty(t *testing.T) {
 }
 
 // stubOwnerOnceLanded is a volume over the disk whose owner acts as soon as the
-// pending manifest has landed.
+// write journal has landed.
 type stubOwnerOnceLanded struct {
 	filesync.Volume
 
@@ -424,7 +425,7 @@ func TestApply_OnDiskNamesEachPathOnceWithinItsBound(t *testing.T) {
 }
 
 // TestApply_OnDiskDropsARecordedPathNoVolumeHolds holds a path the manifest or
-// a pending manifest records, and the volume cannot hold, to being dropped like
+// a write journal records, and the volume cannot hold, to being dropped like
 // another the generation leaves out: applying looks each up by name, where
 // planning found nothing listed. Planning itself asks the volume for the last,
 // 510 bytes long, as a listed name of 170 folds alike. A volume counting a name's
@@ -440,7 +441,7 @@ func TestApply_OnDiskDropsARecordedPathNoVolumeHolds(t *testing.T) {
 			"in the manifest": {
 				"a.go": marked("1"), manifest.FileName: manifestOf(t, map[string]string{"a.go": marked("1"), recorded: "x"}),
 			},
-			"in a pending manifest": {
+			"in a write journal": {
 				"a.go": marked("1"), manifest.PendingName: pendingOf(t, map[string][]string{"a.go": {marked("1")}, recorded: {"x"}}),
 			},
 		} {
@@ -473,12 +474,12 @@ func TestApply_OnDiskDropsARecordedPathNoVolumeHolds(t *testing.T) {
 // absentRoot opens no root, as where nothing exists at its path.
 func absentRoot(string) (filesync.Volume, error) { return nil, fs.ErrNotExist }
 
-// TestPlan_OnDiskRefusesARootThroughADanglingSymlink holds a root that is a
+// TestReconcile_OnDiskRefusesARootThroughADanglingSymlink holds a root that is a
 // symlink whose target does not exist, or lies under one, to an error naming
 // the symlink before anything is written, as making the root through it would
 // fail once other roots were; and one under a symlink to a directory that
 // exists to a root like any other, made there.
-func TestPlan_OnDiskRefusesARootThroughADanglingSymlink(t *testing.T) {
+func TestReconcile_OnDiskRefusesARootThroughADanglingSymlink(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(directory, "made"), 0o755))
@@ -503,11 +504,11 @@ func TestPlan_OnDiskRefusesARootThroughADanglingSymlink(t *testing.T) {
 	assert.FileExists(t, filepath.Join(directory, "made", "sdk", "go", "a.go"))
 }
 
-// TestPlan_OnDiskRefusesAnUncleanedRoot holds Plan to refusing an uncleaned
-// root before touching disk: a missing segment before ".." beside an existing
-// directory holding owner's content, and a symlink before ".." beside a
-// dangling one, both fail as not clean rather than resolving against disk.
-func TestPlan_OnDiskRefusesAnUncleanedRoot(t *testing.T) {
+// TestReconcile_OnDiskRefusesAnUncleanedRoot holds Reconcile to refusing an
+// uncleaned root before touching disk: a missing segment before ".." beside an
+// existing directory holding owner's content, and a symlink before ".." beside
+// a dangling one, both fail as not clean rather than resolving against disk.
+func TestReconcile_OnDiskRefusesAnUncleanedRoot(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	writeTree(t, base, map[string]string{"out/mine.go": "mine"})

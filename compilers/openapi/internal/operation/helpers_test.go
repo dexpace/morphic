@@ -119,8 +119,8 @@ func walkService(t *testing.T, src string, policy servicectx.Policy, report func
 	report(svcDiags)
 	reg, finished := types.Finish(t.Context())
 	report(finished)
-	compiledDocumentView := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
-	report(lowered.Links.Resolve(serviceContext, compiledDocumentView, servers.CloneRegistry(lowered.Servers)))
+	documentIndex := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
+	report(lowered.Links.Resolve(serviceContext, documentIndex, servers.CloneRegistry(lowered.Servers)))
 	return lowered.Service, loadDiags
 }
 

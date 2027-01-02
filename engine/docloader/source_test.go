@@ -70,11 +70,11 @@ func (r *endless) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TestReadSource_RefusesWhatIsNoRegularFileUnopened pins that a FIFO, a device
-// and a directory are refused before they are opened, so the open a FIFO waits
-// in for a writer is never made and a device that streams without end is never
-// read. The file system is a test's, so this holds on every platform.
-func TestReadSource_RefusesWhatIsNoRegularFileUnopened(t *testing.T) {
+// TestReadRegularFile_RefusesWhatIsNoRegularFileUnopened pins that a FIFO, a
+// device and a directory are refused before they are opened, so the open a FIFO
+// waits in for a writer is never made and a device that streams without end is
+// never read. The file system is a test's, so this holds on every platform.
+func TestReadRegularFile_RefusesWhatIsNoRegularFileUnopened(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -101,11 +101,11 @@ func TestReadSource_RefusesWhatIsNoRegularFileUnopened(t *testing.T) {
 	}
 }
 
-// TestReadSource_JudgesTheFileOpened pins the second judgement: a path that
+// TestReadRegularFile_JudgesTheFileOpened pins the second judgement: a path that
 // named a regular file when it was looked at may name another by the time it is
 // opened, so what was opened is refused unread and closed when it is not
 // regular, or when Stat cannot say what it is.
-func TestReadSource_JudgesTheFileOpened(t *testing.T) {
+func TestReadRegularFile_JudgesTheFileOpened(t *testing.T) {
 	t.Parallel()
 	statFailed := errors.New("stat failed")
 	tests := []struct {
@@ -133,11 +133,11 @@ func TestReadSource_JudgesTheFileOpened(t *testing.T) {
 	}
 }
 
-// TestReadSource_ReadsOnePastTheLimitAndNoFurther pins what a caller hands to
-// detection: a source within the limit whole, and one past it as its first
+// TestReadRegularFile_ReadsOnePastTheLimitAndNoFurther pins what a caller hands
+// to detection: a source within the limit whole, and one past it as its first
 // limit+1 bytes, read no further, whatever size it reports. Zero and less
 // read any size, and math.MaxInt reads a source whole.
-func TestReadSource_ReadsOnePastTheLimitAndNoFurther(t *testing.T) {
+func TestReadRegularFile_ReadsOnePastTheLimitAndNoFurther(t *testing.T) {
 	t.Parallel()
 	const body = "0123456789"
 	tests := []struct {
@@ -168,11 +168,11 @@ func TestReadSource_ReadsOnePastTheLimitAndNoFurther(t *testing.T) {
 	}
 }
 
-// TestReadSource_BoundsASourceWithoutEnd pins the read itself, not only what is
-// handed back: a regular file that reports no size, as a file the kernel makes
-// up does, and serves without end is read to one byte past the limit and no
-// further.
-func TestReadSource_BoundsASourceWithoutEnd(t *testing.T) {
+// TestReadRegularFile_BoundsASourceWithoutEnd pins the read itself, not only
+// what is handed back: a regular file that reports no size, as a file the
+// kernel makes up does, and serves without end is read to one byte past the
+// limit and no further.
+func TestReadRegularFile_BoundsASourceWithoutEnd(t *testing.T) {
 	t.Parallel()
 	const limit = 10 << 20
 	body := &endless{}
@@ -185,10 +185,10 @@ func TestReadSource_BoundsASourceWithoutEnd(t *testing.T) {
 	assert.Equal(t, limit+1, body.served, "nothing past the byte that shows the limit crossed is read")
 }
 
-// TestReadSource_StopsWhenTheContextIsDone pins cancellation before anything
+// TestReadRegularFile_StopsWhenTheContextIsDone pins cancellation before anything
 // is opened and between two reads of a source: either way the read ends with
 // the context's error and no bytes, and an opened file is closed.
-func TestReadSource_StopsWhenTheContextIsDone(t *testing.T) {
+func TestReadRegularFile_StopsWhenTheContextIsDone(t *testing.T) {
 	t.Parallel()
 	t.Run("before the open", func(t *testing.T) {
 		t.Parallel()
@@ -229,10 +229,10 @@ func (r *cancelling) Read(p []byte) (int, error) {
 	return r.endless.Read(p)
 }
 
-// TestReadSource_ReportsWhatTheFileSystemSays pins the failures that are the
+// TestReadRegularFile_ReportsWhatTheFileSystemSays pins the failures that are the
 // file system's: a path Stat cannot read is left to the open, whose error names
 // what is wrong, and a failed read and a failed close are each reported.
-func TestReadSource_ReportsWhatTheFileSystemSays(t *testing.T) {
+func TestReadRegularFile_ReportsWhatTheFileSystemSays(t *testing.T) {
 	t.Parallel()
 	statFailed := errors.New("stat failed")
 	readFailed := errors.New("read failed")
@@ -265,10 +265,10 @@ func TestReadSource_ReportsWhatTheFileSystemSays(t *testing.T) {
 	}
 }
 
-// TestReadSource_ReadsARealFile runs ReadSource over the operating system's
-// file system: a file is read whole within its limit and cut one byte past
-// it, and a missing one reports os.Open's own error.
-func TestReadSource_ReadsARealFile(t *testing.T) {
+// TestReadRegularFile_ReadsARealFile runs ReadRegularFile over the operating
+// system's file system: a file is read whole within its limit and cut one byte
+// past it, and a missing one reports os.Open's own error.
+func TestReadRegularFile_ReadsARealFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := writeFile(t, dir, "spec.yaml", strings.Repeat("y", 1000))
@@ -287,14 +287,14 @@ func TestReadSource_ReadsARealFile(t *testing.T) {
 	assert.ErrorAs(t, err, &pathErr, "os.Open's error, naming the file")
 }
 
-// TestSpecLocation_PlacesASpecWhereItsDirectoryLies pins where a spec lies, as
-// its references are read against: absolute, the symbolic links of its
+// TestResolveFileLocation_PlacesASpecWhereItsDirectoryLies pins where a spec
+// lies, as its references are read against: absolute, the symbolic links of its
 // directory resolved, so the directory reached through a link and by its own
 // path, from any working directory, is one location, while a link to the spec
 // itself is kept, its references read beside it. A directory that does not
 // resolve is kept as written, a URL lies at no path, and an empty path names
 // nothing. Not parallel: it changes directory.
-func TestSpecLocation_PlacesASpecWhereItsDirectoryLies(t *testing.T) {
+func TestResolveFileLocation_PlacesASpecWhereItsDirectoryLies(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	spec := filepath.Join(dir, "spec.yaml")
@@ -323,10 +323,10 @@ func TestSpecLocation_PlacesASpecWhereItsDirectoryLies(t *testing.T) {
 	assert.Error(t, err, "an empty path names nothing")
 }
 
-// TestSpecLocation_FailsWhereTheWorkingDirectoryCannotBeRead pins that a
+// TestResolveFileLocation_FailsWhereTheWorkingDirectoryCannotBeRead pins that a
 // relative path the working directory cannot place is an error, not a location
 // read against nothing.
-func TestSpecLocation_FailsWhereTheWorkingDirectoryCannotBeRead(t *testing.T) {
+func TestResolveFileLocation_FailsWhereTheWorkingDirectoryCannotBeRead(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("no working directory")
 

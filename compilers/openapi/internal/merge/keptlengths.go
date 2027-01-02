@@ -34,7 +34,7 @@ func narrower(keyword string, count, other int64) bool {
 	return count > other
 }
 
-// splitKeptLengths returns the lengths unmodeled keeps verbatim (keptLength)
+// splitKeptLengths returns the lengths keptMap keeps verbatim (keptLength)
 // and the rest of it, each nil where it holds none. It writes to no map it was
 // given.
 func splitKeptLengths(keptMap ir.Unmodeled) (lengths, rest ir.Unmodeled) {
@@ -48,7 +48,7 @@ func splitKeptLengths(keptMap ir.Unmodeled) (lengths, rest ir.Unmodeled) {
 	return lengths, rest
 }
 
-// withEntry returns unmodeled holding entry under key, a new map where it is
+// withEntry returns keptMap holding entry under key, a new map where it is
 // nil.
 func withEntry(keptMap ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.Unmodeled {
 	if keptMap == nil {

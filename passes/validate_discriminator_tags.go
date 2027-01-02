@@ -14,7 +14,7 @@ import (
 
 // variantTagReads is what checkVariantTags reads every union through, kept for
 // the run: the variants of the union read so far, the walk over a composition
-// and its marks, each variant's answer for each tag, and the member reader
+// and its marks, each variant's answer for each tag, and the property lookup
 // made at the first variant needing one.
 type variantTagReads struct {
 	memo    map[taggedVariant]*tagReading
@@ -30,8 +30,8 @@ type taggedVariant struct {
 	tag     string
 }
 
-// tagReading is what the composition of a variant whose flattening holds no
-// member of a tag's name says of one: the first type refusing it whatever tag
+// tagReading is what the composition of a variant says of a member of a tag's
+// name, which a closed type of it holding none refuses: the first type refusing it whatever tag
 // it carries, and why, or the types whose catch-all value types the tags
 // routing to the variant are judged by, in walk order.
 type tagReading struct {
@@ -43,8 +43,8 @@ type tagReading struct {
 
 // checkVariantTags warns at each variant of a union locating its tag by
 // property name, inline, that no payload carrying the tag can be
-// (docs/ir/unions.md#tag-modes): its flattening holds no member of the tag's
-// name, and a model of its composition refuses one by its closure. Each type
+// (docs/ir/unions.md#tag-modes): a type of its composition, itself included,
+// holds no member of the tag's name and refuses one by its closure. Each type
 // is read once however many variants name it, stopping promptly once ctx is
 // done. live is the run's sorted live types.
 func checkVariantTags(ctx context.Context, chains *aliasChains, admission *valueAdmission, live []ir.TypeID,
@@ -75,7 +75,7 @@ func checkVariantTags(ctx context.Context, chains *aliasChains, admission *value
 			refuser, why = read.routedRefuser(chains.types, admission, union, target, reading.catchAlls, &byTarget)
 		}
 		if refuser != "" {
-			diags = append(diags, diagAt(CodeDiscriminatorTagMismatch,
+			diags = append(diags, diagAt(CodeDiscriminatorTagNotAdmitted,
 				variantRefusesTagMessage(target, union.ID, discriminator.PropertyName, refuser, why, reading.targetHoldsTag),
 				string(union.ID), union.Provenance))
 		}

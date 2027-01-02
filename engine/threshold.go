@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// FailThreshold is the lowest severity a finding is rated at that fails a run,
+// FailThreshold is the lowest severity of a finding that fails a run,
 // spelled as that severity, or FailOnNone. The engine evaluates a run once its
 // passes have reported and its triage has applied to their diagnostics, again
 // once a run's targets have generated and their writes are reconciled, and
@@ -52,14 +52,14 @@ var errUnknownSeverity = errors.New("unknown diagnostic severity")
 // taking it as text. The empty string is refused here, unlike in RunOptions: a
 // caller that read text was handed a value, and an empty one is a mistake to
 // report rather than the default to assume.
-func ParseFailThreshold(s string) (FailThreshold, error) {
-	if s == "" {
-		return "", unknownFailThreshold(s)
+func ParseFailThreshold(text string) (FailThreshold, error) {
+	if text == "" {
+		return "", unknownFailThreshold(text)
 	}
-	if _, err := FailThreshold(s).resolve(); err != nil {
+	if _, err := FailThreshold(text).resolve(); err != nil {
 		return "", err
 	}
-	return FailThreshold(s), nil
+	return FailThreshold(text), nil
 }
 
 // threshold is a FailThreshold that resolve accepted: the rank of the least
@@ -84,11 +84,11 @@ func (f FailThreshold) resolve() (threshold, error) {
 	return 0, unknownFailThreshold(string(f))
 }
 
-// unknownFailThreshold reports s as naming no threshold, and names every one
+// unknownFailThreshold reports text as naming no threshold, and names every one
 // that exists, most severe first.
-func unknownFailThreshold(s string) error {
+func unknownFailThreshold(text string) error {
 	names := append(ir.SeverityNames(), string(FailOnNone))
-	return fmt.Errorf("engine: fail-on %q (known: %s): %w", s, strings.Join(names, ", "), ErrUnknownFailThreshold)
+	return fmt.Errorf("engine: fail-on %q (known: %s): %w", text, strings.Join(names, ", "), ErrUnknownFailThreshold)
 }
 
 // fails reports whether a run that produced doc and findings fails at t: it
@@ -107,7 +107,7 @@ func (t threshold) fails(doc *ir.Document, findings []triage.Finding) (bool, err
 		}
 		rank, ranked := finding.Severity.Rank()
 		if !ranked {
-			return false, fmt.Errorf("engine: diagnostic %q is rated at severity %q: %w",
+			return false, fmt.Errorf("engine: diagnostic %q has effective severity %q: %w",
 				diagnostic.Code, finding.Severity, errUnknownSeverity)
 		}
 		failed = failed || !finding.Suppressed && threshold(rank) >= t
@@ -119,7 +119,7 @@ func (t threshold) fails(doc *ir.Document, findings []triage.Finding) (bool, err
 // and unused rules on res, and sets Result.Failed at the run's threshold. It
 // returns res, or the error fails refused it with.
 //
-// changesets is what the run reconciled to write, nil before it generates. A
+// changesets are the run's, nil before it generates. A
 // rule is shown to have outlived its diagnostic only where the run ran all that
 // reports its code (targetRun.unusedRules). A run that produced no document
 // stopped short of most of the diagnostics a rule is written for, so it lists

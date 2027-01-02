@@ -63,7 +63,7 @@ func ParsedAt(st *NormalizedSchema) *model {
 
 // read returns the schema object js holds, read on the first ask and
 // remembered, which reads no other object: where the bindings read it, its
-// node, its truth and, for a stated one, its keys in their slots, its
+// node, its form and, for a stated one, its keys in their slots, its
 // reference and each slot's values.
 func (t *SchemaCache) read(js *model) *Schema {
 	if schema, ok := t.schemas[js]; ok {
@@ -154,7 +154,7 @@ func truthOf(js *model) SchemaValueForm {
 // model, as the walk reads the model; for a Truncated schema, only where
 // schema's keys list its keyword (listedOnly). A value kept as the node it was
 // written as is its key's. Each keyword lands in its own slot
-// (specrules.ParamKeyOf) whatever the rows say: a policy reads a 3.0 `nullable` in
+// (specrules.SlotOf) whatever the rows say: a policy reads a 3.0 `nullable` in
 // a 3.1 schema (docs/compilers/openapi.md#nullable), and the key's Slot carries
 // the rows' answer. A listed key whose value is not read opens its slot and
 // fills nothing.
@@ -174,7 +174,7 @@ func fill(schema *Schema, oasSchema *oas3.Schema) {
 	schema.Logic = logicOf(oasSchema)
 	schema.Annotations = notesOf(oasSchema)
 	for _, key := range schema.Keys {
-		open(schema, specrules.ParamKeyOf(key.Name))
+		open(schema, specrules.SlotOf(key.Name))
 		if key.read() {
 			fillNode(schema, key)
 		}

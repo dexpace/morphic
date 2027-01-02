@@ -92,8 +92,8 @@ func TestRegistryReads_HeldToTheBaseline(t *testing.T) {
 var registryFreeFiles = []string{
 	"admission.go", "admissionreader.go", "admitted.go", "agreement.go", "allof_disjoint.go", "allof_flattening.go",
 	"ancestors.go", "boundhomes.go", "boundroot.go", "branchshape.go", "canonicalkeyword.go", "carriedannotations.go",
-	"catchallmembers.go", "constraints.go", "cutread.go", "deadbranch.go", "decidingconjunct.go", "doc.go",
-	"dynamicref.go", "entrydiscriminator.go", "entrykept.go", "formatdisjoint.go", "keep.go", "keys.go",
+	"catchallmembers.go", "constraints.go", "cutread.go", "deadbranch.go", "decidingconjunct.go", "disjointtext.go",
+	"doc.go", "dynamicref.go", "entrydiscriminator.go", "entrykept.go", "keep.go", "keys.go",
 	"keywordkinds.go", "kinds.go", "null_branch.go", "null_findings.go", "null_memo.go", "null_read.go",
 	"null_state.go", "pendingkeeps.go", "placement.go", "placementkept.go", "reads.go", "ref_bounds.go",
 	"ref_chain.go", "ref_hop.go", "ref_kept.go", "referentroot.go", "refinement_decision.go", "samemeaning.go",

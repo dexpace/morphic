@@ -25,7 +25,7 @@ const listingBatch = 1024
 
 // errLimitExceeded is wrapped where a root cannot be reconciled within
 // planning's bounds: a listing of more than maxListedEntries, a path of more
-// than maxWalkDepth segments, or a manifest or a pending manifest the plan
+// than maxWalkDepth segments, or a manifest or a write journal the plan
 // would write past the maxManifestBytes planning reads back.
 var errLimitExceeded = errors.New("the output root cannot be reconciled within its bounds")
 
@@ -69,7 +69,7 @@ type rootFS interface {
 type opener func(root string) (rootFS, error)
 
 // creator makes the output root and each directory above it, as applying a
-// plan whose root Plan found absent does.
+// changeset whose root Reconcile found absent does.
 type creator func(root string) error
 
 // newDirectoryPermissions is the mode a directory a write needs is made with,

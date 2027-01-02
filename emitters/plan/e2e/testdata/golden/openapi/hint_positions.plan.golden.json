@@ -331,13 +331,13 @@
     "type/anonymous/components/schemas/Positions/properties/decorated": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/decorated",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/decorated/oneOf/0": {
       "flattenedProperties": [
@@ -354,13 +354,13 @@
     "type/anonymous/components/schemas/Positions/properties/distributed": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/distributed",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/embedded": {
       "scalar": {
@@ -381,24 +381,24 @@
     },
     "type/anonymous/components/schemas/Positions/properties/emptyEnum": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/emptyEnum",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/exclusive": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/exclusive",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/exclusive/oneOf/1": {
       "flattenedProperties": [
@@ -408,13 +408,13 @@
     "type/anonymous/components/schemas/Positions/properties/inclusive": {
       "union": "any_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/inclusive",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/inclusive/anyOf/1": {
       "flattenedProperties": [
@@ -437,13 +437,13 @@
     "type/anonymous/components/schemas/Positions/properties/mixedEnum": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/mixedEnum",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/mixedEnum/enum/0": {},
     "type/anonymous/components/schemas/Positions/properties/mixedEnum/enum/1": {},
@@ -451,24 +451,24 @@
     "type/anonymous/components/schemas/Positions/properties/multiTyped": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/multiTyped",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/multiTypedObject": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/multiTypedObject",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/multiTypedObject/type/0": {
       "flattenedProperties": [
@@ -500,13 +500,13 @@
     "type/anonymous/components/schemas/Positions/properties/refBesideAllOf": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/refBesideAllOf",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/refBesideAllOf/oneOf/0": {
       "flattenedProperties": [
@@ -518,7 +518,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Kennel/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/composed/components/schemas/Positions/properties/routed/oneOf"
       ]
     },
@@ -526,7 +526,7 @@
       "flattenedProperties": [
         "property/openapi/components/schemas/Kennel/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/composed/components/schemas/Positions/properties/routedBranch/allOf/1/oneOf"
       ]
     },
@@ -539,13 +539,13 @@
     "type/anonymous/components/schemas/Positions/properties/titledVariants": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/titledVariants",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/titledVariants/oneOf/0": {
       "flattenedProperties": [
@@ -593,24 +593,24 @@
     "type/anonymous/components/schemas/Positions/properties/unionOfUnions": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/unionOfUnions",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/unionOfUnions/oneOf/0": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/unionOfUnions/oneOf/0",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/unionOfUnions/oneOf/0/oneOf/0": {
       "flattenedProperties": [
@@ -625,13 +625,13 @@
     "type/anonymous/components/schemas/Positions/properties/wrapped": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/wrapped",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Positions/properties/wrapped/oneOf/0": {
       "flattenedProperties": [
@@ -725,13 +725,13 @@
     "type/anonymous/paths/~1structures/get/responses/200/content/application~1xml/schema": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1structures/get/responses/200/content/application~1xml/schema",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/paths/~1structures/get/responses/200/content/application~1xml/schema/oneOf/0": {
       "flattenedProperties": [
@@ -812,24 +812,24 @@
     "type/composed/components/schemas/Positions/properties/routed/oneOf": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/routed/oneOf",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/Positions/properties/routedBranch/allOf/1/oneOf": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Positions/properties/routedBranch/allOf/1/oneOf",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/": {
       "flattenedProperties": [
@@ -854,13 +854,13 @@
     "type/openapi/components/schemas/HintUses": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/HintUses",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Kennel": {
       "flattenedProperties": [
@@ -876,13 +876,13 @@
         "wireKey": "kind"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Kennel",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Keyed": {
       "flattenedProperties": [

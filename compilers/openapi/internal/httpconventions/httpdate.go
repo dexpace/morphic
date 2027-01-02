@@ -45,13 +45,13 @@ func httpDate(policy HTTPDateInference, chains *aliasChainCache, header *ir.Head
 // its own, and its type reads as an instant: on the parameter itself, as its
 // type may be one a $ref shares. A parameter in any other location is not read,
 // whatever its name. The rule is docs/compilers/openapi.md#http-date-inference.
-func httpDateParam(policy HTTPDateInference, chains *aliasChainCache, compiledDocumentView *irindex.Index,
+func httpDateParam(policy HTTPDateInference, chains *aliasChainCache, documentIndex *irindex.Index,
 	operation *ir.Operation,
 ) []ir.Diagnostic {
 	if !policy.Enabled() || len(operation.Params) == 0 {
 		return nil
 	}
-	ix := compiledDocumentView.Params(operation)
+	ix := documentIndex.Params(operation)
 	var diags []ir.Diagnostic
 	for i := range operation.Params {
 		parameter := &operation.Params[i]

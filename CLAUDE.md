@@ -99,6 +99,41 @@ Style concerns resolve in the styleguide's order: clarity, simplicity, concision
 consistency. Consistency is the last tiebreaker and never overrides the others, so matching the
 surrounding code is no defence of what is unclear or wrong there.
 
+## Domain terminology
+
+An engineer who builds compilers or SDK generators must know what a name means on sight, before
+opening the code or a document here. So a name is the source format's specification's term first,
+else the term compilers, type systems, SDK generators or Go already use in that sense. The rule is
+strict, and holds for whatever is named: a declaration, package, file, test, fixture, diagnostic
+code, option, Makefile target, document heading, skill or rule key, and each term a design, issue,
+commit or pull request introduces. It holds in all work, whether planning, writing code, documents
+or skills, shipping or reviewing.
+
+A coined word fails, and so do two kinds of name, however clear they read:
+
+- **A human name**: a word for people or what people do, a metaphor or an everyday phrase (`voice`,
+  `keeper`).
+- **A behaviour name**: plain English for what a thing does or what happens to it, where a name says
+  what it is (`Handed`, `interrupted`).
+
+A heading, a rule key and a test's scenario, a table case's name included, are each judged as one
+phrase, not word by word. A heading or a key names its subject, and a scenario the input, condition
+or property under test, as `EmptyPropertyID` does in `TestCheckDeclaredIDs_EmptyPropertyID`. One
+written as a sentence, saying what to do or what happens, fails even where each of its words is a
+domain term. An identifier keeps the form Go gives its kind, such as a verb for a function that acts
+(`Resolve`) or a question for a bool (`HasFilename`), in the domain's words. A commit subject and an
+issue or pull request title are sentences by their own rules below, so they are held to their terms
+alone.
+
+Where the domain has no single term, compose one from its established terms (`panicguard`). A word
+in a document here is no evidence that it is the domain's: where it is not, the document changes to
+the name in the same change. A name the IR already ships is no exception: a change that touches one
+renames it in `docs/ir` and `ir` together, with the `IRVersion` bump a renamed JSON key takes
+(`docs/ir/ir-version.md`). A failing name is renamed before it is committed, and in review is an
+`issue:` that no justification closes; one a change does not touch is filed, not renamed in it
+(`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+`TestSkills_DomainTerminologyCitation` holds every skill to citing that rule.
+
 ## Invariants that must not be violated
 
 These are load-bearing design decisions, not preferences. Breaking one defeats the project's core
@@ -218,7 +253,8 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
   cache/     what a run compiled, kept on disk between processes, and what names a build.
              Imports docloader and internal/atomicfile.
   docloader/ what a run's references name, from disk, the network or memory. Imports compilers.
-  triage/    the rules a caller writes about a run's findings, and the findings as rated.
+  triage/    the rules a caller writes about a run's findings, and the findings once the
+             rules are applied.
              Imports ir and jsonerror.
   report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
              triage.
@@ -443,13 +479,13 @@ assertion shapes:
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each order,
-  the two places the other way round and the two reports alike but for them (`tiedMembers` in
-  `ties.go`), each member settled from one, a model's own member overriding a tied declaration among
-  them, as one composing a tied member's model does (the tie's cascade through composition,
-  `expandTieClosure` in `sequenceorder.go`), each node a tied member's fold mints by its composed
-  key, at the member's pointer or at the fold's key, or at a position beneath either the fold builds
-  a member at (`minted` in `canon.go`), each anonymous node present in
+  report carrying a pair (`ir.RelatedPrevailing`, `ir.RelatedAffectedNode`) decides in each order, the two
+  places the other way round and the two reports alike but for them (`tiedMembers` in `ties.go`), each
+  member settled from one, a model's own member overriding a tied declaration among them, as one
+  composing a tied member's model does (the tie's cascade through composition, `expandTieClosure` in
+  `sequenceorder.go`), each node a tied member's fold mints by its composed key, at the
+  member's pointer or at the fold's key, or at a position beneath either the fold builds a member at
+  (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
   `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
   it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
@@ -484,7 +520,7 @@ assertion shapes:
     revert reddens it rather than assuming the case covers what its name says.
 - **A negative fixture must be reachable.** An oracle with nothing to compare is skipped, saying
   why: a refusal leaves no document to round-trip, the order oracle permutes no spec writing a key
-  twice, and a panic leaves every later oracle unasked. Read each oracle's result, in the summary
+  twice, and a panic leaves every later oracle not reached. Read each oracle's result, in the summary
   `morphic-harness` prints or `Result.OracleResults`, not the outcome alone, and verify the fixture
   lands where you think it does, not merely that the check exists.
 
@@ -532,29 +568,24 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. Every name and normative term is
-  the one a compiler or SDK-generator engineer recognizes on sight: the source format's
-  specification's term first, else the term compilers, type systems, SDK generators or Go already
-  use in that sense. Plain English describing what a thing does or how it behaves is no domain
-  term, nor is a coined word or a metaphor, however clear it reads, and no document here is evidence
-  for one: where a document says it another way, the document changes to the name in the same
-  change. A package, type or term names what it is, never what the code does with it
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
-  Names are written out: no abbreviated name (bar `ctx`, `err`, `tc` for a table-test case,
+  names short lowercase nouns; never shadow builtins or imports. Which word a name takes is
+  "Domain terminology" above
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
+  and it is written out: no abbreviated name (bar `ctx`, `err`, `tc` for a table-test case,
   `pkg`/`pkgs` for a Go package and `typ` for a type, where `package` and `type` are keywords), and
   one letter only for a loop counter, a receiver, a comparison pair or a standard-library convention
   such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). Terms
   defined in `docs/ir/README.md#words`, the Words table opening `docs/compilers/openapi.md`, and
   `docs/emitters/README.md#words` hold their one fixed sense across code, comments, and documents.
-- **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
-  preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
-  no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
-  expected output; `t.Helper()` in helpers; `t.Cleanup()` over `defer`; external test packages
-  (`package foo_test`) preferred, reaching internals through the package's `export_test.go`, and an
-  in-package test file named `foo_internal_test.go` (CONTRIBUTING's "Where a test goes"); where
-  goroutines exist, the goroutine leak check under Testing strategy above (the styleguide names
-  `goleak`; #568).
+- **Testing:** table-driven and flat; `TestFunc_Scenario` names, the scenario naming the input,
+  condition or property under test; `testify/require` for preconditions, `assert` for values;
+  compare with `cmp.Diff`, or `assert.Equal` on a value holding no unexported field or `Equal`
+  method, never `reflect.DeepEqual`; golden files for complex expected output; `t.Helper()` in
+  helpers; `t.Cleanup()` over `defer`; external test packages (`package foo_test`) preferred,
+  reaching internals through the package's `export_test.go`, and an in-package test file named
+  `foo_internal_test.go` (CONTRIBUTING's "Where a test goes"); where goroutines exist, the goroutine
+  leak check under Testing strategy above (the styleguide names `goleak`; #568).
 - **Packages:** one package per directory; `internal/` aggressively for implementation detail;
   no `utils`/`helpers`/`common`; `doc.go` for package docs; imports in three `gci` groups
   (stdlib, external, local); no dot imports.
@@ -635,10 +666,10 @@ context-switch between repos.
 
 - **Zero nits, zero flaws — correctness before shipping.** A PR is not ready because it works; it is
   ready when there is nothing left to find. Every known defect is fixed or explicitly justified in
-  writing before the PR opens — never deferred silently, never left for the reviewer to catch. This
-  applies to the small things too: a doc comment that is imprecise, a commit subject over the
-  72-char cap, a test that passes without asserting what its name claims. "Minor" is a severity, not
-  a permission to ship it.
+  writing before the PR opens, bar a name that fails "Domain terminology" above, which is renamed —
+  never deferred silently, never left for the reviewer to catch. This applies to the small things
+  too: a doc comment that is imprecise, a commit subject over the 72-char cap, a test that passes
+  without asserting what its name claims. "Minor" is a severity, not a permission to ship it.
   - Review the **final** state, not an intermediate one. If commits land after a review, that review
     is stale — re-review the branch as it will be merged.
   - Prefer proving a claim over asserting it — see "verify by executing" below.

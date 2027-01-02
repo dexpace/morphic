@@ -49,13 +49,13 @@ func finding(code string) ir.Diagnostic {
 // relatedEntry returns a related entry irverify admits against no sources:
 // the place chosen, naming a node and no source.
 func relatedEntry() ir.Related {
-	return ir.Related{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
+	return ir.Related{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
 }
 
 // behind returns the finding of the upgrade report about setting: an info
-// coded emitters/go/options-behind, naming no source and no node.
+// coded emitters/go/outdated-options-version, naming no source and no node.
 func behind(setting string) ir.Diagnostic {
-	diag := finding("emitters/go/options-behind")
+	diag := finding("emitters/go/outdated-options-version")
 	diag.Message = setting + " defaults otherwise at the current version"
 	return diag
 }
@@ -66,7 +66,7 @@ func behind(setting string) ir.Diagnostic {
 func reporting(change func(*ir.Diagnostic)) stubEmitter {
 	diag := behind("package")
 	change(&diag)
-	return configuring(firstVersion, behind("ident"), diag)
+	return configuring(firstVersion, behind("naming"), diag)
 }
 
 // withRelated returns a change giving a finding one related entry, the one
@@ -141,10 +141,10 @@ func (e stubFaultyError) Is(target error) bool {
 	return target == emitters.ErrUnknownTarget
 }
 
-// TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
-// the key it was asked for and the configuration that target's generator
-// reported, a hidden target's included, so two targets of one registry are
-// never bound to each other's generator. Each target receives the
+// TestConfigure_BindsTheRegisteredTarget holds the ConfiguredTarget Configure
+// returns to the key it was asked for and the configuration that target's
+// generator reported, a hidden target's included, so two targets of one
+// registry are never bound to each other's generator. Each target receives the
 // configuration its caller passed, byte for byte.
 func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
 	t.Parallel()
@@ -170,11 +170,11 @@ func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound, diags, err := registry.Configure(tc.key, []byte(tc.raw))
+			configuredTarget, diags, err := registry.Configure(tc.key, []byte(tc.raw))
 			require.NoError(t, err)
 			assert.Empty(t, diags)
 			assert.Equal(t, tc.raw, string(*tc.received), "the target received another configuration")
-			key, configuration := emitters.ConfiguredTargetParts(bound)
+			key, configuration := emitters.ConfiguredTargetParts(configuredTarget)
 			assert.Equal(t, tc.key, key)
 			assert.Equal(t, tc.want, configuration)
 		})
@@ -218,13 +218,13 @@ func TestConfigure_ReadsNoKeyOrCapabilitiesAgain(t *testing.T) {
 }
 
 // TestConfigure_RefusesTheCallersMistake holds Configure to a plain error,
-// wrapping no ErrContract, a zero Bound and no findings for each mistake a
-// caller can make: a nil registry, a key no target is registered under, which
-// wraps ErrUnknownTarget, and raw that is not one valid JSON object, a name
-// twice or invalid UTF-8 among them. The target panics in Configure, so a row
-// reaching it fails as a breach: each mistake is refused before the target
-// runs. Where a check reads what one before it refuses, a row says why it
-// pins their order.
+// wrapping no ErrContract, a zero ConfiguredTarget and no findings for each
+// mistake a caller can make: a nil registry, a key no target is registered
+// under, which wraps ErrUnknownTarget, and raw that is not one valid JSON
+// object, a name twice or invalid UTF-8 among them. The target panics in
+// Configure, so a row reaching it fails as a breach: each mistake is refused
+// before the target runs. Where a check reads what one before it refuses, a row
+// says why it pins their order.
 func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 	t.Parallel()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"})
@@ -259,7 +259,7 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound, diags, err := tc.registry.Configure(tc.key, tc.raw)
+			configuredTarget, diags, err := tc.registry.Configure(tc.key, tc.raw)
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, emitters.ErrContract)
 			if tc.unknown {
@@ -268,7 +268,7 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 				assert.NotErrorIs(t, err, emitters.ErrUnknownTarget)
 			}
 			assert.Equal(t, tc.words, err.Error())
-			assert.Zero(t, bound)
+			assert.Zero(t, configuredTarget)
 			assert.Nil(t, diags)
 		})
 	}
@@ -317,13 +317,13 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 			t.Parallel()
 			registry := registryOf(t, tc.emitter)
 
-			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+			configuredTarget, diags, err := registry.Configure("go", []byte(emptyObject))
 
 			require.ErrorIs(t, err, tc.emitter.err)
 			assert.ErrorIs(t, err, refusal)
 			assert.Equal(t, "emitters: configure go: "+tc.emitter.err.Error(), err.Error())
 			assert.NotErrorIs(t, err, emitters.ErrContract)
-			assert.Zero(t, bound)
+			assert.Zero(t, configuredTarget)
 			assert.Nil(t, diags)
 		})
 	}
@@ -439,14 +439,14 @@ func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
 			t.Parallel()
 			registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, err: tc.refusal})
 
-			bound, diagnostics, err := registry.Configure("go", []byte(emptyObject))
+			configuredTarget, diagnostics, err := registry.Configure("go", []byte(emptyObject))
 
 			require.ErrorIs(t, err, emitters.ErrContract)
 			assert.EqualError(t, err, fmt.Sprintf(
 				"emitters: configure go: Configure returned an error wrapping more than %d errors: %q: emitter broke its contract",
 				emitters.MaxErrorsWrapped, tc.text))
 			assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "and the breach's own chain ends")
-			assert.Zero(t, bound)
+			assert.Zero(t, configuredTarget)
 			assert.Nil(t, diagnostics)
 		})
 	}
@@ -464,13 +464,13 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 	raw := []byte(emptyObject)
 
 	var (
-		bound       emitters.ConfiguredTarget
-		diagnostics []ir.Diagnostic
-		err         error
+		configuredTarget emitters.ConfiguredTarget
+		diagnostics      []ir.Diagnostic
+		err              error
 	)
 	bytesAllocated := costtest.FewestBytesAllocated(func() {
 		wide.unwraps.calls = 0
-		bound, diagnostics, err = registry.Configure("go", raw)
+		configuredTarget, diagnostics, err = registry.Configure("go", raw)
 	})
 
 	require.ErrorIs(t, err, emitters.ErrContract)
@@ -479,7 +479,7 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 		emitters.MaxErrorsWrapped, wide.Error()))
 	assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "and the breach's own chain ends")
 	assert.Equal(t, 1, wide.unwraps.calls, "wide error should be refused on its first Unwrap")
-	assert.Zero(t, bound)
+	assert.Zero(t, configuredTarget)
 	assert.Nil(t, diagnostics)
 	// Pushing wide.wrapped even once would allocate width*16 bytes (256 KiB);
 	// refusing before pushing stays in the low kilobytes.
@@ -489,9 +489,9 @@ func TestConfigure_RefusesAWideSelfReferencingErrorWithoutGrowingItsStack(t *tes
 // TestConfigure_RefusesATargetErrorCarryingARegistrySentinel holds a target's
 // own error carrying ErrUnknownTarget or ErrContract, which only the registry
 // assigns, to a breach naming the sentinel, ErrContract where it carries both,
-// and quoting the error's text, bounded, with a zero Bound and no findings.
-// The breach wraps neither the target's error nor ErrUnknownTarget, so
-// errors.Is reads it as no unknown key, in whatever order a caller tests.
+// and quoting the error's text, bounded, with a zero ConfiguredTarget and no
+// findings. The breach wraps neither the target's error nor ErrUnknownTarget,
+// so errors.Is reads it as no unknown key, in whatever order a caller tests.
 func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 	t.Parallel()
 	const carrying = "emitters: configure go: Configure returned an error carrying "
@@ -523,26 +523,26 @@ func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 			t.Parallel()
 			registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, err: tc.refusal})
 
-			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+			configuredTarget, diags, err := registry.Configure("go", []byte(emptyObject))
 
 			require.ErrorIs(t, err, emitters.ErrContract)
 			assert.Equal(t, tc.words, err.Error())
 			assert.NotErrorIs(t, err, tc.refusal, "the breach wraps the target's error")
 			assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "the breach reads as an unknown key")
-			assert.Zero(t, bound)
+			assert.Zero(t, configuredTarget)
 			assert.Nil(t, diags)
 		})
 	}
 }
 
 // TestConfigure_RefusesABreach holds Configure to a breach, wrapping
-// ErrContract and naming the key and the rule broken, with a zero Bound and
-// no findings, for each way a target breaks the contract while configuring:
-// a panic, which the breach wraps; no generator; a finding outside its
-// namespaces, failing irverify against no sources, saying nothing was written
-// or outside the upgrade report; and a configuration below version 1 or not
-// in the one canonical form. Each is at most maxBreachLength bytes, the
-// widest quotes included. A thousand-byte severity draws irverify's breach:
+// ErrContract and naming the key and the rule broken, with a zero
+// ConfiguredTarget and no findings, for each way a target breaks the contract
+// while configuring: a panic, which the breach wraps; no generator; a finding
+// outside its namespaces, failing irverify against no sources, saying nothing
+// was written or outside the upgrade report; and a configuration below version
+// 1 or not in the one canonical form. Each is at most maxBreachLength bytes,
+// the widest quotes included. A thousand-byte severity draws irverify's breach:
 // the upgrade report's check, quoting it whole, reads only what irverify
 // admitted.
 func TestConfigure_RefusesABreach(t *testing.T) {
@@ -641,7 +641,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			words: []string{"diagnostic 1 is warning, where the upgrade report is info"}},
 		{name: "an error", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityError }),
 			words: []string{"diagnostic 1 is error, where the upgrade report is info"}},
-		{name: "an info relayed from naming", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/ident/y" }),
+		{name: "an info relayed from the ident package", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/ident/y" }),
 			words: []string{`diagnostic 1 is coded "emitters/ident/y", outside emitters/go/, where the upgrade report is the target's own`}},
 		{name: "a finding naming a node", emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance.Node = "t" }),
 			words: []string{`diagnostic 1 names node "t", but configuring reads no document`}},
@@ -684,7 +684,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			t.Parallel()
 			registry := registryOf(t, tc.emitter)
 
-			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+			configuredTarget, diags, err := registry.Configure("go", []byte(emptyObject))
 
 			require.ErrorIs(t, err, emitters.ErrContract)
 			assert.Contains(t, err.Error(), "emitters: configure go: ")
@@ -701,7 +701,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			if panicked, isError := tc.panicked.(error); isError {
 				assert.ErrorIs(t, err, panicked, "the breach does not reach what the target panicked with")
 			}
-			assert.Zero(t, bound)
+			assert.Zero(t, configuredTarget)
 			assert.Nil(t, diags)
 		})
 	}
@@ -722,7 +722,7 @@ type stubUnreadableOptions struct{ stubEmitter }
 // Configure panics as json/v2 does.
 func (s stubUnreadableOptions) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic, error) {
 	schema := options.Schema[unreadableOptions]{Versions: []options.Version[unreadableOptions]{{}}}
-	_, _, report, err := options.Decode(schema, raw, "emitters/go/options-behind")
+	_, _, report, err := options.Decode(schema, raw, "emitters/go/outdated-options-version")
 	return s.generator, report, err
 }
 
@@ -734,11 +734,11 @@ func TestConfigure_RefusesOptionsJSONPanicsOn(t *testing.T) {
 	registry := registryOf(t, stubUnreadableOptions{stubEmitter{
 		target: "go", capabilities: stable, generator: stubGenerator{configuration: firstVersion},
 	}})
-	bound, _, err := registry.Configure("go", []byte(`{"version":1}`))
+	configuredTarget, _, err := registry.Configure("go", []byte(`{"version":1}`))
 	require.ErrorIs(t, err, emitters.ErrContract)
 	var panicErr *panicguard.PanicError
 	require.ErrorAs(t, err, &panicErr)
-	assert.Zero(t, bound)
+	assert.Zero(t, configuredTarget)
 }
 
 // TestConfigure_AdmitsWhatTheContractAllows configures a target reporting the
@@ -752,7 +752,7 @@ func TestConfigure_RefusesOptionsJSONPanicsOn(t *testing.T) {
 // node (ir/empty-related), and configuring admits neither.
 func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 	t.Parallel()
-	report := []ir.Diagnostic{behind("package"), behind("ident")}
+	report := []ir.Diagnostic{behind("package"), behind("naming")}
 	tests := []struct {
 		name          string
 		configuration emitters.Configuration
@@ -769,11 +769,11 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 			t.Parallel()
 			registry := registryOf(t, configuring(tc.configuration, tc.diagnostics...))
 
-			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+			configuredTarget, diags, err := registry.Configure("go", []byte(emptyObject))
 
 			require.NoError(t, err)
 			assert.Empty(t, cmp.Diff(tc.diagnostics, diags))
-			key, configuration := emitters.ConfiguredTargetParts(bound)
+			key, configuration := emitters.ConfiguredTargetParts(configuredTarget)
 			assert.Equal(t, emitters.TargetKey("go"), key)
 			assert.Equal(t, tc.configuration, configuration)
 		})
@@ -784,11 +784,11 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 // the target's: a target changing what it returned once Configure has
 // returned changes nothing the caller holds, and each finding comes back in
 // the order said. No finding Configure admits carries a related entry, so
-// Bound.Generate's tests hold the copy of one.
+// ConfiguredTarget.Generate's tests hold the copy of one.
 func TestConfigure_ReturnsCopies(t *testing.T) {
 	t.Parallel()
-	said := []ir.Diagnostic{behind("package"), behind("ident")}
-	want := []ir.Diagnostic{behind("package"), behind("ident")}
+	said := []ir.Diagnostic{behind("package"), behind("naming")}
+	want := []ir.Diagnostic{behind("package"), behind("naming")}
 	registry := registryOf(t, configuring(firstVersion, said...))
 
 	_, diags, err := registry.Configure("go", []byte(emptyObject))

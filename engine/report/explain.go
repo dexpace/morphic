@@ -54,7 +54,7 @@ type UnmodeledEntry struct {
 	Key    string             `json:"key"`
 	Reason ir.UnmodeledReason `json:"reason"`
 	// OwnerPath is the path to the node whose Unmodeled map holds the entry,
-	// as ir.WalkDocument spells it, such as doc.Types[<id>]. A construct a
+	// as ir.WalkDocument spells it, such as document.Types[<id>]. A construct a
 	// compiler keeps on several nodes, as a path item's on each operation, is
 	// one UnmodeledEntry per node.
 	OwnerPath string `json:"ownerPath"`
@@ -73,7 +73,7 @@ type TypeNode struct {
 // or the overlay's own, is not, since its pointer spells a position of that
 // document. A nil document has no types; a nil registry entry, untyped or a
 // typed nil pointer, is skipped rather than dereferenced, since a malformed
-// registry is what pass.Validate and irverify exist to report.
+// registry is what passes.Validate and irverify exist to report.
 func Explain(doc *ir.Document, diags []ir.Diagnostic, pointer jsontext.Pointer) Explanation {
 	explanation := Explanation{Pointer: pointer}
 	for _, id := range sortedTypeIDs(doc) {

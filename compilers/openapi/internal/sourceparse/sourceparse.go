@@ -24,7 +24,7 @@ type ParsedDocument struct {
 	// Legacy is, in a document declaring YAML 1.1, each thing YAML 1.1 reads
 	// otherwise than YAML 1.2, in document order.
 	Legacy []Legacy
-	// Rest is what the stream holds past Root; zero for a JSON text.
+	// Trailing is what the stream holds past Root; zero for a JSON text.
 	Trailing Tail
 	// Nodes counts the nodes of Root's tree, each once, an alias as itself,
 	// the document node included.
@@ -112,7 +112,7 @@ func Read(ctx context.Context, data []byte, maxNodes budget.Limit) (ParsedDocume
 // readYAML reads data as a YAML stream: the first document holding content,
 // lexed as YAML 1.2 (respell), what the stream holds past it (readTail), and
 // the tree settled, its text restored and its plain scalars resolved by the
-// core schema (settle). The tree is counted once parsed and held to maxNodes.
+// core schema (finalizeTree). The tree is counted once parsed and held to maxNodes.
 func readYAML(ctx context.Context, data []byte, maxNodes budget.Limit) (ParsedDocument, error) {
 	text, respelling, dirs := respell(data)
 	dec := yaml.NewDecoder(contextReader{ctx: ctx, r: bytes.NewReader(text)})

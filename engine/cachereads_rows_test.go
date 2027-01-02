@@ -105,7 +105,7 @@ func TestRecorder_ReadsDifferingOnlyInReachAreListedInOneOrder(t *testing.T) {
 	t.Parallel()
 	docs := &repeatingReader{read: compilers.DocumentRead{Data: []byte("a")}}
 	want := []compilers.DocumentRequest{
-		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpaceUnspecified},
+		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpaceUnset},
 		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpacePublic},
 		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpacePrivate},
 		{Location: "a.yaml", MaxAddressSpace: compilers.AddressSpaceLoopback},

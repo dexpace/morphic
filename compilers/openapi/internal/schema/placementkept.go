@@ -119,7 +119,7 @@ type builtKeeps struct {
 	positionPointer jsontext.Pointer
 }
 
-// keep runs write, one keeping of the build, on unmodeled, the node's own
+// keep runs write, one keeping of the build, on keptMap, the node's own
 // Unmodeled, or on a scratch it adds to (addBuiltPendingKeeps), and returns the
 // reports it added with no entry.
 func (k builtKeeps) keep(loweringContext schemactx.Context, keptMap *ir.Unmodeled, write func(*ir.Unmodeled) unmodeled.KeptReports) []ir.Diagnostic {
@@ -182,7 +182,7 @@ func (placement nodePlacement) outcome(loweringContext schemactx.Context) outcom
 
 // keptWhole reports whether placement's position keeps the inline principal
 // written at pointer whole, under its entry's key, for a cause read before
-// schemactx. A type list asks before it builds its variants, before the union
+// lowering. A type list asks before it builds its variants, before the union
 // node exists.
 func (placement nodePlacement) keptWhole(loweringContext schemactx.Context, pointer jsontext.Pointer) bool {
 	return placement.position != nil && placement.outcome(loweringContext).holdsWhole(pointer)

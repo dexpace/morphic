@@ -56,7 +56,7 @@ func sweepDepth() int {
 // or not at all, then finished by each generation and run once more. Each
 // ends in the tree the uninterrupted runs leave, with what
 // docs/emitters/write-integrate.md says an uninterrupted run leaves, and the
-// run after it doing nothing. A run cut before its pending manifest landed is
+// run after it doing nothing. A run cut before its write journal landed is
 // held to the history without it.
 func TestInterrupted_EveryCutPointRecovers(t *testing.T) {
 	t.Parallel()
@@ -157,11 +157,11 @@ func (r *sweepRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held m
 
 // operationsMissing returns a finding where a finished run left fewer trees than
 // its plan takes operations, which has a sweep cut it at fewer places than it
-// can be cut: each file is a temporary file and a rename, either manifest among
-// them, each prune a removal, and so is the pending manifest's.
+// can be cut: each file is a temporary file and a rename, the manifest or the
+// journal among them, each prune a removal, and so is the write journal's.
 func operationsMissing(ran sweepRun) []string {
-	const manifests = 2
-	least := 2*(len(ran.plan.Writes)+manifests) + len(ran.plan.Prunes) + 1
+	const records = 2 // the write journal and the manifest
+	least := 2*(len(ran.plan.Writes)+records) + len(ran.plan.Prunes) + 1
 	if ran.status != statusDone || ran.plan.NoOp || len(ran.points) >= least {
 		return nil
 	}
@@ -326,7 +326,7 @@ func idealEnd(memory *fakeMemoryVolume, held modelGeneration, planned modelPlan,
 	}
 	var wrong []string
 	if _, err := memory.resolve(manifest.PendingName); err == nil {
-		wrong = append(wrong, "a pending manifest left")
+		wrong = append(wrong, "a write journal left")
 	}
 	for _, actual := range slices.Sorted(maps.Keys(memory.entries)) {
 		entry := memory.entries[actual]
@@ -429,7 +429,7 @@ func unheldLost(memory *fakeMemoryVolume, root0 *fakeMemoryVolume, generations [
 	return wrong
 }
 
-// recordedIn returns the paths an encoded manifest or pending manifest records,
+// recordedIn returns the paths an encoded manifest or write journal records,
 // whatever its schema or target.
 func recordedIn(raw []byte) map[string]bool {
 	var read struct {
@@ -506,7 +506,8 @@ func treeDifference(one, other *fakeMemoryVolume) string {
 	return strings.Join(differ, " ")
 }
 
-// encodeModelManifests encodes the manifests the model's roots hold.
+// encodeModelManifests encodes the manifests and write journals the model's
+// roots hold.
 func encodeModelManifests(t *testing.T) encodings {
 	t.Helper()
 	encode := func(recorded manifest.Manifest) string {
@@ -514,8 +515,8 @@ func encodeModelManifests(t *testing.T) encodings {
 		require.NoError(t, err)
 		return string(raw)
 	}
-	encodePending := func(pending manifest.WriteJournal) string {
-		raw, err := manifest.EncodeJournal(pending)
+	encodeJournal := func(journal manifest.WriteJournal) string {
+		raw, err := manifest.EncodeJournal(journal)
 		require.NoError(t, err)
 		return string(raw)
 	}
@@ -524,11 +525,11 @@ func encodeModelManifests(t *testing.T) encodings {
 	}
 	nine := digestOf(marked("9"))
 	return encodings{
-		foreignPending: encodePending(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: "kotlin",
+		foreignPending: encodeJournal(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: "kotlin",
 			FileDigests: map[string][]string{"k/a.kt": {digestOf(marked("k"))}}}),
 		foreignManifest: encode(manifest.Manifest{SchemaVersion: manifest.SchemaVersion, Target: "kotlin", OptionsVersion: 1, Inputs: modelInputs("k"),
 			Files: []manifest.File{{Path: "k/a.kt", Digest: digestOf(marked("k"))}}}),
-		ownPending: encodePending(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: string(testTarget),
+		ownPending: encodeJournal(manifest.WriteJournal{SchemaVersion: manifest.SchemaVersion, Target: string(testTarget),
 			FileDigests: map[string][]string{"p/q/left.go": {nine}, "p/r/gone.go": {nine}}}),
 		newer: `{"schemaVersion":2,"target":"go","optionsVersion":1,"inputs":{"documentDigest":"n","planDigest":"plan","morphicBuild":"emitter","configDigest":"config"}}`,
 		recording: func(recordedPath string) string {

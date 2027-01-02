@@ -101,7 +101,7 @@ type modelCompositionFacts struct {
 	// aliases holds non-empty alias chains traversed on ComposedOf edges.
 	aliases *factNode[*aliasChainFacts]
 	// closures holds composed models declaring AdditionalProperties or a
-	// non-unspecified Additional mode.
+	// non-unspecified AdditionalPropertiesMode.
 	closures *factNode[TypeID]
 	// evaluatedAnswer caches the AdditionalClosedAfterComposition answer for
 	// models in this component.
@@ -327,7 +327,7 @@ func (reader *ValueChecker) readCompositionEdges(model *Model, composition *mode
 
 // computeEvaluatedAnswer returns whether a member a model closed after
 // composition declares none for is evaluated by its own composition. A
-// catch-all with a value or a map evaluates and judges it itself (yes);
+// catch-all with a value or a map evaluates and judges it itself (valid);
 // patterns alone, an unread assertion, or a union may evaluate it (unknown);
 // otherwise it is refused as unevaluated-only.
 func (composition *modelCompositionFacts) computeEvaluatedAnswer() admissionAnswer {

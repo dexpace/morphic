@@ -62,7 +62,7 @@ type unionTags struct {
 	entries         []string         // the keys the declared mapping writes
 }
 
-// Settle reads the union's tags, and writes them where the policy reads one.
+// Apply reads the union's tags, and writes them where the policy reads one.
 func (t unionTags) Apply(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	union, ok := registry[t.id].(*ir.Union)
 	if !ok || union == nil {

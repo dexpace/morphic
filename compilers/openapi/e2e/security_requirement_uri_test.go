@@ -93,7 +93,7 @@ func schemeOf(t *testing.T, doc *ir.Document, operationName string) ir.AuthID {
 // requirement whose key is no component name but a URI: it is bound as a
 // reference, read against the document that writes it, and the scheme it lands
 // on is lowered where it is, in the ID space of the document that holds it, and
-// placed there. Its kind says what it is: the IR fills Scheme only for an HTTP
+// placed there. Its kind says what it is: the IR fills HTTPScheme only for an HTTP
 // scheme no kind names.
 func TestCompile_ASecurityRequirementKeyThatIsAURIIsBoundToItsScheme(t *testing.T) {
 	t.Parallel()
@@ -199,6 +199,46 @@ paths:
 	read := ir.AuthID("auth/openapi@..~1schemes.yaml/components/securitySchemes/shared")
 	assert.Equal(t, read, schemeOf(t, doc, "otherDocument"))
 	assert.Equal(t, read, schemeOf(t, doc, "mountedOwn"))
+}
+
+// TestCompile_SecurityRequirementFileNameSeverity pins how a 3.2 key a component
+// could be named by is graded by what reading it as a relative URI finds. A
+// document by that name that is read and holds no scheme is an error, as the same
+// key behind "./" is whatever is found. Where none is read, the key is a warning,
+// as a name no entry declares is.
+func TestCompile_SecurityRequirementFileNameSeverity(t *testing.T) {
+	t.Parallel()
+	const at = " openapi/unresolved-security-scheme /paths/~1a/get/security/0"
+	cases := []struct {
+		name, self string
+		files      map[string]string
+		want       string
+	}{
+		{name: "no file", want: "warning"},
+		{name: "a directory", files: map[string]string{"schemes.yaml/held.yaml": "{}"}, want: "warning"},
+		{name: "a file past the byte budget", want: "warning",
+			files: map[string]string{"schemes.yaml": "{type: http, scheme: basic, description: " + strings.Repeat("x", 1000) + "}"}},
+		{name: "a network location", self: "$self: https://api.example.com/spec.yaml\n", want: "warning"},
+		{name: "a syntax error", files: map[string]string{"schemes.yaml": "type: [http"}, want: "error"},
+		{name: "an empty file", files: map[string]string{"schemes.yaml": ""}, want: "error"},
+		{name: "a sequence", files: map[string]string{"schemes.yaml": "[1]"}, want: "error"},
+	}
+	for _, tc := range cases {
+		for key, want := range map[string]string{"schemes.yaml": tc.want, "./schemes.yaml": "error"} {
+			t.Run(tc.name+" "+key, func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				layout(t, dir, tc.files)
+				entry := "openapi: 3.2.0\n" + tc.self + `info: {title: T, version: "1"}
+paths: {/a: {get: {operationId: a, security: [{"` + key + `": []}], responses: {"200": {description: ok}}}}}
+`
+				_, diags := compileVerified(t, compilers.Source{Path: filepath.Join(dir, "entry.yaml"), Data: []byte(entry)},
+					openapi.Options{Limits: openapi.Limits{MaxSourceBytes: 500}})
+
+				assert.Equal(t, []string{want + at}, findingsAt(diags), "%+v", diags)
+			})
+		}
+	}
 }
 
 // TestCompile_TheSameUnresolvedKeyInTwoDocumentsIsTwoSchemes pins that a key

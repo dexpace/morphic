@@ -14,7 +14,7 @@ import (
 )
 
 // Mapping puts the documents under a URI prefix at a location, as the caller
-// writes it (openapi.Location): the URL Prefix + rest is read at Location +
+// writes it (openapi.URIMapping): the URL Prefix + rest is read at Location +
 // rest. Prefix is an absolute URI ending in "/", spelled as
 // docpath.Locate spells a located URL; Location is a directory, a
 // relative one read against the source's, or an http(s) URL ending in "/".

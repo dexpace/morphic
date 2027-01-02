@@ -26,13 +26,13 @@
   "types": {
     "type/anonymous/components/schemas/com.example.Widget/properties/rollout.state": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/com.example.Widget/properties/rollout.state",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/com.example.Widget": {
       "flattenedProperties": [

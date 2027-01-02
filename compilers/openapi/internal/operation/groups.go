@@ -103,7 +103,7 @@ func tagGroups(promoter promotion.Promoter, groups []ir.OperationGroup, defs []i
 	return diags
 }
 
-// vendorExtensions returns the entries of unmodeled kept as the tag's own
+// vendorExtensions returns the entries of keptMap kept as the tag's own
 // vendor extensions, unscoped: its externalDocs object's stay on the tag alone.
 func vendorExtensions(keptMap ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled
@@ -132,10 +132,10 @@ func tagDocsFrom(t *soa.Tag) ir.Docs {
 // the further groups the document exposes it under, each nested as levels is,
 // and what reading the document for them found.
 type groupAssignment struct {
-	levels         []groupLevel
-	secondaryPaths [][]groupLevel
-	inferred       ir.Inferred
-	diags          []ir.Diagnostic
+	levels              []groupLevel
+	secondaryGroupPaths [][]groupLevel
+	inferred            ir.Inferred
+	diags               []ir.Diagnostic
 }
 
 // assignGroup resolves where the active strategy files src, declared at decl in
@@ -158,7 +158,7 @@ func (g *serviceGroups) assignGroup(serviceContext servicectx.Context, src *soa.
 		paths = paths[1:]
 	}
 	for _, groupPath := range slices.Concat(paths, aliases) {
-		filed.secondaryPaths = append(filed.secondaryPaths, extensionLevels(groupPath))
+		filed.secondaryGroupPaths = append(filed.secondaryGroupPaths, extensionLevels(groupPath))
 	}
 	filed.diags = diags
 	return filed

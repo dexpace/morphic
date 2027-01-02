@@ -164,7 +164,7 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 	fields := modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}
 	for _, testCase := range []struct {
 		name  string
-		kind  merge.JSONTypeKeyword
+		kind  merge.JSONInstanceType
 		want  merge.TypeAcceptance
 		exact bool
 	}{

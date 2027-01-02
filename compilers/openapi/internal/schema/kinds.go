@@ -47,7 +47,7 @@ func kindCount(kinds kindSet) int {
 // by and the kinds it admits.
 var typeNameKinds = []struct {
 	typeName schemaast.JSONSchemaTypeName
-	instance merge.JSONTypeKeyword
+	instance merge.JSONInstanceType
 	kinds    kindSet
 }{
 	{schemaast.KindString, merge.InstanceString, kindString},
@@ -72,7 +72,7 @@ func kindsOfTypeName(jsonSchemaTypeName schemaast.JSONSchemaTypeName) kindSet {
 
 // instanceKinds returns the kinds an instance of kind may be, none for the
 // null, which a reader of what a schema admits leaves to nulls.
-func instanceKinds(kind merge.JSONTypeKeyword) kindSet {
+func instanceKinds(kind merge.JSONInstanceType) kindSet {
 	for _, row := range typeNameKinds {
 		if row.instance == kind && kind != merge.InstanceNull {
 			return row.kinds

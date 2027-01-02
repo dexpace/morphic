@@ -270,7 +270,7 @@ components:
 }
 
 // TestUnreferencedComponents_MergeDepthBoundIsReported pins the one way an
-// entry can go unkept: a section merging through `<<` deeper than nodeview reads.
+// entry can go unkept: a section merging through `<<` deeper than yamltree reads.
 // The entries past the bound are not seen, so the retention says so rather than
 // keeping a partial set in silence.
 func TestUnreferencedComponents_MergeDepthBoundIsReported(t *testing.T) {

@@ -41,11 +41,11 @@ func openReader(t *testing.T, path string) *os.File {
 	return r
 }
 
-// TestReplaceDocument_AStreamIsWrittenAsStdoutIs pins that a FIFO, reached by
+// TestWriteDocumentFile_AStreamIsWrittenAsStdoutIs pins that a FIFO, reached by
 // its own name or through a symlink, receives the document as WriteDocument
 // writes it, its name left as it was: renaming a file over it would leave its
 // reader waiting and the FIFO gone.
-func TestReplaceDocument_AStreamIsWrittenAsStdoutIs(t *testing.T) {
+func TestWriteDocumentFile_AStreamIsWrittenAsStdoutIs(t *testing.T) {
 	t.Parallel()
 	for _, viaLink := range []bool{false, true} {
 		t.Run(fmt.Sprintf("through a symlink %t", viaLink), func(t *testing.T) {
@@ -73,9 +73,9 @@ func TestReplaceDocument_AStreamIsWrittenAsStdoutIs(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_ACharacterDeviceIsWritten pins that /dev/null takes the
+// TestWriteDocumentFile_ACharacterDeviceIsWritten pins that /dev/null takes the
 // document, where publishing by rename would need /dev to take a temporary file.
-func TestReplaceDocument_ACharacterDeviceIsWritten(t *testing.T) {
+func TestWriteDocumentFile_ACharacterDeviceIsWritten(t *testing.T) {
 	t.Parallel()
 	require.NoError(t, irwrite.WriteDocumentFile(t.Context(), os.DevNull, orderedDoc(), irwrite.Compact))
 
@@ -84,10 +84,10 @@ func TestReplaceDocument_ACharacterDeviceIsWritten(t *testing.T) {
 	assert.NotZero(t, info.Mode()&fs.ModeCharDevice, "the device stays a device")
 }
 
-// TestReplaceDocument_AFIFONoProcessReadsIsRefused pins that a write waits for
+// TestWriteDocumentFile_AFIFONoProcessReadsIsRefused pins that a write waits for
 // no reader that may never come, as opening the FIFO plainly would: it fails
 // at once, naming why, and leaves the FIFO as it was.
-func TestReplaceDocument_AFIFONoProcessReadsIsRefused(t *testing.T) {
+func TestWriteDocumentFile_AFIFONoProcessReadsIsRefused(t *testing.T) {
 	t.Parallel()
 	fifo := newFIFO(t)
 
@@ -100,10 +100,10 @@ func TestReplaceDocument_AFIFONoProcessReadsIsRefused(t *testing.T) {
 	assert.Equal(t, []string{"ir.fifo"}, entriesIn(t, filepath.Dir(fifo)))
 }
 
-// TestReplaceDocument_AStreamUnderADoneContextGetsNothing pins that a write
+// TestWriteDocumentFile_AStreamUnderADoneContextGetsNothing pins that a write
 // stopped before the document is encoded leaves the reader nothing but the end
 // of the stream, as stdout gets.
-func TestReplaceDocument_AStreamUnderADoneContextGetsNothing(t *testing.T) {
+func TestWriteDocumentFile_AStreamUnderADoneContextGetsNothing(t *testing.T) {
 	t.Parallel()
 	fifo := newFIFO(t)
 	r := openReader(t, fifo)
@@ -118,11 +118,11 @@ func TestReplaceDocument_AStreamUnderADoneContextGetsNothing(t *testing.T) {
 	assert.Empty(t, got)
 }
 
-// TestReplaceDocument_FilesAreStillReplaced pins what a destination that is a
+// TestWriteDocumentFile_FilesAreStillReplaced pins what a destination that is a
 // file, or names none, gets: a regular file in its place, through the rename,
 // whatever the name held. A symlink is replaced, not followed, a read-only file
 // keeps its mode, and none leaves a temporary file behind.
-func TestReplaceDocument_FilesAreStillReplaced(t *testing.T) {
+func TestWriteDocumentFile_FilesAreStillReplaced(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
@@ -167,10 +167,10 @@ func TestReplaceDocument_FilesAreStillReplaced(t *testing.T) {
 	}
 }
 
-// TestReplaceDocument_AFileInAReadOnlyDirectoryIsRefused pins the one thing a
+// TestWriteDocumentFile_AFileInAReadOnlyDirectoryIsRefused pins the one thing a
 // rename cannot do that a write in place can: replace a writable file whose
 // directory takes no new entry. The error says why, and nothing changes.
-func TestReplaceDocument_AFileInAReadOnlyDirectoryIsRefused(t *testing.T) {
+func TestWriteDocumentFile_AFileInAReadOnlyDirectoryIsRefused(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permission checks, so the replace would succeed")
@@ -189,13 +189,13 @@ func TestReplaceDocument_AFileInAReadOnlyDirectoryIsRefused(t *testing.T) {
 	assert.Equal(t, []string{"ir.json"}, entriesIn(t, dir))
 }
 
-// TestReplaceDocument_AStreamWaitsForItsReader pins that a document larger
+// TestWriteDocumentFile_AStreamWaitsForItsReader pins that a document larger
 // than a FIFO holds is written whole, the write waiting for the reader to make
 // room as one to stdout does, rather than failing once the FIFO is full: the
 // FIFO is opened without waiting, which on macOS leaves a write unwilling to
 // wait too unless the file is put back in blocking mode. On Linux the runtime
 // polls the FIFO and waits either way, so only macOS shows that defect here.
-func TestReplaceDocument_AStreamWaitsForItsReader(t *testing.T) {
+func TestWriteDocumentFile_AStreamWaitsForItsReader(t *testing.T) {
 	t.Parallel()
 	fifo := newFIFO(t)
 	doc := manyTypesDoc()

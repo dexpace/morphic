@@ -23,31 +23,31 @@ const shorthandRequest = "$" + SourceRequest + "."
 // value, the type of the parameter or member it names, "" for the body whole,
 // which no one declaration types, and why it resolves nothing. Every step
 // reading an expression of the request reads it here, so they read it alike.
-func RequestValue(compiledDocumentView *irindex.Index, operation *ir.Operation, text string) (*ir.InputPath, ir.TypeID, string) {
+func RequestValue(documentIndex *irindex.Index, operation *ir.Operation, text string) (*ir.InputPath, ir.TypeID, string) {
 	if expression, isExpression, err := Parse(text); isExpression && err == nil {
 		if expression.Source != SourceRequest {
 			return nil, "", "names no value of the request"
 		}
 		if expression.Part == PartBody {
-			return bodyInput(compiledDocumentView, operation, expression.Tokens)
+			return bodyInput(documentIndex, operation, expression.Tokens)
 		}
-		found := compiledDocumentView.Params(operation).Bound(ir.HTTPLocation(expression.Part), expression.Name)
+		found := documentIndex.Params(operation).Bound(ir.HTTPLocation(expression.Part), expression.Name)
 		if len(found) != 1 {
 			return nil, "", "reads " + expression.Part + " parameter " + strconv.Quote(expression.Name) +
 				", which the operation does not declare once"
 		}
-		return paramInput(compiledDocumentView, operation, found[0], nil)
+		return paramInput(documentIndex, operation, found[0], nil)
 	}
 	rest, ok := strings.CutPrefix(text, shorthandRequest)
 	names := strings.Split(rest, ".")
 	if !ok || slices.Contains(names, "") {
 		return nil, "", "is no expression naming a value of the request"
 	}
-	switch found := compiledDocumentView.Params(operation).Bound("", names[0]); len(found) {
+	switch found := documentIndex.Params(operation).Bound("", names[0]); len(found) {
 	case 0:
-		return bodyInput(compiledDocumentView, operation, names)
+		return bodyInput(documentIndex, operation, names)
 	case 1:
-		return paramInput(compiledDocumentView, operation, found[0], names[1:])
+		return paramInput(documentIndex, operation, found[0], names[1:])
 	default:
 		return nil, "", "names parameter " + strconv.Quote(names[0]) +
 			", which the operation declares in more than one location"
@@ -56,20 +56,20 @@ func RequestValue(compiledDocumentView *irindex.Index, operation *ir.Operation, 
 
 // bodyInput is the member of operation's request body tokens walk to, the body
 // whole for none, and its type.
-func bodyInput(compiledDocumentView *irindex.Index, operation *ir.Operation, tokens []string) (*ir.InputPath, ir.TypeID, string) {
-	segments, why, ok := BodyPath(compiledDocumentView, operation.Request, tokens, "request")
+func bodyInput(documentIndex *irindex.Index, operation *ir.Operation, tokens []string) (*ir.InputPath, ir.TypeID, string) {
+	segments, why, ok := BodyPath(documentIndex, operation.Request, tokens, "request")
 	if !ok {
 		return nil, "", why
 	}
 	if len(tokens) == 0 {
 		return &ir.InputPath{}, "", ""
 	}
-	return &ir.InputPath{Segments: segments}, walkedType(compiledDocumentView, operation.Request.Contents[0].Type.Target, tokens), ""
+	return &ir.InputPath{Segments: segments}, walkedType(documentIndex, operation.Request.Contents[0].Type.Target, tokens), ""
 }
 
 // paramInput is the member of operation's parameter id that names walk to, the
 // parameter whole for none, and its type.
-func paramInput(compiledDocumentView *irindex.Index, operation *ir.Operation, id ir.ParameterID, names []string) (*ir.InputPath, ir.TypeID, string) {
+func paramInput(documentIndex *irindex.Index, operation *ir.Operation, id ir.ParameterID, names []string) (*ir.InputPath, ir.TypeID, string) {
 	i := slices.IndexFunc(operation.Params, func(parameter ir.Parameter) bool { return parameter.ID == id })
 	if i < 0 {
 		// A binding names only a parameter its operation holds.
@@ -80,23 +80,23 @@ func paramInput(compiledDocumentView *irindex.Index, operation *ir.Operation, id
 	if len(names) == 0 {
 		return in, root, ""
 	}
-	segments, ok := compiledDocumentView.Walk(root, names)
+	segments, ok := documentIndex.Walk(root, names)
 	if !ok {
 		return nil, "", "reads " + strings.Join(names, ".") + " of parameter " + strconv.Quote(operation.Params[i].Name.Source) +
 			", which holds no such chain of members"
 	}
 	in.Segments = segments
-	return in, walkedType(compiledDocumentView, root, names), ""
+	return in, walkedType(documentIndex, root, names), ""
 }
 
 // walkedType is the type of the member tokens walk to from root, a walk
 // irindex.Index.Walk has already taken, so each step reads a
 // kept answer. It is "" where a step finds no member, which no such walk
 // leaves.
-func walkedType(compiledDocumentView *irindex.Index, root ir.TypeID, tokens []string) ir.TypeID {
+func walkedType(documentIndex *irindex.Index, root ir.TypeID, tokens []string) ir.TypeID {
 	at := root
 	for _, token := range tokens {
-		member, ok := compiledDocumentView.Member(at, token)
+		member, ok := documentIndex.Member(at, token)
 		if !ok {
 			return ""
 		}

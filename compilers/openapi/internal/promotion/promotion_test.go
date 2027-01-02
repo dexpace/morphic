@@ -455,7 +455,7 @@ func statingValue(target promotion.ExtensionTarget) string {
 func appliers() []func(promotion.Promoter, ir.Unmodeled) (bool, []ir.Diagnostic) {
 	return []func(promotion.Promoter, ir.Unmodeled) (bool, []ir.Diagnostic){
 		// A stream's terminator and condition are filled once the document is
-		// whole (stream.PromoteDetail), from the text their sources state: what is
+		// whole (streamext.Promote), from the text their sources state: what is
 		// read here is that text.
 		func(promoter promotion.Promoter, unmodeled ir.Unmodeled) (bool, []ir.Diagnostic) {
 			var stated bool

@@ -59,7 +59,7 @@ func partEncodings(serviceContext servicectx.Context, loweringState operationLow
 		diags = append(diags, partDiags...)
 		keys.parts = append(keys.parts, kp)
 		if kp.entry != nil && keptMap == nil {
-			// The content holds this map, which Settle writes each entry's records to.
+			// The content holds this map, which Apply writes each entry's records to.
 			keptMap = ir.Unmodeled{}
 		}
 	}
@@ -181,7 +181,7 @@ func keepUnkeyedEncodings(serviceContext servicectx.Context, media *soa.MediaTyp
 }
 
 // keepEntry keeps entry, the encoding entry named name written at at, whole
-// under unmodeled at unmodeled.EntryKey("encoding", name) for reason, with one
+// under keptMap at unmodeled.EntryKey("encoding", name) for reason, with one
 // info saying, as why completes it, why Content.Encoding has no key for it. The
 // model reads an entry that is no mapping as one with no node, so nothing is
 // kept for it and load's error is its one finding. written reports whether the
@@ -210,7 +210,7 @@ func unknownEncodingKey(serviceContext servicectx.Context, name, owner string, a
 }
 
 // partKeys keys a form body's part encodings once the registry is whole
-// (compilerkit.Fixup): Settle fills out, the body's Content.Encoding, with an
+// (compilerkit.Fixup): Apply fills out, the body's Content.Encoding, with an
 // entry for each declaration the body's type holds of a part's name
 // (partMembers) left carrying something, and catchAll, its CatchAllEncoding
 // (settleCatchAlls). kept is the content's Unmodeled, which takes each entry's
@@ -711,7 +711,7 @@ func partMembers(chains *runChains, body ir.TypeID) (map[string][]*ir.Property, 
 
 // maxNarrowedSteps bounds the steps ir.NarrowedShapes takes for one holder of
 // a form body's parts (styleguide bounded-everything rule), the bound the
-// emitter plan gives it (plan.MaxComposedSize), which pass.Validate's reading
+// emitter plan gives it (plan.MaxComposedSize), which passes.Validate's reading
 // of the same keys must not fall below.
 const maxNarrowedSteps = 100_000
 
@@ -726,7 +726,7 @@ type unreadNarrowing struct {
 // takes where it narrows a union (ir.NarrowedShapes), whose own flattening is
 // flat: none where flat lists no conjunct naming no model, as no union is then
 // reached. why names a union narrowed whose shapes are not listed, as
-// Narrowing.Undistributed says or past limit steps.
+// Narrowing.Failure says or past limit steps.
 func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.FlattenedModel, limit int) ([]ir.FlattenedModel, *unreadNarrowing) {
 	if len(flat.Unflattened) == 0 {
 		return nil, nil

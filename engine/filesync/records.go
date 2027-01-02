@@ -18,12 +18,14 @@ import (
 )
 
 // reservedFile is what exists at one of the root's reserved names: its kind,
-// the bytes of a manifest read whole, and the digest the plan records.
+// the bytes of a manifest or write journal read whole, and the digest the plan
+// records.
 type reservedFile struct {
 	raw    []byte
 	digest string
 	kind   entryKind
-	// tooLong marks a manifest holding more than maxManifestBytes.
+	// tooLong marks a manifest or write journal holding more than
+	// maxManifestBytes.
 	tooLong bool
 }
 
@@ -58,9 +60,10 @@ func readReservedFiles(ctx context.Context, fsys rootFS) (reservedFiles, error) 
 	return found, nil
 }
 
-// readReservedFile reads what exists at the reserved name. A manifest is read
-// whole up to maxManifestBytes; the temporary file both are written through is
-// only digested, since the next run removes it before writing either.
+// readReservedFile reads what exists at the reserved name. The manifest and
+// the write journal are read whole up to maxManifestBytes; the temporary file
+// both are written through is only digested, since the next run removes it
+// before writing either.
 func readReservedFile(ctx context.Context, fsys rootFS, name string) (reservedFile, error) {
 	info, err := lstat(ctx, fsys, name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -115,7 +118,7 @@ func readBoundedFile(ctx context.Context, fsys rootFS, name string) (raw []byte,
 	return io.ReadAll(io.LimitReader(contextReader(ctx, file), maxManifestBytes+1))
 }
 
-// decodeReservedFiles decodes the manifest and the pending manifest, returning
+// decodeReservedFiles decodes the manifest and the write journal, returning
 // the error finding each draws
 // (docs/emitters/write-integrate.md#what-the-manifest-records), and refuses a
 // directory or a symlink at the temporary name both are written through, which
@@ -150,7 +153,7 @@ func decodeReservedFiles(root string, target emitters.TargetKey, reserved reserv
 	return prior, pending, nil
 }
 
-// moveAwayRemedy is how a run goes on without a manifest or a pending one.
+// moveAwayRemedy is how a run goes on without a manifest or a write journal.
 const moveAwayRemedy = "copy out each file edited under this root and then move this away: " +
 	"the next run can rewrite or remove such a file, as nothing tells it from the target's own"
 
@@ -165,14 +168,18 @@ func remedyAt(name string) string {
 	case manifest.PendingName:
 		return "unless a run is writing there now, " + moveAwayRemedy
 	default:
-		return "move it away: a run writes its manifests through that name"
+		return "move it away: a run writes its manifest and its write journal through that name"
 	}
 }
 
 // refuseReservedFile refuses what exists at the reserved name, found and
-// decoded with err, its decoded target stated, where it is no manifest of
-// target.
+// decoded with err, its decoded target stated, where it is no manifest or
+// write journal of target.
 func refuseReservedFile(name string, found reservedFile, err error, stated string, target emitters.TargetKey, refuse func(name, code, why string)) {
+	noun := "manifest"
+	if name == manifest.PendingName {
+		noun = "write journal"
+	}
 	switch {
 	case found.kind == kindNone:
 	case found.kind != kindFile:
@@ -180,9 +187,9 @@ func refuseReservedFile(name string, found reservedFile, err error, stated strin
 	case found.tooLong:
 		refuse(name, CodeManifestInvalid, fmt.Sprintf("cannot be read: it holds more than %d MiB", maxManifestBytes>>20))
 	case errors.Is(err, manifest.ErrNewerVersion):
-		refuse(name, CodeManifestUnsupportedVersion, fmt.Sprintf("was written by a newer Morphic, of a manifest schema past %d", manifest.SchemaVersion))
+		refuse(name, CodeManifestUnsupportedVersion, fmt.Sprintf("was written by a newer Morphic, of a %s schema past %d", noun, manifest.SchemaVersion))
 	case err != nil:
-		refuse(name, CodeManifestInvalid, "is no manifest: "+panicguard.FormatOneLine(err))
+		refuse(name, CodeManifestInvalid, "is no "+noun+": "+panicguard.FormatOneLine(err))
 	case stated != string(target):
 		refuse(name, CodeManifestTargetMismatch, fmt.Sprintf(
 			"is target %.64q's, not %q's, and each target needs an output root of its own", stated, target))

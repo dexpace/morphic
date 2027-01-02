@@ -492,7 +492,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 	})
 }
 
-// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Settle on a
+// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Apply on a
 // non-union target and on a closed union pointing to an open enum or nullable
 // variant.
 func TestUnionBoundsReading_EdgeCases(t *testing.T) {
@@ -631,7 +631,7 @@ func TestAdmissionBudgets_ExhaustionFallsBackCleanly(t *testing.T) {
 }
 
 // TestModelRoutes_SubtypeTagUnionAndOrderInvariance pins subtypeTagReading's
-// constrained-tag refusal and lazy admission reader, *ir.Union constrained
+// constrained-tag refusal and lazy value checker, *ir.Union constrained
 // string tag routing to DecodeOnlyRoutes, maxRouteTagDeclarations cap
 // boundaries, diamond deduplication, repeated-constraint collapsing, and
 // order-invariance across reversed allOf and cyclic SCC entry orders.
@@ -715,7 +715,7 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		_, plainDiags := plainLowerer.Types.Finish(t.Context())
 		openapitest.RequireNoErrorDiags(t, plainDiags)
 		assert.Nil(t, modelDiscriminatorsOf(plainLowerer.Ctx).admission,
-			"unconstrained tag hierarchy must not allocate a value admission reader")
+			"unconstrained tag hierarchy must not allocate a value checker")
 	})
 
 	t.Run("declaration cap boundary and reversed allOf order-invariance", func(t *testing.T) {

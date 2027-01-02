@@ -18,7 +18,7 @@ import (
 // mount's context, what an additionalOperations entry copies of what the
 // mount's item declares itself: kept, the bytes of the entries kept onto it and
 // of its PathDocs; servers, those of the servers it takes; and the item's
-// inline parameters among taken, those the merge left it. Declared charges an
+// inline parameters among taken, those the merge left it. ResolveObjectRef charges an
 // item's $ref'd parameters at every operation. These grow as 3.2's
 // additionalOperations entries times what the item declares (GitHub #1428), as
 // no fixed method's do. Every entry is charged, the first too, so a mount's

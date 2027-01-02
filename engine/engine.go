@@ -117,8 +117,8 @@ type Result struct {
 	// written for, or whose pass is off. A run that produced no document lists
 	// none, and one that generated nothing, or not every target its project
 	// configures, leaves out what only the rest would report. A target counts
-	// as one it did not run where an error reported for it left nothing
-	// reconciled under its root (filesync.Changeset.Blocked).
+	// as one it did not run where an error reported for it left its
+	// changeset blocked (filesync.Changeset.Blocked).
 	UnusedRules []triage.Rule `json:"unusedRules,omitempty"`
 	// Failed is the engine's verdict: the run produced no document, or a
 	// finding is at or above RunOptions.FailOn that no rule suppressed. A
@@ -258,7 +258,7 @@ func New(opts ...Option) (*Engine, error) {
 // further than a compiler would (compilers.Registry.SourceLimit), compile it,
 // run the passes opts.DisablePasses leaves on, evaluate the Result at
 // opts.FailOn, and generate opts.Targets where that verdict passes, evaluating
-// again. Other documents are read as RunOverlay reads them.
+// again. Other documents are read as RunMemorySpec reads them.
 //
 // A Go error is reserved for I/O, cancellation and programmer errors: an
 // unreadable file, a cancelled ctx, a refused option or target, or a stage
@@ -281,7 +281,7 @@ func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Re
 	return e.runSource(ctx, compilers.Source{Path: specPath, Data: data}, opts, run)
 }
 
-// RunOverlay executes Run's pipeline over a spec held in memory, such as an
+// RunMemorySpec executes Run's pipeline over a spec held in memory, such as an
 // edited buffer. A reference or a setting naming spec.Path, lexically as
 // docloader.Memory names a document, is served spec.Data. Every other
 // document, another spelling of that file among them, is read from disk
@@ -291,7 +291,7 @@ func (e *Engine) Run(ctx context.Context, specPath string, opts RunOptions) (*Re
 // An empty spec.Path, which the references resolve against, is a Go error.
 // Source.Parsed is not read, and the bytes must not change during the run. It
 // shares Run's other contracts.
-func (e *Engine) RunOverlay(ctx context.Context, spec compilers.Source, opts RunOptions) (*Result, error) {
+func (e *Engine) RunMemorySpec(ctx context.Context, spec compilers.Source, opts RunOptions) (*Result, error) {
 	run, err := e.prepare(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -312,7 +312,7 @@ func (e *Engine) runSource(ctx context.Context, spec compilers.Source, opts RunO
 	if err != nil {
 		return nil, err
 	}
-	res, err := e.compileCached(ctx, spec, opts, docloader.Overlay{Memory: specMemory(spec), Fallback: e.under}, run)
+	res, err := e.compileCached(ctx, spec, opts, docloader.MemoryWithFallback{Memory: specMemory(spec), Fallback: e.under}, run)
 	if err != nil {
 		return nil, err
 	}

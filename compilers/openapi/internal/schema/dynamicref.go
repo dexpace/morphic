@@ -68,7 +68,7 @@ func dynamicTarget(loweringContext schemactx.Context, schema *schemaast.Schema, 
 // in, so one another document holds names its own (GitHub #762), and it is what
 // a $ref to that position resolves to (resolvesAt). One closing a cycle of
 // expansions is irreducible (dynamicChainAnswer). One naming no
-// $dynamicAnchor is a reference site (typed.Bindings.RefKeyword).
+// $dynamicAnchor is a reference site (refmodel.Bindings.RefKeyword).
 func dynamicExpansion(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (at reftable.DocumentPointer, why string, ok bool) {
 	schema, pointer = dynamicRefConjunct(loweringContext, schema, pointer)
 	ref, why, ok := expandableRef(loweringContext, schema, pointer)
@@ -352,13 +352,13 @@ func dynamicHop(loweringContext schemactx.Context, at reftable.DocumentPointer) 
 	return next, ok
 }
 
-// recordUnexpandedDynamicRef keeps a dynamic reference verbatim on unmodeled,
+// recordUnexpandedDynamicRef keeps a dynamic reference verbatim on keptMap,
 // under the keyword it is written as, when it was not expanded, so the
 // reference survives the position lowering without it (the irreducible half of
 // docs/compilers/openapi.md#dynamic-ref). An expanded one is already the
 // position's type and must not also be preserved — that would tell a consumer
 // the compiler ignored it — and one schema is a reference site under
-// (typed.Bindings.RefKeyword) is the $ref it spells, resolved as one.
+// (refmodel.Bindings.RefKeyword) is the $ref it spells, resolved as one.
 func recordUnexpandedDynamicRef(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) unmodeled.KeptReports {
 	ref, why, unexpanded := unexpandedDynamicRef(loweringContext, schema, pointer)
 	if !unexpanded {
@@ -424,7 +424,7 @@ func firstReferrers(loweringContext schemactx.Context) map[reftable.DocumentPoin
 	return schemactx.Memoize(loweringContext, referrersOfRun{}, func() map[reftable.DocumentPointer]reftable.DocumentPointer {
 		out := map[reftable.DocumentPointer]reftable.DocumentPointer{}
 		for _, entry := range loweringContext.Bindings().Table().SchemaRefs() {
-			if _, seen := out[entry.Hop.Target]; entry.Resolves() && !seen {
+			if _, seen := out[entry.Hop.Target]; entry.HasReadableTarget() && !seen {
 				out[entry.Hop.Target] = entry.Site
 			}
 		}

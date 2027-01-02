@@ -24,10 +24,10 @@ const (
 // and reports each key that fills nothing as info
 // diag.UnpromotedExtension. Every key stays as written. promoter is the run's
 // promoter.
-func Promote(promoter promotion.Promoter, compiledDocumentView *irindex.Index) (diags []ir.Diagnostic) {
-	for _, operation := range compiledDocumentView.Operations {
+func Promote(promoter promotion.Promoter, documentIndex *irindex.Index) (diags []ir.Diagnostic) {
+	for _, operation := range documentIndex.Operations {
 		diags = append(diags, terminator(promoter, operation)...)
-		diags = append(diags, condition(promoter, compiledDocumentView, operation)...)
+		diags = append(diags, condition(promoter, documentIndex, operation)...)
 	}
 	return diags
 }
@@ -152,15 +152,15 @@ func fillTerminator(operation *ir.Operation, text string, contents []keyed) {
 // expression naming a boolean input of the request, which asks for the stream
 // when true, where operation streams a success response that also offers a
 // content that does not stream. Any other key is reported and fills nothing.
-func condition(promoter promotion.Promoter, compiledDocumentView *irindex.Index, operation *ir.Operation) []ir.Diagnostic {
+func condition(promoter promotion.Promoter, documentIndex *irindex.Index, operation *ir.Operation) []ir.Diagnostic {
 	st, diags := promoter.TextOf(promotion.TargetStreamCondition, operation.Unmodeled)
 	if st.Text == "" {
 		return diags
 	}
-	in, typ, why := runtimeexpr.RequestValue(compiledDocumentView, operation, st.Text)
+	in, typ, why := runtimeexpr.RequestValue(documentIndex, operation, st.Text)
 	switch {
 	case why != "":
-	case !namesBoolean(compiledDocumentView, typ):
+	case !namesBoolean(documentIndex, typ):
 		why = "names an input of operation " + strconv.Quote(string(operation.ID)) + " that is no boolean"
 	case !choosesStream(operation):
 		why = "names an input of operation " + strconv.Quote(string(operation.ID)) +
@@ -174,8 +174,8 @@ func condition(promoter promotion.Promoter, compiledDocumentView *irindex.Index,
 }
 
 // namesBoolean reports whether id names the boolean primitive.
-func namesBoolean(compiledDocumentView *irindex.Index, id ir.TypeID) bool {
-	primitive, ok := compiledDocumentView.ChainEndNode(id).(*ir.Primitive)
+func namesBoolean(documentIndex *irindex.Index, id ir.TypeID) bool {
+	primitive, ok := documentIndex.ChainEndNode(id).(*ir.Primitive)
 	return ok && primitive.PrimitiveKind == ir.PrimitiveBool
 }
 

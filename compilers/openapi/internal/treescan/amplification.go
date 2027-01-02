@@ -46,7 +46,7 @@ const minExpandedNodes = 1 << 15 // 32768
 // catches one anchor repeated in a flat list, whose ratio stays put while
 // memory climbs, as diag.BudgetExceeded.
 //
-// Run it after anchorCycle (see Aliases): a recursive anchor below the
+// Run it after anchorCycle (see CheckAliases): a recursive anchor below the
 // index's tracked depth reaches the weigh walk's cut (pushChildren).
 func aliasAmplification(ctx context.Context, tree provenance.NodeLocator, root *yaml.Node, raw int, surplus budget.Limit,
 ) (ir.Diagnostic, bool) {

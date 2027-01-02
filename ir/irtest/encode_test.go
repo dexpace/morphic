@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// TestMarshalJSON_IsTheDocumentsCanonicalJSON pins that Encoded is the document's
+// TestMarshalJSON_IsTheDocumentsCanonicalJSON pins that MarshalJSON is the document's
 // own encoding, not a rendering of its own.
 func TestMarshalJSON_IsTheDocumentsCanonicalJSON(t *testing.T) {
 	t.Parallel()

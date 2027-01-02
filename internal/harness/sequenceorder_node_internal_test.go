@@ -311,7 +311,7 @@ func TestExcludeTiedReports_TiedNodesAndHolders(t *testing.T) {
 
 // fixtureMinted: both entries declare r as an object of their own, each with a
 // member of its own beside two whose names share a neutral form, so the fold
-// mints a model composing both at the entry written later, and pass.Validate
+// mints a model composing both at the entry written later, and passes.Validate
 // reports the collision on each.
 var fixtureMinted = schemas("AB: {allOf: [{type: object, properties: {r: {type: object, " +
 	"properties: {'+1': {type: integer}, '-1': {type: integer}, alpha: {type: string}}}}}, " +
@@ -383,7 +383,7 @@ func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/D/properties/p", "")
 	refusal.Related = []ir.Related{decided("property/M/allOf/1/properties/p"), decided("property/N/allOf/0/properties/p")}
 	pair := refusal
-	pair.Related = append([]ir.Related{{Role: ir.RelatedPrecedent, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
+	pair.Related = append([]ir.Related{{Role: ir.RelatedPrevailing, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
 	named := diagnostic(ir.SeverityWarning, "x/node", "/a", "type/M/allOf/1")
 	seqs := sequences{"/M/allOf": 2}
 
@@ -427,9 +427,8 @@ func TestExcludeTiedReports_ReportForTwoModels(t *testing.T) {
 // TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration
 // pins what of a tied member the forms compare beside whether it is required:
 // whether its declaration is secret and where it is visible, in the document
-// and in the shape, however the tie reaches it, and its deprecation, docs,
-// name and XML hints where a direct conflict alone decided it, and not
-// otherwise.
+// and in the shape, however the tie reaches it, and its deprecation, docs, name
+// and XML hints where conflicts alone decided it, and not otherwise.
 func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	folded := map[string]func(*ir.Property){

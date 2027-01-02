@@ -287,7 +287,7 @@ func vocabularyAnnotation() []vocabCase {
 }
 
 // unpreservableValue is a value that is legal YAML and that JSON cannot spell:
-// annotation.RawFromNode refuses NaN, so any preserved payload containing one
+// unmodeled.RawFromNode refuses NaN, so any preserved payload containing one
 // fails whole. It is the shortest reachable trigger for the conversion failure
 // the announcement tests need.
 const unpreservableValue = ".nan"

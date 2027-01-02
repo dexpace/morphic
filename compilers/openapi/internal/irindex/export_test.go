@@ -5,13 +5,13 @@ package irindex
 
 import "github.com/dexpace/morphic/ir"
 
-// CountFlattenings makes compiledDocumentView count each whole flattening it
+// CountFlattenings makes documentIndex count each whole flattening it
 // takes from now on, and returns the count, so an external test can hold a read
 // that must name one member to flattening no model.
-func CountFlattenings(compiledDocumentView *Index) *int {
+func CountFlattenings(documentIndex *Index) *int {
 	n := new(int)
-	flatten := compiledDocumentView.flatten
-	compiledDocumentView.flatten = func(types ir.TypeRegistry, id ir.TypeID) ir.FlattenedModel {
+	flatten := documentIndex.flatten
+	documentIndex.flatten = func(types ir.TypeRegistry, id ir.TypeID) ir.FlattenedModel {
 		*n++
 		return flatten(types, id)
 	}

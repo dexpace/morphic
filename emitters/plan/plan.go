@@ -34,7 +34,7 @@ type Plan struct {
 	// Policy is the policy Build ran under.
 	Policy Policy `json:"policy"`
 	// Digest hashes the document and the policy the plan was built from
-	// (docs/emitters/plan/overview.md#the-plans-version): two plans share one
+	// (docs/emitters/plan/overview.md#the-plans-digest): two plans share one
 	// exactly when both were built from one document, its sources and
 	// diagnostics aside, under one policy. It is empty for a document that
 	// does not encode.
@@ -96,7 +96,7 @@ func Build(doc *ir.Document, _ *irfacts.Index, policy Policy) (*Plan, []ir.Diagn
 	types, diags := typePlans(doc.Types, policy)
 	built := &Plan{Operations: operationPlans(doc, policy), Types: types, Policy: policy}
 
-	digest, err := digestOf(doc, policy)
+	digest, err := planDigest(doc, policy)
 	if err != nil {
 		return built, append(diags, ir.NewDiagnostic(ir.SeverityError, codeJSONMarshalFailed,
 			fmt.Sprintf("the document has no canonical JSON, so its plan has no digest: %v", err),

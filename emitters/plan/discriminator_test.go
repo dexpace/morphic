@@ -386,7 +386,7 @@ func TestBuild_ReportsADiscriminatorNoLocatorPlaces(t *testing.T) {
 			require.Len(t, diags, 1)
 			require.NotNil(t, built, "an unlocated discriminator still leaves a plan")
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
-			assert.Equal(t, "emitters/plan/missing-discriminator-locator", diags[0].Code)
+			assert.Equal(t, "emitters/plan/invalid-discriminator-locator", diags[0].Code)
 			assert.Equal(t, holderProvenance(), diags[0].Provenance)
 			assert.Contains(t, diags[0].Message, "type/holder")
 			assert.Contains(t, diags[0].Message, tc.message)
@@ -407,7 +407,7 @@ func TestBuild_ReportsInTypeOrder(t *testing.T) {
 		union := &ir.Union{ID: ir.TypeID("type/" + letter), WireTagged: true, Discriminator: &ir.Discriminator{}}
 		union.Provenance.Pointer = jsontext.Pointer("/" + letter)
 		doc.Types[union.ID] = union
-		want = append(want, "emitters/plan/missing-discriminator-locator /"+letter)
+		want = append(want, "emitters/plan/invalid-discriminator-locator /"+letter)
 	}
 	want = append(want, "emitters/plan/json-marshal-failed ")
 

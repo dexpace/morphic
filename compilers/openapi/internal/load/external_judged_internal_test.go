@@ -68,7 +68,7 @@ func TestExternal_AStatedBoundPastTheReachRefusesTheReference(t *testing.T) {
 	t.Parallel()
 	docReader := &scriptedReader{answer: func(req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 		switch {
-		case req.Location == judgedA && req.MaxAddressSpace != compilers.AddressSpaceUnspecified:
+		case req.Location == judgedA && req.MaxAddressSpace != compilers.AddressSpaceUnset:
 			return compilers.DocumentRead{Data: []byte("X: {type: string}\n"), AddressSpace: compilers.AddressSpacePublic, MaxDialedSpace: compilers.AddressSpacePrivate}, nil
 		case req.Location == judgedA:
 			return compilers.DocumentRead{Data: []byte("X: {type: string}\n")}, nil
@@ -84,7 +84,7 @@ func TestExternal_AStatedBoundPastTheReachRefusesTheReference(t *testing.T) {
 	_, err = external.document(t.Context(), judgedA, judgedB)
 
 	barredWith(t, err, "it is at a private address, which a reference in a document read from a public one does not reach")
-	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified, compilers.AddressSpacePublic}, docReader.asked(judgedA),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnset, compilers.AddressSpacePublic}, docReader.asked(judgedA),
 		"the judging read was made at the asker's reach")
 }
 
@@ -96,7 +96,7 @@ func TestExternal_AnUnparsableDocumentAtAPrivateAddressIsRefusedToAPublicAsker(t
 	t.Parallel()
 	docReader := &scriptedReader{answer: func(req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 		if req.Location == judgedC {
-			if req.MaxAddressSpace != compilers.AddressSpaceUnspecified && req.MaxAddressSpace < compilers.AddressSpacePrivate {
+			if req.MaxAddressSpace != compilers.AddressSpaceUnset && req.MaxAddressSpace < compilers.AddressSpacePrivate {
 				return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: compilers.AddressSpacePrivate}
 			}
 			return compilers.DocumentRead{Data: []byte("{unclosed: ["), AddressSpace: compilers.AddressSpacePrivate, MaxDialedSpace: compilers.AddressSpacePrivate}, nil
@@ -114,7 +114,7 @@ func TestExternal_AnUnparsableDocumentAtAPrivateAddressIsRefusedToAPublicAsker(t
 
 	barredWith(t, err, "it is at a private address, which a reference in a document read from a public one does not reach")
 	assert.NotContains(t, err.Error(), "parse", "the public asker is not told how the document fails")
-	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified}, docReader.asked(judgedC),
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnset}, docReader.asked(judgedC),
 		"the stated bound judged it, with no read made for the asker")
 }
 

@@ -15,7 +15,7 @@ import (
 // instanceKindsOf is the set of JSON instance kinds a value of kind may be,
 // the one conversion between the two readings: a number is an integer or one
 // with a fraction, and every other kind, the null among them, is its own.
-func instanceKindsOf(kind JSONTypeKeyword) typeformat.JSONInstanceKinds {
+func instanceKindsOf(kind JSONInstanceType) typeformat.JSONInstanceKinds {
 	switch kind {
 	case InstanceString:
 		return typeformat.InstanceString
@@ -44,13 +44,13 @@ func primitiveKinds(primitiveKind ir.PrimitiveKind) typeformat.JSONInstanceKinds
 }
 
 // scalarKinds is the set of JSON instance kinds the values of scalar are:
-// those of the kind they travel as (travelsAs, registry.kindOf), every kind
+// those of the type they are instances of (instanceTypeOf, registry.kindOf), every kind
 // where the walk reads none.
 func (r registryReader) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKinds {
 	if scalar.Base == nil {
 		return typeformat.EveryInstanceKind
 	}
-	kind, ok := r.kindOf(ir.TypeRef{Target: travelsAs(r.lookup, scalar)})
+	kind, ok := r.kindOf(ir.TypeRef{Target: instanceTypeOf(r.lookup, scalar)})
 	if !ok {
 		return typeformat.EveryInstanceKind
 	}
@@ -66,7 +66,7 @@ func saysNothingBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSO
 	return typeformat.InstanceKindsKeywordAppliesTo(keyword, entry.Value)&kinds == 0
 }
 
-// judgedAgainst returns the entries of unmodeled judgedEntries reads, less
+// judgedAgainst returns the entries of keptMap judgedEntries reads, less
 // each saying nothing beside kinds. It writes to no map it was given.
 func judgedAgainst(keptMap ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
 	judged := judgedEntries(keptMap)
@@ -180,7 +180,7 @@ var instanceValues = [...]ir.Value{
 }
 
 // keywordBoundKinds is the set of JSON instance kinds keyword binds, as
-// ir.ConstraintKeyword.Binds reads it: the kind (typeformat.KindsOfValue) of
+// ir.ConstraintKeyword.AppliesTo reads it: the kind (typeformat.KindsOfValue) of
 // each of instanceValues it binds.
 func keywordBoundKinds(keyword ir.ConstraintKeyword) typeformat.JSONInstanceKinds {
 	var kinds typeformat.JSONInstanceKinds

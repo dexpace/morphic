@@ -536,7 +536,7 @@ func TestUnknownKeys_EveryKeptKeyIsReported(t *testing.T) {
 		diag.UnknownSchemaKeyword, diag.UnknownEncodingKey, diag.UnknownKeyLimitExceeded,
 		diag.ValidationOnlyKeyword, diag.LaterVersionConstruct, diag.InapplicableLocationKeyword,
 		diag.InvalidLocationKeyword, diag.Validation + "/no-effect",
-		"openapi/unmodeled-key-collision", "openapi/unknown-key-entry-unreachable",
+		diag.UnmodeledKeyCollision,
 	}
 	var swept int
 	for _, path := range corpusSpecs(t) {

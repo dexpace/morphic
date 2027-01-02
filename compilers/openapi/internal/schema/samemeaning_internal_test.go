@@ -17,7 +17,7 @@ import (
 )
 
 // meaningFixture lowers schemas, one document's components, settles them, and
-// returns the walk asking DeclarationsAdmitAlike of them, with its registry, and where each
+// returns the walk asking DeclarationsEquivalent of them, with its registry, and where each
 // named component is written.
 func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry, func(string) ir.Provenance) {
 	t.Helper()

@@ -19,19 +19,20 @@ type Type struct {
 	// FlattenedProperties are a model's members across its composition, each
 	// the declaration it takes, in layout order ([ir.FlattenedProperties]).
 	FlattenedProperties []ir.PropertyID `json:"flattenedProperties,omitempty"`
-	// RequiredProperties are the flattened members an instance must carry: each
-	// one a declaration marks Required or a Requires along the composition
-	// names.
+	// RequiredProperties are the flattened members an instance must carry, by
+	// ID: each one a declaration marks Required or an
+	// [ir.Model.RequiredProperties] along the composition names.
 	RequiredProperties []ir.PropertyID `json:"requiredProperties,omitempty"`
-	// UndeclaredRequired are the names a Requires lists that no flattened
-	// member declares, in order: members only a catch-all governs.
+	// UndeclaredRequired are the wire names an [ir.Model.RequiredProperties]
+	// lists that no flattened member declares, in order: members only a
+	// catch-all governs.
 	UndeclaredRequired []string `json:"undeclaredRequired,omitempty"`
 	// Redacted are the flattened members a value is redacted at: each with a
 	// declaration that is Secret or of a sensitive type.
 	Redacted []ir.PropertyID `json:"redacted,omitempty"`
-	// NonModelBases are a model's composition entries that name no model, which
+	// Unflattened are a model's composition entries that name no model, which
 	// FlattenedProperties cannot hold, in walk order.
-	NonModelBases []ir.TypeID `json:"nonModelBases,omitempty"`
+	Unflattened []ir.TypeID `json:"unflattened,omitempty"`
 	// Union is a union's wire shape, read off its Exclusive, WireTagged and
 	// Discriminator together; "" = not a union.
 	Union UnionShape `json:"union,omitempty"`
@@ -42,7 +43,7 @@ type Type struct {
 	// Discriminator is the discriminator of a discriminated union or of the
 	// model holding one, routes resolved to type IDs; nil for any other type
 	// and where no one locator places the tag, which the plan reports as
-	// emitters/plan/missing-discriminator-locator.
+	// emitters/plan/invalid-discriminator-locator.
 	Discriminator *DiscriminatorFacts `json:"discriminator,omitzero"`
 	// Scalar is a scalar's Base chain, walked to its root once with its
 	// constraints intersected and its encodings merged; nil = not a scalar.
@@ -52,19 +53,19 @@ type Type struct {
 	// where the taken one states none.
 	Deprecated map[ir.PropertyID]*ir.Deprecation `json:"deprecated,omitempty"`
 	// Inferred maps each field a heuristic of the plan decided, by its path,
-	// "AllowUnknown" and "StrictOneOf" so far, to the type's provenance marked
+	// "AllowsUnknown" and "StrictOneOf" so far, to the type's provenance marked
 	// with that heuristic; the SDK and the docs say the field was inferred.
 	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
 	// Sensitive reports that the type, or one its Base chain reaches, is
 	// Sensitive.
 	Sensitive bool `json:"sensitive,omitzero"`
-	// AllowUnknown reports a union, polymorphic base or enum that keeps a value
+	// AllowsUnknown reports a union, polymorphic base or enum that keeps a value
 	// no variant or member recognizes rather than refusing it: each the IR
 	// declares open, and each [Policy.OpenUnions] or [Policy.OpenEnums] opens,
-	// marked at "AllowUnknown" in [Type.Inferred]
+	// marked at "AllowsUnknown" in [Type.Inferred]
 	// (docs/emitters/plan/policy.md). A model narrowing a union is not read
 	// yet, landing with Composed.
-	AllowUnknown bool `json:"allowUnknown,omitzero"`
+	AllowsUnknown bool `json:"allowsUnknown,omitzero"`
 	// StrictOneOf reports a one_of union that refuses a value two of its
 	// variants admit unless its constraints single one out, as
 	// [Policy.StrictExclusive] asks; when set, [Type.Inferred] marks it at
@@ -73,8 +74,8 @@ type Type struct {
 }
 
 const (
-	// allowUnknownPath is the path [Type.Inferred] marks AllowUnknown at.
-	allowUnknownPath = "AllowUnknown"
+	// allowsUnknownPath is the path [Type.Inferred] marks AllowsUnknown at.
+	allowsUnknownPath = "AllowsUnknown"
 	// strictOneOfPath is the path [Type.Inferred] marks StrictOneOf at.
 	strictOneOfPath = "StrictOneOf"
 	// inferredOpenUnions names [Policy.OpenUnions] in the mark it sets.
@@ -110,10 +111,10 @@ const (
 // findings planning them reports, in type-ID order. An entry that holds no
 // type, a nil one, plans as the zero Type. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
-// depth (GitHub #2206). Its admission reader pre-admits no pattern, where
+// depth (GitHub #2206). Its value checker pre-admits no pattern, where
 // passes.Validate pre-admits every pattern of the document, so where those
-// spend the compile budget the plan can judge an enum's pattern passes leaves
-// unjudged (GitHub #2526).
+// spend the compile budget the plan can judge an enum's pattern that
+// passes.Validate leaves unjudged (GitHub #2526).
 func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]Type, []ir.Diagnostic) {
 	if len(types) == 0 {
 		return nil, nil
@@ -164,16 +165,16 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (Type, []ir.Diag
 		// A model narrowing a union is open where its union is: not read yet,
 		// landing with Composed (GitHub #2136).
 		if baseOpen(typed, policy) {
-			typePlan.AllowUnknown = true
-			typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenUnions)
+			typePlan.AllowsUnknown = true
+			typePlan.markInferred(allowsUnknownPath, typed.Provenance, inferredOpenUnions)
 		}
 	case *ir.Union:
 		typePlan.Union = unionShape(typed)
 		typePlan.Discriminator, diags = unionDiscriminator(r.types, typed)
 		if open, inferred := unionOpen(typed, policy); open {
-			typePlan.AllowUnknown = true
+			typePlan.AllowsUnknown = true
 			if inferred {
-				typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenUnions)
+				typePlan.markInferred(allowsUnknownPath, typed.Provenance, inferredOpenUnions)
 			}
 		}
 		if typePlan.Union == UnionOneOf && policy.StrictExclusive {
@@ -182,9 +183,9 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (Type, []ir.Diag
 		}
 	case *ir.Enum:
 		if open, inferred := enumOpen(typed, policy, r.admission); open {
-			typePlan.AllowUnknown = true
+			typePlan.AllowsUnknown = true
 			if inferred {
-				typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenEnums)
+				typePlan.markInferred(allowsUnknownPath, typed.Provenance, inferredOpenEnums)
 			}
 		}
 	case *ir.Scalar:
@@ -212,7 +213,7 @@ func (p *Type) markInferred(path string, provenance ir.Provenance, heuristic ir.
 // its members, and which of them are required, redacted and deprecated.
 func (p *Type) flatten(flattening ir.FlattenedModel) {
 	p.UndeclaredRequired = flattening.Undeclared
-	p.NonModelBases = flattening.Unflattened
+	p.Unflattened = flattening.Unflattened
 	if len(flattening.Properties) > 0 {
 		p.FlattenedProperties = make([]ir.PropertyID, len(flattening.Properties))
 	}
@@ -305,7 +306,7 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueChecker) (open, i
 // an effective FallbackMember: one naming a member enum.Constraints does not
 // refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
 // no verifier refuses yet (GitHub #2527). It judges every member, each match
-// capped but no budget kept for the document, as pass.Validate keeps one
+// capped but no budget kept for the document, as passes.Validate keeps one
 // (GitHub #2533).
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueChecker) (surviving int, hasFallback bool) {
 	fallbackNamed := false

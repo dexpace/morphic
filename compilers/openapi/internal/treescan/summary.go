@@ -81,12 +81,12 @@ func (x TreeSummary) Root() *yaml.Node { return x.root }
 // meaningful only when Truncated is false.
 func (x TreeSummary) Nodes() int { return x.nodes }
 
-// CheckNestingDepth is how many mappings and sequences the deepest path down the tree
+// Nesting is how many mappings and sequences the deepest path down the tree
 // passes through once every alias is expanded, which is the tree the parser
 // builds (see DepthMeasurer). A scalar or empty document nests 0. It is meaningful
 // only when Truncated is false and AnchorCycles is empty: an alias back into
 // its own ancestor expands without end, and counts here as far as one turn.
-func (x TreeSummary) CheckNestingDepth() int { return x.nesting }
+func (x TreeSummary) Nesting() int { return x.nesting }
 
 // Written is how many bytes the tree's nodes write before any alias is
 // substituted: each node's own text and one byte for the node, so a mapping's

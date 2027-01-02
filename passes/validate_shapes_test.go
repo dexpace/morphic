@@ -184,8 +184,8 @@ func TestValidate_ADefaultIsHeldToTheBoundsOfItsShape(t *testing.T) {
 }
 
 // TestValidate_AnInfinityOrNaNIsHeldToTheNumericBounds holds a non-finite
-// default to the numeric bounds its position declares, as the value admission
-// reader judges it: an infinity lies past every limit on its side, NaN within
+// default to the numeric bounds its position declares, as the value
+// checker judges it: an infinity lies past every limit on its side, NaN within
 // none and neither on a step, and NaN under no numeric bound is a value of a
 // float. At a number of no IEEE 754 kind, none is a value.
 func TestValidate_AnInfinityOrNaNIsHeldToTheNumericBounds(t *testing.T) {
@@ -253,7 +253,7 @@ func TestValidate_ADefaultIsHeldToTheMembersOfAnEnumAsTheyAreWritten(t *testing.
 
 // TestValidate_ATypeOnlyATypeCycleNeedsHasNoFiniteValueOfItsOwn holds a type
 // that needs only a type of a type cycle to none, however long the chain that
-// leads into it: each is dropped once nothing unfounded needs it, so the
+// leads into it: each is dropped once nothing uninhabited needs it, so the
 // finding is at the type cycle alone. A scalar with no base ends a chain of
 // aliases unjudged.
 func TestValidate_ATypeOnlyATypeCycleNeedsHasNoFiniteValueOfItsOwn(t *testing.T) {

@@ -52,7 +52,7 @@ func taggedUnion(types []ir.TypeDef, variants ...ir.TypeID) *ir.Document {
 func catchAllOf(target ir.TypeID) *ir.TypeRef { return &ir.TypeRef{Target: target} }
 
 // TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay holds the
-// variant-refuses-tag warning to the closure as docs/ir/models.md#catch-alls
+// discriminator-tag-not-admitted warning to the closure as docs/ir/models.md#catch-alls
 // reads it, past the compiled cases of GitHub #1807: a catch-all is judged by
 // its key type against the tag's name and by its value type against the tags
 // routing to the variant, a pattern might match the name, and a closure after
@@ -148,7 +148,7 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition,
 			}}, "type/v")
 		}, true},
-		{"closed after composition composing a unimplemented Unmodeled base model still warns", func() *ir.Document {
+		{"closed after composition composing an unimplemented Unmodeled base model still warns", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{
 				&ir.Model{ID: "type/v", AdditionalPropertiesMode: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/part"}},
 				&ir.Model{
@@ -390,7 +390,7 @@ func unionsOfOneClosedVariant(count int) *ir.Document {
 }
 
 // TestValidate_AVariantManyUnionsListIsFlattenedOnce holds the bytes the
-// variant-refuses-tag check allocates to linear growth, as
+// discriminator-tag-not-admitted check allocates to linear growth, as
 // TestValidate_DiscriminatorRoutesCostLinearWork does for routes, where n
 // unions list one variant whose composition is n models deep: its flattening
 // is read once for the run, where reading it per union would grow with the

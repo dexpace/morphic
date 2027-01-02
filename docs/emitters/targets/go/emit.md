@@ -12,7 +12,7 @@ type StructType struct {
     Common
     Fields  []*Field
     Embeds  []Expr           // a catch-all map with no Key (models.md); what Base, Implements
-                             // and Mixins declare is flattened into Fields (TypePlan.Flattened)
+                             // and Mixins declare is flattened into Fields (plan.Type.FlattenedProperties)
 }
 type Field struct {
     Common
@@ -27,7 +27,7 @@ type Method struct { Common; Name Ident; Params []*Param; Returns Expr; Kind Met
 type Common struct {
     origin     emitters.EntityID // ← the IR ID this node came from (manifest / surface / prune; INV3)
     provenance ir.Provenance     // passthrough for diagnostics + Inferred marking
-    ident      Ident             // NEUTRAL until RenderCasing runs: naming.NameOf(Naming), never cased
+    ident      Ident             // NEUTRAL until RenderCasing runs: ident.FromIR(Naming), never cased
 }
 
 type Expr interface{ isExpr() }

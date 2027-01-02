@@ -87,7 +87,7 @@ type reconciler struct {
 	collidingDirectories []collidingDirectory
 }
 
-// tracked reports whether either manifest records requestedPath.
+// tracked reports whether the manifest or the journal records requestedPath.
 func (r *reconciler) tracked(requestedPath string) bool {
 	_, isTracked := r.recorded[requestedPath]
 	return isTracked
@@ -182,9 +182,9 @@ func (r *reconciler) reconcileFoldGroups() {
 }
 
 // reconcileFoldGroup reconciles the paths of one fold, in byte order: alone by
-// the table where it is one path, and together otherwise, by what either
-// manifest records of any of them. The generation holds one of them at most
-// (emitters.CheckGeneration).
+// the table where it is one path, and together otherwise, by what the
+// manifest or the journal records of any of them. The generation holds one of
+// them at most (emitters.ValidateTargetOutput).
 func (r *reconciler) reconcileFoldGroup(paths []string, untracked map[string]bool) {
 	recorded := mergedDigests(r.recorded, paths)
 	generatedIndex := slices.IndexFunc(paths, func(requestedPath string) bool {

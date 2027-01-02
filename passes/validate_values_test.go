@@ -174,7 +174,7 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 }
 
 // TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds holds a
-// default to what the value admission reader reads of its position, the type
+// default to what the value checker reads of its position, the type
 // and the bounds declared beside it: a fixed-width integer's range, a date's
 // grammar, a step, distinct items, a list's elements and a minimum, each
 // beside the nearest value admitted.

@@ -12,7 +12,7 @@ import (
 )
 
 // admissionAnswer is one judgment a [ValueChecker] makes: its answer, and for
-// a no whether it rests only on members a model closed after composition does
+// an invalid answer whether it rests only on members a model closed after composition does
 // not evaluate, which an anyOf's other variants may (unevaluatedOnly).
 type admissionAnswer struct {
 	admission       MatchResult
@@ -24,13 +24,13 @@ func admitted() admissionAnswer  { return admissionAnswer{admission: MatchValid}
 func refused() admissionAnswer   { return admissionAnswer{admission: MatchInvalid} }
 func undecided() admissionAnswer { return admissionAnswer{admission: MatchUnknown} }
 
-// answerOf is a yes or a no as ok says.
+// answerOf is valid or invalid as ok says.
 func answerOf(ok bool) admissionAnswer {
 	return admissionAnswer{admission: MatchResultFromBool(ok)}
 }
 
-// and is both judgments at once, a no resting only on members left
-// unevaluated where every no does.
+// and is both judgments at once, an invalid one resting only on members left
+// unevaluated where every invalid one does.
 func (judged admissionAnswer) and(other admissionAnswer) admissionAnswer {
 	switch {
 	case judged.admission == MatchInvalid || other.admission == MatchInvalid:
@@ -49,9 +49,9 @@ func (judged admissionAnswer) leftUnevaluatedOrNotNo() bool {
 	return judged.admission != MatchInvalid || judged.unevaluatedOnly
 }
 
-// yesToUnknown is the judgment where a fact the reader cannot read bears on it: a
-// yes is unknown, and a no stays a no.
-func (judged admissionAnswer) yesToUnknown() admissionAnswer {
+// validToUnknown is the judgment where a fact the reader cannot read bears on it: a valid
+// answer is unknown, and an invalid one stays invalid.
+func (judged admissionAnswer) validToUnknown() admissionAnswer {
 	if judged.admission == MatchValid {
 		return undecided()
 	}
@@ -59,7 +59,7 @@ func (judged admissionAnswer) yesToUnknown() admissionAnswer {
 }
 
 // keptEntryAnswer judges value against the entries unmodeled keeps, in key
-// order: a validation-only or degraded entry makes a yes unknown, a unimplemented
+// order: a validation-only or degraded entry makes a valid answer unknown, an unimplemented
 // entry is sourceFormats' to judge, and any other asserts nothing of a value.
 func keptEntryAnswer(unmodeled Unmodeled, sourceFormats FormatChecker, value *Value) admissionAnswer {
 	judged := admitted()
@@ -75,7 +75,7 @@ func keptEntryAnswer(unmodeled Unmodeled, sourceFormats FormatChecker, value *Va
 		}
 	}
 	if unmodeled.HasUnmodeledConstraint() {
-		judged = judged.yesToUnknown()
+		judged = judged.validToUnknown()
 	}
 	return judged
 }
@@ -99,7 +99,7 @@ func askEncoding(sourceFormats FormatChecker, encoding *Encoding, value *Value) 
 }
 
 // intersectionAnswer judges value against an intersection of bounds: a
-// disagreeing keyword binding a value of its kind makes a yes unknown.
+// disagreeing keyword binding a value of its kind makes a valid answer unknown.
 func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, patterns *PatternCache,
 	judgmentsLeft *int) admissionAnswer {
 	if bounds.disagreeing == 0 {
@@ -108,17 +108,17 @@ func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, 
 	judged := constraintsAnswer(bounds.ConsistentConstraints(), value, depth, patterns, judgmentsLeft)
 	for _, keyword := range bounds.ConflictingKeywords() {
 		if keyword.AppliesTo(value.Kind) {
-			judged = judged.yesToUnknown()
+			judged = judged.validToUnknown()
 		}
 	}
 	return judged
 }
 
 // CheckConstraints judges value against the keywords of constraints alone, as
-// a [ValueChecker] judges the bounds beside a type: no where a bound,
+// a [ValueChecker] judges the bounds beside a type: invalid where a bound,
 // a count or a pattern binding a value of its kind excludes it, unknown where
 // a pattern outside the subset ir reads or beside bytes, a precision or a
-// scale would otherwise admit it, and yes otherwise, a keyword of another
+// scale would otherwise admit it, and valid otherwise, a keyword of another
 // kind saying nothing. Nil constraints admit every value. It compiles a
 // pattern for each call.
 func CheckConstraints(constraints *Constraints, value Value) MatchResult {
@@ -200,7 +200,7 @@ func numberAnswer(constraints *Constraints, value *Value) admissionAnswer {
 		judged = judged.and(multipleOfAnswer(*constraints.MultipleOf, value.Kind, decimal))
 	}
 	if constraints.Precision != nil || constraints.Scale != nil {
-		judged = judged.yesToUnknown()
+		judged = judged.validToUnknown()
 	}
 	return judged
 }

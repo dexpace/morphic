@@ -36,7 +36,7 @@ Each row gives a term one fixed sense, and the last column names the word the ru
 write for it. Where a sentence uses that word in the term's sense, a change that edits the sentence
 writes the term; the word's other uses are plain English and stay. The IR's own terms (*type node*,
 *matches*, *match result*, *alias chain*, *chain target*, *Unmodeled entry*, *typed field*,
-*precedent* and *affected node*, and *intersection*), with the words the rules still write for them,
+*prevailing* and *affected node*, and *intersection*), with the words the rules still write for them,
 are in [the IR design's words](../ir/README.md#words). A rule that needs a new term adds it here in
 the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 
@@ -52,7 +52,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 | flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). | |
 | preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). | keep, kept |
 | pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep |
-| precedent, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrecedent`. | chosen, passed over |
+| prevailing, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrevailing`. | chosen, passed over |
 | unconsumed | Read by no lowering. | unread |
 | unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
 | unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under the reason its rule states ([`shape-applicator`](#shape-applicator), [`content-vocabulary`](#content-vocabulary)). | unhomed, no home |
@@ -73,7 +73,7 @@ the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 
 Retired in the senses given, so written in no rule: *stand*, in every sense (use a literal verb),
 *voice*, *claim* and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser*
-/ *keeper* (use *precedent* / *superseded*), *meet* and *join* (for an *intersection*), *silent* and
+/ *keeper* (use *prevailing* / *superseded*), *meet* and *join* (for an *intersection*), *silent* and
 *inert* (use *no-op*), *verdict* outside harness results (use *match result*), *reach* for scope
 (use *keyword scope*), *planted* (use *mutant* / *synthetic* / *fixture*), *witness* (use *coverage
 manifest* / *fixture*), and *redden* / *bite* (use *failing*). Existing diagnostic codes, stable
@@ -569,14 +569,14 @@ being taken of what each alias names. A primitive an action writes over one the 
 the same place, rather than adding a value the source lacks, is an `openapi/overlay-replaced-value`
 info naming both values, at the replacing value in the overlay; info, since overriding is a
 legitimate use, and `--fail-on` is a threshold over every code, so a run failing on this one alone
-needs a rating by code. A write over what an earlier action wrote is not reported, nor is one into a
-copy of a shared value lying at an alias's or a merge's position, nor an array an action appends to,
-which keeps what the source declares in it. An action that changes nothing is an
-`openapi/overlay-action` warning. An action whose target, or whose `copy`, selects nothing changes
-nothing, as the specification has it. Application is strict unless `Overlay.Lax` is set, and under
-strict such an action refuses the overlay as a likely typo, an `openapi/overlay-failed` error at
-each, once every action has applied; under lax it is an `openapi/overlay-action` warning, and the
-rest of the overlay applies.
+takes a triage rule overriding the code's severity. A write over what an earlier action wrote is not
+reported, nor is one into a copy of a shared value lying at an alias's or a merge's position, nor an
+array an action appends to, which keeps what the source declares in it. An action that changes
+nothing is an `openapi/overlay-action` warning. An action whose target, or whose `copy`, selects
+nothing changes nothing, as the specification has it. Application is strict unless `Overlay.Lax` is
+set, and under strict such an action refuses the overlay as a likely typo, an
+`openapi/overlay-failed` error at each, once every action has applied; under lax it is an
+`openapi/overlay-action` warning, and the rest of the overlay applies.
 
 An action writes the positions it selects and no other. Every target is selected before anything
 is written, and each is then made the action's own along its path from the root: a slot holding a
@@ -700,8 +700,6 @@ no overlay, reported as an `openapi/overlay-origin-incomplete` warning.
   does not count, so an overlay that deepens a chain by copies and selects down it can hold
   gigabytes (#1960); an overlay over a tree at the node budget's edge counts the tree at each action
   (#1959); a finding inside a shared node an action copies is repeated at each copy (#1970).
-  Rating
-  `openapi/overlay-replaced-value` apart from other codes, to fail a run on it alone, is #1812.
 
 ### `validation`
 
@@ -717,7 +715,10 @@ server URL against its variables, a tag's parent, where an encoding applies, and
 as `openapi/validation` suffixed with its class (`openapi/validation/required-field`), at
 the node it is about, its message naming the object, the field, the minor and the section of the
 specification it cites. A finding never refuses the document,
-which lowers as written.
+which lowers as written. Two classes report no rule of the table: `unreadable-object`, what the
+parser cannot build where a `$ref` lands, in a media type or from the fields beside a path item's
+`$ref`, and `walk-failed`, an error the parser's walk returns to the check of repeated parameters and
+servers.
 
 A finding is an error where the document's meaning is missing or contradicted: a REQUIRED field
 absent, a value of the wrong type, a value outside the set the specification allows, fields that
@@ -1019,9 +1020,9 @@ only from an http(s) URL: one naming another location, by a `file:` URI, a drive
 `$id`, a draft 4 `id` or the source's `$self` moves onto one, fails unread where it is written, and
 the rest of the document is read. Nor does such a reference reach an address more private than the
 one its document was read from, a public address ranking below a private one and a private one below
-loopback: the reader bounds the read to that space (`compilers.DocumentRequest.Reach`), judging each
+loopback: the reader bounds the read to that space (`compilers.DocumentRequest.MaxAddressSpace`), judging each
 address it dials, redirects included. Each read states two spaces: where the address that answered
-lies (`compilers.DocumentRead.Space`), which ranks the document as a referrer, and the most private
+lies (`compilers.DocumentRead.AddressSpace`), which ranks the document as a referrer, and the most private
 it can have dialled, every hop of a redirect included (`compilers.DocumentRead.MostPrivate`), which
 ranks it as a target. A document
 read before is judged by the second, and where that read stated none, by a read of the reference's
@@ -1102,8 +1103,8 @@ document, is read as the kind it is reached as where it is a mapping. It is held
 before anything is built for it, by the one judgement whose findings are reported, so a value that
 judgement refuses reads as left out there too, and a shape the model faults on is set aside there
 as in the source. An object is built there, and the references inside it are bound where it lies,
-as the source's are; one no object can be built from is reported as an `openapi/validation` error
-at the reference, and lowers nothing.
+as the source's are; one no object can be built from is reported as an
+`openapi/validation` error of the class `unreadable-object` at the reference, and lowers nothing.
 
 A schema `$ref`, and a discriminator mapping value naming no schema component of the entry document
 ([`discriminator`](#discriminator)), is bound by the compiler itself, never by the parser's resolver
@@ -1544,7 +1545,7 @@ never moves a fetched document's reference onto a file, which is an `openapi/unr
 error where the reference is written. A `$self` holding a `#` is the rule table's format error at
 `#/$self`, and names nothing. So a 3.2 document whose `$self` is an http(s) URL
 reads the documents its relative references name from that URL, not from the files beside it; a
-`locate` option ([`references`](#references)) maps the URL to them.
+`ref-map` option ([`references`](#references)) maps the URL to them.
 
 - Cases: `self-uri`
 - Codes: `openapi/later-version-construct`, `openapi/unresolved-ref`
@@ -2765,10 +2766,10 @@ passed over is: `{allOf: [{const: b}, {type: string}, {anyOf: [{enum: [b]}, {enu
 {oneOf: [{const: a}, {const: c}]}]}` is the closed empty `Enum`, both branches of its `oneOf` named
 dead, in every spelling, as it is written without its `anyOf`. Beside a rest stating no value set
 but saying anything else, a `type` or a bound, it is one so too: JSON equality judges its members
-alike, so `2` is `2.0`, and the rest's keywords judge each through the value reader, its kinds and
+alike, so `2` is `2.0`, and the rest's keywords judge each through the value checker, its kinds and
 each of its conjuncts read as a branch beside a value set is
 ([`union-beside-structure`](#union-beside-structure)), a member one refuses dropped and reported, a
-pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns)) leaving it in.
+pattern outside the subset the checker reads ([patterns](../ir/values.md#patterns)) leaving it in.
 The position is what a flat `enum` of the members left lowers to beside the rest
 ([`enum-const`](#enum-const)), each member, or its `Literal`, holding what the branch writing it
 alone, by a `const` or an `enum` of one, says of it, its docs, deprecation, examples and extensions,
@@ -3596,8 +3597,8 @@ and an `allOf` of `E` alone each combine with an enum beside them as `E` would, 
 add, and a title over an alias holding a description keeps both. Two aliases of one node are read
 only down to it, so they are judged as two `Scalar`s of one base are, and combine in an alias of it.
 A chain giving an encoding, bounds no one value states, bounds that a value an enum or a `const`
-lists fails or that nothing here judges, such as a `pattern` outside the subset the value admission
-reader reads ([patterns](../ir/values.md#patterns)) on one, any bound on an open enum, which bounds
+lists fails or that nothing here judges, such as a `pattern` outside the subset the value
+checker reads ([patterns](../ir/values.md#patterns)) on one, any bound on an open enum, which bounds
 the values it does not list too, or keeping a relative `$ref` under `Unmodeled` is judged as it is
 written. Whatever the arm, a type admitting null through its alias chain is narrower than no type
 whose reference refuses null, since a field holding it would admit null all the same: the two
@@ -3823,17 +3824,17 @@ field admits null only where every declaration folded into it does, and a null a
 judged against that: a `default: null` or a null example is refused where the merged field does not
 admit null, a declaration of the field's own type included. The top type admits null whatever its
 bit says, and one folded under another type says nothing of null. A declaration admitting null
-alone is within one the value admission reader (`ir.ValueChecker`) says admits null,
+alone is within one the value checker (`ir.ValueChecker`) says admits null,
 disjoint from one it says does not, and unrelated where it cannot tell; two value sets sharing no
 member but null intersect at null alone, the closed `Enum` of no member at the fold's key behind a
 nullable reference, which keeps each set a declaration the model holds alone gives verbatim under
 the key its pointer below that schema names, with an info `openapi/degraded-construct` each. A
 `default` or `examples` a declaration gives is refused only where something shows the field does not
-admit it, judged per keyword and all or nothing: the run's value admission reader judges it against
+admit it, judged per keyword and all or nothing: the run's value checker judges it against
 the field's type, a union by its variants, a model by its composition, a kind by its grammar, the
 `full-time` grammar where a `Scalar` is hoisted for `time`, and the constraints a node carries, each
 bound, `multipleOf`, a length counted in code points, an item or property count, `uniqueItems` and a
-`pattern` in the subset the reader reads ([patterns](../ir/values.md#patterns)), while what it
+`pattern` in the subset the checker reads ([patterns](../ir/values.md#patterns)), while what it
 cannot read, a `pattern` outside that subset or a step past the digits it reads, leaves the value
 unknown, and unknown refuses nothing. A keyword another declaration keeps verbatim with no IR home
 is read by its keyword. Every declaration's value is held by the same checks to each bound the field
@@ -3913,7 +3914,7 @@ the one whose say the field took. A dropped declaration is reported against the 
 `openapi/conflicting-redeclaration` warning where their types are incompatible — disjoint kinds
 (`string` against `integer`, `uuid` against `date-time`, `time` against `time-local`), an enum none
 of whose members the other kind admits, two `const`s of different values, a `const` against a node
-ending in a kind that the value admission reader says refuses its value, two enums sharing no value,
+ending in a kind that the value checker says refuses its value, two enums sharing no value,
 a scalar against a structure or an alias of the top type admitting none of the scalar's kind, as one
 stating its instance type does or `{if: {minimum: 0}, then: false, else: {type: string}}` beside
 `integer`, two structures of different instance types each stating theirs, or two lists or maps
@@ -3929,7 +3930,7 @@ some instances of a kind beside that kind's bare primitive, `string`, `integer`,
 `boolean`, which holds every one, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
 and so are two types the merge cannot show to share a value or to share none, saying only that (a
-`const` against a kind with no judge or a node whose value the value admission reader cannot judge,
+`const` against a kind with no judge or a node whose value the value checker cannot judge,
 a structure or an alias of the top type whose source the read does not follow, or that admits some
 instances of a kind beside a type narrower than that kind, as `int32` or an `email` node, two nodes
 each saying of its values what the other lacks where no one node holds both, as two patterns, or two
@@ -4224,9 +4225,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_EnumPairsAreJudgedByKind`,
   `schema.TestAllOf_EnumPairsAreJudgedByKind`,
   `merge.TestTypeJudge_RelateArms`,
-  `merge.TestFoldValueAdmissionReader_AdmitsPerNode`,
-  `ir.TestConstraintsAdmit_JudgesEachKeyword`,
-  `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
+  `merge.TestFoldValueChecker_AdmitsPerNode`,
+  `ir.TestCheckConstraints_JudgesEachKeyword`,
+  `merge.TestFold_AdoptsAValueTheValueCheckerAnswersValid`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
@@ -4249,14 +4250,14 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `typeformat.TestNarrows_OmitsRoundingContainments`,
   `typeformat.TestRelate_ClassifiesEveryAnswer`,
   `typeformat.TestFormatTable_EveryRowNarrowsItsBareType`,
-  `ir.TestPrimitiveAdmits_JudgesEachKindExactly`,
+  `ir.TestCheckPrimitiveValue_JudgesEachKindExactly`,
   `merge.TestAdmitsFormat_JudgesTimeAsAFullTime`,
   `merge.TestAdmitsFormat_SharesNoStringWithAKind`,
   `merge.TestRelateKinds_ReadsAHeldFormatAsAStringFormat`,
   `merge.TestKindOf_TheFirstEncodingDecidesTheFormat`,
   `schema.TestAllOf_ATimeIsJudgedByItsGrammar`,
-  `ir.TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt`,
-  `merge.TestFoldValueAdmissionReader_JudgesNullByTheReference`,
+  `ir.TestCheckPrimitiveValue_ReadsAHugeExponentWithoutMaterializingIt`,
+  `merge.TestFoldValueChecker_JudgesNullByTheReference`,
   `merge.TestFold_ExamplesAreJudgedAsOneKeyword`,
   `merge.TestFold_AnInadmissibleValueIsKeptNotAdopted`,
   `schema.TestAllOf_ANullOnARefOverTheTopTypeIsKept`,
@@ -4376,8 +4377,8 @@ property required without declaring it a second time.
 
 - Cases: `allof-required-only`
 - Tests: `schema.TestAllOf_CompositionRequiredAttaches`,
-  `schema.TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequires`,
-  `schema.TestAllOf_RequiredNameNothingDeclaresLandsInRequires`,
+  `schema.TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequiredProperties`,
+  `schema.TestAllOf_RequiredNameNothingDeclaresLandsInRequiredProperties`,
   `schema.TestAllOf_NestedWrapperRequiredAttaches`,
   `schema.TestAllOf_NestedWrapperRequiredAttachesBesideUnion`
 
@@ -5106,7 +5107,7 @@ survive for a validating emitter to reach.
 Beside a value set the position or an inline entry of its `allOf` writes, an `enum` or a `const`,
 where the rest of the conjunction admits no null, a union some branch of which is no value set
 ([`allof-refinement`](#allof-refinement)), whether the rest would keep it or conjoin its branches
-with the rest's kind (above), is judged member by member: the value reader judges each member
+with the rest's kind (above), is judged member by member: the value checker judges each member
 against a `Union` of the branches, as the IR judges a value against a type, exclusive for a `oneOf`,
 each branch saying yes, no or unknown of it: a `oneOf` admits a member
 exactly one branch admits and every other refuses, and refuses one two branches admit or every one
@@ -5563,7 +5564,7 @@ model carries it the node holds no `Discriminator`, and the whole object is kept
 with a report saying why ([`shape-applicator`](#shape-applicator)): a union so written is untagged,
 and [`discriminator-inference`](#discriminator-inference) reads nothing for it. Each `mapping` entry
 lowers to its key and the type its value routes to, and 3.2's `defaultMapping` to
-`Discriminator.Default`. `Inferred` is not set: the document declares the discriminator. OpenAPI
+`Discriminator.Default`. `IsInferred` is not set: the document declares the discriminator. OpenAPI
 reads a tag per value, as the name of a component schema unless a `mapping` entry keys that value,
 its implicit mapping: 3.0.4, 3.1.1 and 3.2.0 say so ("_unless_ a `mapping` is present for that
 value"), and 3.0.3 and 3.1.0, which those patch releases clarify, fail a value only where it matches
@@ -5983,7 +5984,7 @@ does. Where the bounds refuse every
 member the `Enum` lists, as `ir.CheckConstraints` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
 at the position, and `passes` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
-Bounds admitting no value of the members' kind at all (`ir.CheckConstraintsNoValue`), as a
+Bounds admitting no value of the members' kind at all (`ir.ConstraintsUnsatisfiable`), as a
 `minLength` past the `maxLength`, are the cause, which `pass/unsatisfiable-bounds` reports alone,
 so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern` outside
 the subset ir reads ([patterns](../ir/values.md#patterns)) refuses no member. An enumeration an
@@ -6082,7 +6083,7 @@ lowered first.
 `additionalProperties: false` lowers to `Model.AdditionalPropertiesMode` closed, and `additionalProperties: true`
 or a schema to `Model.AdditionalProperties`, whose `Value` types every key no property names. An
 object whose one member fact is that catch-all lowers to a `Map` instead
-([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `Additional` closed
+([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `AdditionalPropertiesMode` closed
 after composition where no `additionalProperties` is written beside it and every evaluator it
 reaches is one the IR types ([`validation-only`](#validation-only)), and an `unevaluatedProperties`
 schema to the catch-all's `Value` where that holds and nothing its composition brings evaluates
@@ -6107,7 +6108,7 @@ position's own types the model and an entry's is kept under its entry key, with 
 `$ref` entry brings, closed by its own closure, that declares no member another conjunct requires
 leaves the position no instance, which one warning at the position says.
 `minProperties` and `maxProperties` lower to the `Model`'s `Constraints`, which bound the property
-set's cardinality as against `Additional`'s openness, or to a `Map`'s, which bound its entry count,
+set's cardinality as against `AdditionalPropertiesMode`'s openness, or to a `Map`'s, which bound its entry count,
 and to the node alone: a property, a parameter or a header naming the node holds neither
 ([`constraints`](#constraints)). Each model states its own, and an instance satisfies the counts of
 every model it composes, which a reader intersects ([the
@@ -6122,14 +6123,14 @@ holding the closure or the catch-all, as beside `type: object`.
 is the empty schema, so it types the catch-all as the top type exactly as `{}` does: alone it is a
 `Map` of the top type, and beside properties an `AdditionalProperties` of the top type. An absent
 `additionalProperties` states nothing, so `{type: object}` stays a `Model` with no properties and
-`Additional` unspecified; whether such an object is a free-form map is a target's policy, not a fact
+`AdditionalPropertiesMode` unspecified; whether such an object is a free-form map is a target's policy, not a fact
 the source declared. Beside `patternProperties` the catch-all's `Value` types a key no pattern
 matches ([catch-alls](../ir/models.md#catch-alls)): absent, such a key is unconstrained, so it is
 the top type, and the IR does not tell an absent `additionalProperties` from `true`; `false` admits
-no such key, so the catch-all holds the patterns and no `Value` beside `Additional` closed. Beside
+no such key, so the catch-all holds the patterns and no `Value` beside `AdditionalPropertiesMode` closed. Beside
 a live `unevaluatedProperties: false`, with no `additionalProperties`, such a key is admitted only
 where composition evaluates it, and the source writes no schema for it, so the catch-all holds the
-patterns and no `Value` beside `Additional` closed after composition. That object stays a
+patterns and no `Value` beside `AdditionalPropertiesMode` closed after composition. That object stays a
 `Model`, since a `Map` has no field for a pattern-scoped value.
 
 `additionalProperties` reads the `properties` and `patternProperties` of the schema object writing
@@ -6166,7 +6167,7 @@ validation logic; beside one writing patterns alone it closes the model after co
 - Cases: `maps`, `constraints`, `allof-position-constraints`, `allof-nested-inline`
 - Codes: `openapi/unsatisfiable-schema`
 - Tests: `schema.TestObject_CatchAllBesideAnotherFactStaysModel`,
-  `schema.TestObject_MapAndNothingElseLowersToMapT`,
+  `schema.TestObject_MapAndNothingElseLowersToMap`,
   `schema.TestObject_AClosureSayingNothingLeavesAMap`,
   `schema.TestModel_UnevaluatedPropertiesClosedAfterComposition`,
   `schema.TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing`,
@@ -6213,10 +6214,10 @@ stays one when a discriminator moves off it. A `required` beside a `$ref` lands 
 `Model` over `User` whose `RequiredProperties` names `id`, at a property as at a component.
 
 - Cases: `allof-required-only`, `required-members`
-- Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequires`,
+- Tests: `schema.TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties`,
   `schema.TestObject_ACatchAllBesideARequiredNameStaysAModel`,
   `schema.TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel`,
-  `schema.TestAllOf_RequiresIsTheSameInEitherComponentOrder`,
+  `schema.TestAllOf_RequiredPropertiesIsTheSameInEitherComponentOrder`,
   `schema.TestAllOf_ARequiredNameWrittenInSeveralListsIsListedOnce`,
   `schema.TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody`
 
@@ -6697,7 +6698,7 @@ schema the document writes as a mapping where a keyword beneath it fails to deco
 name, such as an `items` above a JSON Schema draft's list of `items`
 ([`failure-beneath-itself`](../parser-library.md#failure-beneath-itself)). The load phase decodes
 each such schema again as written, and in turn each one that leaves `false` below it, up to
-`typed.MaxMends` of them one below another; one past them becomes the top type, reported as an
+`refmodel.MaxRepairDepth` of them one below another; one past them becomes the top type, reported as an
 `openapi/degraded-construct` error at it, since it is no `false` the document writes.
 
 That preservation is load-bearing, not decorative: a closed empty `Model` admits `{}`, and the
@@ -7508,7 +7509,7 @@ being carried at any one position or in any one spelling fails there rather than
 reader to notice, and a finding that remains is listed in the package's `testdata/presence.txt`
 with its reason, which names the open issue it is filed under. The test asks this of the core cases,
 which the gate runs; `make test-openapi-cases` asks it of every case, an entry written before the `$ref` and a
-second keyword written with the first among them, and fails on what the records, `testdata/full`
+second keyword written with the first among them, and fails on what the baselines, `testdata/full`
 among them, do not explain. The guarantee is a floor rather than an inventory: it compares one pair
 of values per keyword, so a lowering that carried one value and dropped another would still pass. It
 compares compiled documents with each other and never with the value written, so a value read
@@ -7924,7 +7925,7 @@ a document's qualifier where it is not the source (`degraded_lowering`), once ho
 reach it: such an Unmodeled entry belongs to the declaration, which no node represents, and a
 parameter or header lowers once per reference. Each is reported in one `openapi/degraded-construct`
 warning at the `content` map, beside the `openapi/validation` error ([`validation`](#validation))
-such a map draws, which names the lowest `annotation.MaxUnknownKeys` and counts the rest. The media
+such a map draws, which names the lowest `unmodeled.MaxUnknownKeys` and counts the rest. The media
 type serializes the value, so a parameter whose content entry is chosen states no style: its
 binding's `Style` is the one it writes, and empty where it writes none, where the `schema` spelling
 takes its location's default. A `style`, `explode` or `allowReserved` written beside `content`,
@@ -8784,7 +8785,7 @@ A link that does not lower whole is kept verbatim on its response under `openapi
    `operationRef` that is no JSON pointer, or its target, a parameter it names or a value it reads
    names nothing the document declares or names it more than once, or a value breaks the
    runtime-expression grammar or reads a response's query or path.
-2. An `openapi/unmodeled-link-expression` info when the link is sound but reads what no link value spells: an
+2. An `openapi/unmodeled-link` info when the link is sound but reads what no link value spells: an
    operation of another document or one mounted more than once, a request value no parameter of the
    operation answered binds, a header the response does not declare once, a body the document does
    not describe, a member reached through an array index, a map, a union or any type but a model,
@@ -8793,7 +8794,7 @@ A link that does not lower whole is kept verbatim on its response under `openapi
    list or an object the value holds, or a constant the IR has no value for.
 
 - Cases: `response-links`, `body-alias`
-- Codes: `openapi/invalid-link`, `openapi/unmodeled-link-expression`
+- Codes: `openapi/invalid-link`, `openapi/unmodeled-link`
 - Tests: `operation.TestLinks_AFindingKeepsTheLinkWhole`, `operation.TestLinks_ResolvedFormsLower`,
   `operation.TestLinks_EveryValueKindLowers`, `operation.TestLinks_ErrorsAndDefaultsCarryLinks`,
   `operation.TestLinks_ASharedResponseResolvesPerOperation`,
@@ -8888,28 +8889,55 @@ A requirement's key names an entry of the source's `securitySchemes`, whichever 
 requirement, matched exactly, in the specification's order. A key that is the name of an entry is
 that name, at every minor. From 3.2, which lets a key be the URI of a Security Scheme Object, any
 other key is a reference, read against the document holding the requirement
-([`references`](#references)), a bare word as a relative URI: one landing on an entry of the source's
-`securitySchemes`, or naming one that resolves to nothing, names that entry, as its name would, and
-one landing on a Security Scheme Object anywhere else, in the source or another document, names that
-object, lowered once where it is declared, under the ID its position there derives
+([`references`](#references)), a bare word as a relative URI: one landing on an entry of the
+source's `securitySchemes`, or naming one that resolves to nothing, names that entry, as its name
+would, and one landing on a Security Scheme Object anywhere else, in the source or another document,
+names that object, lowered once where it is declared, under the ID its position there derives
 ([identity](../ir/identity.md)), whichever requirement reaches it first. 3.0 and 3.1 define no URI
-form, so there a key is a name alone. A name that reaches no mechanism lowers to a
-scheme of kind `unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is
-reported as an `openapi/unresolved-security-scheme` error at each requirement, quoting the key as
-written. Where a declared scheme that reaches a mechanism is a near miss of the name, the error
+form, so there a key is a name alone. A name that reaches no mechanism lowers to a scheme of kind
+`unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is reported as
+`openapi/unresolved-security-scheme` at each requirement, quoting the key as written: a warning
+where the key is a name, and an error where it is a URI that names nothing. A URI landing outside
+the source's `securitySchemes` on an object that names no mechanism draws that object's own error
+alone. Where a declared scheme that reaches a mechanism is a near miss of the name, the finding
 names it, resolution staying exact: the first that holds of the same neutral name, the same letters
 and digits in any case, and, for a name of 4 to 64 bytes where at most 64 declared schemes reach a
 mechanism, a name one edit apart, an insertion, a deletion, a substitution or two adjacent runes
-swapped, the least in byte order where several do. A key read as a reference that lands on nothing adds why,
-in the words the reference's own report would use, and lowers to a scheme minted from the key and the
-document writing it, so one key in two documents is two schemes. Nothing else
-about the requirement changes: the option keeps its other schemes, its scopes and its place in the
-list, so an operation stating its own requirement does not read as inheriting, and an option whose
-name reaches no mechanism does not vanish from the options beside it. The error is reported however
-the rest lowers, since the specification requires the name to correspond to a scheme and what it
-means is missing ([`validation`](#validation)). A name holds whatever is beside it, whether or not
-it reaches a mechanism, since an option demands every scheme it names: a value that reads as no list
-of strings lists no scopes, a warning from the rule table for a `null` and an error for any other
+swapped, the least in byte order where several do. A key read as a reference that lands on nothing
+adds why, in the words the reference's own report would use, and lowers to a scheme minted from the
+key and the document writing it, so one key in two documents is two schemes. Nothing else about the
+requirement changes: the option keeps its other schemes, its scopes and its place in the list, so an
+operation stating its own requirement does not read as inheriting, and an option whose name reaches
+no mechanism does not vanish from the options beside it. The finding is reported however the rest
+lowers.
+
+A name is a warning, though the specification requires it to correspond to a scheme, since the
+document still says what it means ([`validation`](#validation)): the operation demands a credential,
+by that name. An SDK asks its caller for that credential and never sends the service's in its place:
+with none configured, a call takes the list's next option, and one left with no option is refused
+unsent ([auth](../emitters/operations/auth.md#unresolved-schemes)). As an error, one such name kept
+a project from generating any operation of the document, and the golden spec, where 4 of 4,159
+operations name one, generated nothing (spec @5b7e5e40, morphic @dafb5a08). The document's own
+`security` draws the same severity, since it says what it means there too, though a name nothing
+declares there has every operation inheriting it ask for a credential. A name that only the document
+holding the requirement declares draws it too, since a name is the source's, so the run passes
+without the mechanism that document states. `--fail-on warning` fails the run on each of them, and a
+triage rule can override the finding's severity to `error`, everywhere or at one requirement.
+
+A URI that names nothing is an error, as a `$ref` that does is ([`references`](#references)): the
+document it names may state the mechanism, which a file left out or a network failure would
+otherwise drop from a run that passes. One naming an entry of no mechanism, or a reference whose own
+`$ref` names nothing, is a warning beside the error at what it names. At 3.2 a key a component could
+be named by, such as `ghost` or `schemes.yaml`, may be a mistyped name or a relative URI, and `./`
+before it makes it a URI alone. It lowers as any key read as a reference does, and only its severity
+turns on what is there: an error where a document by that name is read, and a warning where none is,
+as for a name no entry declares. So a scheme file named that way passes the run where it is left out
+or refused, for its size among other reasons, with a warning saying why it could not be read. A
+declaration that names no mechanism is an error, as any REQUIRED field left out is.
+
+A name holds whatever is beside it, whether or not it reaches a mechanism, since an option demands
+every scheme it names: a value that reads as no list of strings lists no scopes, a warning from the
+rule table for a `null` and an error for any other
 ([`requirement-scopes`](../parser-library.md#requirement-scopes)). A scope is the text an item
 writes, so a plain date is one ([`undecoded-scalar`](../parser-library.md#undecoded-scalar)). The
 scopes an option lists for one scheme are a set: a scope written again is kept once, at its first
@@ -8956,6 +8984,7 @@ requirement naming no scheme and a scheme naming no mechanism, and leaves them t
   `auth.TestLowerSecuritySchemes_AnEntryNamingNoMechanismKeepsWhatItWrote`,
   `auth.TestLowerSecuritySchemes_AKeptTypeIsTheEntrysOwn`, `auth.TestLowerSecuritySchemes_ABrokenRefIsKept`,
   `auth.TestSecurityRequirement_AnUnresolvedMemberKeepsItsOption`,
+  `auth.TestSecurityRequirement_UnresolvedKeySeverity`,
   `auth.TestSecurityRequirement_AMemberWhoseScopesDoNotReadStaysInItsOption`,
   `auth.TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope`,
   `auth.TestLowerSecuritySchemes_ARefTheModelDoesNotDecodeIsReported`,
@@ -8979,7 +9008,7 @@ requirement naming no scheme and a scheme naming no mechanism, and leaves them t
   `auth.TestSecurityRequirement_AKeyAnotherDocumentMintsStillNamesTheSourcesEntry`,
   `specrules.TestSecurityRules_AnswerAsTheTableDoes`,
   `auth.TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss`,
-  `auth.TestSecurityRequirement_EveryErrorForANameNamesItsNearMiss`,
+  `auth.TestSecurityRequirement_NearMissAtEveryRequirement`,
   `auth.TestNearest_TakesTheFirstReadingThatMatches`,
   `auth.TestNearest_ReadsOneEditWithinItsBounds`, `auth.TestOneEditApart_CountsOneEdit`,
   `servicectx.TestFirstOccurrences_KeepsEachEntryOnceAtItsFirst`,
@@ -9104,7 +9133,7 @@ it, where that node would keep it, a value no JSON value holds being reported at
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is
-off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `annotation.MaxUnknownKeys` keys,
+off or does not read its value ([`nullable`](#nullable)), is kept the same way. One object contributes at most `unmodeled.MaxUnknownKeys` keys,
 taken in byte order after the keys another reader already kept at the same pointer are set aside,
 and the rest reach the IR in no form, reported as one `openapi/unknown-key-limit-exceeded` warning at the
 object.
@@ -9150,8 +9179,9 @@ how operations are arranged rather than filling a fact a node holds.
 1. **Injection.** Each policy is one field of `Options`, a struct whose zero value is the policy
    switched on and whose `Disabled` switches it off, with a data member, such as the promotion's
    `Targets` or a list of media types, only where a caller sets one. Each policy also has a text
-   option, a row of the compiler's one table of switches, spelled as the marker the policy leaves,
-   which `false` turns off.
+   option, a row of the compiler's one table of switches, which `false` turns off. It is spelled as
+   the marker the policy leaves, but for two: `promotions`, named beside `promotion-targets` and
+   `promotion-prefixes`, whose marker is `extension-promotion`, and `title-names`, which leaves none.
 2. **Marking.** A fact is of one of three classes, which the `Inferred` list beside it tells apart
    ([promotion](../ir/unmodeled.md#promotion)): declared by a keyword, with no marker; promoted from
    an extension the document writes, marked `extension-promotion` on the node keeping the
@@ -9173,7 +9203,7 @@ how operations are arranged rather than filling a fact a node holds.
    reading replaces what the document writes, as an HTTP-date replaces the RFC 3339 text a written
    `date-time` names, reports an info `openapi/inferred-<fact>`. One whose trigger, the evidence its
 rule reads, is satisfied where the document has not spoken, and which then declines to fill the
-   fact, reports an info `openapi/undecided-<fact>` saying why.
+   fact, reports an info `openapi/ambiguous-<fact>` saying why.
 5. **Placement and order.** A fact read once the document is whole is read in a package named for
    the fact or for the convention, which imports only `ir`, the compiler's `diag`, `ids` and
    `promotion`, and `irindex`, the one reading of the finished document every such step shares,
@@ -9199,7 +9229,7 @@ rule reads, is satisfied where the document has not spoken, and which then decli
 ### `extension-promotion`
 
 A vendor extension the promotion policy, `Options.Promotions` and the text option
-`extension-promotion` ([`policies`](#policies)), maps to a typed field is read into that field as
+`promotions` ([`policies`](#policies)), maps to a typed field is read into that field as
 well as kept ([unmodeled](../ir/unmodeled.md#promotion) states the four rules a promotion keeps).
 Its `Targets` replace the default mapping. A target reads a list of sources, each an extension key
 and, where the key's value is an object holding several facts, the member of it to read. The list
@@ -9499,7 +9529,7 @@ A page walk an extension declares fills `Operation.Pagination`
 ([extension-promotion](#extension-promotion)), read once the document is whole, since its values are
 members of response bodies. Each field is a target of the policy: `pagination.cursor`,
 `pagination.offset` and `pagination.page` the input continuing a walk of strategy `cursor`, `offset`
-or `page`, `pagination.carriesPageSize` the page size, and `pagination.items`,
+or `page`, `pagination.limit` the page size, and `pagination.items`,
 `pagination.nextCursor`, `pagination.nextLink`, `pagination.totalCount` and `pagination.totalPages`
 the page values of the same names, and `pagination.hasMore` the flag a page states that another
 follows, which fills `HasMore` and ends the walk by it alone, `Stop: [no_more]`, and which no
@@ -9531,7 +9561,7 @@ continuing the walk, a cursor beside no next cursor or a next cursor beside no c
 a page number beside no items, which a pager counts to advance an offset and to end either walk
 ([pagination](../emitters/operations/pagination.md#what-a-pager-sends-next)), and a walk with
 neither an input nor a next link are each reported as an info `openapi/degraded-construct`, at the
-value or at the operation, and leave the field unset. The pagination sets its own `Inferred` and
+value or at the operation, and leave the field unset. The pagination sets its own `IsInferred` and
 states no `Stop`, which no extension of either convention states, and each node whose key it read
 lists the marker `extension-promotion`. A later source of a target naming another value than the
 first is reported and loses, as for every target. An operation holding a pagination already is not
@@ -9671,7 +9701,7 @@ every operation. A name is compared by its canonical words (`Naming.Canonical`),
    A plain string `next` beside a string cursor may be the cursor or a link, so where it is
    alone the walk is undecided. Where the body names none, the next cursor is the response header
    every success response declares once whose canonical name, a leading `x_` aside, is the
-   cursor's with `next` before it, or the cursor's own, a `NextCursor` whose `In` is `header`; a
+   cursor's with `next` before it, or the cursor's own, a `NextCursor` whose `Location` is `header`; a
    next cursor the body and a header both name leaves the walk undecided. A `POST` reads no header
    next cursor, as its next cursor is the page's member named as the cursor with `next` before it
    (point 1). Such a walk lists

@@ -28,7 +28,7 @@ func FillPropertyDetail(loweringContext schemactx.Context, types *compilerkit.Ty
 	if schemaStatement.Form != schemaast.FormObject {
 		return nil
 	}
-	use := ResolveUseSite(loweringContext, schemaStatement, property.Type, pointer)
+	use := ResolvePositionAnnotationSources(loweringContext, schemaStatement, property.Type, pointer)
 	defaultValue, diags := use.Default(loweringContext, schemaStatement.Schema, pointer)
 	property.Default = defaultValue
 	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(schemaStatement.Schema).Chain(), pointer)...)
@@ -87,7 +87,7 @@ func fillPropertyConstraints(loweringContext schemactx.Context, property *ir.Pro
 //
 // A $ref position never hoists a node, so annotations written beside a
 // property's $ref land here (GitHub #114).
-func fillPropertyAnnotations(loweringContext schemactx.Context, property *ir.Property, pendingKeeps *unmodeled.Collector, ref *schemaast.Schema, use UseSite,
+func fillPropertyAnnotations(loweringContext schemactx.Context, property *ir.Property, pendingKeeps *unmodeled.Collector, ref *schemaast.Schema, use PositionAnnotationSources,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	if LoweredToOwnNode(loweringContext, pointer, property.Type) {
@@ -123,7 +123,7 @@ func AddUseSiteUnmodeled(loweringContext schemactx.Context, pendingKeeps *unmode
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
 }
 
-// PreserveUseSiteKeywords keeps on unmodeled, a carrier's Unmodeled, what a
+// PreserveUseSiteKeywords keeps on keptMap, a carrier's Unmodeled, what a
 // schema that lowered to no node of its own wrote and no field of the carrier
 // holds: the content vocabulary, an unexpanded $dynamicRef and any keyword
 // nothing reads, which attachDeclaredAnnotations keeps on a node. It is one
@@ -139,7 +139,7 @@ func PreserveUseSiteKeywords(loweringContext schemactx.Context, keptMap *ir.Unmo
 
 // PromoteUse reads the vendor extensions into the deprecation and redaction of a
 // carrier: a property, a header or a parameter. Its own keys are the ones kept in
-// unmodeled, and from (UseSiteExtensionFallbacks) lends beneath them
+// keptMap, and from (UseSiteExtensionFallbacks) lends beneath them
 // (docs/compilers/openapi.md#ref-use-site).
 //
 // A caller runs it once the carrier's keywords and keys are all on it, which for
@@ -153,14 +153,14 @@ func PromoteUse(loweringContext schemactx.Context, from promotion.Referent, kept
 
 // UseSiteExtensionFallbacks returns what the mapped keys of what a carrier of
 // schemaStatement falls back to lend it, schemaStatement written at pointer and
-// lowered to typeRef (Use.fallbackKeys). A position owning a node lends its
+// lowered to typeRef (PositionAnnotationSources.fallbackKeys). A position owning a node lends its
 // carrier none, as it lends no keyword: the node takes them
 // (attachDeclaredAnnotations).
 func UseSiteExtensionFallbacks(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema, typeRef ir.TypeRef, pointer jsontext.Pointer) promotion.Referent {
 	if schemaStatement.Form != schemaast.FormObject || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return promotion.Referent{}
 	}
-	return ResolveUseSite(loweringContext, schemaStatement, typeRef, pointer).fallbackKeys(loweringContext)
+	return ResolvePositionAnnotationSources(loweringContext, schemaStatement, typeRef, pointer).fallbackKeys(loweringContext)
 }
 
 // LoweredToOwnNode reports whether typeRef, what the declaration at pointer in

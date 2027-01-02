@@ -300,7 +300,7 @@ func (s pureReferenceScanner) saysNothingAt(schemaPointer DocumentPointer, pair 
 // keyword, or an extension. A loop writing them is still a loop
 // (docs/compilers/openapi.md#reference-cycles).
 func saysNothingOfAPureReference(key string) bool {
-	slot := specrules.ParamKeyOf(key)
+	slot := specrules.SlotOf(key)
 	return slot == specrules.SlotNotes || slot == specrules.SlotResource || strings.HasPrefix(key, "x-")
 }
 

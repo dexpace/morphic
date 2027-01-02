@@ -230,8 +230,8 @@ x-a: &a [*a]
 // TestEngine_RunResultSourcesOnARefusedOverlay pins the gap #388 left: it
 // assumed the engine already knows every path a refusal could name, which
 // holds for the spec but not for an overlay, since that name reaches the
-// compiler only through RunOptions.TextCompilerOptions (or FormatOptions). The
-// compiler is what reports it, through SourceTable.
+// compiler only through RunOptions.TextCompilerOptions (or
+// TypedCompilerOptions). The compiler is what reports it, through SourceTable.
 func TestEngine_RunResultSourcesOnARefusedOverlay(t *testing.T) {
 	t.Parallel()
 	// The same recursive-anchor shape TestCompiler_SourceTableOnARefusal pins at
@@ -523,7 +523,7 @@ func TestEngine_ValidateRuns(t *testing.T) {
 	t.Parallel()
 	// A stub compiler yields a Document with a dangling type ref. The validate
 	// pass must surface it when enabled and report nothing when skipped — so
-	// removing the pass.Validate call from Run would break this test.
+	// removing the passes.Validate call from Run would break this test.
 	eng, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
 	path := writeSpec(t, testspec.OpenAPI31Ping)
@@ -663,9 +663,9 @@ func TestEngine_EveryEntryPointRefusesANilContext(t *testing.T) {
 	require.NoError(t, err)
 	spec := compilers.Source{Path: writeSpec(t, testspec.OpenAPI31Ping), Data: []byte(testspec.OpenAPI31Ping)}
 	for name, call := range map[string]func() (any, error){
-		"Run":     func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
-		"RunSpec": func() (any, error) { return eng.RunOverlay(noContext, spec, engine.RunOptions{}) },
-		"RunSources": func() (any, error) {
+		"Run":           func() (any, error) { return eng.Run(noContext, spec.Path, engine.RunOptions{}) },
+		"RunMemorySpec": func() (any, error) { return eng.RunMemorySpec(noContext, spec, engine.RunOptions{}) },
+		"RunMemorySources": func() (any, error) {
 			return eng.RunMemorySources(noContext, []compilers.Source{spec}, engine.RunOptions{})
 		},
 		"RunDocument": func() (any, error) {
@@ -752,10 +752,10 @@ func TestEngine_RunOptionRefusals(t *testing.T) {
 	}
 }
 
-// TestEngine_RunCompilerOptionsReachTheOpenAPICompiler asserts through the real
-// compiler what the stubs assert through the seam: the same document compiles
-// differently under a setting no engine code understands.
-func TestEngine_RunCompilerOptionsReachTheOpenAPICompiler(t *testing.T) {
+// TestEngine_RunTextCompilerOptionsReachTheOpenAPICompiler asserts through the
+// real compiler what the stubs assert through the seam: the same document
+// compiles differently under a setting no engine code understands.
+func TestEngine_RunTextCompilerOptionsReachTheOpenAPICompiler(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)

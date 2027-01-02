@@ -1,4 +1,4 @@
-// Package plain is a compiler reaching neither ir nor compilers/compile. It
+// Package plain is a compiler reaching neither ir nor compilers/compilerkit. It
 // builds and spells their look-alikes, which draws nothing: the rules read
 // what a name resolves to, not how it is spelled.
 package plain

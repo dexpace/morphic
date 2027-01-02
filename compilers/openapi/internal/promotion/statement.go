@@ -44,13 +44,13 @@ func (p Promoter) firstValue(target ExtensionTarget, own ir.Unmodeled, refuse fu
 		}
 		raw, at, _, located := src.value(entry)
 		var why string
-		if refuse != nil && located == extValuePresent {
+		if refuse != nil && located == extValueStated {
 			why = refuse(raw)
 		}
 		switch {
 		case located == extValueInvalid:
 			diags = append(diags, Unpromoted(src.Key, at, "is not an object", "no member of it is read"))
-		case located != extValuePresent:
+		case located != extValueStated:
 		case why != "":
 			diags = append(diags, Unpromoted(src.String(), at, why, outcome))
 		case !written:

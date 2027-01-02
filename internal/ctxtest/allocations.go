@@ -25,9 +25,10 @@ var ErrCancelNotObserved = errors.New("the work returned before observing cancel
 // the most heap objects one canceled run allocated from cancellation until work
 // returned. Collection is off for each canceled run, by percentage and by
 // memory limit, since one running inside it allocates for its own work and
-// moves every sync.Pool's cache aside, so that the pool's next Get allocates a
-// new one, and the more checks work makes the likelier that is. The settings
-// are the process's, so it must not run beside other tests.
+// moves every sync.Pool's cache aside, so that the pool's next Get allocates.
+// The count is the process's, a thread the runtime starts included, so a test
+// calling it runs alone, and one reading the count on one processor
+// (costtest.UseOneProcessor).
 func MaxHeapAllocsAfterCancel(parent context.Context, work func(*Countdown)) (uint64, error) {
 	if work == nil {
 		return 0, errors.New("no work to cancel")

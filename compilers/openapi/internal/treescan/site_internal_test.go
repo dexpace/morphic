@@ -103,7 +103,7 @@ func randomTree(r *rand.Rand, depth int) string {
 	return "{" + strings.Join(pairs, ", ") + "}"
 }
 
-// TestLeast_AgreesWithSortingEveryPointer holds Least to the plain reading of
+// TestLeast_AgreesWithSortingEveryPointer holds MinPointerNode to the plain reading of
 // its contract: spell every candidate's pointer, as a diagnostic carries it,
 // and take the least as jsonpointer.ComparePointers orders them. Thousands of
 // generated trees and candidate sets are compared.
@@ -137,7 +137,7 @@ func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 	}
 }
 
-// TestLeast_RanksANodeNoPointerReachesLast pins the nodes Pointers gives no
+// TestLeast_RanksANodeNoPointerReachesLast pins the nodes NewPointerIndex gives no
 // pointer: those under a `<<` merge key, and an entry whose key is no scalar,
 // which every reader leaves out. Any node with a pointer is less than one
 // without, and among those without the first given is taken, the one place
@@ -176,7 +176,7 @@ func TestLeast_EdgeCases(t *testing.T) {
 	assert.Same(t, stranger, MinPointerNode(t.Context(), &doc, []*yaml.Node{stranger, &doc}), "and the first of those is taken")
 }
 
-// TestPathsTo_ClimbsEachNodeOnce pins Least's cost: many candidates at the
+// TestPathsTo_ClimbsEachNodeOnce pins MinPointerNode's cost: many candidates at the
 // bottom of one deep spine share the climb, so what it records is the spine
 // once and each candidate once, not the spine per candidate.
 func TestPathsTo_ClimbsEachNodeOnce(t *testing.T) {

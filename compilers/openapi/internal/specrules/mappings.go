@@ -25,7 +25,7 @@ import (
 //
 // It reads the tree as written, values and extensions included, so a node an
 // alias mounts twice draws one finding, placed at its pointer as the parser
-// reads the tree. It reads Locate, Budget, ReadAt and Root of opts.
+// reads the tree. It reads Locate, Budget, AnnotateReadPointer and Root of opts.
 func CheckMappingSyntax(ctx context.Context, root *yaml.Node, declared string, opts Options) []ir.Diagnostic {
 	minor, ok := ParseMinor(declared)
 	if !ok {

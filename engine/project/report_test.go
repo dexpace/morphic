@@ -46,7 +46,7 @@ func TestValidateUpgradeReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 		contains string
 	}{
 		{name: "another code", finding: behind("engine/other"), contains: "no upgrade report's code"},
-		{name: "a target's", finding: behind("emitters/go/options-behind"), contains: "no upgrade report's code"},
+		{name: "a target's", finding: behind("emitters/go/outdated-options-version"), contains: "no upgrade report's code"},
 		{name: "a warning", finding: warning, contains: "not info"},
 		{name: "a named source", finding: sourced, contains: "not ir.NoSource"},
 		{name: "a named node", finding: namedNode, contains: `names node "operation/listPets", where an upgrade report reads no document`},

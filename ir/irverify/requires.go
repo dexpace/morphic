@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/scratchmap"
 )
 
-// checkRequires asserts each model's Requires names a member once and names
+// checkRequires asserts each model's RequiredProperties names a member once and names
 // none of its own properties (docs/ir/models.md#required-members). A name an
 // own property declares is that property's Required, so listing it too gives
 // one fact two homes, and a repeat admits nothing more. A repeat is reported at
@@ -53,7 +53,7 @@ func checkRequires(doc *ir.Document) []Violation {
 	return vs
 }
 
-// requiresPath spells where entry i of the Requires of the model id sits, for
+// requiresPath spells where entry i of the RequiredProperties of the model id sits, for
 // a violation to be placed there.
 func requiresPath(id ir.TypeID, i int) string {
 	return typePath(id) + ".RequiredProperties[" + strconv.Itoa(i) + "]"

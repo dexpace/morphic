@@ -39,8 +39,8 @@ type members struct {
 	registry        ir.TypeRegistry
 	aliases         *ir.AliasChainIndex
 	aliasChainMemos *merge.AliasChainMemos
-	// valueAdmission is the folds' value admission reader over registry and
-	// aliases (runValueAdmissionReader), built with aliasChainMemos.
+	// valueAdmission is the folds' value checker over registry and
+	// aliases, built with aliasChainMemos.
 	valueAdmission *ir.ValueChecker
 	// reach answers what the round's composition reaches, from an index over
 	// the registry as the round reads it, and minted holds the nodes the
@@ -81,7 +81,7 @@ func (rec *members) forget(model *ir.Model) {
 
 // settleMembers is the settlement folding, on each model the walk notes, each
 // member more than one declaration decides, its own or those its entries bring
-// (merge.ModelPropertyDeclarations.Settle;
+// (merge.ModelPropertyDeclarations.Reconcile;
 // docs/compilers/openapi.md#allof-redeclared-property). It is a completion
 // (compilerkit.TypeInterner.QueueFixupFirst), so it reads every node the
 // walks built and every other settlement reads what it writes.
@@ -89,7 +89,7 @@ type settleMembers struct {
 	loweringContext schemactx.Context
 }
 
-// maxMemberRounds bounds the rounds Settle reads the record in. A round
+// maxMemberRounds bounds the rounds Apply reads the record in. A round
 // settles every model noted before it; a model a fold composes is noted during
 // one and read in the next, so each round reads a fold nested one level deeper.
 const maxMemberRounds = 8
@@ -105,7 +105,7 @@ const maxMemberRounds = 8
 // bound each model left settles its own declarations alone.
 const maxMemberReads = 1 << 24
 
-// Settle settles each noted model in rounds, each round in settleOrder, so
+// Apply settles each noted model in rounds, each round in settleOrder, so
 // every model settles after each noted model it composes, however deep a
 // hierarchy nests, and the order models are declared in decides nothing. A
 // cyclic component of the round's composition settles as one unit once each of
@@ -269,7 +269,7 @@ func (rec *members) mergerFor(registry ir.TypeRegistry, fields modelFields, sour
 		rec.aliasChainMemos = merge.NewAliasChainMemos(registry.Lookup, rec.aliases, fields)
 	}
 	if rec.valueAdmission == nil {
-		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
+		rec.valueAdmission = merge.NewFoldValueChecker(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
 	}
 	trackers := runTrackersOf(fields.loweringContext)
 	return merge.Merger{
@@ -323,7 +323,7 @@ func (rec *members) isComposedOf(id, target ir.TypeID) bool {
 	return false
 }
 
-// mint records id, a node a fold of the round minted (modelFields.Mint), which
+// mint records id, a node a fold of the round minted (modelFields.SynthesizeType), which
 // the round's reach index may not hold.
 func (rec *members) mint(id ir.TypeID) {
 	if rec.minted != nil {

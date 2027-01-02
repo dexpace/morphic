@@ -311,14 +311,14 @@ func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []o
 // landings returns the table's object landings, each placed at the least
 // reference object whose chain reaches it (attribute), ordered by position and
 // then kind.
-func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []ExternalObjectTarget {
+func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []RawObjectTarget {
 	attributed := o.attribute(referenceTargetTable)
-	out := make([]ExternalObjectTarget, 0, len(o.res.find.objLandings))
+	out := make([]RawObjectTarget, 0, len(o.res.find.objLandings))
 	for entry := range o.res.find.objLandings {
 		site, reached := attributed[entry]
-		out = append(out, ExternalObjectTarget{At: entry.at, Kind: entry.kind, Name: referenceTargetTable.docs[entry.at.Doc].Name, Site: site, Reached: reached})
+		out = append(out, RawObjectTarget{At: entry.at, Kind: entry.kind, Name: referenceTargetTable.docs[entry.at.Doc].Name, Site: site, Reached: reached})
 	}
-	slices.SortFunc(out, func(objectLanding, otherLanding ExternalObjectTarget) int {
+	slices.SortFunc(out, func(objectLanding, otherLanding RawObjectTarget) int {
 		if order := o.res.docs.compare(objectLanding.At, otherLanding.At); order != 0 {
 			return order
 		}

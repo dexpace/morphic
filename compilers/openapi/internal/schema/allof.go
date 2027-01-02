@@ -230,7 +230,7 @@ type allOfEntry struct {
 	// past schemaast.MaxFlattenDepth, so the diagnostic can say why it was kept.
 	capped bool
 	// split marks the reference of an entry writing one beside other keys,
-	// which the statement lists apart from them (schemaast.Entry.Split).
+	// which the statement lists apart from them (schemaast.AllOfConjunct.Split).
 	split bool
 }
 

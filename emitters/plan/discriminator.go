@@ -11,11 +11,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// codeMissingDiscriminatorLocator reports a discriminator that no one locator
+// codeInvalidDiscriminatorLocator reports a discriminator that no one locator
 // places. Of these, irverify and passes.Validate report only one setting no
 // locator, as ir/empty-property-ref, so a plan built from a document they
 // passed can still draw it (GitHub #2524).
-const codeMissingDiscriminatorLocator = "emitters/plan/missing-discriminator-locator"
+const codeInvalidDiscriminatorLocator = "emitters/plan/invalid-discriminator-locator"
 
 // The envelope a tag can sit in (ir.Discriminator.Envelope).
 const (
@@ -215,7 +215,7 @@ func unlocated(holder ir.TypeDef, set []DiscriminatorLocator) ir.Diagnostic {
 		located = strings.Join(names, " and ")
 	}
 	common := holder.Common()
-	return ir.NewDiagnostic(ir.SeverityError, codeMissingDiscriminatorLocator,
+	return ir.NewDiagnostic(ir.SeverityError, codeInvalidDiscriminatorLocator,
 		fmt.Sprintf("the discriminator of %s is located by %s, where exactly one locator must place its tag, "+
 			"a union's by property_name or index, so the plan routes nothing by it", common.ID, located),
 		common.Provenance)

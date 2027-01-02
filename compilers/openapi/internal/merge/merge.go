@@ -30,16 +30,16 @@ func WireNameIndex(properties []ir.Property) map[string]int {
 // meets them, which is the order the source writes them, a schema's own
 // properties after its allOf. The first declaration of a wire name lands on the
 // model at once, so the walk can read its ID and mark it required. The model's
-// members settle once the registry is whole (Settle): which type a field folds
+// members settle once the registry is whole (Reconcile): which type a field folds
 // to compares nodes the walk may not have built yet, so a fold mid-walk would
 // follow declaration order (GitHub #898).
 type ModelPropertyDeclarations struct {
 	model  *ir.Model
 	byWire map[string]*field
-	// typeAt is where the nodes of the type of each member Settle folded may
+	// typeAt is where the nodes of the type of each member Reconcile folded may
 	// be written, by wire name (Merger.typeSites).
 	typeAt map[string][]ir.Provenance
-	// valueWrittenAt is, for each member Settle folded, where the value of each
+	// valueWrittenAt is, for each member Reconcile folded, where the value of each
 	// field its fold took from one declaration is written, by wire name
 	// (Declared.ValueAt).
 	valueWrittenAt map[string]map[string]ir.Provenance
@@ -103,7 +103,7 @@ func (declarations *ModelPropertyDeclarations) MergeProperty(property ir.Propert
 
 // Compose records that the model composes target, written at at, after what
 // the walk has met so far. The caller adds target to the model's Base or
-// Mixins; the index reads it for the declarations it brings (Settle).
+// Mixins; the index reads it for the declarations it brings (Reconcile).
 func (declarations *ModelPropertyDeclarations) Compose(target ir.TypeID, at jsontext.Pointer) {
 	declarations.entries = append(declarations.entries, composedEntry{target: target, at: at, order: declarations.next()})
 }

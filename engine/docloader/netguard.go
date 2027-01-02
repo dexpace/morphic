@@ -55,7 +55,7 @@ type guard struct {
 // admits reports the refusal of a request bounded by g's reach to an address
 // in space, or nil.
 func (g *guard) admits(address string, space compilers.AddressSpace) error {
-	if g.reach != compilers.AddressSpaceUnspecified && space > g.reach {
+	if g.reach != compilers.AddressSpaceUnset && space > g.reach {
 		return &compilers.DisallowedAddressError{Address: address, Space: space}
 	}
 	return nil
@@ -136,7 +136,7 @@ func (g *guard) dial(ctx context.Context, network, address string) (net.Conn, er
 // a proxy's unjudged dial, leaves the read stating neither (stated).
 func (g *guard) note(space, bound compilers.AddressSpace) {
 	g.space.Store(uint32(space))
-	if bound == compilers.AddressSpaceUnspecified {
+	if bound == compilers.AddressSpaceUnset {
 		g.blind.Store(true)
 	}
 	for {
@@ -153,7 +153,7 @@ func (g *guard) note(space, bound compilers.AddressSpace) {
 // own.
 func (g *guard) stated() (space, bound compilers.AddressSpace) {
 	if g.blind.Load() {
-		return compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified
+		return compilers.AddressSpaceUnset, compilers.AddressSpaceUnset
 	}
 	return compilers.AddressSpace(g.space.Load()), compilers.AddressSpace(g.bound.Load())
 }
@@ -192,13 +192,13 @@ func (g *guard) proxiedRanks(ctx context.Context, host string) (space, bound com
 		space := spaceOf(addr)
 		return space, space, g.admits(host, space)
 	}
-	if g.reach == compilers.AddressSpaceUnspecified {
-		return compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified, nil
+	if g.reach == compilers.AddressSpaceUnset {
+		return compilers.AddressSpaceUnset, compilers.AddressSpaceUnset, nil
 	}
 	if bound, err = g.proxiedSpace(ctx, host); err != nil {
-		return compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified, err
+		return compilers.AddressSpaceUnset, compilers.AddressSpaceUnset, err
 	}
-	return compilers.AddressSpaceUnspecified, bound, g.admits(host, bound)
+	return compilers.AddressSpaceUnset, bound, g.admits(host, bound)
 }
 
 // proxiedSpace is the space a bounded read sent through a proxy is judged
@@ -225,7 +225,7 @@ func textSpace(host string) (compilers.AddressSpace, bool) {
 	if !isDNSName(host) || host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return compilers.AddressSpaceLoopback, true
 	}
-	return compilers.AddressSpaceUnspecified, false
+	return compilers.AddressSpaceUnset, false
 }
 
 // isDNSName reports whether host, lower-cased, is a DNS name every reader
@@ -262,7 +262,7 @@ func isLDH(label string) bool {
 func (g *guard) resolvedSpace(ctx context.Context, host string) (compilers.AddressSpace, error) {
 	addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
 	if err != nil || len(addrs) == 0 {
-		return compilers.AddressSpaceUnspecified, fmt.Errorf("%s resolves to no address to judge: %w", host, compilers.ErrUnverifiableAddressSpace)
+		return compilers.AddressSpaceUnset, fmt.Errorf("%s resolves to no address to judge: %w", host, compilers.ErrUnverifiableAddressSpace)
 	}
 	space := compilers.AddressSpacePublic
 	for _, a := range addrs {
@@ -280,7 +280,7 @@ func guardedClient(client *http.Client, reach compilers.AddressSpace,
 ) (*http.Client, *guard, error) {
 	tr, ok := hookable(client.Transport)
 	switch {
-	case !ok && reach != compilers.AddressSpaceUnspecified:
+	case !ok && reach != compilers.AddressSpaceUnset:
 		return nil, nil, compilers.ErrUnverifiableAddressSpace
 	case !ok:
 		return client, nil, nil

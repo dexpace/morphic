@@ -18,7 +18,7 @@ import (
 // declaration order (invariant 3). Deferred to Finish, it reads the registry
 // whole.
 type Fixup interface {
-	// Settle may rewrite nodes already in reg, except an alias scalar or what a
+	// Apply may rewrite nodes already in reg, except an alias scalar or what a
 	// chain reading takes from its Base target, which Finish refuses with
 	// [AliasBaseRewritten] (compile/alias-base-rewritten). It must not remove a
 	// node, which would leave every reference to it dangling, and adds one only
@@ -57,14 +57,14 @@ func (t *TypeInterner) queue(settlements *[]Fixup, verb string, settlement Fixup
 	*settlements = append(*settlements, settlement)
 }
 
-// settle takes every Fixup once, those QueueFixupFirst
+// runFixups takes every Fixup once, those QueueFixupFirst
 // queued first, each kind in the order queued, and returns their diagnostics,
 // then an AliasBaseRewritten error for each alias a settlement changed
 // (aliasDigests): the check that lets one alias index serve every settlement.
 // It stops once ctx is done. A settlement changing the registry's size
 // otherwise than Register and PrimitiveRef do is refused, a compiler bug; a
 // swap of one node for another leaves its dangling references to
-// pass.Validate and irverify.
+// passes.Validate and irverify.
 func (t *TypeInterner) runFixups(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	completing, deferred := t.completing, t.pending

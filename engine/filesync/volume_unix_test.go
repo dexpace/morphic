@@ -103,11 +103,11 @@ func (v *stubFIFOSwappingVolume) Open(name string) (io.ReadCloser, error) {
 	return v.Volume.Open(name)
 }
 
-// TestPlan_OnDiskRefusesAFIFOSwappedInAtAListedFile holds planning to the
+// TestReconcile_OnDiskRefusesAFIFOSwappedInAtAListedFile holds planning to the
 // file it reads being regular by the time it is opened: a FIFO a writer holds
 // open, swapped in after the listing, is refused, where reading it would wait
 // for bytes that never come.
-func TestPlan_OnDiskRefusesAFIFOSwappedInAtAListedFile(t *testing.T) {
+func TestReconcile_OnDiskRefusesAFIFOSwappedInAtAListedFile(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{"a.go": "mine"})

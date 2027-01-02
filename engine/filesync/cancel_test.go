@@ -126,11 +126,11 @@ func (f *stubCancellingFile) Read(p []byte) (int, error) {
 	return copy(p, "x"), nil
 }
 
-// TestPlan_StopsReadingAFileWithinAChunkOfACancel holds the stream a file is
+// TestReconcile_StopsReadingAFileWithinAChunkOfACancel holds the stream a file is
 // digested through, on planning and on applying's second read, to asking the
 // context between chunks: a stop met while a file is read ends the run with
 // context.Canceled after one more chunk at most.
-func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
+func TestReconcile_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 	t.Parallel()
 	held := generationHolding(map[string]string{"a.go": "1"})
 
@@ -152,11 +152,11 @@ func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 	assert.LessOrEqual(t, applying.reads, 2, "applying's second read stops within a chunk too")
 }
 
-// TestPlan_ListsNoDirectoryAfterACancel holds a cancel met at the first of
+// TestReconcile_ListsNoDirectoryAfterACancel holds a cancel met at the first of
 // many listings to being the last: the check before each listing is counted by
 // the listings made, since a test stepping through the checks a run makes
 // cannot see one it stops making.
-func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
+func TestReconcile_ListsNoDirectoryAfterACancel(t *testing.T) {
 	t.Parallel()
 	files := make(map[string]string)
 	memory := newFakeMemoryVolume(false)
@@ -267,10 +267,10 @@ func isReservedName(name string) bool {
 	return name == manifest.FileName || name == manifest.PendingName || name == manifest.PendingTemporaryName
 }
 
-// TestPlan_StopsResolvingOnTheVolumeAfterACancel holds resolveOnVolume to
-// stopping after one Lstat when canceled, in both Plan and Apply and on both
+// TestReconcile_StopsResolvingOnTheVolumeAfterACancel holds resolveOnVolume to
+// stopping after one Lstat when canceled, in both Reconcile and Apply and on both
 // volume kinds (covering both the requested path's Lstat and a candidate's).
-func TestPlan_StopsResolvingOnTheVolumeAfterACancel(t *testing.T) {
+func TestReconcile_StopsResolvingOnTheVolumeAfterACancel(t *testing.T) {
 	t.Parallel()
 	tracked := map[string]string{
 		"kept.go": marked("1"),
@@ -356,10 +356,10 @@ func aliasingVolume(t *testing.T, entries, aliased []string) *stubAliasingVolume
 	return stub
 }
 
-// TestPlan_DescribesEachCandidateOnce holds resolveOnVolume to Lstat'ing each
-// candidate entry at most once across many colliding names sharing a fold,
+// TestReconcile_DescribesEachCandidateOnce holds resolveOnVolume to Lstat'ing
+// each candidate entry at most once across many colliding names sharing a fold,
 // keeping candidate Lstat calls linear rather than quadratic.
-func TestPlan_DescribesEachCandidateOnce(t *testing.T) {
+func TestReconcile_DescribesEachCandidateOnce(t *testing.T) {
 	t.Parallel()
 	const count = 16
 	colliding := caseVariants(2 * count)
@@ -380,11 +380,11 @@ func TestPlan_DescribesEachCandidateOnce(t *testing.T) {
 	assert.Equal(t, count, described, "each candidate entry is described once across all colliding names")
 }
 
-// TestPlan_StopsReadingReservedFilesAfterACancel holds readReservedFile's
-// Lstat, readBounded's Open, digestOf's Open of the pending manifest's
+// TestReconcile_StopsReadingReservedFilesAfterACancel holds readReservedFile's
+// Lstat, readBounded's Open, digestOf's Open of the write journal's
 // temporary file, and what decodeReservedFiles refuses, to returning
 // context.Canceled rather than continuing or returning refusals.
-func TestPlan_StopsReadingReservedFilesAfterACancel(t *testing.T) {
+func TestReconcile_StopsReadingReservedFilesAfterACancel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		setup        func(t *testing.T, memory *fakeMemoryVolume)
@@ -511,7 +511,7 @@ func TestApply_StopsMakingDirectoriesAfterACancel(t *testing.T) {
 
 // TestApply_StopsSyncingBeforePendingAfterACancel holds syncBeforePending to
 // stopping after one Sync when a cancel arrives there, leaving the earlier
-// pending manifest untouched.
+// write journal untouched.
 func TestApply_StopsSyncingBeforePendingAfterACancel(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
@@ -568,10 +568,10 @@ func (f *stubCancelOnCloseFile) Close() error {
 	return err
 }
 
-// TestPlan_OpensNoFileAfterACancel holds reader.readFile and digestOf to
-// opening no further file once a cancel arrives between files, in both Plan
+// TestReconcile_OpensNoFileAfterACancel holds reader.readFile and digestOf to
+// opening no further file once a cancel arrives between files, in both Reconcile
 // and Apply.
-func TestPlan_OpensNoFileAfterACancel(t *testing.T) {
+func TestReconcile_OpensNoFileAfterACancel(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"a.go": marked("0"), "b.go": marked("0"), "c.go": marked("0")}
 	held := map[string]string{"a.go": "1", "b.go": "1", "c.go": "1"}
@@ -599,7 +599,7 @@ func TestPlan_OpensNoFileAfterACancel(t *testing.T) {
 
 // cancelSweepRoot builds a root that exercises reserved files, names the volume
 // resolves, nested reads, prunes, directory removal, directory creation,
-// pending syncs, writes and manifest replacement across Plan and Apply.
+// pending syncs, writes and manifest replacement across Reconcile and Apply.
 func cancelSweepRoot(t *testing.T) *fakeMemoryVolume {
 	t.Helper()
 	memory := newFakeMemoryVolume(true)
@@ -616,7 +616,7 @@ func cancelSweepRoot(t *testing.T) *fakeMemoryVolume {
 	return memory
 }
 
-// TestApply_MakesNoVolumeCallAfterACancel sweeps every volume call Plan, a
+// TestApply_MakesNoVolumeCallAfterACancel sweeps every volume call Reconcile, a
 // refused plan's among them, and Apply make, canceling right after each, and
 // holds every cut point to context.Canceled with no later volume call.
 func TestApply_MakesNoVolumeCallAfterACancel(t *testing.T) {
@@ -699,10 +699,10 @@ func TestApply_MakesNoVolumeCallAfterACancel(t *testing.T) {
 	}
 }
 
-// TestPlan_StopsCachedCandidateScanAfterACancel holds matchCandidate's scan to
-// checking ctx even on cached candidate FileInfo hits, stopping after one
-// SameFile call once canceled mid-scan.
-func TestPlan_StopsCachedCandidateScanAfterACancel(t *testing.T) {
+// TestReconcile_StopsCachedCandidateScanAfterACancel holds matchCandidate's
+// scan to checking ctx even on cached candidate FileInfo hits, stopping after
+// one SameFile call once canceled mid-scan.
+func TestReconcile_StopsCachedCandidateScanAfterACancel(t *testing.T) {
 	t.Parallel()
 	const count = 8
 	colliding := caseVariants(count + 2)
@@ -721,9 +721,10 @@ func TestPlan_StopsCachedCandidateScanAfterACancel(t *testing.T) {
 	assert.Equal(t, count+1, compared, "cached candidate scan stops after cancel")
 }
 
-// TestPlan_StopsDigestingArtifactsAfterACancel holds generatedArtifacts to stopping
-// inside its artifact loop when ctx cancels, before readTree lists the root.
-func TestPlan_StopsDigestingArtifactsAfterACancel(t *testing.T) {
+// TestReconcile_StopsDigestingArtifactsAfterACancel holds generatedArtifacts to
+// stopping inside its artifact loop when ctx cancels, before readTree lists the
+// root.
+func TestReconcile_StopsDigestingArtifactsAfterACancel(t *testing.T) {
 	t.Parallel()
 	memory := newFakeMemoryVolume(false)
 	held := generationHolding(map[string]string{

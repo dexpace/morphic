@@ -651,7 +651,7 @@ func (walk *admissionWalk) unionOfBranches(branches []*schemaast.NormalizedSchem
 // may refuse while admitting others: every kind for a value set, a number for a
 // numeric bound, a string for a string bound, a string and a number for a
 // format, and an array or an object for a keyword applying to that kind alone
-// (specrules.ParamKeyOf), `dependentSchemas` and the drafts' `dependencies` among
+// (specrules.SlotOf), `dependentSchemas` and the drafts' `dependencies` among
 // them, but one refusing none (refusesNothing). A `type` refuses a kind whole,
 // which admits holds; a `not` and an `if` are read by logicKinds; and a
 // keyword written null is left out.

@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
@@ -90,43 +91,44 @@ func (r *Registry) scheme(serviceContext servicectx.Context, key string, pointer
 			return r.referenced(serviceContext, key, ref, pointer)
 		}
 	}
-	return r.named(serviceContext, key, key, pointer, "")
+	return r.named(serviceContext, key, key, pointer, nil)
 }
 
 // named returns the ID of the entry of the source called name, which the key
 // a requirement writes at pointer names, and reports a name reaching no
-// mechanism, saying why where the key is a reference that lands nowhere.
+// mechanism. ref is the reference the key is read as where its chain does not
+// resolve, which grades and words the report, else nil.
 // "Unresolved", not "undeclared": the name may be declared as a $ref resolving
 // to nothing, or as an entry naming no mechanism (#294).
-func (r *Registry) named(serviceContext servicectx.Context, key, name string, pointer jsontext.Pointer, why string,
+func (r *Registry) named(serviceContext servicectx.Context, key, name string, pointer jsontext.Pointer, ref *reftable.ObjectRef,
 ) (ir.AuthID, []ir.Diagnostic) {
 	id := ids.DeclaredAuth(name)
 	if _, declared := r.byID[id]; declared {
 		return id, nil
 	}
 	id, near := r.unresolved(ids.UnresolvedAuthByName(name), name)
-	return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, why))}
+	return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, near, ref)}
 }
 
 // referenced returns the ID of the scheme ref, the reference the key a
 // requirement writes at pointer is read as, lands on: an entry of the source as
 // that entry's, and any other Security Scheme Object lowered once where it is
-// declared (lowerExternalScheme). One landing on none is minted from the key and the
+// declared (lowerSchemeOutsideComponents). One landing on none is minted from the key and the
 // document writing it, so one key in two documents is two schemes.
 func (r *Registry) referenced(serviceContext servicectx.Context, key string, ref reftable.ObjectRef, pointer jsontext.Pointer,
 ) (ir.AuthID, []ir.Diagnostic) {
 	if ref.Chain.Status != reftable.Resolved {
 		if name, ok := sourceEntry(serviceContext, key); ok {
-			return r.named(serviceContext, key, name, pointer, refFailureReason(ref))
+			return r.named(serviceContext, key, name, pointer, &ref)
 		}
 		id, near := r.unresolved(serviceContext.IDs().UnresolvedAuthAt(key), key)
-		return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, refFailureReason(ref)))}
+		return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, near, &ref)}
 	}
 	end := ref.Chain.End
 	if kind, name, ok := ids.ComponentEntry(end.Pointer); ok && end.Doc == reftable.Source && kind == "securitySchemes" {
-		return r.named(serviceContext, key, name, pointer, "")
+		return r.named(serviceContext, key, name, pointer, nil)
 	}
-	return r.lowerExternalScheme(serviceContext, end)
+	return r.lowerSchemeOutsideComponents(serviceContext, end)
 }
 
 // sourceEntry returns the name of the entry of the source's securitySchemes key
@@ -150,14 +152,14 @@ func refFailureReason(ref reftable.ObjectRef) string {
 	return "the chain of references it starts ends on no Security Scheme Object"
 }
 
-// lowerExternalScheme returns the ID of the Security Scheme Object at end, a position the
+// lowerSchemeOutsideComponents returns the ID of the Security Scheme Object at end, a position the
 // bindings hold one at outside the source's securitySchemes, lowering it in its
 // own document the first time a requirement reaches it, so which reaches it
 // first decides nothing. One naming no mechanism, or that nothing could be
 // built for, is minted in the space ir reserves for that kind, at its position
 // in its document, as a key naming nothing is
-// (ids.DocNamespace.UnresolvedAuth).
-func (r *Registry) lowerExternalScheme(serviceContext servicectx.Context, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
+// (ids.DocNamespace.UnresolvedAuthAt).
+func (r *Registry) lowerSchemeOutsideComponents(serviceContext servicectx.Context, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
 	dc, read := servicectx.InDocument(serviceContext, end.Doc)
 	id := dc.IDs().AuthAt(end.Pointer)
 	if _, lowered := r.byID[id]; lowered {
@@ -193,11 +195,29 @@ func landingName(serviceContext servicectx.Context, end reftable.DocumentPointer
 }
 
 // unresolvedDiag reports, at pointer, the requirement key key naming no scheme
-// with a mechanism, with clauses saying more.
-func unresolvedDiag(serviceContext servicectx.Context, pointer jsontext.Pointer, key, clauses string) ir.Diagnostic {
-	return serviceContext.DiagAt(ir.SeverityError, diag.UnresolvedSecurityScheme, pointer,
+// with a mechanism, and the declared scheme near names, if any. ref is the
+// reference the key is read as where its chain does not resolve, else nil.
+func unresolvedDiag(serviceContext servicectx.Context, pointer jsontext.Pointer, key, near string, ref *reftable.ObjectRef) ir.Diagnostic {
+	severity, why := ir.SeverityWarning, ""
+	if ref != nil {
+		severity, why = referenceSeverity(key, ref.Hop), refFailureReason(*ref)
+	}
+	return serviceContext.DiagAt(severity, diag.UnresolvedSecurityScheme, pointer,
 		"security requirement references unresolved scheme %q: the requirement is kept, and the scheme has no mechanism%s",
-		key, clauses)
+		key, unresolvedClauses(near, why))
+}
+
+// referenceSeverity returns the severity of a requirement key that is read as a
+// reference, whose hop is hop, and reaches no mechanism: an error where the hop
+// names nothing, as for a $ref. It is a warning where the hop lands, as what it
+// lands on draws an error of its own, and where no document was read for a key a
+// component could be named by, as for a name no entry declares.
+func referenceSeverity(key string, hop reftable.Hop) ir.Severity {
+	unread := hop.Reason == reftable.ExternalOff || hop.Reason == reftable.Unreadable
+	if hop.Status == reftable.Resolved || unread && specrules.ValidFormat(specrules.ComponentName, key) {
+		return ir.SeverityWarning
+	}
+	return ir.SeverityError
 }
 
 // requiredScopes returns the scopes written, the list an option at pointer

@@ -519,7 +519,7 @@ func TestExpansion_IsAReferenceLandingWhereTheExpansionDoes(t *testing.T) {
 	require.NotNil(t, expansion.Ref)
 	assert.True(t, expansion.Ref.Bound)
 	assert.Equal(t, target, expansion.Ref.Entry.Hop.Target)
-	assert.True(t, expansion.Ref.Entry.Resolves(), "it lands as a resolved $ref does")
+	assert.True(t, expansion.Ref.Entry.HasReadableTarget(), "it lands as a resolved $ref does")
 	assert.Equal(t, []string{"$dynamicRef"}, keyNames(expansion.Schema))
 	assert.Empty(t, expansion.Entries)
 	assert.Same(t, expansion, table.Expansion(dynamic.Schema, "$dynamicRef", value, target), "built once")

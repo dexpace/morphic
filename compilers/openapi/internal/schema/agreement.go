@@ -102,7 +102,7 @@ func (a *agreement) render(conjunct *schemaast.Schema, keyword, entry string) (f
 // table's to report (docs/compilers/openapi.md#constraints). What else it warns
 // of and keeps, the lowering does where it reads an entry that folds; an entry
 // kept apart is kept whole instead. Nothing this reading places is kept, so it
-// places at the zero Doc.
+// places at the zero provenance.DocLocator.
 func writtenBounds(loweringContext schemactx.Context, conjunct *schemaast.Schema) *ir.Constraints {
 	cons, _, _ := annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(loweringContext, conjunct), "", provenance.DocLocator{})
 	return merge.Constraints(cons, heldCollectionBounds(conjunct))

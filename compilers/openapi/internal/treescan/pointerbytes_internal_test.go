@@ -41,7 +41,7 @@ func TestPointerAmplification_RefusesPastTheAllowanceAndNotAtIt(t *testing.T) {
 		"past the %d-byte allowance for the %d bytes it writes", pointers, pointers-1, written), diagnostic.Message)
 }
 
-// TestPointerAmplification_ReadsTheRatioAndItsFloor pins the allowance PointerAmplification reads: a
+// TestPointerAmplification_ReadsTheRatioAndItsFloor pins the allowance CheckPointerAmplification reads: a
 // small document is granted the floor however deep it nests, the ratio binds
 // past it, and an allowance past math.MaxInt holds there.
 func TestPointerAmplification_ReadsTheRatioAndItsFloor(t *testing.T) {
@@ -59,7 +59,7 @@ func TestPointerAmplification_ReadsTheRatioAndItsFloor(t *testing.T) {
 
 // TestPointerAmplification_LeavesARecursiveAnchorToItsOwnRefusal pins that a document
 // holding a recursive anchor is not judged on its pointers, which the index
-// counts one turn round the anchor, as Nesting leaves it.
+// counts one turn round the anchor, as CheckNestingDepth leaves it.
 func TestPointerAmplification_LeavesARecursiveAnchorToItsOwnRefusal(t *testing.T) {
 	t.Parallel()
 	idx := indexOf(t, []byte("x: &a "+strings.Repeat("{k: ", 3)+"*a"+strings.Repeat("}", 3)+"\n"))

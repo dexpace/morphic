@@ -45,8 +45,8 @@ const (
 	// is one of a node holding both, so each folds into the field (builder).
 	relIntersect
 	// relUndecided is a pair the judgment cannot show to share a value or to
-	// share none: a source read it does not follow, a value the value admission
-	// reader cannot judge, or two nodes keeping references not shown alike. The
+	// share none: a source read it does not follow, a value the value
+	// checker cannot judge, or two nodes keeping references not shown alike. The
 	// fold lowers it as an overlap and says only that it cannot tell.
 	relUndecided
 )
@@ -101,7 +101,7 @@ type registryReader struct {
 	// aliasMemos are the run's memos of answers along its alias chains, which
 	// every alias walk reads through (Merger.AliasChainMemos).
 	aliasMemos *AliasChainMemos
-	// admission is the fold's value admission reader
+	// admission is the fold's value checker
 	// (Merger.ValueChecker).
 	admission *ir.ValueChecker
 }
@@ -121,7 +121,7 @@ func newRegistryReader(lookup ir.TypeLookup, memos *AliasChainMemos, admission *
 // and the walk that reads what the source writes at a node's site.
 type declarationSites struct {
 	// walk is Merger.Context, whose DeclarationsEquivalent says two nodes held alike keeping a
-	// reference are one type only where they admit alike, and whose Admits
+	// reference are one type only where they admit alike, and whose InstanceTypeAcceptance
 	// says whether a node's source admits a kind of instance.
 	walk FieldDeclarationContext
 	// written is where declarations a and b were written: one place, or, for a
@@ -183,7 +183,7 @@ func (judge typeComparator) relateAt(firstRef, secondRef ir.TypeRef, depth int) 
 
 // nullAlone relates a type admitting null alone, a nullable reference to a
 // closed enum of no member (ir.AliasChainIndex.IsNullOnly), to another:
-// within it where the value admission reader says the other admits null,
+// within it where the value checker says the other admits null,
 // disjoint where it says it does not, and unrelated where it cannot tell
 // (GitHub #1857). It decides nothing where neither or both admit null alone.
 func (judge siteJudge) nullAlone(firstRef, secondRef ir.TypeRef) (relation, bool) {
@@ -405,7 +405,7 @@ func (judge siteJudge) classify(firstRef ir.TypeRef, firstType ir.TypeDef,
 // every string, so a string is narrower. A literal of another kind is disjoint
 // from the other type.
 func (judge siteJudge) againstOtherInstance(typeDef ir.TypeDef, sites []ir.Provenance, depth int,
-	other JSONTypeKeyword, otherWhole bool,
+	other JSONInstanceType, otherWhole bool,
 ) relation {
 	// A $ref carries the docs, deprecation and redaction of what it reaches
 	// down to the property, so a field's own type the declaration written at
@@ -479,7 +479,7 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 // of kind, by a read of walk's (FieldDeclarationContext.InstanceTypeAcceptance), and whether
 // that read follows all the source writes: one that does not decides nothing,
 // read as admitting some.
-func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSONTypeKeyword) (admission TypeAcceptance, exact bool) {
+func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSONInstanceType) (admission TypeAcceptance, exact bool) {
 	admission, exact = walk.InstanceTypeAcceptance(place, kind)
 	if !exact {
 		return AdmitsSomeOfKind, false
@@ -490,7 +490,7 @@ func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSO
 // primitiveInstance returns the kind of JSON instance a value of primitiveKind
 // is: a boolean, an integer, a number, or a string, which every other primitive
 // is written as.
-func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONTypeKeyword {
+func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONInstanceType {
 	switch {
 	case primitiveKind == ir.PrimitiveBool:
 		return InstanceBoolean
@@ -507,7 +507,7 @@ func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONTypeKeyword {
 // being a literal or a structure (saysItsValues): an object for a model or a
 // map, an array for a list or a tuple, and a literal's value's own
 // (valueInstance).
-func nodeInstance(typeDef ir.TypeDef) JSONTypeKeyword {
+func nodeInstance(typeDef ir.TypeDef) JSONInstanceType {
 	kind := instanceKind(typeDef)
 	literal, ok := typeDef.(*ir.Literal)
 	switch {
@@ -527,7 +527,7 @@ func nodeInstance(typeDef ir.TypeDef) JSONTypeKeyword {
 // it may be (instanceKindsOf), so an integer is an integer and any other
 // number a number. A value no JSON instance spells is asked as a string, the
 // text a symbol or bytes is written as.
-func valueInstance(value ir.Value) JSONTypeKeyword {
+func valueInstance(value ir.Value) JSONInstanceType {
 	kinds, isInstance := typeformat.KindsOfValue(value)
 	if !isInstance {
 		return InstanceString
@@ -553,7 +553,7 @@ func structureAddsNothingBeyondBase(typeDef ir.TypeDef, carried bool) bool {
 	return reflect.DeepEqual(typeCommon, ir.TypeCommon{})
 }
 
-// keptReferences returns the entries of unmodeled keeping a reference verbatim,
+// keptReferences returns those of entries keeping a reference verbatim,
 // one naming no schema, which lowers as the schema written without it does
 // (unmodeled.KeptReferenceKey): a $ref's, or a $dynamicRef's resolving as the
 // $ref it spells.
@@ -570,7 +570,7 @@ func keptReferences(entries ir.Unmodeled) ir.Unmodeled {
 	return out
 }
 
-// withoutKeptReferences returns unmodeled less its kept references
+// withoutKeptReferences returns keptMap less its kept references
 // (keptReferences), nil where nothing else is left.
 func withoutKeptReferences(keptMap ir.Unmodeled) ir.Unmodeled {
 	kept := keptReferences(keptMap)
@@ -628,7 +628,7 @@ func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 // againstKind judges typeDef, which ends in no primitive kind and is no
 // structure, against kindRef, a type that ends in kindInfo and resolves to
 // kindNode, from typeDef's side. Anything but a literal is unrelated to it. A
-// literal is disjoint where the value admission reader says kindRef refuses
+// literal is disjoint where the value checker says kindRef refuses
 // its value, undecided where it cannot tell, and overlapping where it admits
 // it, unless a held format narrows kindInfo: then it is narrower where kindRef
 // says nothing more (saysOnlyFormat), and otherwise judged by what else
@@ -1306,7 +1306,7 @@ func formatAgainst(format string, kindInfo valueKind) relation {
 // (valueKind), reporting false when the target does not end in a single
 // primitive kind (a model, union, list, tuple, literal, external, or a
 // base-less opaque scalar). A Scalar leads to the type its values travel as
-// (travelsAs), and the first Encoding met decides how the kind reached is
+// (instanceTypeOf), and the first Encoding met decides how the kind reached is
 // read. Each type a walk passes is read once a run. An Enum resolves via its
 // ValueType (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber
 // literal spans integer, number, float and decimal.

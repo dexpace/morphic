@@ -33,7 +33,7 @@ func registry(nodes ...ir.TypeDef) ir.TypeRegistry {
 	return types
 }
 
-// interned returns the Interned entry of a model at pointer.
+// interned returns the TypeNode of a model at pointer.
 func interned(pointer jsontext.Pointer, id ir.TypeID) report.TypeNode {
 	return report.TypeNode{Pointer: pointer, ID: id, Kind: ir.KindModel}
 }

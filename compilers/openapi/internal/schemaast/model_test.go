@@ -575,7 +575,7 @@ func TestSubschema_TruthTellsNoSchemaFromFalse(t *testing.T) {
 	assert.Equal(t, schemaast.FormFalse, built.Form, "a false schema built in memory, which has no node")
 }
 
-// TestRead_AReferenceHoldsTheModelsText pins Reference.String to the $ref the
+// TestRead_AReferenceHoldsTheModelsText pins Reference.Text to the $ref the
 // parser's model holds, which the bindings' entry does not say: empty for an
 // empty $ref and for a $dynamicRef the bindings read as a $ref, so that
 // annotation.At reads either as a declaration, and the $ref itself for one

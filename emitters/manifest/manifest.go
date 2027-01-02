@@ -27,13 +27,13 @@ const (
 	PendingTemporaryName = ".morphic.manifest.pending.json.tmp"
 	// TemporaryName is the fixed name of the temporary file through which each
 	// generated file is replaced atomically, in the file's own directory. No
-	// path in either manifest holds it, at any depth.
+	// path in the manifest or the journal holds it, at any depth.
 	TemporaryName = ".morphic.tmp"
 )
 
 // ErrNewerVersion is wrapped when decoding a manifest or write journal whose
 // schema version exceeds [SchemaVersion].
-var ErrNewerVersion = errors.New("manifest is of a newer schema version")
+var ErrNewerVersion = errors.New("newer schema version")
 
 // Manifest records the inputs and files of one completed generation at a
 // target's output root (docs/emitters/write-integrate.md).

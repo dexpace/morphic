@@ -33,7 +33,7 @@ func TestUseDefault_PlacesEachSchemaOfTheChain(t *testing.T) {
 	assert.False(t, unknown.known, "a schema the bindings do not know is placed nowhere")
 	assert.False(t, unknown.beneath("/allOf/0").known, "nor is an entry beneath it")
 
-	use := UseSite{FlattenedAllOfEntries: []annotation.FlattenedAllOfEntry{{At: "/v"}}}
+	use := PositionAnnotationSources{FlattenedAllOfEntries: []annotation.FlattenedAllOfEntry{{At: "/v"}}}
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), referentPlace{doc: loweringContext.Place(), pointer: "/r", known: true})
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), unknown)
 	const carrier = jsontext.Pointer("/p")
@@ -58,7 +58,7 @@ func TestUseOf_ARunTheBindingsDoNotKnowFallsBackToWhatItWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {type: string}\n"))
 	ref := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference("#/x"))})
-	var use UseSite
+	var use PositionAnnotationSources
 	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, lowerer.Ctx.Statements().Of(ref))
 	assert.False(t, ok)
 	assert.Nil(t, schema)
@@ -75,7 +75,7 @@ func TestUseOf_ARunEndingUnresolvedFallsBackToNothing(t *testing.T) {
 		"    U: {$ref: '#/components/schemas/Missing'}\n"))
 	schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/T"})
 	require.NotNil(t, schemaStatement.Ref)
-	var use UseSite
+	var use PositionAnnotationSources
 	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, schemaStatement)
 	assert.False(t, ok)
 	assert.Nil(t, schema)

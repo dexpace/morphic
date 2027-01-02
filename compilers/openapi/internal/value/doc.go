@@ -8,5 +8,5 @@
 // Classification is by wire spelling alone, independent of any surrounding
 // schema type — the Type-vs-Value split — which is why the package needs nothing
 // from the compiler above it. A mapping is read as the parser reads one, through
-// nodeview, so a value and a payload kept verbatim name the same members.
+// yamltree, so a value and a payload kept verbatim name the same members.
 package value

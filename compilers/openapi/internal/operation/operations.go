@@ -84,9 +84,9 @@ func LowerService(ctx context.Context, serviceContext servicectx.Context, types 
 }
 
 // ServiceResult is what LowerService builds from one document. Each field is the
-// Document field of its name, bar Service, the one entry of Services, Kept,
-// entries for the Document's Unmodeled, and Links, which Links.Resolve lowers
-// onto Service once the type registry is whole.
+// Document field of its name, bar Service, the one entry of Services, and
+// Links, which PendingLinks.Resolve lowers onto Service once the type registry
+// is whole. Unmodeled holds entries for the Document's, not all of them.
 type ServiceResult struct {
 	Service   ir.Service
 	TagDefs   []ir.TagDef
@@ -149,8 +149,8 @@ type operationContext struct {
 	// path's or a webhook's, one more for each callback below one.
 	nesting int
 	// groups is what a path's route files each operation it mounts in, which
-	// decides the operation's grouping marker, inferred; nil on a route groupAssignment
-	// none, whose inferred is the route's own.
+	// decides the operation's grouping marker, inferred; nil on a route
+	// assigning none, whose inferred is the route's own.
 	groups   *serviceGroups
 	inferred ir.Inferred
 	params   []sourcedParam

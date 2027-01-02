@@ -9,7 +9,7 @@ import (
 
 var _ compilerkit.Fixup = (*rewrite)(nil)
 
-// rewrite is a compilerkit.Fixup: Settle may rewrite a node of the registry
+// rewrite is a compilerkit.Fixup: Apply may rewrite a node of the registry
 // it is handed, and nothing else.
 type rewrite struct {
 	id    ir.TypeID
@@ -17,9 +17,9 @@ type rewrite struct {
 	later func()
 }
 
-// Settle rewrites a node of reg, which is its to rewrite, and writes others,
+// Apply rewrites a node of reg, which is its to rewrite, and writes others,
 // which are not. It also leaves a write to reg in a function literal, which
-// can run after Settle returns.
+// can run after Apply returns.
 func (r *rewrite) Apply(_ context.Context, reg ir.TypeRegistry, _ *ir.AliasChainIndex) []ir.Diagnostic {
 	id := r.id
 	reg[id] = reg[id]
@@ -34,13 +34,13 @@ func (r *rewrite) Apply(_ context.Context, reg ir.TypeRegistry, _ *ir.AliasChain
 	return nil
 }
 
-// helper is handed the registry by Settle, but is not Settle.
+// helper is handed the registry by Apply, but is not Apply.
 func (r *rewrite) helper(reg ir.TypeRegistry) {
 	reg[r.id] = nil // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 }
 
 // rebound, addressed, ranged and fed each rebind the registry parameter of
-// Settle, so a write through it, before the rebinding or after, may not be one
+// Apply, so a write through it, before the rebinding or after, may not be one
 // to the registry it was handed.
 type (
 	rebound   struct{ rewrite }
@@ -82,15 +82,15 @@ func (f *fed) Apply(_ context.Context, reg ir.TypeRegistry, _ *ir.AliasChainInde
 	return nil
 }
 
-// notASettlement has a method named Settle that is no compilerkit.Fixup's.
+// notASettlement has a method named Apply that is no compilerkit.Fixup's.
 type notASettlement struct{}
 
-// Settle takes a registry it was not handed by compilerkit.TypeInterner.Finish.
+// Apply takes a registry it was not handed by compilerkit.TypeInterner.Finish.
 func (notASettlement) Apply(reg ir.TypeRegistry) {
 	reg["a"] = nil // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup" "idderivations: spells an ir.TypeID as a constant outside compilers/compilerkit; derive it with compilerkit.TypeID(space, path)"
 }
 
-// Settle is a function, not a method, whatever its name and what it takes.
+// Apply is a function, not a method, whatever its name and what it takes.
 func Apply(reg ir.TypeRegistry, id ir.TypeID) []ir.Diagnostic {
 	reg[id] = nil // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; go through compilerkit.TypeInterner, or rewrite a node in a compilerkit.Fixup"
 	return nil

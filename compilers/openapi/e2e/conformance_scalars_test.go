@@ -62,7 +62,7 @@ func assertEnumBounds(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 }
 
 // assertStringConstUnion pins what the compiler keeps of a union of string
-// values for pass.ConstUnions to normalize (docs/compilers/openapi.md#string-const-union):
+// values for passes.ConstUnions to normalize (docs/compilers/openapi.md#string-const-union):
 // the union, its variants naming the types each branch lowers to, a const's
 // Literal holding what its branch says of its value, a constraint it has no
 // home for included. A oneOf branch lowers to a union of its own, a branch

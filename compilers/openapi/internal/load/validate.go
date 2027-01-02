@@ -39,8 +39,8 @@ type judgment struct {
 	diags   []ir.Diagnostic
 	seen    map[objectKey]bool
 	// refused and accepted are what the check refused as the wrong type, and
-	// accepted where another place may read it too (specrules.Options.Judged),
-	// and referenced each mapping it read as a Reference Object, which settle
+	// accepted where another place may read it too (specrules.Options.OnValueValidated),
+	// and referenced each mapping it read as a Reference Object, which maskInvalidNodes
 	// reads.
 	refused, accepted map[*yaml.Node]bool
 	referenced        []*yaml.Node
@@ -83,7 +83,7 @@ func declaredDialect(root *yaml.Node) string {
 // (see nodesAdmitted). A document that may name a dialect (namesDialect) has
 // its Schema Objects handed back unread, since the dialect each is read in is
 // known only once the bindings are read (judgeSchemas). It runs before
-// readyForModel clears the anchors specrules.Options.Judged reads.
+// readyForModel clears the anchors specrules.Options.OnValueValidated reads.
 func judgeSource(ctx context.Context, root *yaml.Node, tree provenance.NodeLocator, within budget.Limit) judgment {
 	rulesState := judgment{checker: specrules.NewChecker(), seen: map[objectKey]bool{}, version: declaredVersion(root),
 		refused: map[*yaml.Node]bool{}, accepted: map[*yaml.Node]bool{}}
@@ -108,8 +108,8 @@ func judgeSource(ctx context.Context, root *yaml.Node, tree provenance.NodeLocat
 	return rulesState
 }
 
-// note is specrules.Options.Judged for the source's checks: it records node as
-// refused or accepted, for settle.
+// note is specrules.Options.OnValueValidated for the source's checks: it records node as
+// refused or accepted, for maskInvalidNodes.
 func (j judgment) note(node *yaml.Node, refused bool) {
 	if refused {
 		j.refused[node] = true
@@ -146,7 +146,7 @@ func namesDialect(ctx context.Context, root *yaml.Node, version string) bool {
 // the source's check handed back unread (judgeSource), each read with the rows
 // of the dialect it is read in, which the bindings, once read, give (Dialects):
 // those of a dialect root it is or is held by, else the source's. What it
-// refuses and accepts is recorded for settle as the first check's is. Its one
+// refuses and accepts is recorded for maskInvalidNodes as the first check's is. Its one
 // caller asks it only where some Schema Object waits (loading.bindRefs).
 func judgeSchemas(ctx context.Context, rulesState judgment, schemaDialectRows dialect.Table) judgment {
 	opts := rulesState.opts

@@ -203,7 +203,7 @@ func emptyRefFindings(diags []ir.Diagnostic) (empty, other []string) {
 }
 
 // verifiedEmptyRefs returns irverify's ir/empty-<noun>-ref findings on doc,
-// spelled as emptyRefFindings spells pass's, in pass's order.
+// spelled as emptyRefFindings spells passes's, in passes's order.
 func verifiedEmptyRefs(doc *ir.Document) []string {
 	var out []string
 	for _, violation := range irverify.Verify(doc) {

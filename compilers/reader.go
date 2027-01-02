@@ -38,10 +38,10 @@ type DocumentReader interface {
 type AddressSpace uint8
 
 const (
-	// AddressSpaceUnspecified is no space: a read that dialled no address, as a
+	// AddressSpaceUnset is no space: a read that dialled no address, as a
 	// file's, or one whose reader did not say. As a request's MaxAddressSpace
 	// it bounds nothing.
-	AddressSpaceUnspecified AddressSpace = iota
+	AddressSpaceUnset AddressSpace = iota
 	// AddressSpacePublic is an address on the public internet.
 	AddressSpacePublic
 	// AddressSpacePrivate is a private, link-local, shared, reserved or
@@ -57,7 +57,7 @@ type DocumentRead struct {
 	Data []byte
 	// AddressSpace is where the address that answered lies, where the reader
 	// dialled it itself or a proxy dialled a URL whose host is an address,
-	// which the proxy dials as written, or AddressSpaceUnspecified: a file, a
+	// which the proxy dials as written, or AddressSpaceUnset: a file, a
 	// proxied read of a name, a read a hop of which a proxy dialled unjudged,
 	// or a reader that cannot say. It ranks the document as a referrer,
 	// bounding what its own references may dial, so it is never more private
@@ -66,7 +66,7 @@ type DocumentRead struct {
 	// MaxDialedSpace is the most private space the read can have dialled, by
 	// the reader's own judgement, over every hop of a redirect: the most
 	// private address it dialled or proxied host it judged, else
-	// AddressSpaceUnspecified. It ranks the document as a target, so it is
+	// AddressSpaceUnset. It ranks the document as a target, so it is
 	// never less private than an address the read dialled.
 	MaxDialedSpace AddressSpace
 }
@@ -103,7 +103,7 @@ type DocumentRequest struct {
 	// size.
 	Limit int
 	// MaxAddressSpace is the most private address the read may dial, each
-	// redirect's included. AddressSpaceUnspecified bounds none.
+	// redirect's included. AddressSpaceUnset bounds none.
 	MaxAddressSpace AddressSpace
 }
 

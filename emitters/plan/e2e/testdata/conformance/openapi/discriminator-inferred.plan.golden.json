@@ -10,13 +10,13 @@
     },
     "type/anonymous/components/schemas/Calculation/oneOf/0/properties/operator": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Calculation/oneOf/0/properties/operator",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Calculation/oneOf/1": {
       "flattenedProperties": [
@@ -29,13 +29,13 @@
     },
     "type/anonymous/components/schemas/Calculation/oneOf/1/properties/operator": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Calculation/oneOf/1/properties/operator",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Circle/allOf/1/properties/kind": {},
     "type/anonymous/components/schemas/Coded/oneOf/0": {
@@ -48,13 +48,13 @@
     },
     "type/anonymous/components/schemas/Coded/oneOf/0/properties/code": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Coded/oneOf/0/properties/code",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Coded/oneOf/1": {
       "flattenedProperties": [
@@ -66,23 +66,23 @@
     },
     "type/anonymous/components/schemas/Coded/oneOf/1/properties/code": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Coded/oneOf/1/properties/code",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/JsonFormat/properties/type": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/JsonFormat/properties/type",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Operation/oneOf/0": {
       "flattenedProperties": [
@@ -95,13 +95,13 @@
     "type/anonymous/components/schemas/Operation/oneOf/0/properties/status": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Operation/oneOf/0/properties/status",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Operation/oneOf/0/properties/status/oneOf/0": {},
     "type/anonymous/components/schemas/Operation/oneOf/0/properties/status/oneOf/1": {},
@@ -136,13 +136,13 @@
     },
     "type/anonymous/components/schemas/Overlapping/oneOf/0/properties/operator": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Overlapping/oneOf/0/properties/operator",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Overlapping/oneOf/1": {
       "flattenedProperties": [
@@ -154,13 +154,13 @@
     },
     "type/anonymous/components/schemas/Overlapping/oneOf/1/properties/operator": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Overlapping/oneOf/1/properties/operator",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Sided/oneOf/0": {
       "flattenedProperties": [
@@ -177,13 +177,13 @@
     "type/anonymous/components/schemas/Square/allOf/1/properties/kind": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Square/allOf/1/properties/kind",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Square/allOf/1/properties/kind/oneOf/0": {},
     "type/anonymous/components/schemas/TextFormat/properties/type": {},
@@ -220,13 +220,13 @@
         "wireKey": "operator"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Calculation",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Circle": {
       "flattenedProperties": [
@@ -240,13 +240,13 @@
     "type/openapi/components/schemas/Coded": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Coded",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Format": {
       "union": "discriminated",
@@ -263,13 +263,13 @@
         "wireKey": "type"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Format",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/JsonFormat": {
       "flattenedProperties": [
@@ -290,13 +290,13 @@
         "wireKey": "type"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Named",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Operation": {
       "union": "discriminated",
@@ -310,24 +310,24 @@
         "wireKey": "status"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Operation",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Optional": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Optional",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Overlapping": {
       "union": "discriminated",
@@ -336,13 +336,13 @@
         "wireKey": "operator"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Overlapping",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Polygon": {
       "flattenedProperties": [
@@ -351,7 +351,7 @@
       "requiredProperties": [
         "property/openapi/components/schemas/Shape/properties/kind"
       ],
-      "nonModelBases": [
+      "unflattened": [
         "type/openapi/components/schemas/Sided"
       ]
     },
@@ -379,24 +379,24 @@
         "wireKey": "kind"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Shape",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Sided": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Sided",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Square": {
       "flattenedProperties": [
@@ -421,13 +421,13 @@
         "wireKey": "type"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Styled",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/TextFormat": {
       "flattenedProperties": [
@@ -448,13 +448,13 @@
         "wireKey": "type"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Untagged",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/json": {
       "flattenedProperties": [

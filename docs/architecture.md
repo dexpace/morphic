@@ -67,11 +67,11 @@ budgets: decoding options reads nothing. The compiler says how far a read may go
 must stay inside, and the reader enforces it, symbolic links included: the OpenAPI compiler keeps
 every read inside the spec's directory, following relative references alone, unless
 `allow-external-refs` lifts that. A read over http(s) also names the most private address it may
-dial (`compilers.DocumentRequest.Reach`), and the reader states two things: where the address that
-answered lies, where it dialled it itself (`compilers.DocumentRead.Space`), which bounds what the
+dial (`compilers.DocumentRequest.MaxAddressSpace`), and the reader states two things: where the address that
+answered lies, where it dialled it itself (`compilers.DocumentRead.AddressSpace`), which bounds what the
 document's own references may dial, and the most private address the read can have dialled
-(`compilers.DocumentRead.Bound`), by which a bounded reference to the document read before is
-judged. It refuses a dial past the reach with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
+(`compilers.DocumentRead.MaxDialedSpace`), by which a bounded reference to the document read before is
+judged. It refuses a dial to a more private address with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
 cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read from the network makes the
 compile dial no address more private than its own. A read keeps the route its
 transport chose; through a proxy a bounded read is judged by the host the URL writes and every
@@ -399,9 +399,9 @@ Built, and in the default list:
   ([models](./ir/models.md)). Structural problems are errors, which fail the run at the default
   threshold (§4); style issues are warnings.
 - **names** — what a document's names leave to its targets, which no IR rule forbids: two entities
-  of one scope whose names a target may render alike, which it can then tell apart only by rank, a
-  name the source declared and nothing shaped first, and then by ID, as a warning, and a name with
-  no word character, which a target names from its characters, as an info
+  of one scope whose names a target may render alike, which only its collision rule can then tell
+  apart ([collisions](./emitters/refine/naming.md#collisions-and-the-names-a-generation-shipped)), as a
+  warning, and a name with no word character, which a target names from its characters, as an info
   ([naming](./ir/naming.md#names-one-scope-shares)), among them the headers of one response and the
   properties a model exposes. An analysis, it renames nothing, and it runs after every transform,
   before `validate`, which stays last.
@@ -562,8 +562,8 @@ new one's key, where it would answer the new build. So on Linux the image is rea
 `/proc/self/exe`, which serves the file the process started from whatever has since replaced its
 path. Elsewhere, macOS among them, the executable's path is read, and a build installed as a run
 starts, before that read, is the one named (#1318). The threshold and the triage rules are not
-covered, as a hit rates its findings and judges the verdict afresh, and neither is the format, which
-follows from the bytes and which finding is what a hit skips.
+covered, as a hit triages its findings and evaluates the verdict afresh, and neither is the format,
+which follows from the bytes and which finding is what a hit skips.
 
 **What a key cannot cover.** Which other documents a compile reads is known only once it has run.
 So a compile reads through a recorder, the entry lists each request with the hash of what came
@@ -575,8 +575,8 @@ costs those reads, a remote document's fetch among them, and a key holds one ent
 that alternate between two states compile each time.
 
 **What does not take part.** A `Verify` run exists to run its stages, so it neither reads nor
-stores. A `TypedCompilerOptions` value is opaque to the engine, which cannot tell what it would have to
-key on, so such a run does the same; the textual channel is the one that caches. `RunDocument`
+stores. A `TypedCompilerOptions` value is opaque to the engine, which cannot tell what it would have
+to key on, so such a run does the same; the textual channel is the one that caches. `RunDocument`
 compiles nothing.
 
 **A cache never fails a run.** An entry that is damaged, a store that refuses or panics, or a build
@@ -609,7 +609,7 @@ morphic/
 │   ├── irtest/             #           Golden-snapshot and fixture helpers for IR documents.
 │   └── irverify/           #           Structural-invariant oracle (dangling refs, IDs, naming).
 ├── compilers/              # Layer 1 — compiler contract + registry.
-│   ├── compile/            #           What every compiler shares: type registry + coordinates,
+│   ├── compilerkit/        #           What every compiler shares: type registry + coordinates,
 │   │                       #           diagnostics, and the naming/identifier grammars.
 │   ├── openapi/            #           OpenAPI 3.x → IR (milestone 1). The public face: the
 │   │   │                   #           Compiler, its Options, and the run that calls the
@@ -620,17 +620,17 @@ morphic/
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
 ├── passes/                  # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
-├── emitters/               # Layer 2 — contract and registry; emittertest/, manifest/, naming/,
+├── emitters/               # Layer 2 — contract and registry; emittertest/, ident/, manifest/,
 │                           #           options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
-│   ├── reader/             #           Reads what a run's references name: disk, network or memory.
-│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings as rated.
+│   ├── docloader/          #           Reads what a run's references name: disk, network or memory.
+│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings once the rules are applied.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
-│   ├── output/             #           Writes the IR document to a stream, or to a file atomically.
+│   ├── irwrite/            #           Writes the IR document to a stream, or to a file atomically.
 │   ├── project/            #           The project a run generates from: each target's root and options.
-│   ├── emit/               #           The emit stage: each target configured, then run on one plan.
-│   └── artifacts/          #           A generation's writes and prunes, planned, then applied.
+│   ├── generation/         #           The emit stage: each target configured, then run on one plan.
+│   └── filesync/           #           A generation's writes and prunes, planned, then applied.
 ├── internal/archtest/      #           Layering, the recursion pin, reachability, call shape, caps (tooling).
 ├── internal/census/        #           Counts which IR facts a set of documents sets (tooling).
 ├── internal/conformance/   #           Holds each registered format to its matrix column (tooling, tests only).
@@ -720,16 +720,16 @@ than one no check sees.
 The engine owns every read, every write and every rendering for a person, so a second driver — an
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
-disk (`RunOverlay`, for an edited buffer or a harness), sources already in memory (`RunMemorySources`, which
-reads nothing else), or a document already compiled (`RunDocument`, which runs the passes over it
-and then judges and generates targets as `Run` does). `engine/docloader` reads what a source's
-references name, `engine/irwrite` writes the document to a stream or replaces a file atomically,
-`engine/report` renders the findings and `--explain`, `engine/triage` rates the findings by a
-caller's rules (§4), `engine/cache` keeps what a run compiled (§2.6), `engine/project` decodes and
-validates the project configuration, `engine/generation` configures and runs targets over the compiled
-document and shared plan, and `engine/filesync` plans and applies each target's writes and prunes
-under its output root. The CLI parses flags, picks the streams, cancels the run on SIGINT, SIGTERM
-or SIGHUP, and turns the run into an exit code.
+disk (`RunMemorySpec`, for an edited buffer or a harness), sources already in memory
+(`RunMemorySources`, which reads nothing else), or a document already compiled (`RunDocument`, which
+runs the passes over it and then evaluates and generates targets as `Run` does). `engine/docloader`
+reads what a source's references name, `engine/irwrite` writes the document to a stream or replaces
+a file atomically, `engine/report` renders the findings and `--explain`, `engine/triage` applies
+a caller's rules to the findings (§4), `engine/cache` keeps what a run compiled (§2.6),
+`engine/project` decodes and validates the project configuration, `engine/generation` configures and
+runs targets over the compiled document and shared plan, and `engine/filesync` plans and applies
+each target's writes and prunes under its output root. The CLI parses flags, picks the streams,
+cancels the run on SIGINT, SIGTERM or SIGHUP, and turns the run into an exit code.
 
 The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what a package knows of
 the source, least first, and a package may import its own layer and those below it. **IR**
@@ -783,21 +783,21 @@ caller can name them. Nothing in the pipeline writes to stderr. The engine rende
 
 **Triage.** A caller rules on the findings of a run with `RunOptions.Triage`, rules of
 `engine/triage` the CLI reads from a `--triage` file. A rule names one code, matched exactly, and a
-reason, and either rates the code's findings at another severity, everywhere or at one place, or
-accepts the findings at one place, which then fail the run at no threshold. A place is the
+reason, and either overrides the code's severity, everywhere or at one place, or suppresses the
+findings at one place, which then fail the run at no threshold. A place is the
 finding's pointer in the spec or its IR node, the two locators that stay put while a spec is
 edited, as a line does not. The decisions it rests on:
 
 - *No pattern.* A `*` in a code is refused, and a rule names one place or none, so a rule written
   for the findings someone has seen applies to none elsewhere: a new finding a pattern happened to
-  match would be accepted unread. Rating a whole code is the one breadth admitted, as a rated
-  finding is still counted and shown at its rating. A place still holds every finding of a code
-  there, one reported later included, and it can hold a whole scope: a pass places a collision
-  between two of the document's types at the document's node, so a rule accepting one accepts the
-  next (#1825).
-- *An acceptance names a place.* Accepting a code everywhere would be a blanket suppression, so an
-  acceptance is keyed by code and place, the code-by-entity key the [prior art](./prior-art.md)
-  takes for an approval.
+  match would be suppressed unread. Overriding a whole code's severity is the one breadth admitted,
+  as such a finding is still counted and shown at its effective severity. A place still holds every
+  finding of a code there, one reported later included, and it can hold a whole scope: a pass places
+  a collision between two of the document's types at the document's node, so a rule suppressing one
+  suppresses the next (#1825).
+- *A suppression names a place.* Suppressing a code everywhere would hide findings nobody has seen,
+  so a suppression is keyed by code and place, the code-by-entity key the [prior
+  art](./prior-art.md) takes for an approval.
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that ran all
   that reports its code, so never one of a code only generating reports on a run that generated
   nothing, nor one of a target's that did not run, or that an error stopped
@@ -807,13 +807,14 @@ edited, as a line does not. The decisions it rests on:
   expiry by date would make one run's verdict depend on the day it ran, and morphic has no release a
   rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
-  findings as their stages reported them, `Result.Findings` holds them as rated, and the cache keys
-  no rule, so a cached run is rated by the rules of the run it answers. The document keeps only the
-  findings its own stages reported, the compiler's and the passes', which lead `Result.Diagnostics`.
-  A run that generates adds what it reports after them there alone: the project's upgrade report,
-  each target's lifecycle warning and upgrade report, the plan's findings, each generation's and
-  each write plan's ([library](library.md#generating)). A document saved and run again through
-  `RunDocument` would otherwise carry one run's target and write findings into the next as its own.
+  diagnostics as their stages reported them, `Result.Findings` holds them once the rules are
+  applied, and the cache keys no rule, so a cached run is evaluated by the rules of the run it
+  answers. The document keeps only the diagnostics its own stages reported, the compiler's and the
+  passes', which lead `Result.Diagnostics`. A run that generates adds what it reports after them
+  there alone: the project's upgrade report, each target's lifecycle warning and upgrade report, the
+  plan's diagnostics, each generation's and each changeset's ([library](library.md#generating)). A
+  document saved and run again through `RunDocument` would otherwise carry one run's target and
+  write diagnostics into the next as its own.
 - *A rule cannot hide a broken stage.* A finding reported at a severity the IR does not declare
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written
@@ -821,31 +822,31 @@ edited, as a line does not. The decisions it rests on:
   `allowed-values` does for a path parameter's `required: false`, lowered as required
   anyway, and an unknown `style`, which reaches the IR (#1802).
 
-A finding in a document a `$ref` reads has no place a rule names yet, so a rule rates it by its
-code alone and none accepts it (#1804).
+A finding in a document a `$ref` reads has no place a rule names yet, so a rule overrides its
+severity by its code alone and none suppresses it (#1804).
 
-The CLI's text writes each finding at its rating, but only the first few of each code and
-severity, and counts the rest, as a run of the golden spec draws about two thousand findings;
+The CLI's text writes each finding at its effective severity, but only the first few of each code
+and severity, and counts the rest, as a run of the golden spec draws about two thousand findings;
 its JSON report writes every finding with the rule it met, under a schema version a test holds to
 the encoded shape.
 
 **What fails a run.** A stage reports severities; whether the run fails is the engine's verdict,
-taken once every stage that runs before a write has reported and the triage has rated the findings,
+taken once every stage that runs before a write has reported and triage has been applied,
 and recorded as `Result.Failed`, so the CLI's exit status (`--fail-on`) and any other driver read
 one rule rather than each reading the diagnostics its own way. `RunOptions.FailOn` sets the
-threshold. At `error`, the default, a finding rated an error fails the run; `warning` and `info` are
-stricter gates, each failing it on a finding rated at or above that severity, and no threshold fails
-it on a finding a rule accepted; `none` fails only a run that produced no document, which fails at
+threshold. At `error`, the default, an error finding fails the run; `warning` and `info` are
+stricter gates, each failing it on a finding at or above that severity, and no threshold fails
+it on a finding a rule suppressed; `none` fails only a run that produced no document, which fails at
 every threshold. A diagnostic of a severity the IR does not declare is a stage breaking its contract
 and fails the run with a Go error: no threshold can rank it, and ranking it below them all would let
 a misspelt error through every gate. Failing withholds nothing: a failed run still returns its
 document and every diagnostic, to inspect or persist. What it stops is the emitters, which the
 engine starts only where the findings the passes leave have not failed the run. A run that generates
-is then judged over the whole list, what its targets report and what planning their writes finds
-rated with the rest: one verdict for every target, which `Result.Failed` records and which is taken
+is then evaluated over the whole list, what its targets report and what planning their writes finds
+among the rest: one verdict for every target, which `Result.Failed` records and which is taken
 before anything is written, so a run it fails writes nothing ([write /
 integrate](./emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A build check
-the run asks for comes after it, on the written tree: what it reports is rated as any finding is,
+the run asks for comes after it, on the written tree: what it reports is triaged as any finding is,
 and a run it fails keeps the files as written
 ([verification](./emitters/verification.md#the-output-builds)); where a driver reads that failure is
 the check's to state when it is built (#2260). The passes are not gated, since they run on every
@@ -915,9 +916,10 @@ SDK built on it is something a caller asks for with `none`, never a default.
 1. **IR + OpenAPI 3.x compiler** — `ir` package, validate pass, golden corpus, JSON round-trip.
 2. **Swagger 2.0 lift** — normalization into the OpenAPI compiler; proves the
    format-version-normalization seam.
-3. **First emitters** — Go, Kotlin/JVM and Kotlin Multiplatform end-to-end from one plan; proves the
-   plan/refine/emit boundary, the plan's neutrality across three targets, and that the IR retains
-   everything a refiner needs ([the milestone plan](./emitters/milestones.md)).
+3. **First emitters** — Go, TypeScript and Kotlin/JVM in parallel, each end-to-end from one plan;
+   proves the plan/refine/emit boundary, the plan's neutrality across three targets, nominal types
+   and structural, and that the IR retains everything a refiner needs ([the milestone
+   plan](./emitters/milestones.md)). Kotlin Multiplatform follows on Kotlin/JVM's package.
 4. **Second family compiler (TypeSpec or Smithy)** — proves the spec-agnostic claim: richer-than-
    OpenAPI concepts (interfaces, custom scalars, lifecycle visibility, declared pagination) flow
    through untouched IR code.

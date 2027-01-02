@@ -73,7 +73,7 @@ func TestCompile_DefsPointerRelativeToItsOwnSchema(t *testing.T) {
 // resolves directly to a Model interned at that SAME schema's own "$defs/<def>"
 // position, carrying wantProperty — proof the reference landed on the schema's
 // own definition rather than a sibling's (GitHub #557). A model property is a
-// CarriedRef position, so a bare $ref (no siblings, as every property here is)
+// LowerUseSiteRef position, so a bare $ref (no siblings, as every property here is)
 // resolves directly to the target with no alias in between.
 func assertOwnDefsProperty(t *testing.T, doc *ir.Document, owner ir.TypeID, ownerPointer jsontext.Pointer, wireName, def, wantProperty string) {
 	t.Helper()
@@ -302,8 +302,8 @@ func TestCompile_DefsPointerReachedThroughAnotherResolvesAgainstThatSchema(t *te
 			wantN := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "A", "$defs", "n"))
 
 			// C is a bare $ref with nothing beside it, so lowering it hoists the
-			// node a component owns over whatever it names (annotation.HomeOwnNode,
-			// since a top-level component is not a CarriedRef position).
+			// node a component owns over whatever it names (annotation.OwnerTypeNode,
+			// since a top-level component is not a LowerUseSiteRef position).
 			assert.Equal(t, wantM, useTarget(t, doc, "C"), "C names A.$defs.m")
 
 			// m is likewise a bare $ref reached only because C's reference landed on

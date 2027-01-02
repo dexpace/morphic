@@ -37,7 +37,7 @@ func TestBuild_ReportsAFailureAndHoldsNothing(t *testing.T) {
 	assert.Nil(t, built[0].Schema)
 	assert.Nil(t, bd.Bindings().SchemaAt(reftable.DocumentPointer{Pointer: "/x-lib/S"}))
 
-	gone := bd.build(t.Context(), reftable.ExternalSchemaTarget{At: reftable.DocumentPointer{Pointer: "/nowhere"}})
+	gone := bd.build(t.Context(), reftable.RawSchemaTarget{At: reftable.DocumentPointer{Pointer: "/nowhere"}})
 	require.Error(t, gone.Err)
 	assert.ErrorIs(t, gone.Err, errNotFound)
 
@@ -113,7 +113,7 @@ func decodedAt(t *testing.T, bd *Builder, src string, documentPointer reftable.D
 	bd.Walk(t.Context(), js, documentPointer)
 }
 
-// TestMend_DecodesAgainAMappingTheParserReadAsFalse pins mend: a schema the
+// TestMend_DecodesAgainAMappingTheParserReadAsFalse pins repairFalseBoolSchema: a schema the
 // parser read as false from a mapping, as it reads the items above a list of
 // items, is decoded again in place, the one held and every reader's, and so
 // is each a mending leaves false below it, down to the list, which stays
@@ -148,7 +148,7 @@ func TestMend_DecodesAgainAMappingTheParserReadAsFalse(t *testing.T) {
 		assert.True(t, bd.Bindings().SchemaAt(at(p)).IsBool(), "%s is written as no mapping", p)
 	}
 	deep := "/deep" + strings.Repeat("/items", MaxRepairDepth)
-	assert.False(t, bd.Bindings().SchemaAt(at(deep)).IsBool(), "MaxRepairDepth mendings deep")
+	assert.False(t, bd.Bindings().SchemaAt(at(deep)).IsBool(), "MaxRepairDepth repairs deep")
 	assert.True(t, bd.Bindings().SchemaAt(at(deep+"/items")).IsBool(), "and none past them")
 
 	for name, decode := range map[string]func(context.Context, *yaml.Node, *schemaRef) error{

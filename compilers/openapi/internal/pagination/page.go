@@ -21,10 +21,10 @@ type reader struct {
 	pages  map[pageKey]page
 }
 
-// newReader returns a reader over compiledDocumentView that has read nothing
+// newReader returns a reader over documentIndex that has read nothing
 // yet.
-func newReader(compiledDocumentView *irindex.Index) *reader {
-	return &reader{w: compiledDocumentView, models: &models{w: compiledDocumentView, read: map[ir.TypeID]*model{}}, pages: map[pageKey]page{}}
+func newReader(documentIndex *irindex.Index) *reader {
+	return &reader{w: documentIndex, models: &models{w: documentIndex, read: map[ir.TypeID]*model{}}, pages: map[pageKey]page{}}
 }
 
 // models is what a page reads of each model of w, read once per model (of),

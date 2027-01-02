@@ -68,7 +68,7 @@ type Context struct {
 	// source. Copies share it on purpose: only the document's lowering reads it,
 	// once every other lowering has returned (Reached), so it cannot change their
 	// answers.
-	reached *refmodel.VisitedPointers
+	reached *refmodel.ReferencedPointers
 }
 
 // shared holds what every copy of a context reads of the load phase (see
@@ -178,7 +178,7 @@ func New(in Inputs, policy Policy) Context {
 			names:    schemaname.New(statements, policy.TitleNames.Enabled()),
 			reads:    refmodel.Scope{SelfPath: in.Location, FileResolver: in.FileResolver, Bindings: in.Bindings},
 			runMemos: map[any]any{}, settled: map[any]any{}, statements: statements},
-		reached: refmodel.NewVisitedPointers(),
+		reached: refmodel.NewReferencedPointers(),
 	}
 }
 
@@ -291,7 +291,7 @@ type store[S any] struct{}
 func (c Context) DeclaresSchema(name string) bool { return c.schemas.Has(name) }
 
 // SchemaRules returns the Schema Object's rows of the document whose content c
-// reads, where no root names a dialect (dialect.Table.In). A
+// reads, where no root names a dialect (dialect.Table.DocumentDefaultRules). A
 // reading only a minor decides, such as a required `items` or the effect
 // `nullable` has, asks these rather than the version; a keyword's shape, which
 // a schema's dialect decides, asks Rules.
@@ -310,10 +310,10 @@ func (c Context) Rules() dialect.Table { return c.shared.dialects }
 // there is one answer.
 func (c Context) RefScope() refmodel.Scope {
 	baseScope := c.shared.reads
-	scope := refmodel.Scope{SelfPath: baseScope.SelfPath, FileResolver: baseScope.FileResolver, Declares: c.schemas, VisitedPointers: c.reached,
+	scope := refmodel.Scope{SelfPath: baseScope.SelfPath, FileResolver: baseScope.FileResolver, Declares: c.schemas, ReferencedPointers: c.reached,
 		Bindings: baseScope.Bindings}
 	if c.doc != reftable.Source {
-		scope.IsExternalDoc, scope.CurrentDocURI = true, c.shared.documents[c.doc].Name
+		scope.IsExternalDocument, scope.ExternalDocumentName = true, c.shared.documents[c.doc].Name
 	}
 	return scope
 }

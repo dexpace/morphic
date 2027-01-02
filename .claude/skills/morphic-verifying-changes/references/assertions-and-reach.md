@@ -87,8 +87,8 @@ it.
   until #2288's check lands.
 - **Why.** At #1937's `32bda46d9`, six helpers returned `Compile` output without verification,
   letting a lowering test pass on a document `irverify` rejects (#1966).
-- **Probe.** `git grep -n -E 'Compile\(|RunOverlay\(' -- compilers/openapi/e2e`, checking each helper
-  beside its verification until #2288 replaces the listing.
+- **Probe.** `git grep -n -E 'Compile\(|RunMemorySpec\(' -- compilers/openapi/e2e`, checking each
+  helper beside its verification until #2288 replaces the listing.
 
 ## Probe a new distinction where what it compares ignores its property
 `distinction-where-nothing-depends`
@@ -163,7 +163,7 @@ it.
   against a copy built alike, never two encodings: an encoding drops what it does not write, so an
   empty map or slice the stage writes into a nil one encodes as before under `omitempty`. Inject
   such a write and see the check fail. #2531 tracks the tree's checks comparing encodings.
-- **Why.** `TestBuild_LeavesTheDocumentAsItFoundIt` compared `irtest.Encoded` before and after
+- **Why.** `TestBuild_LeavesTheDocumentAsItFoundIt` compared `irtest.MarshalJSON` before and after
   `plan.Build`, and a mutant writing an empty map into a base discriminator's nil `Mapping` passed
   it until it compared a document built alike (#2322's `b9a90b7fa` and `7ea6bfad2`, #2530).
 - **Probe.** Two documents alike but for a union's `Discriminator.Mapping`, nil in one and empty in

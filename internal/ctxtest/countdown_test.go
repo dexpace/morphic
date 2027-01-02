@@ -22,9 +22,9 @@ func TestCountdown_LeftExhausted(t *testing.T) {
 	countdown := &ctxtest.Countdown{Context: t.Context(), Left: 2}
 	countdown.OnCancel = func() { told = append(told, countdown.Calls) }
 
-	const asks = 4
-	got, canceled := make([]error, 0, asks), make([]bool, 0, asks)
-	for range asks {
+	const checks = 4
+	got, canceled := make([]error, 0, checks), make([]bool, 0, checks)
+	for range checks {
 		got = append(got, countdown.Err())
 		canceled = append(canceled, countdown.Canceled())
 	}
@@ -32,7 +32,7 @@ func TestCountdown_LeftExhausted(t *testing.T) {
 	assert.Equal(t, []error{nil, nil, context.Canceled, context.Canceled}, got)
 	assert.Equal(t, []bool{false, false, true, true}, canceled)
 	assert.Equal(t, []int{3}, told, "told once, at the call that first canceled")
-	assert.Equal(t, asks, countdown.Calls)
+	assert.Equal(t, checks, countdown.Calls)
 	assert.Zero(t, countdown.Left)
 }
 

@@ -60,13 +60,13 @@
     "type/anonymous/components/schemas/Host/properties/": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Host/properties/",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/List/properties/": {},
     "type/anonymous/components/schemas/List/properties//items": {
@@ -83,13 +83,13 @@
     "type/anonymous/components/schemas/Mixed/properties/": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Mixed/properties/",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Mixed/properties//enum/0": {},
     "type/anonymous/components/schemas/Mixed/properties//enum/1": {},
@@ -209,13 +209,13 @@
     },
     "type/openapi/components/schemas/Rollout": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Rollout",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Tuple": {
       "flattenedProperties": [

@@ -19,6 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -184,6 +185,7 @@ func growingExplicitKeys(indent, prefix, value string, count int) string {
 // after its refusal.
 func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 	t.Helper()
+	costtest.UseOneProcessor(t)
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
 	opts.Locate = func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
@@ -198,7 +200,7 @@ func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 
 // TestCheck_InvokesNoCallbackOnceRefused sweeps every callback field Options
 // declares (verified by reflection) across Check and CheckPending — maps,
-// lists, references, rules, deferred schemas (Later), and skipped objects
+// lists, references, rules, deferred schemas (OnDeferredSchema), and skipped objects
 // (Skip returning false or true) — refusing each ask from the first
 // (pre-cancelled, Left: 0) onward, and requires no callback to fire once the
 // context has refused (nor on Left: 0 at all).
@@ -249,7 +251,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Seen on map entries",
+			name:     "OnObjectVisited on map entries",
 			callback: "OnObjectVisited",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -259,7 +261,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Judged on shared map entries",
+			name:     "OnValueValidated on shared map entries",
 			callback: "OnValueValidated",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -280,7 +282,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "RootRows on nested schemas",
+			name:     "SchemaRulesAtRoot on nested schemas",
 			callback: "SchemaRulesAtRoot",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -341,7 +343,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Later on Start Schema",
+			name:     "OnDeferredSchema on Start Schema",
 			callback: "OnDeferredSchema",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -352,7 +354,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Later on components schemas map",
+			name:     "OnDeferredSchema on components schemas map",
 			callback: "OnDeferredSchema",
 			minAsks:  10,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -490,7 +492,7 @@ func TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames(t *testing.T) {
 }
 
 // TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames pins that once a
-// check crosses its work budget, Options.Later is neither invoked on remaining
+// check crosses its work budget, Options.OnDeferredSchema is neither invoked on remaining
 // schemas nor bypasses the stopped guard when the context cancels afterwards,
 // while open-frame findings still report.
 func TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames(t *testing.T) {
@@ -520,8 +522,8 @@ components:
 		OnDeferredSchema: func(specrules.Pending) { laterCalls++ },
 	})
 	assert.Equal(t, 8, ctx.Calls, "no context ask after BudgetExceeded")
-	assert.False(t, ctx.Canceled(), "context must not be refused after BudgetExceeded")
-	assert.Zero(t, laterCalls, "Options.Later must not run once the walk stopped at its budget")
+	assert.False(t, ctx.Canceled(), "context must not be canceled after BudgetExceeded")
+	assert.Zero(t, laterCalls, "Options.OnDeferredSchema must not run once the walk stopped at its budget")
 	assert.Len(t, diagnostics, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
 }
 

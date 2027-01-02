@@ -66,7 +66,7 @@ components:
           minimum: -1e2000000000
           maximum: 1e2000000000
           multipleOf: 1e-1000001
-        # Everything above rides the Value/BigVal channel. The constructs kept
+        # Everything above rides the Value/DecimalLiteral channel. The constructs kept
         # verbatim as raw JSON are a second channel with the same requirement,
         # and it is the one that had no corpus case: a vendor extension, and a
         # validation-only keyword held under the validation-only carve-out. A trailing zero

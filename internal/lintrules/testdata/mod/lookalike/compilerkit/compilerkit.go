@@ -1,4 +1,4 @@
-// Package compile is named like the framework's package without being it.
+// Package compilerkit is named like the framework's package without being it.
 package compilerkit
 
 // SubHint has the framework's name and none of it.

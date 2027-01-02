@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 )
 
-// TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize pins ReadOncePerRun
+// TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize pins Memoize
 // memoization for both oneOfExclusive and requiredTags so bypassing either
 // cache fails immediately, and pins tagsApart symmetry across swapped equal-
 // length tag lists.
@@ -51,7 +51,7 @@ func TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize(t *testing.T) {
 		wideMissed = true
 		return false
 	})
-	assert.False(t, wideMissed, "oneOfExclusive must store its result in ReadOncePerRun")
+	assert.False(t, wideMissed, "oneOfExclusive must store its result in Memoize")
 	assert.True(t, cachedWide)
 
 	assert.True(t, oneOfExclusive(serviceContext.Context, oneOfASchema))
@@ -61,7 +61,7 @@ func TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize(t *testing.T) {
 		branchMissed = true
 		return branchRequiredTags{}
 	})
-	assert.False(t, branchMissed, "requiredTags must store its result in ReadOncePerRun")
+	assert.False(t, branchMissed, "requiredTags must store its result in Memoize")
 	require.Len(t, cachedBranch.ordered, 1)
 
 	firstTags := requiredTags(serviceContext.Context, sharedBranch)
@@ -71,7 +71,7 @@ func TestUnevaluated_OneOfExclusiveAndRequiredTagsMemoize(t *testing.T) {
 	assert.Same(t, &firstTags.ordered[0], &secondTags.ordered[0], "requiredTags must return the memoized slice")
 	assert.Empty(t, requiredTags(serviceContext.Context, nil).ordered)
 
-	// Pre-seeded cache values prove both helpers read from ReadOncePerRun rather
+	// Pre-seeded cache values prove both helpers read from Memoize rather
 	// than recomputing on every call.
 	seededExclusive := servicectxtest.Context(t, spec, servicectx.Policy{})
 	seededWide := heldAt(seededExclusive.Context, "/components/schemas/Wide").Schema

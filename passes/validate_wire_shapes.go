@@ -22,7 +22,7 @@ type wireShapeCache struct {
 	reads            int
 }
 
-// scalarInfo records whether a type serializes as a single scalar value and
+// scalarInfo records whether a type is scalar, as readScalarInfo reads one, and
 // whether a value of it may be bytes (wireShapeInfo.singleItemList).
 type scalarInfo struct {
 	isScalar, mayBeBytes bool
@@ -39,8 +39,9 @@ type wireShapeInfo struct {
 // singleItemList reports whether a number or boolean may be the sole item of
 // the list shape: a list or tuple of scalars none of whose items may be bytes,
 // where the checker may admit either directly while rejecting its string form
-// (docs/ir/values.md#values-held-to-their-type). A list whose items may be
-// bytes is excluded (base64 "1234" could decode as bytes, #2574).
+// (docs/ir/values.md#values-held-to-their-type). The checker refuses no number
+// or boolean at bytes by its kind, so a list whose items may be bytes takes
+// none, though 1234 is base64 text (#2574).
 func (info wireShapeInfo) singleItemList() bool {
 	return info.shapes == shapeSetList && !info.bytesItems
 }
@@ -129,7 +130,8 @@ func (c *wireShapeCache) unionSerializedShape(union *ir.Union) serializedShape {
 
 // readWireShape determines the structured wire shape of resolved type end: a
 // list for a list or tuple of scalars, or an object for a map of scalars or a
-// model whose flattened properties and catch-all values are all scalars.
+// model whose flattened properties and catch-all values are all scalars
+// (modelHasScalarFields).
 func (c *wireShapeCache) readWireShape(end ir.TypeID) wireShapeInfo {
 	switch node := c.chains.types[end].(type) {
 	case *ir.List:
@@ -163,7 +165,9 @@ func (c *wireShapeCache) readWireShape(end ir.TypeID) wireShapeInfo {
 }
 
 // modelHasScalarFields reports whether the flattened properties of model id,
-// and the values of every catch-all it composes, are all scalar types.
+// and the values of every catch-all it composes, are all scalar types. A model
+// composing an entry that names no model holds what its consumer lowers, so it
+// has other fields than scalar ones.
 func (c *wireShapeCache) modelHasScalarFields(id ir.TypeID) bool {
 	flattening := ir.FlattenedProperties(c.chains.types, id)
 	if len(flattening.Unflattened) != 0 ||
@@ -190,9 +194,12 @@ func (c *wireShapeCache) catchAllHasScalarValues(catchAll *ir.AdditionalProperti
 // root included, so a union reaching more is treated as non-scalar.
 const maxWireShapeWalk = 256
 
-// readScalarInfo reports whether target serializes as a single scalar value
-// (string, number or boolean; docs/emitters/refine/text.md#a-value-no-style-arranges)
-// and whether any reachable variant resolves to bytes. Cycles are broken via
+// readScalarInfo reports whether target is scalar, its value travelling as one
+// string, number or boolean
+// (docs/emitters/refine/text.md#a-value-no-style-arranges): a type that settles
+// to neither a list nor an object and is no union, the top type, an external
+// type and an undeclared target among them, or a union of such types; and
+// whether any reachable variant resolves to bytes. Cycles are broken via
 // seen, and a union reaching more than maxWireShapeWalk distinct types is
 // treated as non-scalar.
 func (c *wireShapeCache) readScalarInfo(target ir.TypeID) scalarInfo {

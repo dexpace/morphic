@@ -357,7 +357,7 @@ func TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes(t *testing.T) {
 
 // placement is where the bounds of one position land: what its chain ends on,
 // the bounds it holds, each value bound it keeps by keyword with its value and
-// reason, and the keyword of each unhomed-construct info.
+// reason, and the keyword of each unmodeled-construct info.
 type placement struct {
 	node  string
 	held  []string

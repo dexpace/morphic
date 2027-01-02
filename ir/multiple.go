@@ -10,7 +10,7 @@ import (
 
 // maxMultipleDigits bounds the digits the multipleOf arithmetic reads: the
 // significant digits of a value and a step between them in
-// [MultipleOfAdmits], and the numerator in lowest terms of each step and of
+// multipleOfAdmits, and the numerator in lowest terms of each step and of
 // their common multiple in a step intersection. Its cost grows with their
 // square.
 const maxMultipleDigits = 1024

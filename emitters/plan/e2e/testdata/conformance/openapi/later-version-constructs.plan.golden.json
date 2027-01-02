@@ -95,13 +95,13 @@
         "default": "type/openapi/components/schemas/Novel"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Item",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Novel": {
       "flattenedProperties": [

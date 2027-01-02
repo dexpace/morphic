@@ -2144,7 +2144,7 @@ components:
 }
 
 // TestPartEncodings_KeptWholeAtSettlementDiscardsHeaderTypesAndUnmodeled pins
-// that when partKeys.Settle keeps an encoding entry whole instead of keying it
+// that when partKeys.Apply keeps an encoding entry whole instead of keying it
 // on Content.Encoding, any lowered header schema type and Unmodeled provenance
 // dropped with the entry is recorded for post-settlement pruning.
 func TestPartEncodings_KeptWholeAtSettlementDiscardsHeaderTypesAndUnmodeled(t *testing.T) {

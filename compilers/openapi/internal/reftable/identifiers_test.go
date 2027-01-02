@@ -402,7 +402,7 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 		table := bound(t, head+"components:\n  schemas:\n"+entry, withDocuments(map[string]string{"o.yaml": other}))
 		doc := docNamed(t, table, "o.yaml")
 		var at []jsontext.Pointer
-		for _, landing := range table.ExternalSchemaTargets() {
+		for _, landing := range table.RawSchemaTargets() {
 			if landing.At.Doc == doc && landing.At.Pointer != "/E" {
 				at = append(at, landing.At.Pointer)
 			}
@@ -412,7 +412,7 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 
 	table, doc, at := landed(t, "E: {$dynamicRef: '#n'}\nT: {$dynamicAnchor: n, properties: {p: {$ref: '#/U'}}}\nU: {type: string}\n")
 	assert.Contains(t, at, jsontext.Pointer("/T"))
-	for _, landing := range table.ExternalSchemaTargets() {
+	for _, landing := range table.RawSchemaTargets() {
 		if landing.At.Pointer == "/T" {
 			assert.True(t, landing.Reached, "the expansion reaches it, so what reads a reached schema reads it")
 			assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/E"}, landing.Site)
@@ -423,7 +423,7 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.FailureReason())
 
 	source := bound(t, head+"components:\n  schemas:\n    D: {$dynamicRef: '#n'}\n    T: {$dynamicAnchor: n}\n", self)
-	assert.Empty(t, source.ExternalSchemaTargets(), "the source's schemas are the model's own")
+	assert.Empty(t, source.RawSchemaTargets(), "the source's schemas are the model's own")
 
 	for name, other := range map[string]string{
 		"declared twice":   "E: {$dynamicRef: '#n'}\nT: {$dynamicAnchor: n}\nU: {$dynamicAnchor: n}\n",
@@ -690,7 +690,7 @@ func TestLandDynamic_LandsWhereTheRefItSpellsWould(t *testing.T) {
 		return reftable.DialectRule{Definitions: dialect == d7, Recursive: dialect == d2019}
 	}
 	landed := func(schemas string) []jsontext.Pointer {
-		landings := bound(t, head+"components:\n  schemas:\n"+schemas, cfg).ExternalSchemaTargets()
+		landings := bound(t, head+"components:\n  schemas:\n"+schemas, cfg).RawSchemaTargets()
 		out := make([]jsontext.Pointer, 0, len(landings))
 		for _, landing := range landings {
 			out = append(out, landing.At.Pointer)

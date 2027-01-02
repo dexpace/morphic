@@ -94,7 +94,7 @@ or Go terminology.
 | chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. | chain's end |
 | Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). Always written in full so it stays distinct from an `allOf` entry. | |
 | typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). | home, holds |
-| precedent, affected node | When declarations conflict, a diagnostic's `Related` entries tag the winning declaration with `ir.RelatedPrecedent` (`"precedent"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). | chosen, decided |
+| prevailing, affected node | When declarations conflict, a diagnostic's `Related` entries tag the prevailing declaration with `ir.RelatedPrevailing` (`"prevailing"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). | chosen, decided |
 | intersection | Conjoined constraints, as in JSON Schema's `allOf`. The IR has no intersection type node ([boundaries](./boundaries.md#deliberate-exclusions)). | |
 
 ## Design rules

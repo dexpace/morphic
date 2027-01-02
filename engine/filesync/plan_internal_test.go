@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestCheckEncoded_RefusesARecordPlanningCannotReadBack holds each manifest a
-// plan writes to the bound planning reads either within: at it a record passes,
-// one byte past it is refused as past bounds, naming which record, so no run
-// writes what the next cannot read. One that did not encode has no size, and is
-// refused for that.
+// TestCheckEncoded_RefusesARecordPlanningCannotReadBack holds the manifest and
+// the write journal a plan writes to the bound planning reads either within: at
+// it a record passes, one byte past it is refused as past bounds, naming which
+// record, so no run writes what the next cannot read. One that did not encode
+// has no size, and is refused for that.
 func TestCheckEncoded_RefusesARecordPlanningCannotReadBack(t *testing.T) {
 	t.Parallel()
 	pastBound := make([]byte, maxManifestBytes+1)

@@ -13,12 +13,12 @@ import (
 	"github.com/dexpace/morphic/emitters/manifest"
 )
 
-// TestPlan_RecordsAPendingManifestNoCutGrows holds the pending manifest of
-// a root cut once its pending manifest landed, again and again, to what can
+// TestReconcile_RecordsAWriteJournalNoCutGrows holds the write journal of
+// a root cut once its write journal landed, again and again, to what can
 // stand after the cut: per path the digest read there and the one written,
 // however many runs were cut, the generation's bytes moving each run or not.
 // The run then finished recovers the root.
-func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
+func TestReconcile_RecordsAWriteJournalNoCutGrows(t *testing.T) {
 	t.Parallel()
 	const files, runs = 12, 10
 	for _, moving := range []bool{false, true} {

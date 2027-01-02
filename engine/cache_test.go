@@ -158,7 +158,7 @@ func cachedEngine(t *testing.T, store engine.Cache, build string, opts ...engine
 var sameRun = cmp.Options{
 	cmpopts.IgnoreFields(engine.Result{}, "CacheErr"),
 	cmpopts.EquateEmpty(),
-	// A write plan is opaque data (filesync.Changeset): compared as what it
+	// A changeset is opaque data (filesync.Changeset): compared as what it
 	// holds, every field of every engine/filesync type it reaches.
 	cmp.Exporter(func(held reflect.Type) bool {
 		return held.PkgPath() == "github.com/dexpace/morphic/engine/filesync"
@@ -255,7 +255,7 @@ func TestWithCache_SecondRunSkipsEveryStage(t *testing.T) {
 }
 
 // TestWithCache_EachEntryPointReadsTheCache runs each way into the pipeline
-// twice, since each composes its own docloader.
+// twice, since each composes its own reader.
 func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 	t.Parallel()
 	src := compilers.Source{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}
@@ -264,10 +264,10 @@ func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 		"Run": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.Run(ctx, onDisk, engine.RunOptions{})
 		},
-		"RunSpec": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
-			return compileEngine.RunOverlay(ctx, src, engine.RunOptions{})
+		"RunMemorySpec": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+			return compileEngine.RunMemorySpec(ctx, src, engine.RunOptions{})
 		},
-		"RunSources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+		"RunMemorySources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.RunMemorySources(ctx, []compilers.Source{src}, engine.RunOptions{})
 		},
 	} {
@@ -576,8 +576,9 @@ func TestWithCache_ARemoteDocumentIsFetchedAgain(t *testing.T) {
 }
 
 // TestWithCache_EachRunRereadsThroughItsOwnReader shares a key between two runs
-// that see different documents: Run reaches the one on disk, and RunSources,
-// reading nothing but what it holds, does not. The entry must not answer it.
+// that see different documents: Run reaches the one on disk, and
+// RunMemorySources, reading nothing but what it holds, does not. The entry must
+// not answer it.
 func TestWithCache_EachRunRereadsThroughItsOwnReader(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
@@ -658,7 +659,7 @@ func TestWithCache_AVerifiedRunRunsItsStages(t *testing.T) {
 	assert.Equal(t, stores, store.stores)
 }
 
-func TestWithCache_FormatOptionsTakeNoPart(t *testing.T) {
+func TestWithCache_TypedCompilerOptionsTakeNoPart(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
@@ -704,10 +705,10 @@ func TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold(t *testing.T) {
 		"the format a hit did not detect")
 }
 
-// TestWithCache_AHitIsRatedByTheRunsOwnRules shares one entry between two
+// TestWithCache_AHitIsTriagedByTheRunsOwnRules shares one entry between two
 // triages, which the key leaves out for this reason: the entry holds the
-// findings as reported, and each run rates them by its own rules.
-func TestWithCache_AHitIsRatedByTheRunsOwnRules(t *testing.T) {
+// findings as reported, and each run triages them by its own rules.
+func TestWithCache_AHitIsTriagedByTheRunsOwnRules(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	counter := &countingCompiler{Compiler: warningCompiler{}}
@@ -870,11 +871,11 @@ func TestWithCache_EveryRunOptionIsAnswered(t *testing.T) {
 		"TextCompilerOptions":  "in the key: TestWithCache_AChangedInputMisses",
 		"DisablePasses":        "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
 		"FailOn":               "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
-		"TypedCompilerOptions": "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
+		"TypedCompilerOptions": "keeps its run out: TestWithCache_TypedCompilerOptionsTakeNoPart",
 		"Project":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"ProjectDiagnostics":   "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"Targets":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
-		"Triage":               "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
+		"Triage":               "applied afresh on a hit: TestWithCache_AHitIsTriagedByTheRunsOwnRules",
 		"Verify":               "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
 	}
 	assert.Empty(t, cmp.Diff(slices.Sorted(maps.Keys(answered)), declaredFields(t, "RunOptions")),

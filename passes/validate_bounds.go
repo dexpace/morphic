@@ -88,33 +88,33 @@ func boundsOf(constraints *ir.Constraints) bounds {
 	return read
 }
 
-// raise takes bigVal as the lower end where it is greater than the one held, or
+// raise takes decimalLiteral as the lower end where it is greater than the one held, or
 // equal to it and exclusive.
-func (b *bounds) raise(bigVal *ir.DecimalLiteral, exclusive bool) {
-	if bigVal == nil {
+func (b *bounds) raise(decimalLiteral *ir.DecimalLiteral, exclusive bool) {
+	if decimalLiteral == nil {
 		return
 	}
-	decimal, err := bigVal.Decimal()
+	decimal, err := decimalLiteral.Decimal()
 	if err != nil {
 		return
 	}
 	if order := decimal.Cmp(b.lo); !b.loSet || order > 0 || (order == 0 && exclusive) {
-		b.lo, b.loText, b.loSet, b.loExclusive = decimal, *bigVal, true, exclusive
+		b.lo, b.loText, b.loSet, b.loExclusive = decimal, *decimalLiteral, true, exclusive
 	}
 }
 
-// lower takes bigVal as the upper end where it is less than the one held, or
+// lower takes decimalLiteral as the upper end where it is less than the one held, or
 // equal to it and exclusive.
-func (b *bounds) lower(bigVal *ir.DecimalLiteral, exclusive bool) {
-	if bigVal == nil {
+func (b *bounds) lower(decimalLiteral *ir.DecimalLiteral, exclusive bool) {
+	if decimalLiteral == nil {
 		return
 	}
-	decimal, err := bigVal.Decimal()
+	decimal, err := decimalLiteral.Decimal()
 	if err != nil {
 		return
 	}
 	if order := decimal.Cmp(b.hi); !b.hiSet || order < 0 || (order == 0 && exclusive) {
-		b.hi, b.hiText, b.hiSet, b.hiExclusive = decimal, *bigVal, true, exclusive
+		b.hi, b.hiText, b.hiSet, b.hiExclusive = decimal, *decimalLiteral, true, exclusive
 	}
 }
 

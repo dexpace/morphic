@@ -1560,10 +1560,48 @@ it sees. Changes made together in one bump are listed together under it.
   - **Wire enum values**: `AuthKindAPIKey` `"apiKey"` → `"api_key"`,
     `ValueNegativeInfinity` `"negative-infinity"` → `"negative_infinity"`,
     `UnmodeledReason` `"no_ir_home"` → `"unimplemented"` (`ReasonUnimplemented`), and
-    `RelatedRole` `"chosen"` / `"decided"` → `"precedent"` / `"affected_node"`
-    (`RelatedPrecedent` / `RelatedAffectedNode`).
+    `RelatedRole` `"chosen"` / `"decided"` → `"prevailing"` / `"affected_node"`
+    (`RelatedPrevailing` / `RelatedAffectedNode`).
   - **Go IR type names** (recorded in `shape.golden.txt`, unchanged JSON structure):
     `MapT` → `Map`, `BigVal` → `DecimalLiteral`, `Field` → `ObjectField`, `Link` → `ExternalDoc`,
     `VersionedBool` → `VersionedRequired`, and `PatternProperties` → `PatternProperty`.
+  - **Codes**, renamed with what draws each unchanged, so a triage rule or a filter naming an old one
+    matches nothing:
+    - `passes` findings: `pass/bounds-admit-no-value` → `pass/unsatisfiable-bounds`,
+      `pass/default-outside-type` → `pass/invalid-default-value`,
+      `pass/discriminator-unrouted-variant` → `pass/discriminator-unmapped-variant`,
+      `pass/discriminator-variant-refuses-tag` → `pass/discriminator-tag-not-admitted`,
+      `pass/enum-member-outside-bounds` → `pass/enum-value-out-of-bounds`,
+      `pass/example-outside-type` → `pass/invalid-example-value`, and
+      `pass/no-finite-value` → `pass/uninhabited-type`.
+    - `irverify` violations: `ir/bigval-not-canonical` → `ir/decimal-literal-not-canonical`,
+      `ir/bigval-not-numeric` → `ir/decimal-literal-not-numeric`,
+      `ir/bigval-out-of-range` → `ir/decimal-literal-out-of-range`,
+      `ir/bound-of-another-kind` → `ir/constraint-type-mismatch`,
+      `ir/dangling-decided-node` → `ir/dangling-affected-node`,
+      `ir/example-outcome-twice` → `ir/multiple-example-outcomes`,
+      `ir/input-body-twice` → `ir/duplicate-input-body`,
+      `ir/ir-version-absent` → `ir/missing-version`,
+      `ir/ir-version-incompatible` → `ir/incompatible-version`,
+      `ir/related-names-no-node` → `ir/affected-node-absent`, and
+      `ir/version-label-repeated` → `ir/version-label-duplicate`.
+    - OpenAPI compiler findings: `openapi/undecided-pagination` → `openapi/ambiguous-pagination`,
+      `openapi/undecided-idempotency` → `openapi/ambiguous-idempotency`,
+      `openapi/undecided-replacement` → `openapi/ambiguous-replacement`,
+      `openapi/undecodable-source` → `openapi/parse-error`,
+      `openapi/yaml-version-reading` → `openapi/yaml-version-mismatch`,
+      `openapi/unread-dialect` → `openapi/unsupported-schema-dialect`,
+      `openapi/unread-extension` → `openapi/unknown-extension`,
+      `openapi/unwidened-nullable` → `openapi/nullable-not-applied`,
+      `openapi/unhomed-construct` → `openapi/unmodeled-construct`,
+      `openapi/untyped-link` → `openapi/unmodeled-link`,
+      `openapi/partless-form-body` → `openapi/non-object-form-body`,
+      `openapi/item-schema-on-document` → `openapi/item-schema-on-non-stream`,
+      `openapi/unknown-key-budget` → `openapi/unknown-key-limit-exceeded`, and
+      `openapi/unknown-key-entry-already-claimed` → `openapi/unmodeled-key-collision`. Each
+      `openapi/validation/validation-<class>` is `openapi/validation/<class>`, and a bare
+      `openapi/validation`, which an object the parser cannot build and an error its walk returns
+      drew, is `openapi/validation/unreadable-object` and `openapi/validation/walk-failed`.
+  - No ID form moves.
   - A consumer pinned to 0.75.0 refuses a 0.76.0 document on `irVersion`, and must update to the
     renamed JSON keys and enum spellings above.

@@ -104,7 +104,7 @@ func TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn(t *testing.T) {
 	assert.Empty(t, site.validateValue(&ir.Value{Kind: ir.ValueString, String: "bzz"}), "the chain's patterns, which disagree")
 }
 
-// TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut pins both readings pass
+// TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut pins both readings passes
 // makes of a chain's bounds, each of the keywords its sets agree on: two
 // maximums no one value states, the nearer alias's 5 and the farther one's,
 // which no Decimal reads, neither intersect a position's minimum of 10 into
@@ -187,9 +187,9 @@ func TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts(t *tes
 	assert.Positive(t, reads, "warm path reads PropertyCountBounds")
 }
 
-// TestValueAdmission_ConstraintsAdmitReturnsUnknownAfterExhaustion pins the
+// TestValueAdmission_CheckConstraintsReturnsUnknownAfterExhaustion pins the
 // fast-return branch of constraintsAdmit once unjudged is already recorded.
-func TestValueAdmission_ConstraintsAdmitReturnsUnknownAfterExhaustion(t *testing.T) {
+func TestValueAdmission_CheckConstraintsReturnsUnknownAfterExhaustion(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{}
 	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup), nil)
@@ -227,11 +227,11 @@ func TestHierarchyWalk_VisitChildrenSkipsUnlistedSubtype(t *testing.T) {
 	assert.Empty(t, walk.order)
 }
 
-// TestValueAdmission_PreAdmitsPatternsLazily pins that newValueAdmission
+// TestValueAdmission_ReservesPatternBudgetLazily pins that newValueAdmission
 // defers PatternCache.ReserveBudget until the first value or constraint admission,
 // so constructing admission does no pattern sorting or scanning when no value
 // check runs.
-func TestValueAdmission_PreAdmitsPatternsLazily(t *testing.T) {
+func TestValueAdmission_ReservesPatternBudgetLazily(t *testing.T) {
 	t.Parallel()
 	const patternCount = 24
 	largeBody := strings.Repeat("a{900}", 15)

@@ -1457,7 +1457,7 @@ func oneRefOf(loweringContext schemactx.Context, schemaStatement *schemaast.Norm
 	})
 }
 
-// oneRefOfKey keys what oneRefOf read of one schemaast.
+// oneRefOfKey keys what oneRefOf read of one normalized schema.
 type oneRefOfKey struct{ schemaStatement *schemaast.NormalizedSchema }
 
 // declaresReadKind reports whether schema says what kind of value its instance

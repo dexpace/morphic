@@ -135,7 +135,7 @@ func TestExternal_ReadFailureMapsTheReadersSentinels(t *testing.T) {
 			opts := Options{RootDir: "/srv/specs", MaxSourceBytes: budget.AtMost(16)}
 			ext := externalOver(opts, &fakeReader{err: tc.err})
 
-			got := ext.fetch(t.Context(), tc.key, tc.key, tc.key, compilers.AddressSpaceUnspecified).err
+			got := ext.fetch(t.Context(), tc.key, tc.key, tc.key, compilers.AddressSpaceUnset).err
 
 			require.Error(t, got)
 			if tc.want == "" {
@@ -175,7 +175,7 @@ func TestExternal_FetchRefusesBytesPastTheBudgetAReaderReturned(t *testing.T) {
 			require.Len(t, body, tc.size)
 			ext := externalOver(Options{MaxSourceBytes: tc.limit}, &fakeReader{data: body})
 
-			got := ext.fetch(t.Context(), "k", "k", "k", compilers.AddressSpaceUnspecified)
+			got := ext.fetch(t.Context(), "k", "k", "k", compilers.AddressSpaceUnset)
 
 			_, cached := ext.read.preparedFor("k")
 			if tc.refuse {
@@ -206,7 +206,7 @@ func TestExternal_ReadsAskTheReaderForTheCompilesBounds(t *testing.T) {
 	}
 	doors := []door{
 		{"fetch", func(ctx context.Context, ext *external) {
-			ext.fetch(ctx, "k", "k", "dir/./a.yaml", compilers.AddressSpaceUnspecified)
+			ext.fetch(ctx, "k", "k", "dir/./a.yaml", compilers.AddressSpaceUnset)
 		}, "dir/./a.yaml"},
 		{"a file", func(ctx context.Context, ext *external) { _, _ = ext.document(ctx, "dir/../b/./a.yaml", "spec.yaml") }, "b/a.yaml"},
 		{"a URL", func(ctx context.Context, ext *external) {
