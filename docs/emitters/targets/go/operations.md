@@ -70,12 +70,12 @@ back until they were read. A `Recv` that gets no byte for `Timeout.Idle` fails w
 [`TimeoutError`](errors.md#a-transports-failure) ([runtime
 policy](../../contract/runtime-policy.md#what-a-layer-writes)): `net/http` gives a response's body
 no read deadline, so the stream and a `BinaryResponse` read through a wrapper that ends the call
-when one read waits past the bound, and a body's source times each write the same way, from the
-runtime's handing `net/http` bytes to its next `Read`. Measured with Go 1.27.3 and a bound of 300ms,
-a reader of a stream held open after one frame returned at 300ms, and without the wrapper only when
-the server closed the stream; one whose server wrote a comment line every 100ms read on; and a
-`Send` to a server that had stopped reading returned at 300ms, and without the bound had not after
-1.5s. What `T` is follows from `Recv`:
+when one read waits past the bound, and the reader of an upload's source starts the same count again
+with each byte it passes on. Measured with Go 1.27.3 and a bound of 300ms, a reader of a stream held
+open after one frame returned at 300ms, and without the wrapper only when the server closed the
+stream; one whose server wrote a comment line every 100ms read on; and a `Send` to a server that had
+stopped reading returned at 300ms, and without the bound had not after 1.5s. What `T` is follows
+from `Recv`:
 
 - an `Element` is what its type lowers to. A union's is its struct
   ([`Payment`](unions.md#payment-in-go)), and `Recv` returns `io.EOF` after an element holding a
@@ -199,12 +199,11 @@ events go to ([what an event holds](../../contract/runtime-policy.md#what-an-eve
 `UserAgent.Template` the runtime sets the header to `""`, which `net/http` sends as none, where
 unset it sends its own. A [client setting](../../operations/client.md#client-settings) is one more,
 `WithAccountID("…")`, and the request type's field for it a pointer, `AccountID *string`, nil taking
-the client's. `WithTransport(t http.RoundTripper)` replaces what sends a request, by default what
-`runtime.NewTransport()` returns (below), so a wrapper is a `RoundTripper` over one of those, and a
-scheme's option that takes the caller's code takes an `Authenticator`, `interface{ Authenticate(req
-*http.Request) error }` ([auth](../../operations/auth.md#where-a-credential-can-be-read)). The
-policy's members a caller sets ([runtime
-policy](../../contract/runtime-policy.md#what-a-layer-writes)) are options as well,
+the client's. `WithTransport(t http.RoundTripper)` replaces what sends a request, by default
+`http.DefaultTransport`, as the program has set it, and a scheme's option that takes the caller's
+code takes an `Authenticator`, `interface{ Authenticate(req *http.Request) error }`
+([auth](../../operations/auth.md#where-a-credential-can-be-read)). The policy's members a caller
+sets ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)) are options as well,
 `WithMaxAttempts`, `WithBackoff`, `WithThrottledBackoff`, `WithMaxRedirects`, `WithRequestTimeout`,
 `WithIdleTimeout`, `WithMaxBody`, `WithAutoPageDelay`, `WithMaxPages`, `WithPollBackoff` and
 `WithMaxPolls`, a duration a `time.Duration` and a backoff the runtime's `Backoff{Initial, Max
@@ -230,58 +229,33 @@ so the runtime moves such a header to its name in lower case, `req.Header["idemp
 the last thing before the transport, which every server reads as the same field, and after the auth
 step, whose `Authenticator` may sign it or write it and finds it by `Get`. The package's
 documentation tells a `Transport` wrapper of it: a `POST` so written arrived once, and under
-`Header.Set` twice (Go 1.27.5). One that closed before anything was written is still sent again, as
-it should be. T-37 holds this.
+`Header.Set` twice (Go 1.27.5). T-37 holds this.
 
 **The runtime reads a body's source on a goroutine of its own.** `net/http` ends a call only once
-the body's `Read` has returned, so a caller's cancel, its deadline, a bound of the runtime's and a
-server's close each waited on a source that gave nothing, such as a pipe: a call under a deadline of
-200 ms had not returned after 3 s. So `net/http` is handed a reader of the runtime's, which passes
-on what the goroutine read and whose `Read` returns at the first of these (Go 1.27.5):
+the body's `Read` has returned, so over a source that gave nothing, such as a pipe, a call under a
+deadline of 1.5 s had not returned after 4 s. So `net/http` is handed a reader of the runtime's,
+whose `Read` returns when the source gives, when the call's context ends, or when `net/http` closes
+it, as it does over HTTP/2 where the server resets the stream (Go 1.27.5).
 
-- the call's context ends;
-- `net/http` calls the reader's `Close`, as it does over HTTP/2 where the server resets the stream
-  or the response's body is closed: without this a server's 413 or reset held the call until its
-  deadline;
-- over HTTP/1.1, the connection is closed with no byte of a final response, which `net/http` tells
-  its body's reader nothing of. The default transport's `DialContext` wraps each connection to note
-  its `Close`, and `httptrace`'s `GotConn`, `GotFirstResponseByte` and `Got1xxResponse`, which takes
-  back the mark an interim response made, say which one the attempt uses and whether it was
-  answered. Over a caller's own `Transport` that close is seen once the source gives a byte.
+**A source that cannot seek is closed once the call has ended**, where it is an `io.Closer`, as
+`net/http` closes one, which ends a pipe's writer; a file is its caller's to rewind or close. A
+`Seek` that moves nothing tells the two apart, since a command's `StdoutPipe` is an `*os.File` too,
+and the call does not wait for the `Close`, which on a server request's `Body` waits for the `Read`
+under way. The call waits up to 100 ms for that `Read` and starts no other, so a caller can rewind a
+file and send it again: with no wait, 103 of 300 files rewound after a 503 arrived with a part
+missing, and with it none. The package's documentation says that a slower source may still be read
+once the call has returned.
 
-**Ending a call closes its response's body too**, on a goroutine the call does not wait for. Over
-HTTP/2, once the response's head has arrived, an upload waiting for the server to take more holds
-the response's reader whatever its context says: a read still waited 3 s after the cancel, and ended
-at once where the body was closed on it (`context.AfterFunc`).
+**A length is read off a source** as `Len() int`, which a `*bytes.Buffer` has, or as an
+`io.Seeker`'s end less its place ([a stated length](../../refine/requests.md#the-body)). `net/http`
+cannot see it behind the runtime's reader, and given more than it told, sent the told bytes of a log
+still being written, was answered 200 and then failed the call.
 
-**A length the source tells is sent.** The runtime sets `ContentLength` from a source's `Len() int`,
-as a `*bytes.Buffer` has, or else from an `io.Seeker`'s end and place, as an `*io.SectionReader` or
-a regular `*os.File` gives, which `net/http` cannot see behind the runtime's reader and mostly never
-asks. It reads and sends no more than that: given more, `net/http` sent a log still being written at
-that length, was answered 200 and then failed the call. One told as 0 is checked by a first read,
-since a file of `/proc` tells 0 and holds bytes, and is sent as `http.NoBody` where that gives none.
-
-**A call waits up to 100 ms for a `Read` under way before it returns.** The goroutine ends with the
-source's own `Read`, and starts none once the call has ended. A source that is an `io.Closer` and
-cannot seek is closed then, as `net/http` closes one, which ends a pipe's `Read` and its writer's
-`Write`; a file is its caller's to rewind or close. Whether it can is asked by a `Seek` that moves
-nothing, since a command's `StdoutPipe` is an `*os.File` too, and the call does not wait for the
-`Close`, since a server request's `Body` waits in it for the `Read` under way. So a caller can
-rewind a source and send it again: with no wait, 103 of 300 files rewound after a 503 arrived with a
-part missing and were answered 200, 137 over HTTP/2, and with it none. A call whose source gives
-nothing thus returns 100 ms after what ended it. The package's documentation says that a source
-slower than that may still be read once the call has returned.
+**Ending a call closes its response's body too** (`context.AfterFunc`), on a goroutine the call does
+not wait for. Over HTTP/2, once the response's head has arrived, an upload the server takes no more
+of holds the response's reader whatever its context says: a read still waited 3 s after the cancel.
 
 **The runtime writes `Accept-Encoding` itself**, on each request whose caller gave none, and undoes
 the coding of a body it decodes ([a compressed response](../../operations/returns.md)). Left to ask,
 `net/http` undoes one and takes `Content-Encoding` and `Content-Length` out of the response, so a
 header the document declares read as absent.
-
-**The default transport is an `http.Transport` of the runtime's own**, with the settings `net/http`
-gives `http.DefaultTransport`: the environment's proxy, 30 s on a dial, 10 s on a TLS handshake, its
-pool and `ForceAttemptHTTP2`, without which one given a `DialContext` speaks HTTP/1.1 alone. It
-reads nothing of that variable, which a program may set to one with no dialer or no bound, or to
-another type; a program that wants its own gives it by `WithTransport`. A connection not made by
-either bound is a transport's failure. With no bound `net/http` goes on with a dial whose request
-has given up, and 50 calls to a host that never answered the handshake left 100 goroutines and their
-sockets for good; at the client's `Timeout.Request`, the two race for which failure the caller gets.

@@ -60,10 +60,8 @@ named type would ([Go](../targets/go/operations.md#streaming),
 header is, was refused: an initial response's members would reach no typed field. T-24 holds this
 paragraph.
 
-A stream's reader waits no longer than `Timeout.Idle` for its next bytes, and its writer no longer
-for the transport to take what it wrote, and on Kotlin/JVM for the source too
-([transport](../targets/kotlin/operations.md#the-transport)); past that the stream ends with a
-timeout ([runtime policy](../contract/runtime-policy.md#what-a-layer-writes)).
+A stream on which no byte moves either way for `Timeout.Idle` ends with a timeout ([runtime
+policy](../contract/runtime-policy.md#what-a-layer-writes)).
 
 The stream *runtime* is boilerplate behind the `Transport` interface: one template, and one per
 framing the document uses, which refine picks rather than a template branching on it ([structure and

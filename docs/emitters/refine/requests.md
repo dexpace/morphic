@@ -64,9 +64,11 @@ body of that length, and the runtime reads the body's source one byte past it be
 last one go, a length of 0 included, and fails the call where the source holds more or fewer, with
 the runtime's refusal naming `Content-Length`, the one refusal made with part of a request sent. A
 body whose length the runtime can read off its source, bytes or a regular file among them, is sent
-with it and no further, since a server may refuse a chunked one and a file may grow while it is
-sent. Left to the library, a body longer than stated was answered 200 on Go with its first bytes
-stored alone, where its source paused at the stated length, as a file still being written does.
+with it and read no further, since a server may refuse a chunked one and a file may grow while it is
+sent. One that reads as 0 is read from once first, since a file of `/proc` states 0 and holds bytes,
+and is sent as an empty body where that gives none. Left to the library, a body longer than stated
+was answered 200 on Go with its first bytes stored alone, where its source paused at the stated
+length, as a file still being written does.
 
 **A file part carries its name and its media type.** A part whose `HasFilename` is set is given by a
 value of the runtime's holding the bytes' source, a name and a media type, since a server tells

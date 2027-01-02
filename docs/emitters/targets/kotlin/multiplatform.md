@@ -43,7 +43,7 @@ in their JVM callers' signatures, and publishes it as a new artifact.
 | `BodySource.of` | a `ByteArray` or an `InputStream` | a `ByteArray` alone, for the same reason; a caller implements `BodySource` for the rest | a template |
 | an operation's exceptions | none declared | `@Throws` ([Swift](swift.md)) | an annotation |
 | `InboundRequest.peerCertificates` | `List<X509Certificate>` | `List<ByteArray>`, each its DER bytes, since a JVM type reaches no other platform | a template |
-| a value nested past a stack | the runtime codes it on a thread it starts ([nesting](models.md#nesting)) | the runtime measures the stack first ([nesting](#nesting)) | a template, and a cost for each type |
+| a value nested past a stack | the runtime codes it on threads of its own ([nesting](models.md#nesting)) | the runtime measures the stack first ([nesting](#nesting)) | a template, and a cost for each type |
 | a name | one scope for each unit | a second scope, every unit's Objective-C names ([Swift](swift.md)) | explicit names |
 
 What the two share, though each has a reason of its own for it, is that no enum is a value class
@@ -95,11 +95,10 @@ an event's `wait`, and the client read the milliseconds it was given. That calle
 own engine, which a caller's `Transport` wraps as one wraps `JdkTransport`. It asks for `identity`,
 since which platforms Ktor undoes a `gzip` on is not measured, and a body sent gzipped all the same
 decodes only where the platform undoes it. On JS and Wasm Ktor reads an upload's source whole before
-it sends any of it (3.2.3), so there `Timeout.Idle` bounds a source that gives nothing, as on
-[Kotlin/JVM](operations.md#the-transport), and the runtime percent-encodes a `Location`'s bytes past
-ASCII and turns off the client's `useDefaultTransformers`, which add headers of their own. The
-runtime follows redirects itself, with the client's own following off: by default Ktor follows one
-only for a `GET` or a `HEAD`, so it would return a 307 to a `POST` that [runtime
+it sends any of it (3.2.3). The runtime percent-encodes a `Location`'s bytes past ASCII, and turns
+off the client's `useDefaultTransformers`, which add headers of their own. The runtime follows
+redirects itself, with the client's own following off: by default Ktor follows one only for a `GET`
+or a `HEAD`, so it would return a 307 to a `POST` that [runtime
 policy](../../contract/runtime-policy.md#the-canonical-vocabulary) sends again.
 
 It sets none of Ktor's timeouts ([timeouts](operations.md#timeouts)), and its timers run under
@@ -190,7 +189,7 @@ in place with 59 KB left, which ended the process in the debug build, and on the
 started a thread for that hash, 23 µs where the hash took 0.43 µs (optimized).
 
 Each platform the target is built for ([the first targets](../../README.md#the-first-targets)) has
-what it gives. Its JVM starts a thread for what nests deep, as [Kotlin/JVM](models.md#nesting) does.
+what it gives. Its JVM codes on threads of the runtime's, as [Kotlin/JVM](models.md#nesting) does.
 Native gives the reading on Apple's platforms, the ones named, and was run on macOS arm64 alone, iOS
 not. JS and Wasm give no reading and no thread to start, so every call runs where it is made. On JS
 an overflow is a `RangeError`, which the runtime catches as it does the JVM's. On Wasm `catch (e:

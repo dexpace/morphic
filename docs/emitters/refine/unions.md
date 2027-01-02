@@ -120,23 +120,22 @@ A polymorphic base reads what its own decode order [below](#a-value-no-variant-r
 a variant, its fallback aside.
 
 **A variant admits a value it reads, unless it would drop a member, at any depth, that another
-variant names there and could hold.** Another could hold it that would read the value were its enums
-and its unions open and no model inside it missing a member, save one that says the value is not its
-own: its closed enum or literal refuses a value the first's lists at that member, or, for that
-member alone, lists one value and meets another, as an encryption key's `use: [enc]` meets `sig`. In
-an inclusive union, a member another variant holds beside it is not dropped.
+variant names there and could hold.** Another could hold it where the value has each member that
+variant requires, asked of its own members alone, a list's of each element, and whatever they hold,
+but for one listing a single value, which holds that value. In an inclusive union, a member another
+variant holds beside it is not dropped.
 
 So a value an API changed is never read as a variant that loses part of it: it stays with its own,
 or is unrecognized and kept whole. Changing one place of a full value of each variant of the golden
 spec's untagged unions had 1,073 of 5,802 values lose a member to the first variant that read them,
-and has 21 under this rule, each a member of one listed value; a user of a new `type` was read as a
-team, and a host of two addresses as one of the first alone (spec @490dda2e).
+and has 28 under this rule, each given a new value for a member that lists one; a user of a new
+`type` was read as a team, and a host of two addresses as one of the first alone (spec @490dda2e).
 
 A model names what it declares, what it requires with no property declared and, where it has a
-catch-all, every other member. A map and an `any` name every member, a [free-form
-object](../plan/types.md#a-free-form-object) only what it requires, and a union, a polymorphic base
-or a model narrowing a union what each of its variants does. As a variant, each of those three is
-first read by this rule over its own variants.
+catch-all, every other member. A map and an `any` name every member, and a [free-form
+object](../plan/types.md#a-free-form-object) only what it requires. A union, a polymorphic base and
+a model narrowing a union each name what any of their variants does, require what one of them does,
+and are first read by this rule over them.
 
 Bar what a scalar's codec reads, all this is a fact of the value and the IR, so targets set the same
 variants wherever their codecs read the same texts, and a target's check decides it from the IR
@@ -317,17 +316,18 @@ A decode-only route is no tag a variant owns, since no encoder writes it.
   variant with one own tag writes it at the tag's member, whatever the value holds there, and adds
   the member where the variant declares none: the variant fixes its tag, so a caller need not set
   it, and a value built with the member unset does not go out with a tag nothing routes. A variant
-  with several, as an alias in the mapping gives one, writes the tag its value holds where it is one
-  of them, a value holding no tag as it is where the variant's shape leaves the member optional, and
-  refuses any other with a coded encode error, never picking among them, so a document that gives
-  such a variant its second tag changes what an unset member sends, which no record of the surface
-  shows; in an envelope, where no member says which, it writes the first in the byte order of their
-  texts, as the compiler chooses a subtype's `DiscriminatorValue`. A variant with none, one
-  `Default` names among them, writes its value as held, and a value whose tag routes to another
-  variant is a coded encode error, since decoding would hand it to that one, as is a value of
-  `Default`'s that another variant owning no tag admits. So a value encoded with its variant's own
-  tag decodes back to the variant that wrote it, where the target writes that tag as the mapping
-  spells it, as it may not `1.0` beside `1`. A factory takes the variant's value and sets nothing.
+  with several, as an alias in the mapping gives one, and a polymorphic base's own shape that leaves
+  the member optional, writes the tag its value holds where it is one of them, a value holding no
+  tag as it is where the variant's shape leaves the member optional, and refuses any other with a
+  coded encode error, never picking among them, so a document that gives such a variant its second
+  tag changes what an unset member sends, which no record of the surface shows; in an envelope,
+  where no member says which, it writes the first in the byte order of their texts, as the compiler
+  chooses a subtype's `DiscriminatorValue`. A variant with none, one `Default` names among them,
+  writes its value as held, and a value whose tag routes to another variant is a coded encode error,
+  since decoding would hand it to that one, as is a value of `Default`'s that another variant owning
+  no tag admits. So a value encoded with its variant's own tag decodes back to the variant that
+  wrote it, where the target writes that tag as the mapping spells it, as it may not `1.0` beside
+  `1`. A factory takes the variant's value and sets nothing.
 - **Examples.** A value the plan synthesizes for a variant, and a member `plan.ProjectExample` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.
@@ -376,8 +376,8 @@ it](#when-a-variant-admits-a-value), it is the first of those that own no tag, a
 own shape counted among them whatever routes to it, and where none does, a value no variant
 recognizes. A union with a `Default` gives it that variant before any that owns a tag, as OpenAPI
 3.2 has a missing tag read. Most values of the golden spec's variants that leave the tag optional
-fit several without it. Each of the seven users GitHub's description gives with no `user_view_type`
-does, and reads as the variant it is (spec @490dda2e). T-56 holds this section.
+fit several without it. Each user GitHub's description gives with no `user_view_type` does, and
+reads as the variant it is. T-56 holds this section.
 
 ## A discriminated union
 

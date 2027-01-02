@@ -185,16 +185,16 @@ darwin/arm64). A model of 200 members costs more of a stack at each level: neste
 overflowed on 256 KB in a JVM just started, and decoded, printed, hashed and encoded on 512 KB, as a
 union whose variant is a union did (kotlinx-serialization-json 1.8.1, Java 11, 17 and 21).
 
-**The runtime decodes a text nested past 16 levels, and encodes a value so nested, on a thread it
-starts**, with a stack of 16 KB for each level and 256 KB more, and waits for it. An overflow on the
-JVM is a `StackOverflowError`, and catching it is not enough: one that lands while a class is being
-initialized leaves that class unusable for the life of the process (`NoClassDefFoundError`), and the
-deepest value of a body is where the classes of its leaves first load. Caught on a caller's 256 KB
-stack, a list of itself nested 62 to 66 deep over a number left every later number undecodable, and
-with kotlinx's own classes loaded first, one over a model left that model so. Of 2,000 such bodies
-64 deep, up to 348 overflowed on that stack and none on the runtime's, at 0.15 ms more a body (Java
-11, 17 and 21). The runtime still catches an overflow, and reports it as a body that does not decode
-or as the encode's error. So the target holds to every `MaxDepth` of the range.
+**The runtime decodes and encodes on [threads of its own](operations.md#timeouts)**, each with a
+stack of 16 KB for each level of `MaxDepth` and 256 KB more, and a receiver's parse method waits for
+one. An overflow on the JVM is a `StackOverflowError`, and catching it is not enough: one that lands
+while a class is being initialized leaves that class unusable for the life of the process
+(`NoClassDefFoundError`), and the deepest value of a body is where the classes of its leaves first
+load. Caught on a caller's 256 KB stack, a list of itself nested 62 to 66 deep over a number left
+every later number undecodable, and with kotlinx's own classes loaded first, one over a model left
+that model so. Of 2,000 such bodies 64 deep, up to 348 overflowed on that stack and none on the
+runtime's (Java 11, 17 and 21). The runtime still catches an overflow, and reports it as a body that
+does not decode or as the encode's error. So the target holds to every `MaxDepth` of the range.
 
 Two other bounds lost. A count kept in the serializers has nowhere to live: the plugin generates a
 model's, and a `Decoder` carries no state of the SDK's. Reading a `JsonElement` first bounds nothing

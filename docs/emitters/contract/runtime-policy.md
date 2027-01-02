@@ -63,12 +63,12 @@ type Redirects struct {
 }
 
 type Timeout struct {
-    Request       Duration   // one attempt, a source it uploads aside (below) and the
-                             // redirects it follows included, from its first
-                             // send to the end of the last response's headers and of a body the
-                             // runtime buffers; default 60s; 1ms to 60m
-    Idle          Duration   // the wait for the next bytes of a body the runtime does not buffer,
-                             // read or written (below); default 5m; 1ms to 60m
+    Request       Duration   // one attempt, the redirects it follows included, from its first
+                             // send, or the end of a source it uploads, to the end of the last
+                             // response's headers and of a body the runtime buffers; default
+                             // 60s; 1ms to 60m
+    Idle          Duration   // the wait for a byte to move, either way, where Request does not
+                             // count (below); default 5m; 1ms to 60m
     RequestEnvVar string     // an environment variable whose value, a Duration in Request's
                              // range, replaces Request when the client is built; "" (default)
                              // names none
@@ -403,18 +403,17 @@ apply](#a-setting-that-cannot-apply)).
   given a key reports it as a setting it cannot apply ([below](#a-setting-that-cannot-apply)),
   rather than read none in silence.
 - `Timeout.Idle` bounds what `Request` leaves: a body the runtime hands its caller unread, a
-  stream's frames or a file's bytes ([streaming](../operations/streaming.md)), and a body whose
-  source the caller gives, a file's, a file part's or a stream's. A read that gets no byte for
-  `Idle`, or a write of which the transport takes none, fails with a timeout. The count starts again
-  with each byte moved, not each frame, so a server's keep-alive, the comment line of an event
-  stream among them, holds a quiet stream open and a peer that has stopped sending ends it.
-  `Request` runs from the send until the library has a connection and asks for such a source, stops
-  while the source is read, so an upload may outlast it, and runs again from the source's end to the
-  response's headers, and where those come first, from them to the end of a body the runtime reads
-  whole. A body the runtime holds, bytes and a `Blob` among them, is sent within `Request`, which a
-  caller sending a large one raises. Each target times both itself and sets no timeout of its HTTP
-  library on a request or a read, whose own would end a stream with its request and whose messages
-  quote the request ([Go](../targets/go/operations.md#streaming),
+  stream's frames or a file's bytes ([streaming](../operations/streaming.md)), and an upload from a
+  source the caller gives, a file's, a file part's or a stream's. **Where the runtime waits and no
+  byte of the exchange moves for `Idle`, of its request or of its response, the call fails with a
+  timeout**, whichever side is quiet: a source that gives nothing, a server that takes or sends
+  nothing, a connection not made. Each byte starts the count again, and not each frame, so a
+  server's keep-alive, the comment line of an event stream among them, holds a quiet stream open.
+  `Request` counts from the source's end, or from the response's headers where those come first, so
+  an upload may outlast it. A body the runtime holds, bytes and a `Blob` among them, is sent within
+  `Request`, which a caller sending a large one raises. Each target times both itself and sets no
+  timeout of its HTTP library on a request or a read, whose own would end a stream with its request
+  and whose messages quote the request ([Go](../targets/go/operations.md#streaming),
   [TypeScript](../targets/typescript/operations.md#streaming),
   [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
   send nothing, so the default is a choice, and 60m is the longest such stretch a configuration
