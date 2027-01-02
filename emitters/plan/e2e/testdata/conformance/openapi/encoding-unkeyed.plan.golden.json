@@ -1,0 +1,77 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1assets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1assets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1file/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1file/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1form/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1form/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1ghost/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1ghost/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1literal/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1literal/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},
+    "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema/additionalProperties": {
+      "alias": "type/primitive/string",
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/schema/properties/a"
+      ]
+    },
+    "type/anonymous/paths/~1ghost/post/requestBody/content/multipart~1form-data/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1ghost/post/requestBody/content/multipart~1form-data/schema/properties/meta"
+      ]
+    },
+    "type/anonymous/paths/~1literal/post/requestBody/content/multipart~1form-data/schema": {},
+    "type/primitive/bytes": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

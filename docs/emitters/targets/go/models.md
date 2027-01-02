@@ -27,7 +27,7 @@ empty non-nil slice or map.
 
 ## `User` in Go
 
-The IR and the plan are in [TypePlan](../../plan/types.md#a-model-with-lifecycle-visibility).
+The IR and the plan are in [plan.Type](../../plan/types.md#a-model-with-lifecycle-visibility).
 
 - **refine.** `ProjectVisibilityShapes` emits `StructType{Name:"User"}` (read) and
   `StructType{Name:"UserCreate"}` (create). `LowerOptionality`: `name`, required and non-null, is a
@@ -113,7 +113,7 @@ and renders as Go renders it. T-43 holds this section.
 ## A shape that is an alias
 
 A shape whose projection coincides with the read one
-([TypePlan](../../plan/types.md#the-declaration-a-shape-takes)) is `type UserCreate = User`, in the
+([plan.Type](../../plan/types.md#the-declaration-a-shape-takes)) is `type UserCreate = User`, in the
 file of `User`, and each signature names the alias: `go doc` shows `func Create(b shared.UserCreate)
 string`. A caller in another module that built `shared.UserCreate{Name: "Ada"}` compiled before and
 after `UserCreate` became a struct of its own, where one that built a `shared.User` for the same

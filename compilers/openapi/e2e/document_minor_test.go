@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -61,7 +61,7 @@ const minorResponse = "{description: ok}"
 func compileMinors(t *testing.T, root, ext string, widening openapi.NullableInference) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	dir := t.TempDir()
-	memory, err := reader.NewMemory([]compilers.Source{{Path: filepath.Join(dir, "ext.yaml"), Data: []byte(ext)}})
+	memory, err := docloader.NewMemory([]compilers.Source{{Path: filepath.Join(dir, "ext.yaml"), Data: []byte(ext)}})
 	require.NoError(t, err)
 	opts := openapi.Options{AllowExternalRefs: true, NullableInference: widening}
 	doc, diags, err := openapi.New().Compile(t.Context(),
@@ -259,7 +259,7 @@ components:
 func TestDocumentMinor_DocumentsOfTwoMinorsAreEachReadAtTheirOwn(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	memory, err := reader.NewMemory([]compilers.Source{
+	memory, err := docloader.NewMemory([]compilers.Source{
 		{Path: filepath.Join(dir, "a.yaml"), Data: []byte(minorExt(declaring("3.0.3"),
 			"    S: {type: integer, minimum: 5, exclusiveMinimum: true}\n", minorResponse))},
 		{Path: filepath.Join(dir, "b.yaml"), Data: []byte(minorExt(declaring("3.1.0"),

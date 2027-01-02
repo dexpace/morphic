@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -513,7 +513,7 @@ func corpusKeptKeys(t *testing.T, path string) (*ir.Document, []ir.Diagnostic, b
 		return nil, nil, false
 	}
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{src},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	if err != nil || doc == nil {
 		return nil, nil, false // a refused document keeps nothing to compare
 	}

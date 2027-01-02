@@ -6,15 +6,15 @@ included, because each is easy to lose once code exists and none shows in a sing
 T-25 gives each a test.
 
 A rule over the paths a target returns is one only a bug in the target can break, so it is a duty
-of the contract and no finding. The checked call, `Bound.Generate`, refuses an output that breaks
-one, with a Go error wrapping `emitters.ErrContract` that names the target, the artifact and its
-path, the segment where the rule is over one, and the rule ([the
+of the contract and no finding. The checked call, `ConfiguredTarget.Generate`, refuses an output
+that breaks one, with a Go error wrapping `emitters.ErrContract` that names the target, the artifact
+and its path, the segment where the rule is over one, and the rule ([the
 contract](../contract/emitter.md#the-checked-calls)). It draws no diagnostic: a diagnostic is a
-finding about the user's document, which a threshold or a triage rule may accept, and no document
+finding about the user's document, which a threshold or a triage rule may let pass, and no document
 causes two artifacts on one path. Codes `engine/duplicate-artifact-path`,
 `engine/artifact-path-unportable` and `engine/artifact-outside-root` were here before, and under
-them a run at the `none` threshold, or one whose triage rule rated a code down, would have written
-the tree the rule exists to prevent.
+them a run at the `none` threshold, or one whose triage rule lowered a code's severity, would have
+written the tree the rule exists to prevent.
 
 - **No mutable model.** A template receives a value built for it: scalars, and lists and structs of
   scalars, with no pointer, map, function or method anywhere in it. `text/template` calls a method
@@ -56,9 +56,9 @@ the tree the rule exists to prevent.
   written through `.morphic.manifest.pending.json.tmp` ([write
   / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact at any
   of the three paths, or under one as a directory, compared by the fold, is a breach: the manifest's
-  own writes would meet it, after the run's verdict. A manifest or pending manifest recording such a
+  own writes would meet it, after the run's verdict. A manifest or write journal recording such a
   path is refused as it is decoded, by the same comparison. A recorded path is held to no other
-  segment rule than this and the next: a pending manifest records what was on disk at a path that
+  segment rule than this and the next: a write journal records what was on disk at a path that
   collides with a generated one, which may be longer than a segment the engine writes, and a
   manifest a build with newer Unicode tables wrote may record a character this build's tables leave
   unassigned, which `ValidateSegment` would refuse. No valid document leads a target there: a snapshot
@@ -70,8 +70,8 @@ the tree the rule exists to prevent.
   (`manifest.TemporaryName`), a temporary file in the file's own directory ([write /
   integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)). An artifact path any
   segment of which folds to that name, its file's or a directory's, at any depth, is a breach: a
-  write into the same directory would meet it, after the run's verdict. A manifest or pending
-  manifest recording such a path is refused as it is decoded, by the same comparison. No valid
+  write into the same directory would meet it, after the run's verdict. A manifest or write
+  journal recording such a path is refused as it is decoded, by the same comparison. No valid
   document leads a target there: a snapshot label takes a directory other than it, as it does the
   manifest's names, and the docs route plan refuses a page routed there.
 - **The path fold.** Two paths are one where their folds are equal, and a string's fold
@@ -174,7 +174,7 @@ the tree the rule exists to prevent.
   ([write / integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)).
   Configuring writes nothing and is no generation, so `Registry.Configure` refuses the code
   outright, at any severity, as a breach ([the contract](../contract/emitter.md#the-checked-calls)).
-- **Contained writes.** Every `Path` is one `manifest.CheckPath` admits, or the generation is a
+- **Contained writes.** Every `Path` is one `manifest.ValidatePath` admits, or the generation is a
   breach and nothing of the run is written. Its rule is lexical: it reads the string alone, so its
   verdict is the same on every host. The path is forward-slashed, holding no `\`; clean, which
   `path.Clean` leaves as it is; local, neither starting with `/` nor being `..` or starting with

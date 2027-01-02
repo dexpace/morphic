@@ -1,0 +1,21 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Order/properties/shipping": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Order/properties/shipping/properties/street"
+      ]
+    },
+    "type/openapi/components/schemas/Order": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Order/properties/shipping"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

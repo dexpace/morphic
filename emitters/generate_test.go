@@ -22,20 +22,21 @@ import (
 	"github.com/dexpace/morphic/panicguard"
 )
 
-// boundOf returns the Bound of a stable target keyed go whose Configure
-// returns generator, failing the test where Configure refuses it.
-func boundOf(t *testing.T, generator stubGenerator) emitters.Bound {
+// configuredTargetOf returns the ConfiguredTarget of a stable target keyed go
+// whose Configure returns generator, failing the test where Configure refuses
+// it.
+func configuredTargetOf(t *testing.T, generator stubGenerator) emitters.ConfiguredTarget {
 	t.Helper()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, generator: generator})
-	bound, diags, err := registry.Configure("go", []byte(emptyObject))
+	configuredTarget, diags, err := registry.Configure("go", []byte(emptyObject))
 	require.NoError(t, err)
 	require.Empty(t, diags)
-	return bound
+	return configuredTarget
 }
 
 // panicsInGenerate is a generator's Generate that panics, so a row reaching
 // the target fails as a breach.
-func panicsInGenerate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+func panicsInGenerate(context.Context, emitters.Input) emitters.Output {
 	panic("stub panics in Generate")
 }
 
@@ -50,10 +51,10 @@ func warningAtTheSource() ir.Diagnostic {
 
 // petOutput returns a fresh output every duty of a generation admits: one
 // artifact, and a warning at source 0 with one related entry.
-func petOutput() emitters.EmitterOutput {
+func petOutput() emitters.Output {
 	diag := warningAtTheSource()
 	diag.Related = []ir.Related{relatedEntry()}
-	return emitters.EmitterOutput{
+	return emitters.Output{
 		Artifacts:   []emitters.Artifact{{Path: "pets/pet.json", Content: []byte(`{"name":"pet"}`), Header: emitters.HeaderNone}},
 		Diagnostics: []ir.Diagnostic{diag},
 	}
@@ -62,7 +63,7 @@ func petOutput() emitters.EmitterOutput {
 // petOutputWith returns petOutput with one more finding for each of changes,
 // after its own: warningAtTheSource with that change applied. A check reading
 // only a generation's first finding admits each a row breaks.
-func petOutputWith(changes ...func(*ir.Diagnostic)) emitters.EmitterOutput {
+func petOutputWith(changes ...func(*ir.Diagnostic)) emitters.Output {
 	output := petOutput()
 	for _, change := range changes {
 		diag := warningAtTheSource()
@@ -75,12 +76,12 @@ func petOutputWith(changes ...func(*ir.Diagnostic)) emitters.EmitterOutput {
 // noSourceOutputWith returns petOutput's artifact and two warnings naming no
 // source, the second with change applied: an output a generation over a
 // document with no sources admits, but for what change breaks.
-func noSourceOutputWith(change func(*ir.Diagnostic)) emitters.EmitterOutput {
+func noSourceOutputWith(change func(*ir.Diagnostic)) emitters.Output {
 	diag := warningAtTheSource()
 	diag.Provenance.Source = ir.NoSource
 	changed := diag
 	change(&changed)
-	return emitters.EmitterOutput{Artifacts: petOutput().Artifacts, Diagnostics: []ir.Diagnostic{diag, changed}}
+	return emitters.Output{Artifacts: petOutput().Artifacts, Diagnostics: []ir.Diagnostic{diag, changed}}
 }
 
 // inputWithNoSources returns the input for oneSourceDocument with its source
@@ -88,7 +89,7 @@ func noSourceOutputWith(change func(*ir.Diagnostic)) emitters.EmitterOutput {
 // ir/sources-absent alone, which inputOf refuses, but Generate verifies no
 // document, so the findings of a target handed one are read against an empty
 // table.
-func inputWithNoSources(t *testing.T) emitters.EmitterInput {
+func inputWithNoSources(t *testing.T) emitters.Input {
 	t.Helper()
 	doc := oneSourceDocument()
 	doc.Sources = nil
@@ -115,11 +116,11 @@ func noArtifactsAt(severity ir.Severity) ir.Diagnostic {
 }
 
 // relayedNoArtifacts returns a warning at source 0 coded
-// emitters/naming/no-artifacts: a code the target keyed go may relay, ending
+// emitters/ident/no-artifacts: a code the target keyed go may relay, ending
 // as its own no-artifacts does, which says nothing of what it wrote.
 func relayedNoArtifacts() ir.Diagnostic {
 	diag := warningAtTheSource()
-	diag.Code = "emitters/naming/no-artifacts"
+	diag.Code = "emitters/ident/no-artifacts"
 	return diag
 }
 
@@ -128,8 +129,8 @@ func relayedNoArtifacts() ir.Diagnostic {
 // placements, a finding at a severity the IR does not declare, coded outside
 // the target's namespaces, not UTF-8 and at a source past the document's table, and one
 // saying nothing was written beside artifacts.
-func outputBreakingEveryDuty() emitters.EmitterOutput {
-	return emitters.EmitterOutput{
+func outputBreakingEveryDuty() emitters.Output {
+	return emitters.Output{
 		Artifacts: []emitters.Artifact{{Path: "b", Header: "top"}, {Path: "a//c", Header: ""}},
 		Diagnostics: []ir.Diagnostic{
 			{Severity: "fatal", Code: "openapi/x", Message: "\xff", Provenance: ir.Provenance{Source: 7}},
@@ -143,7 +144,7 @@ func outputBreakingEveryDuty() emitters.EmitterOutput {
 // generating, holding each of words and at most maxBreachLength bytes long,
 // and that the generation beside it is zero: what a target returned beside a
 // breach reaches no caller.
-func assertBreach(t *testing.T, generation emitters.Generation, err error, words ...string) {
+func assertBreach(t *testing.T, generation emitters.TargetOutput, err error, words ...string) {
 	t.Helper()
 	require.ErrorIs(t, err, emitters.ErrContract)
 	assert.Contains(t, err.Error(), "emitters: generate go: ")
@@ -167,52 +168,53 @@ func assertHoldsOneOf(t *testing.T, err error, words []string) {
 }
 
 // TestGenerate_RefusesItsCallersMistake holds Generate to a plain error,
-// wrapping no ErrContract, and a zero Generation for each mistake a caller
-// can make: the zero Bound, a nil context, and an input whose document, facts
-// or plan is nil. A mistake beside a context already done reports the
-// mistake, and the target panics, so a row reaching it fails as a breach.
-// Where a check reads what one before it refuses, a row says why it pins
-// their order.
+// wrapping no ErrContract, and a zero TargetOutput for each mistake a caller
+// can make: the zero ConfiguredTarget, a nil context, and an input whose
+// document, facts or plan is nil. A mistake beside a context already done
+// reports the mistake, and the target panics, so a row reaching it fails as a
+// breach. Where a check reads what one before it refuses, a row says why it
+// pins their order.
 func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	t.Parallel()
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
 	var noContext context.Context
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
 	const (
-		zeroBoundMessage  = "emitters: generate: the zero Bound names no target"
+		zeroTargetMessage = "emitters: generate: the zero ConfiguredTarget names no target"
 		nilContextMessage = "emitters: generate go: nil context"
 		nilDocMessage     = "emitters: generate go: input has a nil Doc"
 		nilFactsMessage   = "emitters: generate go: input has a nil Facts"
 		nilPlanMessage    = "emitters: generate go: input has a nil Plan"
 	)
-	noDoc := func(input *emitters.EmitterInput) { input.Doc = nil }
-	noFacts := func(input *emitters.EmitterInput) { input.Facts = nil }
-	noPlan := func(input *emitters.EmitterInput) { input.Plan = nil }
+	noDoc := func(input *emitters.Input) { input.Doc = nil }
+	noFacts := func(input *emitters.Input) { input.Facts = nil }
+	noPlan := func(input *emitters.Input) { input.Plan = nil }
 	tests := []struct {
-		bound       emitters.Bound
-		name        string
-		want        string
-		changes     []func(*emitters.EmitterInput)
-		nilContext  bool
-		doneContext bool
+		configuredTarget emitters.ConfiguredTarget
+		name             string
+		want             string
+		changes          []func(*emitters.Input)
+		nilContext       bool
+		doneContext      bool
 	}{
-		{name: "the zero Bound", want: zeroBoundMessage},
-		{name: "the zero Bound and a context already done", doneContext: true, want: zeroBoundMessage},
-		// The errors refusing a nil context and a nil input name the Bound's
-		// key, which only a non-zero Bound has, so the zero Bound is refused
-		// before either: after, each would name no target.
-		{name: "the zero Bound and a nil context", nilContext: true, want: zeroBoundMessage},
-		{name: "the zero Bound and a nil Doc", want: zeroBoundMessage, changes: []func(*emitters.EmitterInput){noDoc}},
+		{name: "the zero ConfiguredTarget", want: zeroTargetMessage},
+		{name: "the zero ConfiguredTarget and a context already done", doneContext: true, want: zeroTargetMessage},
+		// The errors refusing a nil context and a nil input name the
+		// ConfiguredTarget's key, which only a non-zero ConfiguredTarget has,
+		// so the zero ConfiguredTarget is refused before either: after, each
+		// would name no target.
+		{name: "the zero ConfiguredTarget and a nil context", nilContext: true, want: zeroTargetMessage},
+		{name: "the zero ConfiguredTarget and a nil Doc", want: zeroTargetMessage, changes: []func(*emitters.Input){noDoc}},
 		// Reading the context's error calls it, so a nil one is refused first.
-		{name: "a nil context", bound: bound, nilContext: true, want: nilContextMessage},
+		{name: "a nil context", configuredTarget: configuredTarget, nilContext: true, want: nilContextMessage},
 		// The checks of the output read the document's sources, so a nil Doc
 		// is refused before the target runs and they read it.
-		{name: "a nil Doc", bound: bound, want: nilDocMessage, changes: []func(*emitters.EmitterInput){noDoc}},
-		{name: "nil Facts", bound: bound, want: nilFactsMessage, changes: []func(*emitters.EmitterInput){noFacts}},
-		{name: "a nil Plan", bound: bound, want: nilPlanMessage, changes: []func(*emitters.EmitterInput){noPlan}},
-		{name: "a nil Plan and a context already done", bound: bound, doneContext: true, want: nilPlanMessage,
-			changes: []func(*emitters.EmitterInput){noPlan}},
+		{name: "a nil Doc", configuredTarget: configuredTarget, want: nilDocMessage, changes: []func(*emitters.Input){noDoc}},
+		{name: "nil Facts", configuredTarget: configuredTarget, want: nilFactsMessage, changes: []func(*emitters.Input){noFacts}},
+		{name: "a nil Plan", configuredTarget: configuredTarget, want: nilPlanMessage, changes: []func(*emitters.Input){noPlan}},
+		{name: "a nil Plan and a context already done", configuredTarget: configuredTarget, doneContext: true, want: nilPlanMessage,
+			changes: []func(*emitters.Input){noPlan}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,7 +231,7 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 				change(&input)
 			}
 
-			generation, err := tc.bound.Generate(ctx, input)
+			generation, err := tc.configuredTarget.Generate(ctx, input)
 
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, emitters.ErrContract)
@@ -275,16 +277,16 @@ func TestGenerate_ReturnsTheContextsErrorUnjudged(t *testing.T) {
 				cancel()
 			}
 			var called bool
-			generate := func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+			generate := func(context.Context, emitters.Input) emitters.Output {
 				called = true
 				if tc.cancelDuring {
 					cancel()
 				}
 				return outputBreakingEveryDuty()
 			}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: generate})
 
-			generation, err := bound.Generate(ctx, inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(ctx, inputOf(t, oneSourceDocument()))
 
 			require.ErrorIs(t, err, tc.want)
 			assert.Equal(t, tc.want.Error(), err.Error(), "the context's error came back wrapped")
@@ -296,7 +298,7 @@ func TestGenerate_ReturnsTheContextsErrorUnjudged(t *testing.T) {
 }
 
 // TestGenerate_RefusesAPanic holds a panic in the target's Generate to a
-// breach naming the call and wrapping the panic, with a zero Generation, even
+// breach naming the call and wrapping the panic, with a zero TargetOutput, even
 // where the target made the context done before panicking: a panic is the
 // target's bug whatever the context says. A target panicking with its
 // context's error gives a breach errors.Is reads as that error too, so a
@@ -320,7 +322,7 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			generate := func(ctx context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+			generate := func(ctx context.Context, input emitters.Input) emitters.Output {
 				if tc.cancels {
 					cancel()
 				}
@@ -329,9 +331,9 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 				}
 				return panicsInGenerate(ctx, input)
 			}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: generate})
 
-			generation, err := bound.Generate(ctx, inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(ctx, inputOf(t, oneSourceDocument()))
 
 			if tc.cancels {
 				require.ErrorIs(t, ctx.Err(), context.Canceled, "the row's context is not done")
@@ -349,7 +351,7 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 	}
 }
 
-// TestGenerate_ReturnsACopy holds the Generation apart from what the target
+// TestGenerate_ReturnsACopy holds the TargetOutput apart from what the target
 // returned: a target keeping its output and changing it once Generate has
 // returned, an artifact's path and content and a finding's message and
 // related entry among it, changes nothing the caller holds. What was checked
@@ -357,9 +359,9 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 func TestGenerate_ReturnsACopy(t *testing.T) {
 	t.Parallel()
 	said := petOutput()
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: said})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: said})
 
-	generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 	require.NoError(t, err)
 	said.Artifacts[0].Path = "changed.json"
 	said.Artifacts[0].Content[0] = '['
@@ -427,7 +429,7 @@ func TestCopyOutput_ClonesEachFieldThatSharesMemory(t *testing.T) {
 		typ  reflect.Type
 		want []string
 	}{
-		{typ: reflect.TypeFor[emitters.EmitterOutput](), want: []string{"Artifacts", "Diagnostics"}},
+		{typ: reflect.TypeFor[emitters.Output](), want: []string{"Artifacts", "Diagnostics"}},
 		{typ: reflect.TypeFor[emitters.Artifact](), want: []string{"Content"}},
 		{typ: reflect.TypeFor[ir.Diagnostic](), want: []string{"Related"}},
 		{typ: reflect.TypeFor[ir.Related]()},
@@ -440,27 +442,28 @@ func TestCopyOutput_ClonesEachFieldThatSharesMemory(t *testing.T) {
 	}
 }
 
-// TestGenerate_ReturnsWhatTheTargetSaid holds the Generation of an output
+// TestGenerate_ReturnsWhatTheTargetSaid holds the TargetOutput of an output
 // every duty admits to that output, under the key and the configuration the
-// Bound holds, and the target to the context and the input its caller passed.
+// ConfiguredTarget holds, and the target to the context and the input its
+// caller passed.
 func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 	t.Parallel()
 	configuration := emitters.Configuration{Version: 2, Canonical: `{"package":"pets"}`}
 	ctx := t.Context()
 	input := inputOf(t, oneSourceDocument())
 	var handedTheCallersContext bool
-	var received emitters.EmitterInput
-	generate := func(receivedContext context.Context, receivedInput emitters.EmitterInput) emitters.EmitterOutput {
+	var received emitters.Input
+	generate := func(receivedContext context.Context, receivedInput emitters.Input) emitters.Output {
 		handedTheCallersContext, received = receivedContext == ctx, receivedInput
 		return petOutput()
 	}
-	bound := boundOf(t, stubGenerator{configuration: configuration, generate: generate})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: configuration, generate: generate})
 
-	generation, err := bound.Generate(ctx, input)
+	generation, err := configuredTarget.Generate(ctx, input)
 
 	require.NoError(t, err)
 	said := petOutput()
-	want := emitters.Generation{
+	want := emitters.TargetOutput{
 		Target: "go", Configuration: configuration, Artifacts: said.Artifacts, Diagnostics: said.Diagnostics,
 	}
 	assert.Empty(t, cmp.Diff(want, generation))
@@ -474,7 +477,7 @@ func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 // returns to irverify against the document's sources, even where it has none,
 // and to the namespaces the target may report, then the output to saying what
 // it wrote or why it wrote nothing: a breach naming the finding and the rule,
-// with a zero Generation. A finding under test follows one every duty admits,
+// with a zero TargetOutput. A finding under test follows one every duty admits,
 // so a check reading only the first finding admits it. A no-artifacts
 // finding at a severity of a thousand bytes is irverify's breach: the check of
 // what is said, which would quote it whole, reads only what irverify admitted.
@@ -482,7 +485,7 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 	t.Parallel()
 	const nothingSaid = "no artifact was written, and neither an error nor a warning coded emitters/go/no-artifacts says why"
 	tests := []struct {
-		output emitters.EmitterOutput
+		output emitters.Output
 		name   string
 		words  string
 		// noSources reads the findings against a document with no sources,
@@ -490,7 +493,7 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 		noSources bool
 	}{
 		{name: "a code of another format", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
-			words: `diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`},
+			words: `diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/ident/`},
 		{name: "a code naming two segments", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/a/b" }),
 			words: `diagnostic 1: code "emitters/go/a/b": segment "a/b" holds "/"`},
 		{name: "a code naming an empty segment", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" }),
@@ -524,30 +527,30 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" }),
 			words:  "diagnostic 1 is coded emitters/go/no-artifacts, but a generation wrote an artifact"},
 		{name: "no artifact, an error, and no-artifacts at info",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{errorAtTheSource(), noArtifactsAt(ir.SeverityInfo)}},
+			output: emitters.Output{Diagnostics: []ir.Diagnostic{errorAtTheSource(), noArtifactsAt(ir.SeverityInfo)}},
 			words:  "diagnostic 1 is coded emitters/go/no-artifacts at info, where that code is a warning"},
 		{name: "no artifact and no-artifacts at error",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityError)}},
+			output: emitters.Output{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityError)}},
 			words:  "diagnostic 0 is coded emitters/go/no-artifacts at error, where that code is a warning"},
 		{name: "no artifact and no-artifacts at a severity of a thousand bytes",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.Severity(strings.Repeat("x", 1000)))}},
+			output: emitters.Output{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.Severity(strings.Repeat("x", 1000)))}},
 			words:  "finding breaks ir/unknown-severity at diagnostics[0].Severity"},
-		{name: "no artifact and nothing said", output: emitters.EmitterOutput{}, words: nothingSaid},
+		{name: "no artifact and nothing said", output: emitters.Output{}, words: nothingSaid},
 		{name: "no artifact and a warning coded no-artifacts in another namespace",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{relayedNoArtifacts()}}, words: nothingSaid},
+			output: emitters.Output{Diagnostics: []ir.Diagnostic{relayedNoArtifacts()}}, words: nothingSaid},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
-			var input emitters.EmitterInput
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
+			var input emitters.Input
 			if tc.noSources {
 				input = inputWithNoSources(t)
 			} else {
 				input = inputOf(t, oneSourceDocument())
 			}
 
-			generation, err := bound.Generate(t.Context(), input)
+			generation, err := configuredTarget.Generate(t.Context(), input)
 
 			assertBreach(t, generation, err, tc.words)
 		})
@@ -585,13 +588,13 @@ func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 			t.Parallel()
 			doc := oneSourceDocument()
 			doc.Sources = append(doc.Sources, tc.sources...)
-			generate := func(_ context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+			generate := func(_ context.Context, input emitters.Input) emitters.Output {
 				tc.write(input.Doc)
 				return petOutputWith(tc.change)
 			}
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, generate: generate})
 
-			generation, err := bound.Generate(t.Context(), inputOf(t, doc))
+			generation, err := configuredTarget.Generate(t.Context(), inputOf(t, doc))
 
 			require.Empty(t, irverify.VerifyDiagnostics(petOutputWith(tc.change).Diagnostics, doc.Sources),
 				"the finding breaks a rule against the table the target left")
@@ -604,7 +607,7 @@ func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 // each breaking a rule one artifact or one finding breaks alone, the rules
 // taken in turn. Each artifact lies under a directory of its own, named by its
 // index, so the paths sort by bytes.
-func brokenEverywhere(count int) emitters.EmitterOutput {
+func brokenEverywhere(count int) emitters.Output {
 	artifacts := []emitters.Artifact{
 		{Path: "a//b"}, {Path: `a\b`}, {Path: "con.x/y"}, {Path: "a<b"}, {Path: "a."}, {Path: "a\u0378"},
 		{Path: "a\xff"}, {Path: strings.Repeat("日", 86) + "/y"}, {Path: "a" + strings.Repeat("\u0301", 31)},
@@ -619,7 +622,7 @@ func brokenEverywhere(count int) emitters.EmitterOutput {
 		func(diag *ir.Diagnostic) { diag.Message = "\xff" },
 		func(diag *ir.Diagnostic) { diag.Provenance.Source = 7 },
 	}
-	var output emitters.EmitterOutput
+	var output emitters.Output
 	for index := range count {
 		artifact := artifacts[index%len(artifacts)]
 		artifact.Path = fmt.Sprintf("%02d/%s", index, artifact.Path)
@@ -636,14 +639,14 @@ func brokenEverywhere(count int) emitters.EmitterOutput {
 // TestGenerate_NamesOneBreachOfMany holds an output breaking a rule at each of
 // 64 artifacts and 64 findings to one breach: wrapping ErrContract, naming the
 // target once on one line, at most maxBreachLength bytes, with a zero
-// Generation, and the same on a second run. A breach joining every one found
+// TargetOutput, and the same on a second run. A breach joining every one found
 // would grow with the output.
 func TestGenerate_NamesOneBreachOfMany(t *testing.T) {
 	t.Parallel()
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: brokenEverywhere(64)})
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: brokenEverywhere(64)})
 
-	generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
-	_, again := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	_, again := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 	assertBreach(t, generation, err)
 	assert.Equal(t, 1, strings.Count(err.Error(), "emitters: generate go: "), "the breach names the target more than once")
@@ -656,39 +659,39 @@ func TestGenerate_NamesOneBreachOfMany(t *testing.T) {
 // keep every rule to the artifacts and findings it returned: no artifact
 // beside an error alone or the warning no-artifacts alone, and beside an
 // artifact a finding naming no source, one at source 0 of a document holding
-// one, one relayed from the naming package, and two whose codes only resemble
+// one, one relayed from the ident package, and two whose codes only resemble
 // the target's no-artifacts, which is matched whole: one beginning with it,
-// and the naming package's no-artifacts, ending as it does.
+// and the ident package's no-artifacts, ending as it does.
 func TestGenerate_AdmitsWhatTheFindingsAllow(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		output emitters.EmitterOutput
+		output emitters.Output
 		name   string
 	}{
 		{name: "no artifact, with an error alone",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{errorAtTheSource()}}},
+			output: emitters.Output{Diagnostics: []ir.Diagnostic{errorAtTheSource()}}},
 		{name: "no artifact, with the warning no-artifacts alone",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityWarning)}}},
+			output: emitters.Output{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityWarning)}}},
 		{name: "a finding naming no source",
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = ir.NoSource })},
 		{name: "a finding at source 0 of a document holding one",
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 0 })},
-		{name: "a code relayed from the naming package",
-			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/collision" })},
+		{name: "a code relayed from the ident package",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/ident/collision" })},
 		{name: "a code beginning with no-artifacts",
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts-x" })},
-		{name: "no-artifacts relayed from the naming package",
-			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/no-artifacts" })},
+		{name: "no-artifacts relayed from the ident package",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/ident/no-artifacts" })},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
+			configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
 
-			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+			generation, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 			require.NoError(t, err)
-			want := emitters.Generation{
+			want := emitters.TargetOutput{
 				Target: "go", Configuration: firstVersion, Artifacts: tc.output.Artifacts, Diagnostics: tc.output.Diagnostics,
 			}
 			assert.Empty(t, cmp.Diff(want, generation))
@@ -704,8 +707,8 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 	t.Parallel()
 	breachLength := func(runes int) int {
 		output := petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, runes) })
-		bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
-		_, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+		configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: output})
+		_, err := configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 		require.ErrorIs(t, err, emitters.ErrContract)
 		return len(err.Error())
 	}
@@ -713,15 +716,15 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 	assert.Equal(t, breachLength(100), breachLength(10_000))
 }
 
-// TestCheckGeneration_HoldsWhatGenerateReturns holds a generation built by
-// hand to what Bound.Generate returns: a key the registry admits, a
+// TestValidateTargetOutput_HoldsWhatGenerateReturns holds a generation built by
+// hand to what ConfiguredTarget.Generate returns: a key the registry admits, a
 // configuration Configure admits, artifacts keeping the emit rules, and a
 // finding saying why where there is none, each refusal naming the rule, a key
 // first.
-func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
+func TestValidateTargetOutput_HoldsWhatGenerateReturns(t *testing.T) {
 	t.Parallel()
-	built := func(change func(generation *emitters.Generation)) emitters.Generation {
-		generation := emitters.Generation{Target: "go", Configuration: firstVersion,
+	built := func(change func(generation *emitters.TargetOutput)) emitters.TargetOutput {
+		generation := emitters.TargetOutput{Target: "go", Configuration: firstVersion,
 			Artifacts: []emitters.Artifact{{Path: "a.txt", Content: []byte("a"), Header: emitters.HeaderNone}}}
 		change(&generation)
 		return generation
@@ -729,46 +732,46 @@ func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
 	failing := warningAtTheSource()
 	failing.Severity = ir.SeverityError
 	for name, diag := range map[string]ir.Diagnostic{"a warning that there is no artifact": noArtifactsAt(ir.SeverityWarning), "an error": failing} {
-		require.NoError(t, emitters.CheckGeneration(built(func(generation *emitters.Generation) {
+		require.NoError(t, emitters.ValidateTargetOutput(built(func(generation *emitters.TargetOutput) {
 			generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{diag}
 		})), name)
 	}
-	require.NoError(t, emitters.CheckGeneration(built(func(*emitters.Generation) {})))
+	require.NoError(t, emitters.ValidateTargetOutput(built(func(*emitters.TargetOutput) {})))
 	for _, tc := range []struct {
-		change func(generation *emitters.Generation)
+		change func(generation *emitters.TargetOutput)
 		name   string
 		want   string
 	}{
-		{name: "no target", change: func(generation *emitters.Generation) { generation.Target = "" },
+		{name: "no target", change: func(generation *emitters.TargetOutput) { generation.Target = "" },
 			want: `target key: segment "" is empty`},
 		{name: "a key no registry holds, before the version", want: `target key: segment "Bad Key" holds "B"`,
-			change: func(generation *emitters.Generation) {
+			change: func(generation *emitters.TargetOutput) {
 				generation.Target, generation.Configuration.Version = "Bad Key", 0
 			}},
-		{name: "no version", change: func(generation *emitters.Generation) { generation.Configuration.Version = 0 },
+		{name: "no version", change: func(generation *emitters.TargetOutput) { generation.Configuration.Version = 0 },
 			want: "configuration version 0 is below 1"},
-		{name: "no canonical form", change: func(generation *emitters.Generation) { generation.Configuration.Canonical = "{ }" },
+		{name: "no canonical form", change: func(generation *emitters.TargetOutput) { generation.Configuration.Canonical = "{ }" },
 			want: "differs from its canonical form"},
-		{name: "a path the rules refuse", change: func(generation *emitters.Generation) { generation.Artifacts[0].Path = "../a" },
+		{name: "a path the rules refuse", change: func(generation *emitters.TargetOutput) { generation.Artifacts[0].Path = "../a" },
 			want: "climbs above the output root"},
-		{name: "no artifact and no reason", change: func(generation *emitters.Generation) { generation.Artifacts = nil },
+		{name: "no artifact and no reason", change: func(generation *emitters.TargetOutput) { generation.Artifacts = nil },
 			want: "no artifact was written, and neither an error nor a warning coded emitters/go/no-artifacts says why"},
 		{name: "no artifact and another warning", want: "no artifact was written, and neither",
-			change: func(generation *emitters.Generation) {
+			change: func(generation *emitters.TargetOutput) {
 				generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{warningAtTheSource()}
 			}},
 		{name: "no artifact, and an info that there is none beside an error", want: "is coded emitters/go/no-artifacts at info, where that code is a warning",
-			change: func(generation *emitters.Generation) {
+			change: func(generation *emitters.TargetOutput) {
 				generation.Artifacts, generation.Diagnostics = nil, []ir.Diagnostic{failing, noArtifactsAt(ir.SeverityInfo)}
 			}},
 		{name: "an artifact beside a warning that there is none", want: "a generation wrote an artifact",
-			change: func(generation *emitters.Generation) {
+			change: func(generation *emitters.TargetOutput) {
 				generation.Diagnostics = []ir.Diagnostic{noArtifactsAt(ir.SeverityWarning)}
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.ErrorContains(t, emitters.CheckGeneration(built(tc.change)), tc.want)
+			assert.ErrorContains(t, emitters.ValidateTargetOutput(built(tc.change)), tc.want)
 		})
 	}
 }

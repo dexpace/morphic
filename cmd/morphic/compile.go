@@ -7,13 +7,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/dexpace/morphic/engine"
-	"github.com/dexpace/morphic/engine/output"
+	"github.com/dexpace/morphic/engine/irwrite"
 	"github.com/dexpace/morphic/engine/report"
 	"github.com/dexpace/morphic/ir"
 )
@@ -41,14 +40,13 @@ document. A pass may replace or remove a node the compiler made, which
 document. It writes no file, so it cannot be combined with --output.
 
 --disable-pass turns off one IR pass by name, and may be repeated. A name no
-pass carries is refused (exit 2) with the names that exist. --skip-validate is
---disable-pass validate under its older name.
+pass carries is refused (exit 2) with the names that exist.
 
 --verify holds the document the compiler returns, and each pass's, to the IR's
-structural invariants, the findings each stage reports with it, and each pass
-to leaving its input as it found it. The first stage to break one ends the run
-(exit 2) with every invariant it broke. It is for developing a compiler or a
-pass, and slows the run.
+structural invariants, the diagnostics each stage reports with it, and each
+pass to leaving its input as it found it. The first stage to break one ends the
+run (exit 2) with every invariant it broke. It is for developing a compiler or
+a pass, and slows the run.
 
 --cache-dir keeps each document in the directory it names, and answers a later
 run from there when nothing the document depends on has changed: this build,
@@ -58,17 +56,17 @@ that cannot be used costs the time and a warning on stderr, and a --verify run
 does not use it, as it exists to run the stages.
 
 --triage reads a JSON file of rules, each naming one diagnostic code exactly:
-a rule rates the code's findings at another severity, everywhere or at one
-place, or accepts the findings at one place, which then fail the run at no
---fail-on. docs/cli.md gives the file's form. A rule no finding matched is
-named after the findings.
+a rule overrides the code's severity, everywhere or at one place, or suppresses
+diagnostics at one place, which then fail the run at no --fail-on. docs/cli.md
+gives the file's form. A rule no diagnostic matched is named after the
+findings.
 
 The findings go to stderr as text unless --diagnostics-format json asks for one
-JSON report of the verdict and every finding as rated, beside the rule each
-met. Text writes each finding one per line, but for each code and severity only
-the first --diagnostics-per-code-limit, 3 unless given and 0 for every one, and
-only those at or above --min-severity, info unless given; it then counts what
-it did not write, and a finding a rule accepted is only counted.
+JSON report of the verdict and every finding, beside the rule each met. Text
+writes each finding one per line, but for each code and severity only the first
+--diagnostics-limit, 3 unless given and 0 for every one, and only those at or
+above --min-severity, info unless given; it then counts what it did not write,
+and a finding a rule suppressed is only counted.
 
 --compiler-option passes a setting to the compiler the spec selects, which
 names and validates its own options; morphic itself knows none of them. The
@@ -141,27 +139,15 @@ func newCompileCmd() *cobra.Command {
 // pipeline the same way: a spec that needs an option to compile needs it to be
 // validated or generated as it will be compiled.
 type specOptions struct {
-	failOn       failOnFlag
-	skipValidate bool
-	verify       bool
-	disable      passFlag
-	settings     settingFlag
-	cacheDir     string
-	triagePath   string
-	format       formatFlag
-	minSeverity  minSeverityFlag
-	limit        perCodeLimitFlag
-}
-
-// disabledPasses is the pass names the flags turn off: --disable-pass's, and
-// validate when --skip-validate, its alias, was given. Names pass through as
-// typed, repeats included: which exist is the engine's to say, and it reads a
-// repeat as one.
-func (o specOptions) disabledPasses() []string {
-	if !o.skipValidate {
-		return o.disable
-	}
-	return slices.Concat(o.disable, []string{engine.ValidatePass})
+	failOn      failOnFlag
+	verify      bool
+	disable     passFlag
+	settings    settingFlag
+	cacheDir    string
+	triagePath  string
+	format      formatFlag
+	minSeverity minSeverityFlag
+	limit       perCodeLimitFlag
 }
 
 // compileOptions holds the values compile's flags parse into.
@@ -181,9 +167,7 @@ func bindSpecFlags(fs *pflag.FlagSet, opts *specOptions) {
 	opts.format, opts.minSeverity, opts.limit = formatText, minSeverityFlag(ir.SeverityInfo), defaultDiagLimit
 
 	fs.Var(&opts.failOn, "fail-on",
-		"exit 1 on a finding rated at or above this severity that no --triage rule accepted: error, warning or info; none exits 1 only when the spec lowered to no document")
-	fs.BoolVar(&opts.skipValidate, "skip-validate", false,
-		"alias for --disable-pass validate")
+		"exit 1 on a finding at or above this severity that no --triage rule suppressed: error, warning or info; none exits 1 only when the spec lowered to no document")
 	fs.Var(&opts.disable, "disable-pass",
 		"turn off the IR pass with this name (repeatable)")
 	fs.BoolVar(&opts.verify, "verify", false,
@@ -194,13 +178,13 @@ func bindSpecFlags(fs *pflag.FlagSet, opts *specOptions) {
 		"keep compiled documents in this directory, and reuse one while nothing it depends on has changed")
 	fs.Lookup("cache-dir").Annotations = map[string][]string{cobra.BashCompSubdirsInDir: {}}
 	fs.StringVar(&opts.triagePath, "triage", "",
-		"rate or accept findings by code and place, as the rules this JSON file lists say")
+		"override severity or suppress diagnostics by code and place, as the rules this JSON file lists say")
 	fs.Lookup("triage").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
 	fs.Var(&opts.format, "diagnostics-format",
 		"write the findings to stderr as text, for a person, or as one JSON report, for a program")
 	fs.Var(&opts.minSeverity, "min-severity",
 		"in text, write each finding at or above this severity, error, warning or info, and count the rest")
-	fs.Var(&opts.limit, "diagnostics-per-code-limit",
+	fs.Var(&opts.limit, "diagnostics-limit",
 		"in text, write this many findings of one code and severity, and count the rest; 0 writes every one")
 }
 
@@ -243,7 +227,7 @@ func specArgs(cmd *cobra.Command, args []string) error {
 	if fs.Lookup("diagnostics-format").Value.String() != string(formatJSON) {
 		return nil
 	}
-	for _, name := range []string{"min-severity", "diagnostics-per-code-limit"} {
+	for _, name := range []string{"min-severity", "diagnostics-limit"} {
 		if fs.Changed(name) {
 			return misuse(cmd, "--diagnostics-format json writes every finding, so --"+name+" has nothing to withhold")
 		}
@@ -284,11 +268,11 @@ func runPipeline(
 		warnCache(stderr, warning)
 	}
 	runOptions, err := withProjectTargets(ctx, request, engine.RunOptions{
-		CompilerOptions: opts.settings,
-		DisablePasses:   opts.disabledPasses(),
-		FailOn:          engine.FailOn(opts.failOn),
-		Verify:          opts.verify,
-		Triage:          rules,
+		TextCompilerOptions: opts.settings,
+		DisablePasses:       opts.disable,
+		FailOn:              engine.FailThreshold(opts.failOn),
+		Verify:              opts.verify,
+		Triage:              rules,
 	})
 	if err != nil {
 		warnAll(stderr, held)
@@ -309,7 +293,7 @@ func runPipeline(
 	if res.Failed {
 		code = exitFindings
 	}
-	if err := writeFindings(stderr, opts, res, held); err != nil {
+	if err := writeDiagnostics(stderr, opts, res, held); err != nil {
 		return nil, 0, &exitError{code: writeFailureExit(code), err: fmt.Errorf("write diagnostics: %w", err)}
 	}
 	if res.Document == nil {
@@ -354,7 +338,7 @@ func compileSpec(cmd *cobra.Command, specPath string, opts compileOptions) error
 //
 // A failed write does not overwrite a non-zero code. Whether a destination can
 // be written is a property of the destination (a read-only directory refuses
-// output.ReplaceDocument's temporary file, and a FIFO no process reads is
+// irwrite.WriteDocumentFile's temporary file, and a FIFO no process reads is
 // refused), not of the spec, so the verdict on the spec keeps the exit code and
 // 2 is left for runs that failed for a reason outside the spec.
 func writeFailureExit(code int) int {
@@ -369,11 +353,11 @@ func writeFailureExit(code int) int {
 // a file is compact unless --pretty asks for the indented form.
 func writeCompiled(ctx context.Context, opts compileOptions, stdout io.Writer, doc *ir.Document) error {
 	if opts.outPath == "" {
-		return output.WriteDocument(ctx, stdout, doc, output.Indented)
+		return irwrite.WriteDocument(ctx, stdout, doc, irwrite.Indented)
 	}
-	layout := output.Compact
+	layout := irwrite.Compact
 	if opts.pretty {
-		layout = output.Indented
+		layout = irwrite.Indented
 	}
-	return output.ReplaceDocument(ctx, opts.outPath, doc, layout)
+	return irwrite.WriteDocumentFile(ctx, opts.outPath, doc, layout)
 }

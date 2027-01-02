@@ -24,7 +24,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -459,7 +459,7 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 		lines = append(lines, fmt.Sprintf("named pointer bytes %d", named))
 	}
 
-	memoryReader, err := reader.NewMemory(sources)
+	memoryReader, err := docloader.NewMemory(sources)
 	require.NoError(t, err)
 	mainData := sources[0].Data
 	doc, diags := compileTwin(t, memoryReader, mainData, openapi.Options{})
@@ -480,7 +480,7 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 
 // compileTwin compiles main.yaml from memory, reading what its references name
 // from memoryReader.
-func compileTwin(t *testing.T, memoryReader *reader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
+func compileTwin(t *testing.T, memoryReader *docloader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	options.AllowExternalRefs = true
 	doc, diags, err := openapi.New().Compile(t.Context(),
@@ -575,7 +575,7 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 // (docs/compilers/openapi.md#source-budgets). When hint is positive, it checks
 // hint and hint-1 first and falls back to the full search on any mismatch so a
 // difference still reports the exact charge.
-func charged(t *testing.T, memoryReader *reader.Memory, mainData []byte, hint int) int {
+func charged(t *testing.T, memoryReader *docloader.Memory, mainData []byte, hint int) int {
 	t.Helper()
 	within := func(limit int) bool {
 		_, diags := compileTwin(t, memoryReader, mainData, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
@@ -606,7 +606,7 @@ func TestCharged_HintMatchesExactSearch(t *testing.T) {
 	t.Parallel()
 	place := twinPlace{f: unheldFields[0], key: unheldFields[0].key}
 	multiHopSource := []byte(twinRows[0].doc(place).source(place))
-	multiHopReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: multiHopSource}})
+	multiHopReader, err := docloader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: multiHopSource}})
 	require.NoError(t, err)
 
 	exact := charged(t, multiHopReader, multiHopSource, 0)
@@ -615,7 +615,7 @@ func TestCharged_HintMatchesExactSearch(t *testing.T) {
 	assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, exact-1), "mismatched hint falls back")
 
 	minimalSource := []byte("openapi: 3.2.0\ninfo: {title: t, version: '1'}\npaths: {}\n")
-	minimalReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
+	minimalReader, err := docloader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, charged(t, minimalReader, minimalSource, 1), "charge-1 exact hint")
 }

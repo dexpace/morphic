@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // TestScope_InDocument_ReadsTheDocumentItNames pins the scope content is read
@@ -24,7 +24,7 @@ func TestScope_InDocument_ReadsTheDocumentItNames(t *testing.T) {
 	t.Parallel()
 	path := externalDocument(t)
 	bound := loadBound(t, path, openapitest.ComponentSpec("    Other: {$ref: 'ext.yaml#/components/schemas/E'}\n"),
-		load.Options{Reader: reader.Disk{}})
+		load.Options{Reader: docloader.Default{}})
 	foreign := bound.scope
 	foreign.Foreign, foreign.Holder = true, "elsewhere.yaml"
 

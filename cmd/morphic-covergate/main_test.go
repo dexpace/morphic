@@ -137,10 +137,11 @@ func TestRun_BoundsTheListing(t *testing.T) {
 	}
 }
 
-// TestTallyOf_ListsGapsInFileThenPositionOrder gives tallyOf profiles out of
-// order. ParseProfiles happens to sort what it returns, so only a direct call
-// shows that the listing's order is the gate's own rather than borrowed.
-func TestTallyOf_ListsGapsInFileThenPositionOrder(t *testing.T) {
+// TestCollectCoverage_ListsGapsInFileThenPositionOrder gives collectCoverage
+// profiles out of order. ParseProfiles happens to sort what it returns, so
+// only a direct call shows that the listing's order is the gate's own rather
+// than borrowed.
+func TestCollectCoverage_ListsGapsInFileThenPositionOrder(t *testing.T) {
 	t.Parallel()
 	block := func(line, col int) cover.ProfileBlock {
 		return cover.ProfileBlock{StartLine: line, StartCol: col, EndLine: line, EndCol: col + 1, NumStmt: 1}
@@ -150,7 +151,7 @@ func TestTallyOf_ListsGapsInFileThenPositionOrder(t *testing.T) {
 		{FileName: "x/a.go", Blocks: []cover.ProfileBlock{block(9, 1), block(2, 5), block(2, 1)}},
 	}
 
-	got := tallyOf(profiles)
+	got := collectCoverage(profiles)
 
 	positions := make([]string, 0, len(got.gaps))
 	for _, gap := range got.gaps {

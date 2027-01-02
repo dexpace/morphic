@@ -1,0 +1,47 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1items/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1items/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/openapi/components/schemas/Cursor": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/Holder": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Holder/properties/cursor",
+        "property/openapi/components/schemas/Holder/properties/override"
+      ],
+      "deprecated": {
+        "property/openapi/components/schemas/Holder/properties/cursor": {},
+        "property/openapi/components/schemas/Holder/properties/override": {}
+      }
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // CheckPath applies Check to each spec file SpecFiles lists at path, in the
@@ -179,7 +179,7 @@ func isSpec(ctx context.Context, reg *compilers.Registry, p string) (bool, error
 	// spec with when the caller names none: its defaults, reading what a
 	// source's references name from disk.
 	det, ok, err := reg.Detect(ctx, compilers.Source{Path: p, Data: data},
-		compilers.Configuration{Reader: reader.Disk{}})
+		compilers.Configuration{Reader: docloader.Default{}})
 	if err != nil {
 		return false, fmt.Errorf("harness: detect %s: %w", p, err)
 	}

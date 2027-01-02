@@ -26,27 +26,27 @@ const sha256HexLength = 64
 const maxReservedSpellingBytes = utf8.UTFMax *
 	max(len(FileName), len(PendingName), len(PendingTemporaryName))
 
-// schemaHeader reads the schema alone; a pointer tells an absent or null
-// schema from a present one.
+// schemaHeader reads schemaVersion alone; a pointer tells an absent or null
+// schema version from a present one.
 type schemaHeader struct {
-	Schema *int `json:"schema"`
+	SchemaVersion *int `json:"schemaVersion"`
 }
 
-func checkSchema(raw []byte, kind string) error {
+func checkSchemaVersion(raw []byte, kind string) error {
 	var header schemaHeader
 	if err := json.Unmarshal(raw, &header); err != nil {
 		return fmt.Errorf("decode %s: %w", kind, jsonerror.Format(err))
 	}
-	if header.Schema == nil {
-		return fmt.Errorf("decode %s: schema is missing", kind)
+	if header.SchemaVersion == nil {
+		return fmt.Errorf("decode %s: schemaVersion is missing", kind)
 	}
-	schema := *header.Schema
-	if schema > Schema {
-		return fmt.Errorf("decode %s: schema %d exceeds supported schema %d: %w",
-			kind, schema, Schema, ErrNewerSchema)
+	version := *header.SchemaVersion
+	if version > SchemaVersion {
+		return fmt.Errorf("decode %s: schemaVersion %d exceeds supported schemaVersion %d: %w",
+			kind, version, SchemaVersion, ErrNewerVersion)
 	}
-	if schema < 1 {
-		return fmt.Errorf("decode %s: schema %d must be at least 1", kind, schema)
+	if version < 1 {
+		return fmt.Errorf("decode %s: schemaVersion %d must be at least 1", kind, version)
 	}
 	return nil
 }
@@ -55,15 +55,15 @@ func checkManifest(manifest Manifest) error {
 	if manifest.Target == "" {
 		return errors.New("target is empty")
 	}
-	if manifest.Options < 1 {
-		return fmt.Errorf("options version %d must be at least 1", manifest.Options)
+	if manifest.OptionsVersion < 1 {
+		return fmt.Errorf("optionsVersion %d must be at least 1", manifest.OptionsVersion)
 	}
-	if err := CheckInputs(manifest.Inputs); err != nil {
+	if err := ValidateInputs(manifest.Inputs); err != nil {
 		return err
 	}
 	seen := make(map[string]bool, len(manifest.Files))
 	for _, entry := range manifest.Files {
-		if err := CheckPath(entry.Path); err != nil {
+		if err := ValidatePath(entry.Path); err != nil {
 			return err
 		}
 		if seen[entry.Path] {
@@ -77,37 +77,37 @@ func checkManifest(manifest Manifest) error {
 	return nil
 }
 
-// CheckInputs returns nil if every field of inputs is non-empty, or an error
+// ValidateInputs returns nil if every field of inputs is non-empty, or an error
 // naming the first empty field without quoting any field's value.
-func CheckInputs(inputs Inputs) error {
-	if inputs.Doc == "" {
-		return errors.New("inputs.doc is empty")
+func ValidateInputs(inputs Inputs) error {
+	if inputs.DocumentDigest == "" {
+		return errors.New("inputs.documentDigest is empty")
 	}
-	if inputs.Plan == "" {
-		return errors.New("inputs.plan is empty")
+	if inputs.PlanDigest == "" {
+		return errors.New("inputs.planDigest is empty")
 	}
-	if inputs.Emitter == "" {
-		return errors.New("inputs.emitter is empty")
+	if inputs.MorphicBuild == "" {
+		return errors.New("inputs.morphicBuild is empty")
 	}
-	if inputs.Config == "" {
-		return errors.New("inputs.config is empty")
+	if inputs.ConfigDigest == "" {
+		return errors.New("inputs.configDigest is empty")
 	}
 	return nil
 }
 
-func checkPending(pending Pending) error {
-	if pending.Target == "" {
+func checkJournal(journal WriteJournal) error {
+	if journal.Target == "" {
 		return errors.New("target is empty")
 	}
-	return checkPendingKnown(pending.Known)
+	return checkJournalDigests(journal.FileDigests)
 }
 
-func checkPendingKnown(known map[string][]string) error {
-	for _, listedPath := range slices.Sorted(maps.Keys(known)) {
-		if err := CheckPath(listedPath); err != nil {
+func checkJournalDigests(fileDigests map[string][]string) error {
+	for _, listedPath := range slices.Sorted(maps.Keys(fileDigests)) {
+		if err := ValidatePath(listedPath); err != nil {
 			return err
 		}
-		digests := known[listedPath]
+		digests := fileDigests[listedPath]
 		if len(digests) == 0 {
 			return fmt.Errorf("path %s has no digest", pathfmt.Quote(listedPath))
 		}
@@ -125,15 +125,15 @@ func checkPendingKnown(known map[string][]string) error {
 	return nil
 }
 
-// CheckPath returns nil if a manifest may list listedPath, or an error naming
-// the path and a rule it breaks (docs/emitters/emit/rules.md). The rules read
-// the string alone, so the verdict is the same on every host: the path holds
-// no backslash, is clean ([path.Clean] leaves it as written), is not ".", does
-// not start with "/", is not ".." and does not start with "../", its first
-// segment does not fold to a reserved manifest name, and no segment folds to
-// [TemporaryName]. A path a generation writes must pass it and also hold each
-// segment to [pathfold.ValidateSegment].
-func CheckPath(listedPath string) error {
+// ValidatePath returns nil if a manifest may list listedPath, or an error
+// naming the path and a rule it breaks (docs/emitters/emit/rules.md). The
+// rules read the string alone, so the verdict is the same on every host: the
+// path holds no backslash, is clean ([path.Clean] leaves it as written), is
+// not ".", does not start with "/", is not ".." and does not start with "../",
+// its first segment does not fold to a reserved manifest name, and no segment
+// folds to [TemporaryName]. A path a generation writes must pass it and also
+// hold each segment to [pathfold.ValidateSegment].
+func ValidatePath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err
 	}

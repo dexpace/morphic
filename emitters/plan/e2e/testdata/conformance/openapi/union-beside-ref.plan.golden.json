@@ -1,0 +1,38 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Carrier/properties/p": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ],
+      "alias": "type/openapi/components/schemas/Base"
+    },
+    "type/openapi/components/schemas/Base": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/Carrier": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Carrier/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/G": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/H": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Base/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/I": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

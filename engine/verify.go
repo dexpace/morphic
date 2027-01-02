@@ -23,10 +23,10 @@ const (
 	// maxPath bounds the runes of a violation's path in that message. A path
 	// carries the document's own keys, which no limit holds to a length.
 	maxPath = 200
-	// codeUnencodable is the code of the violation a document that will not
-	// encode as JSON adds to the ones irverify reports: invariant 7, that the
-	// whole Document round-trips, is the one it cannot check by walking.
-	codeUnencodable = "engine/unencodable"
+	// codeJSONMarshalFailed is the code of the violation a document that will
+	// not encode as JSON adds to the ones irverify reports: invariant 7, that
+	// the whole Document round-trips, is the one it cannot check by walking.
+	codeJSONMarshalFailed = "engine/json-marshal-failed"
 )
 
 // errInputChanged reports a pass that broke its contract by changing the
@@ -36,11 +36,11 @@ var errInputChanged = errors.New("changed the document it was handed")
 
 // VerifyError reports a stage whose output breaks the IR's structural
 // invariants, found under RunOptions.Verify, or a project's report breaking
-// the IR's rules for findings, found on every run. These are not the spec's
+// the IR's rules for diagnostics, found on every run. These are not the spec's
 // problems but the stage's: a compiler or pass returned a document, or
-// findings, it should not have, so it wraps the stage's contract error,
-// compilers.ErrContract or passes.ErrContract, and none for a document handed to
-// RunDocument or a report handed beside a Project.
+// diagnostics, it should not have, so it wraps the stage's contract error,
+// compilers.ErrContract or passes.ErrContract, and none for a document handed
+// to RunDocument or a report handed beside a project.Config.
 type VerifyError struct {
 	// Stage names what returned the document: a compile of a source, a pass,
 	// the document RunDocument was handed, or the project's report.
@@ -48,10 +48,10 @@ type VerifyError struct {
 	// Violations is every invariant the document breaks, as irverify reports
 	// them, with a violation of its own code for a document that will not encode.
 	Violations []irverify.Violation
-	// Findings reports that the violations are in the findings the stage
-	// reported, on its document or beside it, which each Path reads as
+	// FromDiagnostics reports that the violations are in the diagnostics the
+	// stage reported, on its document or beside it, which each Path reads as
 	// diagnostics[i] (irverify.VerifyDiagnostics), rather than in the document.
-	Findings bool
+	FromDiagnostics bool
 	// cause is the contract error the stage's breach wraps, or nil.
 	cause error
 }
@@ -68,7 +68,7 @@ func (e *VerifyError) Error() string {
 		parts = append(parts, fmt.Sprintf("and %d more", more))
 	}
 	broken := "the document breaks"
-	if e.Findings {
+	if e.FromDiagnostics {
 		broken = "its findings break"
 	}
 	message := fmt.Sprintf("engine: verify %s: %s %d invariants: %s",
@@ -100,19 +100,19 @@ func fingerprintOf(doc *ir.Document) (fingerprint, error) {
 	return fingerprint(h.Sum(nil)), nil
 }
 
-// hold verifies doc, which stage returned, and fingerprints it, on a plan that
-// verifies; on one that does not it does neither. cause is the contract error a
-// breach wraps. The fingerprint comes back with the error: it is the zero one
-// for a document that will not encode.
-func (p plan) hold(stage string, cause error, doc *ir.Document) (fingerprint, error) {
-	if p.verify == nil {
+// verifyDocument verifies doc, which stage returned, and fingerprints it, on a
+// preparedRun that verifies; on one that does not it does neither. cause is
+// the contract error a breach wraps. The fingerprint comes back with the
+// error: it is the zero one for a document that will not encode.
+func (r preparedRun) verifyDocument(stage string, cause error, doc *ir.Document) (fingerprint, error) {
+	if r.verify == nil {
 		return fingerprint{}, nil
 	}
-	violations := p.verify(doc)
+	violations := r.verify(doc)
 	sum, err := fingerprintOf(doc)
 	if err != nil {
 		violations = append(violations, irverify.Violation{
-			Code:    codeUnencodable,
+			Code:    codeJSONMarshalFailed,
 			Message: strconv.Quote(err.Error()),
 			Path:    ir.DocumentPath,
 		})
@@ -123,16 +123,16 @@ func (p plan) hold(stage string, cause error, doc *ir.Document) (fingerprint, er
 	return sum, nil
 }
 
-// holdFindings holds diags, the findings stage reported, to the invariants
-// irverify holds a document's findings to, read against sources, on a plan
-// that verifies; on one that does not it does nothing. cause is the contract
-// error a breach wraps.
-func (p plan) holdFindings(stage string, cause error, diags []ir.Diagnostic, sources []ir.SourceInfo) error {
-	if p.verify == nil {
+// verifyDiagnostics holds diags, the diagnostics stage reported, to the
+// invariants irverify holds a document's diagnostics to, read against sources,
+// on a preparedRun that verifies; on one that does not it does nothing. cause
+// is the contract error a breach wraps.
+func (r preparedRun) verifyDiagnostics(stage string, cause error, diags []ir.Diagnostic, sources []ir.SourceInfo) error {
+	if r.verify == nil {
 		return nil
 	}
 	if violations := irverify.VerifyDiagnostics(diags, sources); len(violations) > 0 {
-		return &VerifyError{Stage: stage, Violations: violations, Findings: true, cause: cause}
+		return &VerifyError{Stage: stage, Violations: violations, FromDiagnostics: true, cause: cause}
 	}
 	return nil
 }
@@ -140,10 +140,10 @@ func (p plan) holdFindings(stage string, cause error, diags []ir.Diagnostic, sou
 // afterPass holds what np returned to what a verified run asks of it beyond the
 // contract every run checks: that doc, the document np was handed, is as np
 // found it, that next, the one it returned, keeps the IR's invariants, and that
-// diags, its findings, keep them too. before is doc's fingerprint when np
+// diags, its diagnostics, keep them too. before is doc's fingerprint when np
 // began, and the fingerprint of next comes back.
-func (p plan) afterPass(np namedPass, before fingerprint, doc, next *ir.Document, diags []ir.Diagnostic) (fingerprint, error) {
-	if p.verify == nil {
+func (r preparedRun) afterPass(np namedPass, before fingerprint, doc, next *ir.Document, diags []ir.Diagnostic) (fingerprint, error) {
+	if r.verify == nil {
 		return before, nil
 	}
 	after, err := fingerprintOf(doc)
@@ -156,9 +156,9 @@ func (p plan) afterPass(np namedPass, before fingerprint, doc, next *ir.Document
 	stage := fmt.Sprintf("pass %q", np.name)
 	sum := before
 	if next != doc {
-		if sum, err = p.hold(stage, passes.ErrContract, next); err != nil {
+		if sum, err = r.verifyDocument(stage, passes.ErrContract, next); err != nil {
 			return sum, err
 		}
 	}
-	return sum, p.holdFindings(stage, passes.ErrContract, diags, next.Sources)
+	return sum, r.verifyDiagnostics(stage, passes.ErrContract, diags, next.Sources)
 }

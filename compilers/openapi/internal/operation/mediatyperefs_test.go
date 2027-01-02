@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -69,7 +69,7 @@ func compileMediaTypeUses(t *testing.T, other, paths string, withReader bool) (*
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
 	opts := compilers.Options{}
 	if withReader {
-		opts.Reader = reader.Disk{}
+		opts.Reader = docloader.Default{}
 	}
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{
 		Path: filepath.Join(dir, "root.yaml"),

@@ -52,17 +52,17 @@ func unresolved(diags []ir.Diagnostic) []ir.Diagnostic {
 	})
 }
 
-// TestEngine_RunSourcesCompilesASpecSplitAcrossSources pins that a spec split
-// across files compiles from memory alone. The paths name a directory that is
-// not there, so a reference that resolves can only have been served from the
-// sources, and one that reached the disk would fail.
-func TestEngine_RunSourcesCompilesASpecSplitAcrossSources(t *testing.T) {
+// TestEngine_RunMemorySourcesCompilesASpecSplitAcrossSources pins that a spec
+// split across files compiles from memory alone. The paths name a directory
+// that is not there, so a reference that resolves can only have been served
+// from the sources, and one that reached the disk would fail.
+func TestEngine_RunMemorySourcesCompilesASpecSplitAcrossSources(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
 	dir := filepath.Join(t.TempDir(), "absent")
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{
 		{Path: filepath.Join(dir, "root.yaml"), Data: []byte(splitRoot)},
 		{Path: filepath.Join(dir, "common.yaml"), Data: []byte(splitCommon)},
 	}, engine.RunOptions{})
@@ -73,19 +73,19 @@ func TestEngine_RunSourcesCompilesASpecSplitAcrossSources(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "root.yaml"), res.Sources[0].Path, "the first source is the spec")
 }
 
-// TestEngine_RunSourcesServesAURLSourceAsARequestSpellsIt pins that sources
+// TestEngine_RunMemorySourcesServesAURLSourceAsARequestSpellsIt pins that sources
 // named by URL are served to the references naming them, a name with a
 // character the URL escapes included: the reference spells it unescaped, the
 // compile asks for it escaped, and the source answers either spelling.
-func TestEngine_RunSourcesServesAURLSourceAsARequestSpellsIt(t *testing.T) {
+func TestEngine_RunMemorySourcesServesAURLSourceAsARequestSpellsIt(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{
 		{Path: "https://example.com/specs/root.yaml", Data: []byte(strings.ReplaceAll(splitRoot, "./common.yaml", "./common file.yaml"))},
 		{Path: "https://example.com/specs/common file.yaml", Data: []byte(splitCommon)},
-	}, engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}})
+	}, engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}})
 
 	require.NoError(t, err)
 	require.NotNil(t, res.Document)
@@ -94,27 +94,27 @@ func TestEngine_RunSourcesServesAURLSourceAsARequestSpellsIt(t *testing.T) {
 	assert.Equal(t, "https://example.com/specs/common%20file.yaml", res.Sources[1].Path)
 }
 
-// TestEngine_RunSourcesReadsNothingElse pins that RunSources reads only the
-// sources it was handed: the document a reference names sits on disk beside
-// the spec's path, and is still not read when no source holds it.
-func TestEngine_RunSourcesReadsNothingElse(t *testing.T) {
+// TestEngine_RunMemorySourcesReadsNothingElse pins that RunMemorySources reads
+// only the sources it was handed: the document a reference names sits on disk
+// beside the spec's path, and is still not read when no source holds it.
+func TestEngine_RunMemorySourcesReadsNothingElse(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
 	root := writeNamed(t, "root.yaml", splitRoot)
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(root), "common.yaml"), []byte(splitCommon), 0o644))
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{{Path: root, Data: []byte(splitRoot)}},
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{{Path: root, Data: []byte(splitRoot)}},
 		engine.RunOptions{})
 
 	require.NoError(t, err)
 	assert.Len(t, unresolved(res.Diagnostics), 2, "neither reference reaches the file on disk: %+v", res.Diagnostics)
 }
 
-// TestEngine_RunSourcesAgreesWithRun pins that a spec compiled from memory is
-// the spec compiled from disk: the same files, handed once as paths and once
-// as sources, give one Result.
-func TestEngine_RunSourcesAgreesWithRun(t *testing.T) {
+// TestEngine_RunMemorySourcesAgreesWithRun pins that a spec compiled from
+// memory is the spec compiled from disk: the same files, handed once as paths
+// and once as sources, give one Result.
+func TestEngine_RunMemorySourcesAgreesWithRun(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestEngine_RunSourcesAgreesWithRun(t *testing.T) {
 
 	fromDisk, err := eng.Run(t.Context(), root, engine.RunOptions{})
 	require.NoError(t, err)
-	fromMemory, err := eng.RunSources(t.Context(), []compilers.Source{
+	fromMemory, err := eng.RunMemorySources(t.Context(), []compilers.Source{
 		{Path: root, Data: []byte(splitRoot)}, {Path: common, Data: []byte(splitCommon)},
 	}, engine.RunOptions{})
 	require.NoError(t, err)
@@ -133,10 +133,10 @@ func TestEngine_RunSourcesAgreesWithRun(t *testing.T) {
 	assert.Empty(t, cmp.Diff(fromDisk, fromMemory))
 }
 
-// TestEngine_RunSourcesServesAFileASettingNames pins that a file a setting
+// TestEngine_RunMemorySourcesServesAFileASettingNames pins that a file a setting
 // names is served from the sources too: an overlay held in memory applies, and
 // no file is read for it.
-func TestEngine_RunSourcesServesAFileASettingNames(t *testing.T) {
+func TestEngine_RunMemorySourcesServesAFileASettingNames(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
@@ -144,25 +144,25 @@ func TestEngine_RunSourcesServesAFileASettingNames(t *testing.T) {
 		"actions:\n  - target: $.info\n    update: {title: Patched}\n"
 	dir := filepath.Join(t.TempDir(), "absent")
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{
 		{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(testspec.Tiny)},
 		{Path: filepath.Join(dir, "patch.yaml"), Data: []byte(overlay)},
-	}, engine.RunOptions{CompilerOptions: map[string]string{"overlay": filepath.Join(dir, "patch.yaml")}})
+	}, engine.RunOptions{TextCompilerOptions: map[string]string{"overlay": filepath.Join(dir, "patch.yaml")}})
 
 	require.NoError(t, err)
 	require.NotNil(t, res.Document, "diagnostics: %+v", res.Diagnostics)
 	assert.Equal(t, "Patched", res.Document.Name)
 }
 
-// TestEngine_RunSourcesIgnoresParsed pins that a source's Parsed is not read:
-// it is one compile's live state, so a caller's value, here one no compiler
-// knows, is dropped rather than handed to the compile.
-func TestEngine_RunSourcesIgnoresParsed(t *testing.T) {
+// TestEngine_RunMemorySourcesIgnoresParsed pins that a source's Parsed is not
+// read: it is one compile's live state, so a caller's value, here one no
+// compiler knows, is dropped rather than handed to the compile.
+func TestEngine_RunMemorySourcesIgnoresParsed(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
 	require.NoError(t, err)
 
-	res, err := eng.RunSources(t.Context(), []compilers.Source{
+	res, err := eng.RunMemorySources(t.Context(), []compilers.Source{
 		{Path: "spec.yaml", Data: []byte(testspec.Tiny), Parsed: struct{}{}},
 	}, engine.RunOptions{})
 
@@ -171,10 +171,10 @@ func TestEngine_RunSourcesIgnoresParsed(t *testing.T) {
 	assert.Equal(t, "Tiny", res.Document.Name)
 }
 
-// TestEngine_RunSourcesRefusals pins that a misconfigured run is a Go error
+// TestEngine_RunMemorySourcesRefusals pins that a misconfigured run is a Go error
 // naming its fault, before anything is compiled: no sources, two naming one
 // document, a threshold that names none, and an engine no constructor built.
-func TestEngine_RunSourcesRefusals(t *testing.T) {
+func TestEngine_RunMemorySourcesRefusals(t *testing.T) {
 	t.Parallel()
 	built, err := engine.New()
 	require.NoError(t, err)
@@ -197,7 +197,7 @@ func TestEngine_RunSourcesRefusals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			res, err := tt.eng.RunSources(t.Context(), tt.sources, tt.opts)
+			res, err := tt.eng.RunMemorySources(t.Context(), tt.sources, tt.opts)
 
 			require.Error(t, err)
 			assert.Nil(t, res)
@@ -227,7 +227,7 @@ func TestEngine_RunConfinesReferencesToTheSpecsDirectory(t *testing.T) {
 	confined, err := eng.Run(t.Context(), root, engine.RunOptions{})
 	require.NoError(t, err)
 	allowed, err := eng.Run(t.Context(), root,
-		engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}})
+		engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}})
 	require.NoError(t, err)
 
 	refused := unresolved(confined.Diagnostics)
