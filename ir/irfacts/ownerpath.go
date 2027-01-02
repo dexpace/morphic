@@ -129,13 +129,15 @@ func newOwnerPaths(doc *ir.Document) map[ir.TypeID]*ownerStep {
 	}
 	walk.expandAll(declared)
 	walk.settleAll()
-	roots := ownerRoots{types: doc.Types, positions: map[ir.TypeID]*ownerStep{}}
+	roots := ownerRoots{types: doc.Types, positions: map[ir.TypeID]*ownerStep{}, fallbacks: map[ir.TypeID]*ownerStep{}}
 	roots.document(doc)
 	roots.share()
-	for id, step := range roots.positions {
-		walk.offer(step, id)
+	for _, positions := range []map[ir.TypeID]*ownerStep{roots.positions, roots.fallbacks} {
+		for id, step := range positions {
+			walk.offer(step, id)
+		}
+		walk.settleAll()
 	}
-	walk.settleAll()
 	return walk.settled
 }
 
@@ -174,6 +176,71 @@ func (visit ownerVisitor) headers(step *ownerStep, headers []ir.Header) {
 		at := step.child(headers[i].Name)
 		visit(at, headers[i].Type.Target)
 		visit.decoded(at, headers[i].Encoding)
+	}
+}
+
+// held visits everything typeDef, named by step, holds, each type a model
+// composes by the field naming it.
+func (visit ownerVisitor) held(step *ownerStep, typeDef ir.TypeDef) {
+	switch node := typeDef.(type) {
+	case *ir.Model:
+		visit.ref(step.position("base"), node.Base)
+		for i := range node.Mixins {
+			visit(step.position("mixin"), node.Mixins[i].Target)
+		}
+		for i := range node.Implements {
+			visit(step.position("interface"), node.Implements[i].Target)
+		}
+		visit.members(step, node)
+	case *ir.Union:
+		for i := range node.Variants {
+			visit(step.child(node.Variants[i].Name), node.Variants[i].Type.Target)
+		}
+	case *ir.List:
+		visit(step.position("item"), node.ElementType.Target)
+		visit.decoded(step, node.Encoding)
+	case *ir.Map:
+		visit.ref(step.position("key"), node.Key)
+		visit(step.position("value"), node.Value.Target)
+	case *ir.Tuple:
+		for i := range node.ElementTypes {
+			visit(step.position("item_"+strconv.Itoa(i+1)), node.ElementTypes[i].Target)
+		}
+		visit.ref(step.position("rest"), node.Rest)
+	case *ir.Scalar:
+		visit.ref(step.position("base"), node.Base)
+		visit.decoded(step, node.Encoding)
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+		// Primitive, Enum, Literal, External and Any hold no type.
+	default:
+	}
+}
+
+// members visits what irModel declares: what each property holds and its field
+// arguments, what its catch-all types, and each subtype its discriminator
+// routes to, by the tag, since nothing else need hold an anonymous one.
+func (visit ownerVisitor) members(step *ownerStep, irModel *ir.Model) {
+	for i := range irModel.Properties {
+		property := &irModel.Properties[i]
+		at := step.child(property.Name)
+		visit(at, property.Type.Target)
+		visit.decoded(at, property.Encoding)
+		visit.params(at, property.Args)
+	}
+	if extra := irModel.AdditionalProperties; extra != nil {
+		visit.ref(step.position("value"), extra.Value)
+		visit.ref(step.position("key"), extra.Key)
+		for i := range extra.Patterns {
+			visit(step.position("pattern"), extra.Patterns[i].Value.Target)
+		}
+	}
+	if discriminator := irModel.Discriminator; discriminator != nil {
+		for _, routes := range []map[string]ir.TypeID{discriminator.Mapping, discriminator.DecodeOnlyRoutes} {
+			for tag, target := range routes {
+				visit(step.child(ir.NamingFor(tag)), target)
+			}
+		}
+		visit(step.position("default"), discriminator.Default)
 	}
 }
 
@@ -254,43 +321,20 @@ func (w *ownerPathWalk) expandAll(selected []ownerCandidate) {
 	}
 }
 
-// expand offers the path of everything typeDef, named by step, holds.
+// expand offers the path of everything typeDef, named by step, holds. The
+// anonymous models a model composes in place are part of it, so what they
+// declare is named as its own, a step shorter than through the conjunct, and
+// each conjunct takes a path of its own too, a union the model narrows among
+// them. A conjunct whose own path is settled names what it declares itself. A
+// model is read once, for the least path reaching it, since any later one gives
+// each member a greater path.
 func (w *ownerPathWalk) expand(step *ownerStep, typeDef ir.TypeDef) {
 	offer := ownerVisitor(w.offer)
-	switch node := typeDef.(type) {
-	case *ir.Model:
-		w.model(step, node)
-	case *ir.Union:
-		for i := range node.Variants {
-			offer(step.child(node.Variants[i].Name), node.Variants[i].Type.Target)
-		}
-	case *ir.List:
-		offer(step.position("item"), node.ElementType.Target)
-		offer.decoded(step, node.Encoding)
-	case *ir.Map:
-		offer.ref(step.position("key"), node.Key)
-		offer(step.position("value"), node.Value.Target)
-	case *ir.Tuple:
-		for i := range node.ElementTypes {
-			offer(step.position("item_"+strconv.Itoa(i+1)), node.ElementTypes[i].Target)
-		}
-		offer.ref(step.position("rest"), node.Rest)
-	case *ir.Scalar:
-		offer.ref(step.position("base"), node.Base)
-		offer.decoded(step, node.Encoding)
-	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
-		// Primitive, Enum, Literal, External and Any hold no type.
-	default:
+	irModel, ok := typeDef.(*ir.Model)
+	if !ok {
+		offer.held(step, typeDef)
+		return
 	}
-}
-
-// model offers the path of what irModel holds. The anonymous models it composes
-// in place are part of it, so what they declare is named as its own, a step
-// shorter than through the conjunct, and each conjunct takes a path of its own
-// too, a union irModel narrows among them. A conjunct whose own path is settled
-// names what it declares itself. A model is read once, for the least path
-// reaching it, since any later one gives each member a greater path.
-func (w *ownerPathWalk) model(step *ownerStep, irModel *ir.Model) {
 	pending := []*ir.Model{irModel}
 	for len(pending) > 0 {
 		declaring := pending[len(pending)-1]
@@ -299,67 +343,12 @@ func (w *ownerPathWalk) model(step *ownerStep, irModel *ir.Model) {
 			continue
 		}
 		w.visited[declaring] = true
-		w.composed(step, declaring)
+		offer.held(step, declaring)
 		for _, conjunct := range composed(declaring) {
 			model, ok := w.types[conjunct.Target].(*ir.Model)
 			if ok && model != nil && model.Anonymous && w.settled[conjunct.Target] == nil {
 				pending = append(pending, model)
 			}
 		}
-		for i := range declaring.Properties {
-			w.property(step, &declaring.Properties[i])
-		}
-		w.catchAll(step, declaring.AdditionalProperties)
-		w.routes(step, declaring.Discriminator)
 	}
-}
-
-// composed offers the path of each type declaring composes, by the field that
-// names it.
-func (w *ownerPathWalk) composed(step *ownerStep, declaring *ir.Model) {
-	offer := ownerVisitor(w.offer)
-	offer.ref(step.position("base"), declaring.Base)
-	for i := range declaring.Mixins {
-		offer(step.position("mixin"), declaring.Mixins[i].Target)
-	}
-	for i := range declaring.Implements {
-		offer(step.position("interface"), declaring.Implements[i].Target)
-	}
-}
-
-// property offers the path of what property, a member of what step names,
-// holds: its type, what its encoding decodes to and its field arguments.
-func (w *ownerPathWalk) property(step *ownerStep, property *ir.Property) {
-	offer, at := ownerVisitor(w.offer), step.child(property.Name)
-	offer(at, property.Type.Target)
-	offer.decoded(at, property.Encoding)
-	offer.params(at, property.Args)
-}
-
-// catchAll offers the path of what a catch-all types: its value, its key and
-// each pattern's value.
-func (w *ownerPathWalk) catchAll(step *ownerStep, extra *ir.AdditionalProperties) {
-	if extra == nil {
-		return
-	}
-	offer := ownerVisitor(w.offer)
-	offer.ref(step.position("value"), extra.Value)
-	offer.ref(step.position("key"), extra.Key)
-	for i := range extra.Patterns {
-		offer(step.position("pattern"), extra.Patterns[i].Value.Target)
-	}
-}
-
-// routes offers the path of each subtype discriminator routes to, by the tag,
-// since nothing else need hold an anonymous one.
-func (w *ownerPathWalk) routes(step *ownerStep, discriminator *ir.Discriminator) {
-	if discriminator == nil {
-		return
-	}
-	for _, mapping := range []map[string]ir.TypeID{discriminator.Mapping, discriminator.DecodeOnlyRoutes} {
-		for tag, target := range mapping {
-			w.offer(step.child(ir.NamingFor(tag)), target)
-		}
-	}
-	w.offer(step.position("default"), discriminator.Default)
 }

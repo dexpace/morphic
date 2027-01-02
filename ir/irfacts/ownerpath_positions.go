@@ -5,7 +5,6 @@ package irfacts
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
@@ -20,6 +19,7 @@ import (
 type ownerRoots struct {
 	types     ir.TypeRegistry
 	positions map[ir.TypeID]*ownerStep
+	fallbacks map[ir.TypeID]*ownerStep // positions naming only a type no other gives a path
 }
 
 // hold records step as a position of the type id, where it is anonymous.
@@ -34,15 +34,20 @@ func (r ownerRoots) hold(step *ownerStep, id ir.TypeID) {
 	r.positions[id] = step
 }
 
-// holdIfAbsent is hold where the operation step starts from holds the type
-// nowhere yet: a stream or a long-running operation can name again what a body
-// holds, and that is no second position.
-func (r ownerRoots) holdIfAbsent(step *ownerStep, ref *ir.TypeRef) {
-	if ref == nil {
+// holdFallback records step as the position of the type ref names where no
+// other, a body's at any depth among them, gives it a path: a stream or a
+// long-running operation can name again what a body holds. The first an
+// operation gives is kept.
+func (r ownerRoots) holdFallback(step *ownerStep, ref *ir.TypeRef) {
+	if ref == nil || !isAnonymous(r.types, ref.Target) {
 		return
 	}
-	if held := r.positions[ref.Target]; held == nil || held.root() != step.root() {
-		r.hold(step, ref.Target)
+	held := r.fallbacks[ref.Target]
+	switch {
+	case held == nil:
+		r.fallbacks[ref.Target] = step
+	case held.root() != step.root():
+		r.fallbacks[ref.Target] = newOwnerStep(r.types[ref.Target].Common().Name)
 	}
 }
 
@@ -58,9 +63,9 @@ func (r ownerRoots) share() {
 		}
 	}
 	reach := newOwnerReach(heldTypes(r.types, ids, index))
-	for id, step := range r.positions {
-		if vertex, ok := index[id]; ok {
-			reach.add(vertex, step.root())
+	for _, positions := range []map[ir.TypeID]*ownerStep{r.positions, r.fallbacks} {
+		for id, step := range positions {
+			reach.add(index[id], step.root())
 		}
 	}
 	reach.settle()
@@ -71,24 +76,16 @@ func (r ownerRoots) share() {
 	}
 }
 
-// heldTypes returns, for each of ids, the types it names as a part or by a
-// discriminator, each by its position in ids, which index holds.
+// heldTypes returns, for each of ids, the types it holds, each by its position
+// in ids, which index gives.
 func heldTypes(types ir.TypeRegistry, ids []ir.TypeID, index map[ir.TypeID]int) [][]int {
 	held := make([][]int, len(ids))
-	var parts typeParts
 	for vertex, id := range ids {
-		parts.read(types[id])
-		targets := slices.Concat(parts.held, parts.composed, parts.args, []ir.TypeID{parts.alias})
-		if model, ok := types[id].(*ir.Model); ok && model.Discriminator != nil {
-			targets = slices.AppendSeq(targets, maps.Values(model.Discriminator.Mapping))
-			targets = slices.AppendSeq(targets, maps.Values(model.Discriminator.DecodeOnlyRoutes))
-			targets = append(targets, model.Discriminator.Default)
-		}
-		for _, target := range targets {
+		ownerVisitor(func(_ *ownerStep, target ir.TypeID) {
 			if to, ok := index[target]; ok {
 				held[vertex] = append(held[vertex], to)
 			}
-		}
+		}).held(&ownerStep{}, types[id])
 	}
 	return held
 }
@@ -200,16 +197,16 @@ func (r ownerRoots) operation(operation *ir.Operation) {
 	}
 	r.errors(at, operation.Errors)
 	if stream := operation.RequestStream; stream != nil {
-		r.holdIfAbsent(at.position("request_event"), stream.Events)
-		r.holdIfAbsent(at.position("request_initial"), stream.Initial)
+		r.holdFallback(at.position("request_event"), stream.Events)
+		r.holdFallback(at.position("request_initial"), stream.Initial)
 	}
 	if stream := operation.ResponseStream; stream != nil {
-		r.holdIfAbsent(at.position("event"), stream.Events)
-		r.holdIfAbsent(at.position("initial"), stream.Initial)
+		r.holdFallback(at.position("event"), stream.Events)
+		r.holdFallback(at.position("initial"), stream.Initial)
 	}
 	if longRunning := operation.LongRunning; longRunning != nil {
-		r.holdIfAbsent(at.position("polling"), longRunning.PollingType)
-		r.holdIfAbsent(at.position("final"), longRunning.FinalType)
+		r.holdFallback(at.position("polling"), longRunning.PollingType)
+		r.holdFallback(at.position("final"), longRunning.FinalType)
 	}
 }
 

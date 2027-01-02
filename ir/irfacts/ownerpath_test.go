@@ -192,9 +192,10 @@ func TestOwnerPath_ModelAndOperationOwners(t *testing.T) {
 	}, ownerPathsOf(operationsDoc([]ir.Operation{operation}, defs...)),
 		"no path for the orphan nothing holds, nor for the zone the source names and a member of it holds")
 
-	path, ok := irfacts.New(irtest.DocOf(defs...)).OwnerPath("tier")
+	path, ok := irfacts.New(irtest.DocOf(defs...)).OwnerPath("server")
 	require.True(t, ok)
-	assert.Equal(t, []ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("planTier")}, path, "each name keeps its spelling")
+	assert.Equal(t, []ir.Naming{ir.NamingFor("DNSZone"), ir.NamingFor("servers"), {Hint: "item"}}, path,
+		"each name keeps its spelling, and a word no source spells is a hint")
 }
 
 // TestOwnerPath_SeveralAtOnePosition gives each position that can hold several
@@ -362,21 +363,22 @@ func TestOwnerPath_EqualOwnerWords(t *testing.T) {
 	}
 }
 
-// TestOwnerPath_EqualPaths holds two types of one path to sharing one rank
-// among the paths of their length, whichever is met first: what both hold is
-// named by the lesser member, not by the one the earlier type declares.
+// TestOwnerPath_EqualPaths holds three types of one path to sharing one rank
+// among the paths of their length, whichever is met first: what all hold is
+// named by the least member, not by the one the earliest type declares.
 func TestOwnerPath_EqualPaths(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(withAnonymous([]ir.TypeDef{
 		irtest.ModelOf("rule", func(model *ir.Model) {
 			model.Name = ir.NamingFor("Rule")
-			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Value: useRef("one")}, {Value: useRef("two")}}}
+			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Value: useRef("one")}, {Value: useRef("two")}, {Value: useRef("three")}}}
 		}),
 		inlineModel("one", "one", memberOf("late", "held")),
 		inlineModel("two", "two", memberOf("early", "held")),
+		inlineModel("three", "three", memberOf("late", "held")),
 	}, "held")...)
 	for range 200 {
-		require.Equal(t, map[ir.TypeID]string{"one": "rule pattern", "two": "rule pattern", "held": "rule pattern early"}, ownerPathsOf(doc))
+		require.Equal(t, map[ir.TypeID]string{"one": "rule pattern", "two": "rule pattern", "three": "rule pattern", "held": "rule pattern early"}, ownerPathsOf(doc))
 	}
 }
 
@@ -408,6 +410,9 @@ var sharedPositions = map[string]struct {
 	})},
 	"a part's header": {"a request x_tier", operationHolding(func(operation *ir.Operation) {
 		operation.Request = contentOf(ir.Content{Encoding: map[ir.PropertyID]ir.PartEncoding{"p": {Headers: heldHeader()}}})
+	})},
+	"a pattern's part's header": {"a request x_tier", operationHolding(func(operation *ir.Operation) {
+		operation.Request = contentOf(ir.Content{CatchAllEncoding: map[ir.TypeID]ir.CatchAllParts{"held": {Patterns: map[string]ir.PartEncoding{"^x": {Headers: heldHeader()}}}}})
 	})},
 	"a response stream": {"a event", operationHolding(func(operation *ir.Operation) {
 		operation.ResponseStream = &ir.StreamDetail{Events: &ir.TypeRef{Target: "held"}}
@@ -497,13 +502,15 @@ func TestOwnerPath_SharedWithinOperation(t *testing.T) {
 		"a request and a response's item": {ir.Operation{Request: jsonBody("held"), Responses: []ir.Response{{Payload: contentOf(ir.Content{Item: held})}}}, "limited"},
 		"two media types of one response": {ir.Operation{Responses: []ir.Response{{Payload: &ir.Payload{Contents: []ir.Content{
 			{MediaType: "application/json", Type: *held}, {MediaType: "text/json", Type: *held}}}}}}, "get response"},
-		"a body and its stream":               {ir.Operation{Responses: []ir.Response{ok}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response"},
-		"an item and its stream":              {ir.Operation{Responses: []ir.Response{{Payload: contentOf(ir.Content{Item: held})}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response item"},
-		"a parameter and the response stream": {ir.Operation{Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: *held}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get order"},
-		"a parameter and the RPC input":       {ir.Operation{Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: *held}}, Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "limited"},
-		"a request and its stream's start":    {ir.Operation{Request: jsonBody("held"), RequestStream: &ir.StreamDetail{Initial: held}}, "get request"},
-		"a body and the long-running result":  {ir.Operation{Responses: []ir.Response{ok}, LongRunning: &ir.LongRunning{PollingType: held, FinalType: held}}, "get response"},
-		"a body and the RPC input":            {ir.Operation{Request: jsonBody("held"), Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "get request"},
+		"a body and its stream":                                    {ir.Operation{Responses: []ir.Response{ok}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response"},
+		"an item and its stream":                                   {ir.Operation{Responses: []ir.Response{{Payload: contentOf(ir.Content{Item: held})}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get response item"},
+		"a parameter and the response stream":                      {ir.Operation{Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: *held}}, ResponseStream: &ir.StreamDetail{Events: held}}, "get order"},
+		"a parameter and the RPC input":                            {ir.Operation{Params: []ir.Parameter{{Name: ir.NamingFor("order"), Type: *held}}, Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "limited"},
+		"one type as a stream's start and its event":               {ir.Operation{ResponseStream: &ir.StreamDetail{Events: held, Initial: held}}, "get event"},
+		"one type as a long-running operation's polling and final": {ir.Operation{LongRunning: &ir.LongRunning{PollingType: held, FinalType: held}}, "get polling"},
+		"a request and its stream's start":                         {ir.Operation{Request: jsonBody("held"), RequestStream: &ir.StreamDetail{Initial: held}}, "get request"},
+		"a body and the long-running result":                       {ir.Operation{Responses: []ir.Response{ok}, LongRunning: &ir.LongRunning{PollingType: held, FinalType: held}}, "get response"},
+		"a body and the RPC input":                                 {ir.Operation{Request: jsonBody("held"), Bindings: ir.OperationBindings{RPC: &ir.RPCBinding{InputType: held}}}, "get request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -518,6 +525,34 @@ func TestOwnerPath_SharedWithinOperation(t *testing.T) {
 	operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{ok} })(doc, "a")
 	operationHolding(func(operation *ir.Operation) { operation.ResponseStream = &ir.StreamDetail{Events: held} })(doc, "b")
 	assert.Equal(t, "limited", ownerPathsOf(doc)["held"], "one operation's body and another's stream")
+}
+
+// TestOwnerPath_StreamWithinBody holds a stream's element and a long-running
+// result beneath the operation's body: the body's path names each, as it does
+// where the operation states no such stream, and another operation's stream is
+// a second owner.
+func TestOwnerPath_StreamWithinBody(t *testing.T) {
+	t.Parallel()
+	held := &ir.TypeRef{Target: "held"}
+	body := &ir.List{ID: "body", Anonymous: true, Name: ir.Naming{Hint: "response"}, ElementType: *held}
+	want := map[ir.TypeID]string{"body": "get response", "held": "get response item", "kind": "get response item kind"}
+	for name, state := range map[string]func(operation *ir.Operation){
+		"no stream":             func(*ir.Operation) {},
+		"a stream":              func(operation *ir.Operation) { operation.ResponseStream = &ir.StreamDetail{Events: held} },
+		"a long-running result": func(operation *ir.Operation) { operation.LongRunning = &ir.LongRunning{FinalType: held} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := documentHolding(body)
+			operation := operationAnswering("get", "body")
+			state(&operation)
+			group := &doc.Services[0].Groups[0]
+			group.Operations = []ir.Operation{operation}
+			assert.Equal(t, want, ownerPathsOf(doc))
+			group.Operations = append(group.Operations, ir.Operation{ID: "other", Name: ir.NamingFor("other"), ResponseStream: &ir.StreamDetail{Events: held}})
+			assert.Equal(t, map[ir.TypeID]string{"body": "get response", "held": "limited", "kind": "limited kind"}, ownerPathsOf(doc))
+		})
+	}
 }
 
 // operationAnswering is an operation of name whose response body is the type id.
@@ -590,6 +625,11 @@ func TestOwnerPath_SharedBeneathPositions(t *testing.T) {
 			defs: []ir.TypeDef{inlineModel("body", "response", memberOf("zone", "page")), inlineModel("page", "page", memberOf("first", "held")),
 				inlineModel("other", "response", memberOf("area", "page"), memberOf("own", "held"))},
 			want: map[ir.TypeID]string{"body": "m response", "other": "a response", "page": "page", "held": "limited", "kind": "limited kind"},
+		},
+		"one operation and a type nothing holds": {
+			operations: []ir.Operation{operationAnswering("m", "held")},
+			defs:       []ir.TypeDef{inlineModel("orphan", "orphan", memberOf("zone", "held"))},
+			want:       map[ir.TypeID]string{"held": "m response", "kind": "m response kind"},
 		},
 		"two operations of one name": {
 			operations: []ir.Operation{operationAnswering("m", "held"), operationAnswering("m", "held")},

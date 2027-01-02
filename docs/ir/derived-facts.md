@@ -228,14 +228,16 @@ spelling kept, or a word for a position no source names:
 - **A type two owners reach is named by neither.** A parameter, a header or a body that two
   operations use, or a type that the bodies of two hold at any depth, could be given a lesser path
   by an operation added later. So where no declared type holds it, its path is its own `Hint` alone,
-  and it is the owner of what is reached through it alone. A body, a parameter or a header that one
-  operation uses at two positions, such as under two statuses, is named so too. A compiler composes
-  a component body's hint of the component's name and a parameter's of its own name, and one that
-  two such types share, such as `direction` for eight parameters of the golden spec or `response`
-  for a body two path items use (GitHub #2157), leaves them to a numeric suffix.
+  and it is the owner of what is reached through it alone. In a cycle that several owners enter at
+  two of its types, each type is named so. A body, a parameter or a header that one operation uses
+  at two positions, such as under two statuses, is named so too. A compiler composes a component
+  body's hint of the component's name and a parameter's of its own name, and one that two such types
+  share, such as `direction` for eight parameters of the golden spec or `response` for a body two
+  path items use (GitHub #2157), leaves them to a numeric suffix.
 - **What a model composes in place is the model's own**: a member an anonymous model it composes
-  declares is named from it. What a union it composes holds is named through that union's own step,
-  such as `mixin`.
+  declares is named from it, unless that model has a path of its own no longer than its composer's,
+  which then names the member. What a union it composes holds is named through that union's own
+  step, such as `mixin`.
 
 Two positions whose steps have one name give their types one path, such as the contents of one body
 under two media types, a path and a query parameter of one name, a member named `value` beside the
@@ -258,8 +260,10 @@ PascalCase and resolved by `naming.Resolve` in one scope). What moves a type's p
 name along it, and one that changes which positions hold it or the shape its holder lowers to, such
 as:
 
-- a second operation reaching a type one owned, as by using a component's body, and the removal of
-  the second; a third moves nothing;
+- a second owner reaching a type one alone reached, and the removal of the second: a second
+  operation using a component's body, or one that refers to a member written inside a body two
+  others share, which that body named until then. A further use of a type two owners reach moves
+  nothing;
 - a reference from a declared type: the first, whatever its length, and a later one giving a shorter
   path, or an equal one lesser by name;
 - a status lower than the one its response has;
@@ -269,6 +273,11 @@ as:
   inserted in a tuple;
 - a declaration that changes a hint along it: a component or a sibling branch writing the words of a
   branch's or a shared body's `title`, which then names nothing.
+
+Naming what a shared type holds by its own hint too was weighed, since a reference into a shared
+body would then move nothing. On the golden spec, each of whose 27,463 references names a whole
+component, 82 types would take a suffix rather than 52, and using 30 components a second time would
+rename 74 rather than 59 (spec @490dda2e, compiled by morphic @13864f33).
 
 A path that stays can still render otherwise: a type added whose name has the same words, a
 component `ZonePlan` beside the member `plan` of `Zone`, can take the name and leave the other a
