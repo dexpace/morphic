@@ -6,8 +6,7 @@ description: Use when changing code in this repository for speed or memory, writ
 # Measuring performance in morphic
 
 The styleguide ranks performance second, after correctness, so a cost claim is held like any other:
-measured, against `main`, and in the build the gate runs. One run's number on a busy machine
-measures the machine.
+measured, against `main`, and in the build the gate runs.
 
 ## Claim → measure
 
@@ -29,6 +28,8 @@ measures the machine.
 
 ## Habits
 
+- Name each benchmark, counter and seam by
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`.
 - Run nothing of your own beside a measurement, and quote each side's spread with its median.
 - Measure against a base the branch holds (`references/reading-a-run.md#check-the-base-build`),
   and build the head in the command that measures it
