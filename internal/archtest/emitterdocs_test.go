@@ -169,10 +169,11 @@ func TestEmitterDocs_KernelPackagesAreReservedKeys(t *testing.T) {
 	}
 }
 
-// TestEmitterDocs_GoBlocksParse fails on a Go block of a document that is no Go,
-// since the blocks declare the contract: a field folded into the comment above
-// it, as rewrapping a block as prose does, leaves the struct without it.
-func TestEmitterDocs_GoBlocksParse(t *testing.T) {
+// TestEmitterDocs_GoBlocksAreCode fails on a Go block of a document that does not
+// parse or holds a comment in a comment, since the blocks declare the contract
+// and rewrapping one as prose folds a field into the comment above it. A field
+// with no comment of its own, folded so, leaves neither trace.
+func TestEmitterDocs_GoBlocksAreCode(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs))
 	parsed := 0
@@ -187,8 +188,8 @@ func TestEmitterDocs_GoBlocksParse(t *testing.T) {
 		blocks := goBlocks(string(text))
 		parsed += len(blocks)
 		for _, block := range blocks {
-			if err := parseGoBlock(block.source); err != nil {
-				t.Errorf("%s:%d: a Go block does not parse: %v", path, block.line, err)
+			if err := checkGoBlock(block); err != nil {
+				t.Errorf("%s:%d: %v", path, block.line, err)
 			}
 		}
 		return nil
@@ -197,48 +198,69 @@ func TestEmitterDocs_GoBlocksParse(t *testing.T) {
 	require.NotZero(t, parsed, "found no Go block, so this proves nothing")
 }
 
-// goBlock is a fenced block a document marks as Go, and the line its fence is on.
+// goFence is a fence opening a block marked as Go, in any spelling a renderer
+// takes for Go.
+var goFence = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*(?i:go|golang)\\b")
+
+// goBlock is a fenced block a document marks as Go: the line its fence is on,
+// the fence as written and what the block holds.
 type goBlock struct {
-	line   int
-	source string
+	line          int
+	fence, source string
 }
 
 // goBlocks returns the fenced blocks of a Markdown document marked as Go. An
 // indented fence, as a list item holds one, is read as one at the margin is.
 func goBlocks(text string) []goBlock {
 	var blocks []goBlock
-	var inside bool
+	closing := ""
 	for i, line := range strings.Split(text, "\n") {
-		switch fence := strings.TrimSpace(line); {
-		case inside && fence == "```":
-			inside = false
-		case inside:
+		opening := goFence.FindStringSubmatch(line)
+		switch {
+		case closing != "" && strings.TrimSpace(line) == closing:
+			closing = ""
+		case closing != "":
 			blocks[len(blocks)-1].source += line + "\n"
-		case fence == "```go":
-			inside = true
-			blocks = append(blocks, goBlock{line: i + 1})
+		case opening != nil:
+			closing = opening[1]
+			blocks = append(blocks, goBlock{line: i + 1, fence: strings.TrimSpace(line)})
 		}
 	}
 	return blocks
 }
 
-// parseGoBlock parses a block as a file, as declarations or as statements. An
-// ellipsis, which a block writes for what it leaves out, is read as nothing.
-func parseGoBlock(source string) error {
-	source = strings.ReplaceAll(source, "…", "")
-	if strings.HasPrefix(source, "package ") {
-		_, err := parser.ParseFile(token.NewFileSet(), "", source, parser.SkipObjectResolution)
-		return err
+// checkGoBlock reports a block whose fence spells Go another way than the
+// documents do, one that parses neither as a file, as declarations nor as
+// statements, and one holding a comment in a comment. An ellipsis, which a
+// block writes for what it leaves out, is read as nothing.
+func checkGoBlock(block goBlock) error {
+	if block.fence != "```go" {
+		return fmt.Errorf("a Go block opens on %q, not on ```go", block.fence)
 	}
-	_, err := parser.ParseFile(token.NewFileSet(), "", "package p;"+source, parser.SkipObjectResolution)
-	if err == nil {
+	source := strings.ReplaceAll(block.source, "…", "")
+	forms := []string{source}
+	if !strings.HasPrefix(source, "package ") {
+		forms = []string{"package p;" + source, "package p;func _() {" + source + "}"}
+	}
+	var firstErr error
+	for _, form := range forms {
+		file, err := parser.ParseFile(token.NewFileSet(), "", form, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, group := range file.Comments {
+			for _, comment := range group.List {
+				if strings.Contains(strings.TrimPrefix(comment.Text, "//"), " // ") {
+					return fmt.Errorf("a Go block holds a comment in a comment, as one rewrapped as prose does: %s", comment.Text)
+				}
+			}
+		}
 		return nil
 	}
-	_, statementErr := parser.ParseFile(token.NewFileSet(), "", "package p;func _() {"+source+"}", parser.SkipObjectResolution)
-	if statementErr == nil {
-		return nil
-	}
-	return err
+	return fmt.Errorf("a Go block does not parse: %w", firstErr)
 }
 
 // emitterTargets returns the name of each target under docs. A target is a
@@ -511,29 +533,42 @@ func TestUnmappedDocuments_ReportsADocumentTheRootOmits(t *testing.T) {
 }
 
 // TestGoBlocks_FencedBlocks plants a Go block at the margin, one in a list item,
-// one of another language and one of none, and reads the two marked as Go.
+// one in tildes under another spelling, one of another language and one of none,
+// and reads those marked as Go.
 func TestGoBlocks_FencedBlocks(t *testing.T) {
 	t.Parallel()
-	text := "Lead.\n\n```go\ntype A struct{}\n```\n\n```kotlin\nclass B\n```\n\n```\nplain\n```\n\n- item:\n  ```go\n  var c int\n  ```\n"
-	assert.Equal(t, []goBlock{{3, "type A struct{}\n"}, {16, "  var c int\n"}}, goBlocks(text))
+	text := "Lead.\n\n```go\ntype A struct{}\n```\n\n```kotlin\nclass B\n```\n\n```\nplain\n```\n\n" +
+		"- item:\n  ```go\n  var c int\n  ```\n\n~~~ golang title=x\nvar d int\n```\n~~~\n"
+	assert.Equal(t, []goBlock{
+		{3, "```go", "type A struct{}\n"},
+		{16, "```go", "  var c int\n"},
+		{20, "~~~ golang title=x", "var d int\n```\n"},
+	}, goBlocks(text))
 }
 
-// TestParseGoBlock_BlockForms plants each form a block takes, and a struct whose
-// second field a rewrap folded into the first one's comment.
-func TestParseGoBlock_BlockForms(t *testing.T) {
+// TestCheckGoBlock_BlockForms plants each form a block takes, and a struct whose
+// second field a rewrap folded into the first one's comment: one leaving no Go,
+// and one leaving Go without the field.
+func TestCheckGoBlock_BlockForms(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name, source string
-		wantErr      bool
+		name, fence, source, wantErr string
 	}{
-		{"a file", "package p\n\nimport \"time\"\n", false},
-		{"declarations", "type A struct{ B int }\n\nfunc C(a A) error\n", false},
-		{"statements", "a, err := b()\nc(a)\n", false},
-		{"an ellipsis", "type A struct { … } // the rest\n", false},
-		{"fields folded into a comment", "type A struct {\n\tB bool // on: a\n\tdecoder C bool // off\n}\n", true},
+		{"a file", "```go", "package p\n\nimport \"time\"\n", ""},
+		{"declarations", "```go", "type A struct{ B int }\n\nfunc C(a A) error\n", ""},
+		{"statements", "```go", "a, err := b()\nc(a)\n", ""},
+		{"an ellipsis", "```go", "type A struct { … } // the rest\n", ""},
+		{"a URL in a comment", "```go", "var a int // see https://example.com/a\n", ""},
+		{"another spelling of the fence", "```golang", "var a int\n", "not on ```go"},
+		{"a comment wrapped into code", "```go", "type A struct {\n\tB bool // on: a\n\tdecoder C bool // off\n}\n", "does not parse"},
+		{"a field in a comment", "```go", "type A struct {\n\tB bool // on C bool // off\n}\n", "a comment in a comment"},
 	}
 	for _, tt := range tests {
-		err := parseGoBlock(tt.source)
-		assert.Equal(t, tt.wantErr, err != nil, "%s: %v", tt.name, err)
+		err := checkGoBlock(goBlock{line: 1, fence: tt.fence, source: tt.source})
+		if tt.wantErr == "" {
+			assert.NoError(t, err, tt.name)
+			continue
+		}
+		assert.ErrorContains(t, err, tt.wantErr, tt.name)
 	}
 }

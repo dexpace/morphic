@@ -6,8 +6,12 @@ declaration the entity lowers to carries it in the mechanism its language's tool
 an operation lowers to, its `WithResponse` method, a pager and each method `AlsoMount` gives it
 among them, every shape a model projects, the field a property or parameter becomes in each shape or
 request type holding it, the setter a builder gives that field, an enum's constant, a variant's
-wrapper. `MarkDeprecation` adds it once the declarations exist ([step list](steps.md)). Nothing
-deprecated changes what is sent or read, so the mock server reads none of it.
+wrapper. An entity that declares nothing of its own, as a scalar, an open enum over `bool` and an
+open model declaring nothing do ([scalars](scalars.md), [enums](enums.md),
+[models](models.md#unknown-members)), hands its mark to each use: the field, parameter or method
+return it types is marked with its text, as a reference to [a decorator](decorators.md) is.
+`MarkDeprecation` adds it once the declarations exist ([step list](steps.md)). Nothing deprecated
+changes what is sent or read, so the mock server reads none of it.
 
 A model's member is deprecated where its flattened member is, any of its declarations stating a
 deprecation, and carries that member's text (`ir.FlatProperty.Deprecation`, [the

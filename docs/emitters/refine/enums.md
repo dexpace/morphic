@@ -21,8 +21,9 @@ and an open one keeps a bit no member names.
 **An open enum over `bool` declares nothing**, and each use is the target's boolean. An open enum
 keeps every value of its type, and a boolean has two, so a type of its own could say nothing its
 root's does not, and each caller would convert a flag to read it. Its use's documentation says which
-values the document lists. On the golden spec 1,340 of 8,911 enums are over `bool`, 1,323 of them
-listing one value, as the `success` of a response's envelope does (spec @5b7e5e40, morphic
+values the document lists, and carries the enum's own description, deprecation and examples
+([deprecations](deprecation.md)). On the golden spec 1,340 of 8,911 enums are over `bool`, 1,323 of
+them listing one value, as the `success` of a response's envelope does (spec @5b7e5e40, morphic
 @dafb5a08).
 
 ## An enum with no members

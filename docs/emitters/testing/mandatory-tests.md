@@ -211,13 +211,13 @@ does not name holds as written.
     that compiles on every target, and of the
     required, non-null references exactly those on a cycle Go holds by value are held through a
     pointer ([recursive references](../refine/models.md#recursive-references)).
-21. **T-21 · Scalars** — a named scalar over every primitive, and over a model, an enum
-    and a union, declares nothing on any target, and a value of a position it types encodes and
-    decodes byte for byte as one of its root does. Where the target checks a constraint, one the
-    scalar declares is checked at every use, and every entry its chain's intersection holds: a
-    scalar stating a pattern of its own over a base stating another refuses a value either pattern
-    refuses. A value one operation returns under one scalar is passed, unconverted, to another
-    taking it under a second scalar of the same root ([scalars](../refine/scalars.md), [a scalar's
+21. **T-21 · Scalars** — a named scalar over every primitive, and over a model, an enum and a union,
+    declares nothing on any target, and a value of a position it types encodes and decodes byte for
+    byte as one of its root does. Where the target checks a constraint, one the scalar declares is
+    checked at every use, and every entry its chain's intersection holds: a scalar stating a pattern
+    of its own over a base stating another refuses a value either pattern refuses. A value one
+    operation returns under one scalar is passed, unconverted, to another taking it under a second
+    scalar of the same root and encoding ([scalars](../refine/scalars.md), [a scalar's
     chain](../plan/types.md#a-scalars-chain)).
 22. **T-22 · Unknown variants** — on each wire shape and on a polymorphic base, a value no variant
     recognizes decodes to the fallback on an open union and re-encodes as the same JSON value, its
@@ -1644,28 +1644,29 @@ does not name holds as written.
     [samples](../docs-and-mock.md#samples-come-from-the-sdk-emitters)).
 70. **T-70 · Deprecations** — on every target, a deprecated operation, type, property, parameter,
     enum member and union variant each carry the target's mark on every declaration they lower to,
-    each method of an operation, each shape of a model and a builder's setter among them, a model's
-    member a later conjunct redeclares without `deprecated` marked as its earlier declaration is, a
-    positional path parameter its text in its method's documentation, a member a caller sets
-    unmarked while building its holder its text in the holder's, and one setting no field the shared
-    sentence; its text holds the message escaped, each replacement as it renders after a collision
-    renamed it, linked within its unit and from another, and the removal; a replacement with no
-    declaration is named as text, never as a link that resolves to nothing, and a deprecated one is
-    named and not followed, two naming each other included; on Go, `go/doc` parses each link and
-    gopls reports each use from another package that selects a declaration, a deprecation stating
-    nothing and one whose message holds a blank line included, while a field keyed in a composite
-    literal there draws no gopls report and a staticcheck `SA1019` one, and its struct's doc comment
-    names it with its text and leaves the struct unmarked; on Kotlin, a file in another module using
-    each deprecated declaration as the samples do, its members included, a request type's and a
-    model's optional member set through the builder among them, compiles with a deprecation warning
-    at each, an enum entry's and a required member's passed to the factory excepted, whose text its
-    enum's and its class's KDoc holds, and with each `ReplaceWith` applied as an IDE applies it, the
-    call replaced by the expression with the arguments for the parameters and the imports added,
-    compiles with none, while a replacement of another signature or result type, a type's, an enum
-    member's, a second replacement and one on another client get none; and a Swift caller of the
-    Multiplatform framework is shown the message at each function, property and initializer, a
-    builder's setter among them, and the header holds a deprecated class's text and, in its enum's
-    documentation, a deprecated entry's ([deprecations](../refine/deprecation.md)).
+    each method of an operation, each shape of a model and a builder's setter among them, and a
+    deprecated scalar, open enum over `bool` and open model declaring nothing on each field and
+    parameter it types, a model's member a later conjunct redeclares without `deprecated` marked as
+    its earlier declaration is, a positional path parameter its text in its method's documentation,
+    a member a caller sets unmarked while building its holder its text in the holder's, and one
+    setting no field the shared sentence; its text holds the message escaped, each replacement as it
+    renders after a collision renamed it, linked within its unit and from another, and the removal;
+    a replacement with no declaration is named as text, never as a link that resolves to nothing,
+    and a deprecated one is named and not followed, two naming each other included; on Go, `go/doc`
+    parses each link and gopls reports each use from another package that selects a declaration, a
+    deprecation stating nothing and one whose message holds a blank line included, while a field
+    keyed in a composite literal there draws no gopls report and a staticcheck `SA1019` one, and its
+    struct's doc comment names it with its text and leaves the struct unmarked; on Kotlin, a file in
+    another module using each deprecated declaration as the samples do, its members included, a
+    request type's and a model's optional member set through the builder among them, compiles with a
+    deprecation warning at each, an enum entry's and a required member's passed to the factory
+    excepted, whose text its enum's and its class's KDoc holds, and with each `ReplaceWith` applied
+    as an IDE applies it, the call replaced by the expression with the arguments for the parameters
+    and the imports added, compiles with none, while a replacement of another signature or result
+    type, a type's, an enum member's, a second replacement and one on another client get none; and a
+    Swift caller of the Multiplatform framework is shown the message at each function, property and
+    initializer, a builder's setter among them, and the header holds a deprecated class's text and,
+    in its enum's documentation, a deprecated entry's ([deprecations](../refine/deprecation.md)).
 71. **T-71 · Operations the API sends** — on every target, a webhook and a callback get no client
     method and one receiver for their service, with a parse method each; a request of each content
     the operation declares, carrying a valid API key or basic or bearer credentials, parses into the
@@ -1722,13 +1723,14 @@ does not name holds as written.
     one on an import line, in a file its owner edited, kept at a path the generation holds or at one
     it dropped, or in one a merge adapter wrote at its file, and a message with no position at the
     target; the same error is reported once, the checks after the failing one not run; a toolchain
-    missing, older than its minimum or newer than its maximum, and a `Setup` check that fails, each
-    skip the checks depending on it under `check-skipped`, never reading as a pass; a check running
-    past its `Timeout` is ended with the processes it started and has failed; a failing check leaves
-    the written files in place, and one reported under `check-failed` fails the run at the default
-    threshold; and a run that does not ask for the check, or that failed before it, starts no
-    process, and a run that goes on starts none in a root whose changeset drew an error
-    ([verification](../verification.md#the-output-builds)).
+    missing, older than its minimum or newer than its maximum, a module a type-table row in use
+    names absent or below the row's `MinVersion`, a pseudo-version earlier than it among them, and a
+    `Setup` check that fails, each skip the checks depending on it under `check-skipped`, never
+    reading as a pass; a check running past its `Timeout` is ended with the processes it started and
+    has failed; a failing check leaves the written files in place, and one reported under
+    `check-failed` fails the run at the default threshold; and a run that does not ask for the
+    check, or that failed before it, starts no process, and a run that goes on starts none in a root
+    whose changeset drew an error ([verification](../verification.md#the-output-builds)).
 74. **T-74 · The manifest checked** — an operation with neither an entry nor a diagnostic, an entry
     naming no entity of the document, a declaration written under an `Origin` with no entry, a
     shape's declaration among them, an entry naming no declaration, and two entries of one scope
@@ -1812,20 +1814,23 @@ does not name holds as written.
     ([printing](../emit/printing.md#the-printer-reads-the-ast-alone)).
 80. **T-80 · Constraint checks a caller runs** — on every target, a request holding a value its
     schema's bound refuses is sent as built, a response holding one is returned, and the caller's
-    own check of the value it built names the member and the bound; a bounded path parameter is
-    reported by its operation's request check; and a target that does not check yet reports it once,
-    as `emitters/<target>/unsupported-constraints` ([when a check
+    own check of the value it built names the member and the bound; a bounded path parameter's bound
+    is in its method's documentation; and a target that does not check yet reports it once, as
+    `emitters/<target>/unsupported-constraints` ([when a check
     runs](../refine/constraints.md#check-timing)).
 81. **T-81 · Undeclared members** — on every target, a response holding a member a closed model does
     not declare decodes, in that model and in one it holds, with the member dropped and every other
     kept, and a request built from the value carries the declared members alone; with
-    `plan.Policy.OpenModels` off the same response is refused, naming the member, while a closed
-    model in an open one still refuses and an open one in a closed one still drops; the plan marks
-    the opening `Inferred` while the policy is on and not while it is off; an open model declaring
+    `plan.Policy.OpenModels` off the same response is refused, its failure naming the type and never
+    the member, whose name is the body's
+    ([redaction](../refine/redaction.md#nothing-a-library-wrote-is-shown)), while a closed model in
+    an open one still refuses and an open one in a closed one still drops; the plan marks the
+    opening `Inferred` while the policy is on and not while it is off; an open model declaring
     nothing, as `type: object` alone gives, hands back every member it was sent and sends every one
-    it is given; and in Go a caller's struct embedding a model that declares no codec decodes the
-    model's members and its own ([unknown members](../refine/models.md#unknown-members), [plan
-    policy](../plan/policy.md#undeclared-members-of-a-closed-model)).
+    it is given, before and after another schema composes it, and with a `required` naming members
+    it does not declare; and in Go a caller's struct embedding a model that declares no codec
+    decodes the model's members and its own ([unknown members](../refine/models.md#unknown-members),
+    [plan policy](../plan/policy.md#undeclared-members-of-a-closed-model)).
 
 ## TypeScript's form of these tests
 
@@ -1834,6 +1839,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | Test | In TypeScript |
 |---|---|
 | T-2 | each wire shape's type admits its values, and `switch`, `in` or `typeof` narrows it as [unions](../targets/typescript/unions.md) says; no serializer exists |
+| T-3 | the four states are four types with no wrapper, and each state a server can send is the value it arrived as |
 | T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed, but for an enum of one member, which is its literal, an open one over `bool`, which is `boolean`, and one the document declares open, which any string satisfies; no `Default` and no `FallbackMember` is substituted; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
 | T-23, T-27, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |

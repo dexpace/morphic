@@ -150,13 +150,14 @@ type Check struct {
   is not read, a compiler's warnings among it. Checks run in order and the first to fail ends its
   target's, so one compile error is not reported by the build, the lint and the tests in turn.
 - **A check that could not run is not one that passed.** A probe's `Version` is an RE2 pattern over
-  what the probe prints on either stream, its first group compared with `Minimum` and `Maximum`
-  part by part as dotted numbers, a bound with fewer parts admitting any value of the rest. A
-  toolchain missing or outside its range is reported with its install guidance as a warning
-  `emitters/<target>/check-skipped`, and every check needing it is skipped and named there. A
-  `Setup` check that fails, as resolving dependencies does with no network, is reported under the
-  same code, and the checks after it are skipped: what it could not fetch says nothing of the
-  output.
+  what the probe prints on either stream, its first group compared with `Minimum` and `Maximum` part
+  by part as dotted numbers, a leading `v` aside and a bound with fewer parts admitting any value of
+  the rest, and then, where the numbers agree, by what follows a hyphen as Semantic Versioning
+  orders pre-releases, which orders Go's pseudo-versions too. A toolchain missing or outside its
+  range is reported with its install guidance as a warning `emitters/<target>/check-skipped`, and
+  every check needing it is skipped and named there. A `Setup` check that fails, as resolving
+  dependencies does with no network, is reported under the same code, and the checks after it are
+  skipped: what it could not fetch says nothing of the output.
 - **A failure maps to its entity.** A target declaring checks implements `CheckOutputParser` ([the
   contract](contract/emitter.md)), a pure function from what a failed check printed to its messages,
   since one build prints its compiler's lines and its build tool's and only the target knows either

@@ -25,11 +25,11 @@ each of M3a to M3c is met by all three.
    tuples, external types, the interfaces `Implements` names (`ExtractInterfaces`), and every other
    value. Each is a refine step tied to a specific un-lowered IR fact — the acceptance test cashed.
 3. **M3c — operations & runtime.** The client over every operation group, and the contents that are
-   not JSON; pagination, streaming, LRO, the headers a response declares, the error taxonomy, every
-   other kind of credential, and the receiver of the operations an API sends; the runtime policy's
-   layers and the reader of embedded policy, and the rest of the boilerplate templates; the
-   wire-conformance harness; the rest of the behavior server's workflows and its coverage gate
-   (T-14).
+   not JSON; pagination, streaming, LRO, the headers a response declares and the `WithResponse`
+   method that returns them, the error taxonomy, every other kind of credential, and the receiver of
+   the operations an API sends; the runtime policy's layers and the reader of embedded policy, and
+   the rest of the boilerplate templates; the wire-conformance harness; the rest of the behavior
+   server's workflows and its coverage gate (T-14).
 4. **M3d — docs + mock emitters.** Prove reuse of `Doc + Plan` over two more target ASTs, and
    that docs/mock agree with the SDK by construction.
 5. **M4 — write/integrate + surface verification.** The manifest's entities and the names a

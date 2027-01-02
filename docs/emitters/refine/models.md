@@ -163,12 +163,15 @@ strict caller too. Each target says how ([Go](../targets/go/models.md#the-method
 
 **An open model declaring nothing is a map.** `type: object` alone says its value is an object and
 no more, so dropping what it does not declare would leave a caller nothing to read and no way to
-send one. So a model the IR leaves open, with no member once flattened, no catch-all, no union along
-its composition and no subtype, declares no type: each use is a map of strings to the top type, as
-it is with `additionalProperties: true` beside it, and keeps every member. On the golden spec 1,171
-models are such, the `filter` of a vector query among them (spec @490dda2e). A document that gives
-one its first member changes the type of each use, which the surface reports as the break it is.
-T-81 holds this section.
+send one. So a model the IR leaves open, with no member declared once flattened, no catch-all and no
+union along its composition, that is no polymorphic base, declares no type: each use is a map of
+strings to the top type, as it is with `additionalProperties: true` beside it, and keeps every
+member. A model that composes one decides for itself, by what it holds once flattened. Names the
+model requires and declares nowhere (`plan.Type.UndeclaredRequired`) make it no less a map, and are
+documented at each use, as its description, its deprecation and its examples are
+([deprecations](deprecation.md)). On the golden spec 1,171 models are such, the `filter` of a vector
+query among them (spec @490dda2e). A document that gives one its first member changes the type of
+each use, which the surface reports as the break it is. T-81 holds this section.
 
 ## How deep a value nests
 

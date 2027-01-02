@@ -45,8 +45,10 @@ decoder chooses by them (below):
   states a bound the server does not hold as often as the reverse. A client that refused first would
   leave its caller no way to make a call the server accepts.
 
-An input with no type of its own around it, a path parameter passed as an argument, is checked with
-its operation's request, under the parameter's own name.
+A path parameter passed as an argument has no check: no value a caller builds holds it, since a
+request type holds only the other inputs ([request shaping](requests.md)), and 1,233 of the golden
+spec's operations that bound one have no request type at all (spec @490dda2e). Its method's
+documentation states the bound, and the server holds it.
 
 A target ships its checks whole or not at all. Were they only on the types whose schemas state a
 bound, an API relaxing its last one would take away a declaration callers use. A first slice leaves

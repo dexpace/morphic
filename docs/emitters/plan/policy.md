@@ -198,11 +198,12 @@ union types:
    disjoint too.
 
 A model names what it declares, what it requires with no property declared, and what its catch-all
-or a pattern of it governs. A map and an `any` name every member. A union, or a model narrowing one,
-names what each of its variants does. As a variant it is first read by its own rule, over its own
-variants alone, and admits nothing where that takes none. It then counts what the variant so taken
-counts, the fewest where an inclusive one takes several, each variant's siblings there being others
-to it as well.
+or a pattern of it governs. A map and an `any` name every member, while an open model declaring
+nothing, though each use of it is a map, names none. A union, or a model narrowing one, names what
+each of its variants does. As a variant it is first read by its own rule, over its own variants
+alone, and admits nothing where that takes none. It then counts what the variant so taken counts,
+the fewest where an inclusive one takes several, each variant's siblings there being others to it as
+well.
 
 So no variant loses a value the document gives it, but to one an exclusive union lists before it,
 and no two variants the plan tells apart by a required member are both taken: neither failed over
