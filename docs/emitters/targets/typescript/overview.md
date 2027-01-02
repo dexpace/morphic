@@ -255,13 +255,17 @@ with 5.0.4 and 7.1.2. Additive are:
   that owns a tag and declares each member all the others do, which a caller reads before it tells
   them apart: for each a `switch` already needs its `default`.
 
-Additive is a verdict and no promise that every program compiles. One fails that must name every
-member, value or variant, as a `Record` over them, a table of handlers or a test's fixture does;
-that reads them all at once, as `Object.entries` does, or what is left after those it names; or that
-takes the type past the call it came from or goes to: hands its value to another declaration's type,
-as an enum read from a `GET` and sent in a `PUT` that declares its own, or to one of the caller's,
-extends it, tells it from another type by `in`, reads what it built to send, or sets a default ahead
-of a spread. Each such type's documentation says that it grows.
+Additive is a verdict and no promise that every program compiles. Each such type's documentation
+says that it grows, since a program can fail that:
+
+- names every member, value or variant, as a `Record` over them, a table of handlers or a test's
+  fixture does, or reads what is left after those it names;
+- reads every member at once, as `Object.entries` does;
+- hands a value to another type than its own, such as an enum read from a `GET` and sent in a `PUT`
+  that declares its own, or to one of the program's;
+- extends the type, or tells it from another by `in`;
+- reads a request it built, whose members may now be absent, or writes `{ ttl: 300, ...settings }`
+  once `ttl` is always there.
 
 So these are breaking, among others: an enum's second member where the enum is read and was its one
 member's literal ([enums](types.md#enums)), since a `switch` over it has no `default` (`TS2366`); a

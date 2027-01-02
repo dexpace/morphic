@@ -90,14 +90,14 @@ record names and no other.
 
 `options.signal` ends a call at any point, a wait between attempts included. The method then rejects
 with the signal's own `reason`, which is the caller's value and no failure of the runtime's. The
-runtime ends a body the caller was writing itself, whenever the call ends, or for a method returning
-a stream, the stream does: it aborts the attempt's controller, gives `fetch` no more and calls the
-source's `return()`, or its reader's `cancel()`, whose own failure is shown nowhere. It never errors
-the request's stream, since an abort after that rejects a promise nobody holds, which ends the
-caller's process (Node.js 22.24.0). It hands `fetch` a large chunk in pieces of 64 KB, since `fetch`
-takes one of any size at once and says nothing of what it has sent: left to `fetch`, an endless
-source was still being read 300 ms after its call was aborted, and its `finally` never ran (Node.js
-22.24.0).
+runtime ends a body the caller was writing itself, whenever the call ends, or where the response is
+handed over unread, a stream or a file, once that does: it aborts the attempt's controller, gives
+`fetch` no more and calls the source's `return()`, or its reader's `cancel()`, whose own failure is
+shown nowhere. It never errors the request's stream, since an abort after that rejects a promise
+nobody holds, which ends the caller's process (Node.js 22.24.0). It hands `fetch` a copy of each
+chunk, since a source may fill one buffer again, in pieces of 64 KB, since `fetch` takes one of any
+size at once and says nothing of what it has sent: left to `fetch`, an endless source was still
+being read 300 ms after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
 attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has three bounds of its own: 10 s
@@ -151,10 +151,11 @@ binds](../../contract/runtime-policy.md#http-library-differences)):
   `accept-language: *`, `connection: keep-alive`, `sec-fetch-mode: cors` and, beside a conditional
   header, `cache-control: no-cache` and `pragma: no-cache`, and a `Sec-Fetch-Mode` parameter is
   reported with the others.
-- **An upload from a source is sent as a `Blob` where a stream cannot be.** Firefox before 162 and
-  Safari before 27.3 send a stream as the text `[object ReadableStream]` and say nothing, so where a
-  `Request` built over one is given a `Content-Type`, as a string's is, the runtime reads the source
-  whole first. Chromium takes a stream over HTTP/2 alone, and fails the call over HTTP/1.1.
+- **In a browser an upload from a source is read whole and sent as a `Blob`**, within
+  `Timeout.Request`, as any body the runtime holds is. Firefox before 162 sends a stream as the text
+  `[object ReadableStream]` and says nothing, Safari before 27.3 refuses one, and Chromium fails one
+  over HTTP/1.1. A browser is a `navigator.userAgent` beginning `Mozilla/`, as no other platform's
+  does.
 - **An upload is held in memory.** Node.js's keeps each byte of one until its call ends, 755 MB of
   750 (22.24.0), and sends a request's head with the first of them. The client's documentation says
   so, and that a caller sending more than its memory holds gives the client a `transport` over
