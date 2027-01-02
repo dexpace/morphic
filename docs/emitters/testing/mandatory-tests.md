@@ -965,23 +965,24 @@ them.
     one, an enum's and a model's among them, in the form of a response whose body's own type is
     sensitive, of one whose body is the member a property marked `Secret` holds in an envelope and,
     in Go, of an envelope's failure no declared error admits, its body holding a value at a position
-    the envelope redacts, in that of each wrapper of the runtime's a member is held in, in every
-    logging event, one a structured logger writes as JSON included, and in every error message, a
-    transport failure's that quotes a redacted path segment or query value included, a collection as
-    the marker alone and a map whose values alone are redacted with its keys shown, and two models
-    holding equal secrets are equal to a comparison by content, `reflect.DeepEqual` among them, and
-    two holding different ones are not; and it goes out and comes back on the wire byte for byte, an
-    optional one left unset absent from the request and one set to its zero value written, and in Go
-    a redacted field of each form an optional position takes, an `OptNil`, a map, a slice and a
-    pointer left nil, a nil pointer to a type declaring `IsZero` on its value and one declaring it
-    on its pointer among them, and a number under implicit presence, written and left out exactly as
-    a plain field of its type and tag is, never panicking; a member one variant of an inclusive
-    union marks and another does not is the marker in a log of it and shows in no other form of it,
-    in Go under no verb and flag, one a pointer has no form for among them, and held in an
-    unexported field, where the other states the position as a member no `json` tag can name, as a
-    tuple's against a list's element and within an `any`, and the fallback of a union whose variant
-    holds a redacted position shows none of what it holds; a raw body holding one is never logged or
-    printed ([redaction](../refine/redaction.md)).
+    the envelope redacts, in that of each wrapper of the runtime's a member is held in, or there, as
+    in Kotlin's `Optional`, nothing of the value at all, in every logging event, one a structured
+    logger writes as JSON included, and in every error message, a transport failure's that quotes a
+    redacted path segment or query value included, a collection as the marker alone and a map whose
+    values alone are redacted with its keys shown, and two models holding equal secrets are equal to
+    a comparison by content, `reflect.DeepEqual` among them, and two holding different ones are not;
+    and it goes out and comes back on the wire byte for byte, an optional one left unset absent from
+    the request and one set to its zero value written, and in Go a redacted field of each form an
+    optional position takes, an `OptNil`, a map, a slice and a pointer left nil, a nil pointer to a
+    type declaring `IsZero` on its value and one declaring it on its pointer among them, and a
+    number under implicit presence, written and left out exactly as a plain field of its type and
+    tag is, never panicking; a member one variant of an inclusive union marks and another does not
+    is the marker in a log of it and shows in no other form of it, in Go under no verb and flag, one
+    a pointer has no form for among them, and held in an unexported field, where the other states
+    the position as a member no `json` tag can name, as a tuple's against a list's element and
+    within an `any`, and the fallback of a union whose variant holds a redacted position shows none
+    of what it holds; a raw body holding one is never logged or printed
+    ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
     none when no group states one, each resolved once in `plan.Operation.Stability`; an `alpha` and
     a `beta` operation's documentation names its tier and what it means on every target, an unstated
@@ -1476,28 +1477,28 @@ them.
     the limit is refused by the client's encoder, nothing sent, and prints, hashes and compares
     without recursing into it, and validates so where the target checks a constraint, on
     Kotlin/Native on a 64 KB stack; a value a caller builds that holds one child twice at each of 60
-    levels is refused by the encoder once it has written `Nesting.MaxValues` values, prints in Go to
-    the limits and then `...`, through a model and through an inclusive and a closed union alike,
-    and in Kotlin prints its class, depth and count alone, hashes as its depth, equals only itself
-    and fails `validate()`, each within a time bound no walk of 2^60 values meets, which a hash or a
-    check reading the depth alone fails; a value past either limit fails Kotlin's `validate()` with
-    a failure whose `nesting` is true, read from a Swift caller too, one held in an inclusive
-    union's set field beside a field that passes among them, in either order of the fields, a
-    constraint's failure answering `false`; a value failing 1,001 checks reports 1,000 and that
-    there were more, and one failing 1,000 beside an inclusive union whose passing field drops the
-    others' failures says nothing more; in Go a value holding itself through a slice, a map, a
-    tuple's rest, an inclusive union and a closed one is refused by the encoder, under a caller's
-    plain `json.Marshal` too, and printed to the limit and no further under every `fmt` verb that
-    asks its type a method, its type in another package than the one holding it, one holding itself
-    through a pointer alone being refused alike and printed as an address, a value two variants of
-    an inclusive union each hold a list of encodes at 31 levels in time in proportion to its size,
-    and no generated field carries a `validate` tag, which a reflection validator would follow past
-    it; a Kotlin model built from a list its caller then changes keeps its members and its hash, and
-    one holding members the API names `jsonDepth` and `jsonValues` writes and reads them as any,
-    where neither is written for one that has none under a caller's `Json { encodeDefaults = true }`
-    nor read from a body holding both; and a `Nesting.MaxDepth` a target cannot hold to, one above
-    64 on Multiplatform, is reported and none is read to another depth
-    ([models](../refine/models.md#how-deep-a-value-nests)).
+    levels is refused by the encoder once it has written `Nesting.MaxValues` values, an `any`
+    member's JSON value built so among them, prints in Go to the limits and then `...`, through a
+    model and through an inclusive and a closed union alike, and in Kotlin prints its class, depth
+    and count alone, hashes as its depth, equals only itself and fails `validate()`, each within a
+    time bound no walk of 2^60 values meets, which a hash or a check reading the depth alone fails;
+    a value past either limit fails Kotlin's `validate()` with a failure whose `nesting` is true,
+    read from a Swift caller too, one held in an inclusive union's set field beside a field that
+    passes among them, in either order of the fields, a constraint's failure answering `false`; a
+    value failing 1,001 checks reports 1,000 and that there were more, and one failing 1,000 beside
+    an inclusive union whose passing field drops the others' failures says nothing more; in Go a
+    value holding itself through a slice, a map, a tuple's rest, an inclusive union and a closed one
+    is refused by the encoder, under a caller's plain `json.Marshal` too, and printed to the limit
+    and no further under every `fmt` verb that asks its type a method, its type in another package
+    than the one holding it, one holding itself through a pointer alone being refused alike and
+    printed as an address, a value two variants of an inclusive union each hold a list of encodes at
+    31 levels in time in proportion to its size, and no generated field carries a `validate` tag,
+    which a reflection validator would follow past it; a Kotlin model built from a list its caller
+    then changes keeps its members and its hash, and one holding members the API names `jsonDepth`
+    and `jsonValues` writes and reads them as any, where neither is written for one that has none
+    under a caller's `Json { encodeDefaults = true }` nor read from a body holding both; and a
+    `Nesting.MaxDepth` a target cannot hold to, one above 64 on Multiplatform, is reported and none
+    is read to another depth ([models](../refine/models.md#how-deep-a-value-nests)).
 64. **T-64 · The runtime's surface** — on every target, a caller's program built outside the SDK, as
     another Go module, another Gradle build and a Swift file against the framework, compiles while
     it uses the client, a sub-client's method, the failure value, a stream and an event, and fails
@@ -1515,8 +1516,9 @@ them.
     opt-in, in a caller's file and in a generated file with its opt-in removed; Java cannot resolve
     a marked function; and the framework's header holds no marked declaration. No class file of that
     caller's program, which calls each inline function a caller can name and holds a model, a union,
-    an open enum, a closed one, `Bytes` and an `Optional` in a `@Serializable` class of its own,
-    names a declaration the unfiltered dump lists and the filtered one does not, as it would with an
+    an open enum, a closed one, `Bytes`, an `Optional` and, its type left to the compiler, a model's
+    list of timestamps and its map of `any` in a `@Serializable` class of its own, names a
+    declaration the unfiltered dump lists and the filtered one does not, as it would with an
     `inline` function declared in a file that opts in or an alias of a marked declaration, and no
     caller-facing class has a marked supertype; each declaration that program names, a failure's
     `body` and `headers` and each codec among them, is in the filtered dump, which a function

@@ -98,11 +98,10 @@ When `Enum.Constraints` refuses the member `Enum.FallbackMember` names on a non-
 an Avro enum `default`), `plan` treats the enum as having no effective fallback so `OpenEnums`
 governs `plan.Type.AllowsUnknown` as on any closed enum without a fallback ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). Refine likewise omits fallback
-substitution — never generating code referencing a dropped constant, and leaving target gates such
-as Kotlin's `@SerialName` choice ([Kotlin](../targets/kotlin/types.md#enums)) to read the effective
-fallback rather than the refused one — and reports a refine `warning` diagnostic at the enum naming
-the dropped fallback member. An unlisted wire value then follows `plan.Type.AllowsUnknown`: kept as
-unknown when open, or refused when closed.
+substitution — never generating code referencing a dropped constant, and every target reading the
+effective fallback rather than the refused one — and reports a refine `warning` diagnostic at the
+enum naming the dropped fallback member. An unlisted wire value then follows
+`plan.Type.AllowsUnknown`: kept as unknown when open, or refused when closed.
 
 A `Flags` enum (`Enum.Flags`) does not drop individual bit constants against `Enum.Constraints`. A
 flags value combines bit constants by bitwise OR, so a numeric bound on the combined bitmask — such

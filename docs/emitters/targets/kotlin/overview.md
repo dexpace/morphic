@@ -169,21 +169,22 @@ compiled into its caller, which then failed against the next generation's runtim
 marked class, and a public class extending one. So a file that opts in declares no `inline` function
 or property a caller can name and no alias of a marked declaration, where an alias of a model's own
 class puts nothing marked in its caller, no caller-facing class has a marked supertype or names a
-marked codec in its own `@Serializable(with = …)`, and no caller-facing signature names a marked
-declaration. A caller-facing `inline` function sits in a file that does not opt in, where the
-compiler refuses the call itself, and none has a `reified` parameter, which [the ABI
-dump](#merging-and-surface-extraction) does not list. The serialization plugin writes a codec's name
-into a caller's program as well, where a caller's own `@Serializable` class holds a type of the
-SDK's: its compiled class names `Payment$Companion$Codec`, or a model's generated `$serializer`, and
-failed against a next generation that renamed it (`NoClassDefFoundError`). So each codec a
-caller-facing type names in its own `@Serializable(with = …)`, the runtime's `Optional`'s and
-`Bytes`' among them, takes no marker, is `@PublishedApi internal`, which no caller's source can name
-and the ABI dump lists, where it lists no codec that is `internal` alone (Kotlin Gradle plugin
-2.4.0), and keeps its name, and a model whose codec moves from the plugin's to a generated one is
-reported as a break. A type-table row's codec, such as the `OffsetDateTimeCodec` a [model's
-member](models.md#the-model-class-and-its-builder) names, is another matter: the plugin writes it
-into the model's own serializer and into no caller's class, and a split puts it in another module,
-so it is public and marked, as any helper is. T-64 holds this.
+marked codec, and no caller-facing signature names a marked declaration. A caller-facing `inline`
+function sits in a file that does not opt in, where the compiler refuses the call itself, and none
+has a `reified` parameter, which [the ABI dump](#merging-and-surface-extraction) does not list. The
+serialization plugin writes a codec's name into a caller's program as well, where a caller's own
+`@Serializable` class holds a type of the SDK's: its compiled class names `Payment$Companion$Codec`,
+or a model's generated `$serializer`, and failed against a next generation that renamed it
+(`NoClassDefFoundError`). So each codec a caller-facing type names in its own `@Serializable(with =
+…)`, the runtime's `Optional`'s and `Bytes`' among them, takes no marker, is `@PublishedApi
+internal`, which no caller's source can name and the ABI dump lists, where it lists no codec that is
+`internal` alone (Kotlin Gradle plugin 2.4.0), and keeps its name, and a model whose codec moves
+from the plugin's to a generated one is reported as a break. A type-table row's codec of the
+runtime's, such as the `OffsetDateTimeCodec` a [model's
+member](models.md#the-model-class-and-its-builder) names, sits in another module under a split, so
+it is public, and it takes no marker and keeps its name too: on a list's element or a map's value it
+is part of the property's type, and a caller's `@Serializable` class with `val meta = account.meta`
+named it with no opt-in asked. T-64 holds this.
 
 `internal` with each module a friend of the runtime's needs `-Xfriend-paths`, which the compiler
 says "may be changed or removed without any notice". `@PublishedApi internal` is refused across
@@ -214,8 +215,8 @@ every module to 1.1 and ran.
 declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body): a
 class, with its kind (final, interface, sealed interface, enum or object); a property; a function;
 and a type alias. A model's `Builder` and its companion are classes the model holds, and a file
-holds the declarations of one top-level class and its aliases. A property holds its wire name and
-its codec beside its identifier.
+holds the declarations of one top-level class and its aliases, a sub-client's the marked function
+that builds it too. A property holds its wire name and its codec beside its identifier.
 
 A function's body is a record. The kinds, and what each decides:
 
@@ -229,9 +230,10 @@ A function's body is a record. The kinds, and what each decides:
 | `ReadObject`, `WriteObject` | a model's codec, where the plugin has none for it | each member's wire name and codec, and the catch-all |
 | `SendRequest` | an operation's method | the method, the URL template, each binding, the body's codec, the return's and each error entry's |
 | `WalkPages` | a pager's method | the strategy, the first page, and the paths of the items, the total and the continuation |
-| `BuildSubClient` | a client's group property | the sub-client |
+| `BuildSubClient` | a client's group property, and the marked function it calls | the sub-client |
 | `ApplyBuilder` | a companion's `invoke` | the members the builder's constructor takes |
-| `SetCredential` | the client builder's function for an auth scheme | the scheme |
+| `SetCredential` | the client's and the receiver's builder function for an auth scheme | the scheme |
+| `ParseRequest`, `WriteResponse` | a receiver's parse method, a response type's `encode` | the operation's schemes, its request's members and the response's status and headers |
 
 [Unions](unions.md) and [constraints](../../refine/constraints.md) add theirs at M3b. The printer
 writes each as calls into the runtime.

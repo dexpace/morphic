@@ -150,12 +150,11 @@ no policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
 [enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
 `Enum.Constraints` refuses (`ir.MatchInvalid`) on a non-flags enum, the plan treats the enum as
 having no effective fallback, so `OpenEnums` governs `plan.Type.AllowsUnknown` as on any closed enum
-without a fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective
-fallback rather than the refused one. Turning the policy off leaves every enum as the IR says.
-Admission and the rules proving variants disjoint read the declared `Closed`
-([plan.Type](types.md#variants-that-can-share-a-value)), so opening an enum changes no union's
-shape: inside a union, a value an enum variant does not list is not that variant's, and an open
-union keeps it as its own unknown.
+without a fallback, and downstream targets read that effective fallback rather than the refused one.
+Turning the policy off leaves every enum as the IR says. Admission and the rules proving variants
+disjoint read the declared `Closed` ([plan.Type](types.md#variants-that-can-share-a-value)), so
+opening an enum changes no union's shape: inside a union, a value an enum variant does not list is
+not that variant's, and an open union keeps it as its own unknown.
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
 are all it admits. The SDK honours that in what it sends: its constants name the surviving listed

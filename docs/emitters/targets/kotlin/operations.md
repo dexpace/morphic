@@ -57,15 +57,16 @@ unknown members in the annotation's place.
 ## The request type
 
 Kotlin's request type ([request shaping](../../refine/requests.md)) is a class built like a
-[model](models.md#the-model-class-and-its-builder), without a codec, named
-`<Operation>Request`. A method takes it after its path parameters, with a default where no property
-of it is required. An input no style arranges ([values as
-text](../../refine/text.md#a-value-no-style-arranges)) is a `String` property, or a
-`List<Pair<String, String>>` of names and values where its position carries pairs. A pair whose name
-the input does not own throws a `RefusedException` naming the input, nothing sent. A form or
-multipart body gives the class a property for each of its members in place of one holding the body
-([the body](../../refine/requests.md#the-body)). A choice among parameters adds no property and no
-type, and `validate()` checks it.
+[model](models.md#the-model-class-and-its-builder), without a codec, named `<Operation>Request`. A
+method takes it after its path parameters, with a default where no property of it is required. An
+input no style arranges ([values as text](../../refine/text.md#a-value-no-style-arranges)) is a
+`String` property, or a `List<Pair<String, String>>` of names and values where its position carries
+pairs. A pair whose name the input does not own throws a `RefusedException` naming the input,
+nothing sent. A form or multipart body gives the class a property for each of its members in place
+of one holding the body ([the body](../../refine/requests.md#the-body)). A file is a `BodySource`,
+which the runtime builds from a `ByteArray` or an `InputStream`, `BodySource.of(bytes)`, and a
+caller may implement. A choice among parameters adds no property and no type, and `validate()`
+checks it.
 
 ## Pagination
 
@@ -92,9 +93,11 @@ A stream method returns a `Flow` of the elements received, and takes `onHeaders:
 collection calls it with the response's declared headers once the response's head has arrived and
 before the first element ([streaming](../../operations/streaming.md#what-a-target-generates)). A
 `Flow` sends its request when it is collected, so the headers belong to one collection, and a value
-the method returned before collection would have none to hold. A block-scoped stream,
-`suspend fun <R> tailMetricsStream(block: suspend (Stream) -> R): R`, would hold them too, but drops
-the `Flow` every walk returns. T-24 holds this section.
+the method returned before collection would have none to hold. A block-scoped stream, `suspend fun
+<R> tailMetricsStream(block: suspend (Stream) -> R): R`, would hold them too, but drops the `Flow`
+every walk returns. A side the client writes is a `Flow<T>` the request type holds in its body's
+place, collected once, as the request is sent, and a client stream's method is a `suspend` function
+returning what `Return` reads. T-24 holds this section.
 
 ## Long-running operations
 
@@ -213,7 +216,8 @@ A caller's `Transport` returns once the response's head has arrived, follows no 
 ## Timeouts
 
 The runtime times each attempt, and each read or write of a body it does not buffer, with
-`withTimeoutOrNull`, whose null is its own bound passing and no other, and sets no timeout of the
+`withTimeoutOrNull`, whose null is its own bound passing and no other, its block handing back what
+was read in a value of its own, since a read's null is the body's end, and sets no timeout of the
 HTTP client ([runtime policy](../../contract/runtime-policy.md#what-a-layer-writes)). It does so
 under `Dispatchers.Default`, since a caller's own dispatcher may keep a clock of its own, as a
 test's virtual one does. Catching `withTimeout`'s `TimeoutCancellationException` would take a
@@ -281,11 +285,15 @@ which the golden spec has 10 of (spec @5b7e5e40, morphic @dafb5a08).
 ## Operations the API sends
 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is a class `Receiver`
-built with a value for each scheme its operations name that the receiver can compare,
-`verify: ((InboundRequest, InboundCheck) -> Boolean)?` for the caller's check, and
-`allowUnauthenticated: Boolean`, stating that an operation declaring no security, or an alternative
-naming no scheme, admits any sender, each unset by default. A scheme named as either takes the
-escape ([naming](naming.md#the-escape)).
+built as [the client](#the-client) is, `Receiver { signingKey(key); verify { request, check -> … }
+}`, its builder holding a function for each scheme its operations name that the receiver can
+compare, `verify`, which takes the caller's check, an `(InboundRequest, InboundCheck) -> Boolean`,
+and `allowUnauthenticated()`, stating that an operation declaring no security, or an alternative
+naming no scheme, admits any sender, each unset by default. A constructor taking each was refused: a
+webhook added under a new scheme changed its signature, and a compiled caller failed
+(`NoSuchMethodError`). A response type is built as a
+[model](models.md#the-model-class-and-its-builder) is. A scheme named as either takes the escape
+([naming](naming.md#the-escape)).
 
 The check is handed the runtime's `InboundCheck(operation, alternative, scheme, scopes)`: the parse
 method as the SDK names it, the alternative's place in the operation's `Auth`, from 0, the name the

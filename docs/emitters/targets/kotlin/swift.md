@@ -309,16 +309,16 @@ escape's underscore too, bar one in an Objective-C method family.
 
 Each parse method of a [receiver](operations.md#operations-the-api-sends) carries
 `@Throws(SdkException::class)`: without it Kotlin/Native 2.4.0 exports the method with no `error:`
-parameter, and a refusal terminates a Swift caller's process, while with it Swift calls
-`try receiver.parseZoneCreated(request:)` and catches the refusal. A Swift caller of the framework
-did, building the receiver with every parameter, since Swift sees no default, and the check as a
-closure of the request and the `InboundCheck` returning `KotlinBoolean`, which was told `mutual_tls`
-for an operation stating `[{http_basic}, {mutual_tls}]` once the basic credentials were wrong, and
-not called when they were right, and which for `[{oauth2: [read], api_key}, {oauth2: [admin]}]` read
-`alternative` as an `Int32` and `scopes` as `[String]` and passed and refused the three requests
-Go's did ([Go](../go/operations.md#operations-the-api-sends)). Handing the receiver a function to
-read the body through would not serve Swift either: a suspending one exports as
-`KotlinSuspendFunction1`, which no Swift closure is.
+parameter, and a refusal terminates a Swift caller's process, while with it Swift calls `try
+receiver.parseZoneCreated(request:)` and catches the refusal. A Swift caller of the framework did,
+with a receiver whose constructor then took each value, and the check as a closure of the request
+and the `InboundCheck` returning `KotlinBoolean`, which was told `mutual_tls` for an operation
+stating `[{http_basic}, {mutual_tls}]` once the basic credentials were wrong, and not called when
+they were right, and which for `[{oauth2: [read], api_key}, {oauth2: [admin]}]` read `alternative`
+as an `Int32` and `scopes` as `[String]` and passed and refused the three requests Go's did
+([Go](../go/operations.md#operations-the-api-sends)). Handing the receiver a function to read the
+body through would not serve Swift either: a suspending one exports as `KotlinSuspendFunction1`,
+which no Swift closure is.
 
 ## No value class
 

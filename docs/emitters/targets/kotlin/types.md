@@ -135,13 +135,14 @@ rule](../../refine/enums.md)). The other forms:
 - **A sensitive enum**'s class, or its `enum class`, whose entry's name would spell its member,
   prints `[REDACTED]` ([redaction](../../refine/redaction.md#a-redacted-value)).
 - **A closed enum**, one with a `FallbackMember` or any with `OpenEnums` off, is an `enum class`
-  carrying `@Serializable`, and a sum a `when` exhausts. Without the annotation it compiles, and the
-  serialization plugin writes its members' names, by position, into each `@Serializable` class of a
-  caller's that holds it: a compiled caller then sent `active` for `PAST_DUE` once the document
-  listed the two the other way round (kotlinc 2.1.21 and 2.4.0). An entry holds its wire text, `val
-  wire`, and the member as the row's type, `val value`, decoded when first read where it is no
-  `const val`. So a member the codec refuses, such as a leap second `java.time` cannot hold, fails
-  where it is read, and not wherever the class loads. A member past the row's width has no entry.
+  carrying `@Serializable(with = Status.Codec::class)`, and a sum a `when` exhausts. Without the
+  annotation it compiles, and the serialization plugin writes its members' names, by position, into
+  each `@Serializable` class of a caller's that holds it: a compiled caller then sent `active` for
+  `PAST_DUE` once the document listed the two the other way round (kotlinc 2.1.21 and 2.4.0). An
+  entry holds its wire text, `val wire`, and the member as the row's type, `val value`, decoded when
+  first read where it is no `const val`. So a member the codec refuses, such as a leap second
+  `java.time` cannot hold, fails where it is read, and not wherever the class loads. A member past
+  the row's width has no entry.
 - **An enum with no surviving members** ([enums](../../refine/enums.md#an-enum-with-no-members)) is
   an `enum class` with no entries, whose serializer refuses every value. An anonymous one every
   reference reaches as nullable declares nothing, and each use is `Nothing?`: a required property of
@@ -150,10 +151,10 @@ rule](../../refine/enums.md)). The other forms:
 
 A member's wire form is never its entry's name, nor a class's `toString()`: a body, a parameter and
 a header each write it from `value` or `wire` ([a member on the
-wire](../../refine/enums.md#a-member-on-the-wire)). `kotlinx.serialization` writes an `enum class`
-entry as its `@SerialName`, a string, refuses to compile two entries sharing one, and throws on a
-name no entry has. So a closed enum keeps `@SerialName` only where it is a `string` one holding each
-surviving value once and having no effective `FallbackMember` ([a member the enum's bounds
-refuse](../../refine/enums.md#a-member-the-enums-bounds-refuse)). Every other enum codes through a
-generated `KSerializer`, which writes each member's wire form as the value type's JSON kind and
-decodes by comparing as JSON does, members holding one value taking the first's form.
+wire](../../refine/enums.md#a-member-on-the-wire)). Every enum codes through a generated `Codec`, an
+open one's and a closed one's alike, which writes each member's wire form as the value type's JSON
+kind and decodes by comparing as JSON does, members holding one value taking the first's form.
+`kotlinx.serialization`'s own, which writes an entry's `@SerialName`, serves a closed `string` enum
+alone, holding each value once and with no `FallbackMember`, and was not taken for it: an enum
+gaining a second member of one value, or losing one, would move between the two, and a compiled
+caller's class that named the one it had failed (`NoClassDefFoundError`).

@@ -66,15 +66,19 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type `Nothing?` is compared
   by neither, since kotlinc warns of a condition that is always true.
 - **`build` copies each list and map it is given**, at every level, into one that refuses a change,
-  and an `any` member's `JsonElement`, by a walk that keeps its own stack. So a built model holds no
-  collection its caller can change: its hash is fixed, and it cannot hold itself. Every class
-  generated or of the runtime's that takes a list, a map or a `JsonElement` copies it so, a union's
-  wrapper, `Optional.Of`, a positional type and a nil-base scalar among them. A model keeping the
-  caller's list changed its hash when the list grew, and was no longer found in the set that held it
-  (Kotlin 2.4.0). A decoded value's collections are the decoder's own, which nothing else holds, and
-  are not copied again. Kotlin's types give no way to change one, while a cast does, and so does
-  Java, where a list is an `ArrayList` a caller can add to, whose hash then moves and whose value
-  can hold itself. T-63 holds it.
+  and an `any` member's `JsonElement`. So a built model holds no collection its caller can change:
+  its hash is fixed, and it cannot hold itself. The walk remembers each element it has copied and
+  reuses the copy, adding up what it holds, so one holding a child twice at each of 60 levels was
+  copied in 0.5 ms, where a walk copying each use ran out of a 1 GB heap at 24. It ends at
+  `MaxDepth`: an element past it, as one holding itself is, is kept as given and
+  [recorded](#nesting) as past the limit. Every class generated or of the runtime's that takes a
+  list, a map or a `JsonElement` copies it so, a union's wrapper, `Optional.Of`, a positional type
+  and a nil-base scalar among them. A model keeping the caller's list changed its hash when the list
+  grew, and was no longer found in the set that held it (Kotlin 2.4.0). A decoded value's
+  collections are the decoder's own, which nothing else holds, and are not copied again. Kotlin's
+  types give no way to change one, while a cast does, and so does Java, where a list is an
+  `ArrayList` a caller can add to, whose hash then moves and whose value can hold itself. T-63 holds
+  it.
 
 An operation's [request type](operations.md#the-request-type) is built the same way, its body placed
 as an input named `body` and two inputs of one wire name by their locations' names.
@@ -183,13 +187,15 @@ A value a caller builds can nest past the limit too, or hold one child many time
 value. Each model, union wrapper, inclusive union's class and positional class records two numbers
 when it is constructed, each marked `@InternalSdkApi` and `@kotlinx.serialization.Transient`, and
 its getter `@JvmSynthetic` ([the runtime](overview.md#what-a-caller-reaches-of-the-runtime)):
-`jsonDepth`, how deep its JSON form nests, one more than its deepest member's, a wrapper and an
-inclusive union's class adding no level of their own; and `jsonValues`, how many values that form
-holds, the sum of its members' and one for itself, none for a wrapper or an inclusive union's class,
-held at the greatest `Int` once past it. The records hold because a built value never changes.
-Without the second annotation the plugin takes each for a member: a caller's `Json { encodeDefaults
-= true }` wrote both, a body holding one set it, and a member the API names `jsonDepth` did not
-compile ("duplicate serial name"). Nothing recurses into a value past either limit:
+`jsonDepth`, how deep its JSON form nests, one more than its deepest member's, a wrapper adding one
+where its union writes an object around the variant, an enveloped or a key-tagged one, and none
+otherwise, as an inclusive union's class adds none; and `jsonValues`, how many values that form
+holds, the sum of its members' and one for itself, a wrapper's being the object it writes and its
+tag, or none, and an inclusive union's class none, held at the greatest `Int` once past it. The
+records hold because a built value never changes. Without the second annotation the plugin takes
+each for a member: a caller's `Json { encodeDefaults = true }` wrote both, a body holding one set
+it, and a member the API names `jsonDepth` did not compile ("duplicate serial name"). Nothing
+recurses into a value past either limit:
 
 - the client refuses to encode it, with an error and nothing sent;
 - `toString` shows its class, its depth and its count alone;

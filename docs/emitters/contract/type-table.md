@@ -212,9 +212,9 @@ travels as [the text of its value](../refine/text.md#the-text-of-a-value) and is
 is](../refine/text.md#reading-a-text), whatever its row does with a value in a body: an integer key
 1 is the name `"1"` and reads back from `"1"`, `"1.0"` and `"1e0"`, a boolean's is `"true"`, an
 enum's its member's wire text, a number's or a string's included, and a date's its string, on every
-target, in an SDK and in a mock. Two names of one object that read as one key are refused as a
-duplicate name is, but in TypeScript, which reads no name and keeps both. A key whose type has no
-text, a model's, a list's, a map's or an `any`, stays the diagnosed degrade it was.
+target, in an SDK and in a mock. Two names of one object that read as one key are refused, but in
+TypeScript, which reads no name and keeps both. A key whose type has no text, a model's, a list's, a
+map's or an `any`, stays the diagnosed degrade it was.
 
 Neither Go's library nor Kotlin's does this unaided (Go 1.27.3; kotlinx-serialization-json 1.11.0 on
 Kotlin/Native 2.4.0). json/v2 writes and reads an integer key in plain digits, refuses a `bool` key
