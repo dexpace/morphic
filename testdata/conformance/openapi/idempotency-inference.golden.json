@@ -592,7 +592,7 @@
     {
       "format": "openapi@3.1",
       "path": "idempotency-inference.yaml",
-      "hash": "529fcfd84d046d896c7533e801d76c88aaf1f9ec54df1044add4f67a9d05b38a"
+      "hash": "5f4403bf109805152cce85200307a859982ef8f7a775e0bc78155a26c8473f9b"
     }
   ]
 }
