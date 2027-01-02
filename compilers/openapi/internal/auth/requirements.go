@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -105,7 +106,7 @@ func (r *Registry) named(serviceContext service.Ctx, key, name string, pointer j
 		return id, nil
 	}
 	id, near := r.unresolved(ids.UnresolvedAuth(name), name)
-	return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, why))}
+	return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, near, why)}
 }
 
 // referenced returns the ID of the scheme ref, the reference the key a
@@ -120,7 +121,7 @@ func (r *Registry) referenced(serviceContext service.Ctx, key string, ref reftab
 			return r.named(serviceContext, key, name, pointer, whyNot(ref))
 		}
 		id, near := r.unresolved(serviceContext.IDs().UnresolvedAuth(key), key)
-		return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, unresolvedClauses(near, whyNot(ref)))}
+		return id, []ir.Diagnostic{unresolvedDiag(serviceContext, pointer, key, near, whyNot(ref))}
 	}
 	end := ref.Chain.End
 	if kind, name, ok := ids.ComponentEntry(end.Pointer); ok && end.Doc == reftable.Source && kind == "securitySchemes" {
@@ -193,11 +194,24 @@ func landingName(serviceContext service.Ctx, end reftable.DocumentPointer) strin
 }
 
 // unresolvedDiag reports, at pointer, the requirement key key naming no scheme
-// with a mechanism, with clauses saying more.
-func unresolvedDiag(serviceContext service.Ctx, pointer jsontext.Pointer, key, clauses string) ir.Diagnostic {
-	return serviceContext.DiagAt(ir.SeverityWarning, diag.UnresolvedSecurityScheme, pointer,
+// with a mechanism, saying the declared scheme near names, if any, and why,
+// where the key is a reference, it lands on no Security Scheme Object.
+func unresolvedDiag(serviceContext service.Ctx, pointer jsontext.Pointer, key, near, why string) ir.Diagnostic {
+	return serviceContext.DiagAt(unresolvedSeverity(key, why), diag.UnresolvedSecurityScheme, pointer,
 		"security requirement references unresolved scheme %q: the requirement is kept, and the scheme has no mechanism%s",
-		key, clauses)
+		key, unresolvedClauses(near, why))
+}
+
+// unresolvedSeverity returns the severity of a requirement key key that reaches
+// no mechanism: an error where it is a reference that lands nowhere, for the
+// reason why, as a $ref that does is, and a warning where it is a name. A key a
+// component could be named by is a name, though OpenAPI 3.2 reads it as a
+// relative URI once no entry has it.
+func unresolvedSeverity(key, why string) ir.Severity {
+	if why == "" || specrules.ValidFormat(specrules.ComponentName, key) {
+		return ir.SeverityWarning
+	}
+	return ir.SeverityError
 }
 
 // requiredScopes returns the scopes written, the list an option at pointer

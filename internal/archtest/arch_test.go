@@ -449,6 +449,7 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/service",
+		module + "/compilers/openapi/internal/specrules",
 		"github.com/speakeasy-api/openapi/openapi",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a deprecation names as its replacement, by a key or in its message,

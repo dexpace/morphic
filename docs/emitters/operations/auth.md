@@ -22,10 +22,12 @@ AuthRequirement{Schemes:[apiKey]} ]` (priority order); auth schemes in `Document
 ## Unresolved schemes
 
 A scheme of kind `unresolved` ([auth](../../ir/auth.md#unresolved-schemes)) names a credential the
-compiler holds no mechanism for. The compiler reports a warning at each requirement naming one,
+compiler holds no mechanism for. Where nothing declares the name, the compiler reports a warning,
 which fails no run by default ([what fails a run](../../architecture.md#4-diagnostics--provenance)),
-so a target meets such a scheme in ordinary runs, the golden spec's among them. The emitter reports
-nothing of its own: the document's diagnostics already carry it.
+so a target meets such a scheme in ordinary runs, the golden spec's among them. Where a declaration
+names no mechanism, or a reference reaches nothing, the compiler reports an error, and the scheme
+reaches a target only past that threshold. The emitter reports nothing of its own: the document's
+diagnostics already carry it.
 
 - **plan.** The option stays in `OpPlan.Auth`, in its place. The requirement is the operation's, so
   dropping the option would offer one way fewer to authenticate, or none, and an operation left with

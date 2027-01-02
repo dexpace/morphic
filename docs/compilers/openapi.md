@@ -8887,31 +8887,39 @@ would, and one landing on a Security Scheme Object anywhere else, in the source 
 names that object, lowered once where it is declared, under the ID its position there derives
 ([identity](../ir/identity.md)), whichever requirement reaches it first. 3.0 and 3.1 define no URI
 form, so there a key is a name alone. A name that reaches no mechanism lowers to a scheme of kind
-`unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is reported as an
-`openapi/unresolved-security-scheme` warning at each requirement, quoting the key as written. Where
-a declared scheme that reaches a mechanism is a near miss of the name, the warning names it,
-resolution staying exact: the first that holds of the same neutral name, the same letters and digits
-in any case, and, for a name of 4 to 64 bytes where at most 64 declared schemes reach a mechanism, a
-name one edit apart, an insertion, a deletion, a substitution or two adjacent runes swapped, the
-least in byte order where several do. A key read as a reference that lands on nothing adds why, in
-the words the reference's own report would use, and lowers to a scheme minted from the key and the
-document writing it, so one key in two documents is two schemes. Nothing else about the requirement
-changes: the option keeps its other schemes, its scopes and its place in the list, so an operation
-stating its own requirement does not read as inheriting, and an option whose name reaches no
-mechanism does not vanish from the options beside it. The warning is reported however the rest
+`unresolved` ([auth](../ir/auth.md#unresolved-schemes)), one per name, and is reported as
+`openapi/unresolved-security-scheme` at each requirement, quoting the key as written: a warning
+where the key is a name, and an error where it is a URI that reaches nothing. A URI landing outside
+the source's `securitySchemes` on an object that names no mechanism draws that object's own error
+alone. Where a declared scheme that reaches a mechanism is a near miss of the name, the finding
+names it, resolution staying exact: the first that holds of the same neutral name, the same letters
+and digits in any case, and, for a name of 4 to 64 bytes where at most 64 declared schemes reach a
+mechanism, a name one edit apart, an insertion, a deletion, a substitution or two adjacent runes
+swapped, the least in byte order where several do. A key read as a reference that lands on nothing
+adds why, in the words the reference's own report would use, and lowers to a scheme minted from the
+key and the document writing it, so one key in two documents is two schemes. Nothing else about the
+requirement changes: the option keeps its other schemes, its scopes and its place in the list, so an
+operation stating its own requirement does not read as inheriting, and an option whose name reaches
+no mechanism does not vanish from the options beside it. The finding is reported however the rest
 lowers.
 
-It is no error, though the specification requires the name to correspond to a scheme and no
-mechanism is known. An error is for a document that may say something the spec does not ([what fails
-a run](../architecture.md#4-diagnostics--provenance)), and this one says what the spec does: the
-operation demands a credential, by that name. An SDK asks its caller for it and refuses the call
-unsent without it ([auth](../emitters/operations/auth.md#unresolved-schemes)), so no other operation
-is affected. As an error, one such name kept a project from generating any operation of the
-document: 4 of the golden spec's 4,159 name one, at which it generated nothing (spec @5b7e5e40,
-morphic @dafb5a08). It costs a caller who mistypes a name: the run passes, and a name the document's
-own `security` mistypes has every operation inheriting it ask for a credential that does not exist. The
-warning says so at the requirement, with the near miss where there is one, and `--fail-on warning`
-or a triage rule rating the code an error fails the run on it.
+A name is a warning, though the specification requires it to correspond to a scheme, since the
+document still says what it means ([`validation`](#validation)): the operation demands a credential,
+by that name. An SDK asks its caller for that credential and never sends the service's in its place:
+with none configured, a call takes the list's next option, and one left with no option is refused
+unsent ([auth](../emitters/operations/auth.md#unresolved-schemes)). As an error, one such name kept
+a project from generating any operation of the document, and the golden spec, where 4 of 4,159
+operations name one, generated nothing (spec @5b7e5e40, morphic @dafb5a08). The document's own
+`security` is rated the same, since it says what it means there too, though a name nothing declares
+there has every operation inheriting it ask for a credential. `--fail-on warning` fails the run on
+either, and a triage rule can rate the finding an error, everywhere or at one requirement.
+
+A URI that reaches nothing is an error, as a `$ref` that does is ([`references`](#references)): the
+document it names may state the mechanism, which a file left out or a network failure would
+otherwise drop from a run that passes. At 3.2 a key a component could be named by, `ghost` or
+`schemes.yaml`, is rated as a name all the same, as at 3.0 and 3.1, though it is read as a relative
+URI, which `./` before it makes plain. A declaration that names no mechanism is an error too, as any
+REQUIRED field left out is.
 
 A name holds whatever is beside it, whether or not it reaches a mechanism, since an option demands
 every scheme it names: a value that reads as no list of strings lists no scopes, a warning from the
@@ -8962,6 +8970,7 @@ requirement naming no scheme and a scheme naming no mechanism, and leaves them t
   `auth.TestLowerSecuritySchemes_AnEntryNamingNoMechanismKeepsWhatItWrote`,
   `auth.TestLowerSecuritySchemes_AKeptTypeIsTheEntrysOwn`, `auth.TestLowerSecuritySchemes_ABrokenRefIsKept`,
   `auth.TestSecurityRequirement_AnUnresolvedMemberKeepsItsOption`,
+  `auth.TestSecurityRequirement_UnresolvedKeySeverity`,
   `auth.TestSecurityRequirement_AMemberWhoseScopesDoNotReadStaysInItsOption`,
   `auth.TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope`,
   `auth.TestLowerSecuritySchemes_ARefTheModelDoesNotDecodeIsReported`,
@@ -8985,7 +8994,7 @@ requirement naming no scheme and a scheme naming no mechanism, and leaves them t
   `auth.TestSecurityRequirement_AKeyAnotherDocumentMintsStillNamesTheSourcesEntry`,
   `specrules.TestSecurityRules_AnswerAsTheTableDoes`,
   `auth.TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss`,
-  `auth.TestSecurityRequirement_EveryErrorForANameNamesItsNearMiss`,
+  `auth.TestSecurityRequirement_NearMissAtEveryRequirement`,
   `auth.TestNearest_TakesTheFirstReadingThatMatches`,
   `auth.TestNearest_ReadsOneEditWithinItsBounds`, `auth.TestOneEditApart_CountsOneEdit`,
   `service.TestFirstOccurrences_KeepsEachEntryOnceAtItsFirst`,
