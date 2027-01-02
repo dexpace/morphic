@@ -268,7 +268,7 @@ func ParamKeyOf(name, in string) ParamKey {
 // ParamPath returns the path below a mount that Param mints the occurrence-th
 // holder of name in location in from. A path item that mounts no operation
 // keys each parameter it keeps verbatim by it, so a kept parameter and a
-// lowered one spell a slot alike.
+// lowered one spell a key alike.
 func ParamPath(name, in string, occurrence int) jsontext.Pointer {
 	return numbered(jsonpointer.Append("", "parameters", name, in), occurrence)
 }

@@ -34,10 +34,10 @@ func UnmaskOriginal(node *yaml.Node) *yaml.Node {
 	return node
 }
 
-// IsNonString reports whether node, its alias followed, is a node but no string: a
-// null, a mapping or a list. A Reference Object whose $ref is so written names
-// nothing (docs/compilers/openapi.md#references).
-func IsNonString(node *yaml.Node) bool {
+// IsNullOrCollection reports whether node, its alias followed, is a null, a
+// mapping or a list. A Reference Object whose $ref is so written names nothing
+// (docs/compilers/openapi.md#references).
+func IsNullOrCollection(node *yaml.Node) bool {
 	node = Deref(node)
 	return node != nil && (node.Kind != yaml.ScalarNode || node.ShortTag() == "!!null")
 }

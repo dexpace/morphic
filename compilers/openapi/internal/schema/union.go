@@ -110,7 +110,7 @@ func buildPlacedUnion(loweringContext schemactx.Context, types *compilerkit.Type
 	return union, read, slices.Concat(diags, variantDiags, unionDiags, keptDiags)
 }
 
-// keepBesidePlacedUnion keeps on unmodeled, where keeps says, what the node
+// keepBesidePlacedUnion keeps on keptMap, where keeps says, what the node
 // schema's union lowered to holds no field for, and returns the value bounds
 // written beside the union that the node holds, with what it read.
 func keepBesidePlacedUnion(loweringContext schemactx.Context, schema *schemaast.Schema, unionSite loweredUnionSite, keptMap *ir.Unmodeled, keeps builtKeeps, homes boundHomes,
@@ -138,7 +138,7 @@ func keepBesidePlacedUnion(loweringContext schemactx.Context, schema *schemaast.
 	return cons, read, diags
 }
 
-// placedUnionBounds keeps on unmodeled the bounds written beside schema's
+// placedUnionBounds keeps on keptMap the bounds written beside schema's
 // union, written at pointer, that no field of its node holds, and returns the
 // value bounds the node holds, what it read and each kept bound's reports.
 func placedUnionBounds(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer,
@@ -166,7 +166,7 @@ func placedUnionBounds(loweringContext schemactx.Context, keptMap *ir.Unmodeled,
 	return cons, nodeBoundsRead(schema, homes.value, *keptMap), reports
 }
 
-// keepEntryUnions keeps on unmodeled, that of the node schema, written at
+// keepEntryUnions keeps on keptMap, that of the node schema, written at
 // pointer, lowered its own union to, each union an inline entry of its allOf
 // writes, passed over, as the union reading keeps it (keptUnionReason): what
 // a refinement keeps of its entries no refinement of schema keeps here.
@@ -281,7 +281,7 @@ func registerConjoined(loweringContext schemactx.Context, types *compilerkit.Typ
 	return diags
 }
 
-// keepPlacedUnionDeadBranches keeps on unmodeled, the Union's, what the dead
+// keepPlacedUnionDeadBranches keeps on keptMap, the Union's, what the dead
 // branches of unionSite leave: beside a rest holding an object each under its
 // own key, else the whole union.
 func keepPlacedUnionDeadBranches(loweringContext schemactx.Context, keptMap *ir.Unmodeled, position *schemaast.Schema, unionSite loweredUnionSite, positionPointer jsontext.Pointer, isAllOfEntry bool) unmodeled.KeptReports {
@@ -495,7 +495,7 @@ func keepInlineEntriesUnread(loweringContext schemactx.Context, typeDef ir.TypeD
 
 // collectEntryUnread collects each inline entry's unread keywords, identifies
 // keywords whose rendered values disagree across conjuncts (including any
-// already kept on unmodeled), and gathers $ref entries to keep.
+// already kept on keptMap), and gathers $ref entries to keep.
 func collectEntryUnread(entries []allOfEntry, keptMap ir.Unmodeled, read keySet) ([][]string, map[string]bool, []keptRefEntry) {
 	unreadByEntry := make([][]string, len(entries))
 	seenVal := map[string]ir.RawValue{}
@@ -539,7 +539,7 @@ func recordUnreadValues(entrySchema *schemaast.Schema, unread []string, seenVal 
 	}
 }
 
-// keepCollidingEntryWhole keeps entry whole under its entry key on unmodeled,
+// keepCollidingEntryWhole keeps entry whole under its entry key on keptMap,
 // emitting one degraded-construct info.
 func keepCollidingEntryWhole(loweringContext schemactx.Context, keptMap *ir.Unmodeled, pointer jsontext.Pointer, entry allOfEntry, shape string) []ir.Diagnostic {
 	entryKey := allOfEntryKey(pointer, entry.pointer)
@@ -551,7 +551,7 @@ func keepCollidingEntryWhole(loweringContext schemactx.Context, keptMap *ir.Unmo
 	return diags
 }
 
-// keepNullOnlyUnion keeps schema's oneOf/anyOf verbatim on unmodeled, for the
+// keepNullOnlyUnion keeps schema's oneOf/anyOf verbatim on keptMap, for the
 // node lowerNullOnlyUnion built, which holds no branch set of its own, and
 // reports why as position's union reading says.
 func keepNullOnlyUnion(loweringContext schemactx.Context, keptMap *ir.Unmodeled, position, schema *schemaast.Schema, pointer jsontext.Pointer,
@@ -582,7 +582,7 @@ func keepNullOnlyUnion(loweringContext schemactx.Context, keptMap *ir.Unmodeled,
 }
 
 // keepBranchSets stores schema's declared oneOf/anyOf verbatim under
-// unmodeled, in keyword order, reporting one it cannot convert, each report
+// keptMap, in keyword order, reporting one it cannot convert, each report
 // paired with its keyword's key.
 // ir.ReasonValidationOnly routes each through the validation-only
 // keyword-family reporting (unmodeled.KeepValidationOnlyKeyword) and
@@ -809,7 +809,7 @@ func liveNullBranchKeeps(loweringContext schemactx.Context, schema, holder *sche
 	})
 }
 
-// keepEntryDiscriminatorKeys keeps on unmodeled, the Union of unionSite at
+// keepEntryDiscriminatorKeys keeps on keptMap, the Union of unionSite at
 // pointer, what the discriminator unionSite's allOf entry writes says that
 // reaches no field: its extensions and the keys OpenAPI defines for no
 // Discriminator Object, each report paired with its key. A schema's own are

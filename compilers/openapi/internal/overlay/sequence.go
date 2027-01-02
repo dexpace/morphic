@@ -259,7 +259,7 @@ func (s *sequence) write(ctx context.Context, a action, positions []position, pa
 	return nil
 }
 
-// replaced reports replaced, a value the source declares that a
+// replaced reports a value the source declares that a
 // replaced, at the value that replaced it where the overlay writes it, and at
 // the action where it copies it from the source.
 func replaced(a action, replaced replacement) ir.Diagnostic {

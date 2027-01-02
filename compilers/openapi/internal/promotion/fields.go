@@ -68,9 +68,9 @@ func TokenEndpointAuthMethods(promoter Promoter, unmodeled ir.Unmodeled, inferre
 			case !ok || len(slices.Compact(slices.Sorted(slices.Values(methods)))) != len(methods):
 				return "", extValueInvalid
 			case len(methods) == 0:
-				return "", extValueAbsent
+				return "", extValueUnstated
 			default:
-				return string(asList(raw)), extValuePresent
+				return string(asList(raw)), extValueStated
 			}
 		},
 	})

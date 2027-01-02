@@ -2,13 +2,13 @@
   "types": {
     "type/anonymous/components/schemas/RenderJoint/allOf/0/properties/kind": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/RenderJoint/allOf/0/properties/kind",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/RenderJoint/properties/url": {
       "flattenedProperties": [
@@ -96,13 +96,13 @@
     "type/openapi/components/schemas/RenderFormats": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/RenderFormats",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/RenderJoint": {
       "flattenedProperties": [
@@ -120,24 +120,24 @@
     "type/openapi/components/schemas/RenderSizes": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/RenderSizes",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/RenderTagged": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/RenderTagged",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/date": {},
     "type/primitive/integer": {},

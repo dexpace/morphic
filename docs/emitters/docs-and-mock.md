@@ -12,7 +12,7 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   intra-doc links via the *same* IR-ID lookup the Go emitter uses for doc comments, so a link
   follows what its target renders as. Examples use the schema arm (`Value/Headers`) vs the operation
   arm (`Input/Output/Error`) correctly. A union, a model narrowing one ([what the docs
-  render](#what-the-docs-render)) or an enum `plan.Type.AllowUnknown` marks is documented as one
+  render](#what-the-docs-render)) or an enum `plan.Type.AllowsUnknown` marks is documented as one
   whose value in a response may be a variant or a value the document does not list, which the SDK
   keeps, while a request carries only what the document lists unless the IR declares the type open
   ([plan policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)), a union inclusive in a
@@ -258,8 +258,8 @@ as one failing validation is.
   union beside a member of their own, 3 of them over a discriminated one.
 - **What the document lists is all a request carries.** A handler refuses a variant or an enum value
   the document does not list wherever the IR declares the type closed, whatever
-  `plan.Type.AllowUnknown` says: `AllowUnknown` is what a client survives in a response, and the API
-  accepts what `Closed` states ([plan
+  `plan.Type.AllowsUnknown` says: `AllowsUnknown` is what a client survives in a response, and the
+  API accepts what `Closed` states ([plan
   policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). A mock built to accept what the
   SDK keeps would pass a test sending a member the API has never listed.
 

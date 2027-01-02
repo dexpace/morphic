@@ -107,7 +107,7 @@ type FieldDeclarationContext interface {
 	// integers. It is exact where the read follows all the source writes; one
 	// it cannot place, or one writing what the read does not follow but which
 	// could refuse a value of some kind, is not, and decides nothing.
-	InstanceTypeAcceptance(at ir.Provenance, kind JSONTypeKeyword) (admits TypeAcceptance, exact bool)
+	InstanceTypeAcceptance(at ir.Provenance, kind JSONInstanceType) (admits TypeAcceptance, exact bool)
 }
 
 // AnnotationCarriage is what a type chosen for another carries of it
@@ -142,9 +142,9 @@ const (
 	AdmitsNoneOfKind
 )
 
-// JSONTypeKeyword is a kind of JSON instance, which every value of a type a
+// JSONInstanceType is a kind of JSON instance, which every value of a type a
 // structure is judged against is (FieldDeclarationContext.InstanceTypeAcceptance).
-type JSONTypeKeyword uint8
+type JSONInstanceType uint8
 
 // The kinds of JSON instance, one for each `type` word. An integer is a number
 // with no fraction, which a schema may admit apart from the others, and
@@ -152,7 +152,7 @@ type JSONTypeKeyword uint8
 // reading's typeformat.InstanceFraction is a number with a fraction alone
 // (instanceKindsOf).
 const (
-	InstanceString JSONTypeKeyword = iota + 1
+	InstanceString JSONInstanceType = iota + 1
 	InstanceInteger
 	InstanceNumber
 	InstanceBoolean
@@ -841,7 +841,7 @@ const maxFoldAdmissionJudgments = 1 << 18
 // wrote, and whether declarations[index]'s own type and constraints already
 // refuse value. A value is refused only where a bound another declaration
 // carried, an entry another kept verbatim, or the fold's value
-// checker says no; an unknown answer refuses nothing.
+// checker answers invalid; an unknown answer refuses nothing.
 func (f *fieldFold) adopts(index declarationIndex, value ir.Value) (admitted, ownRefuses bool) {
 	own := &f.reports.declarations[index].property
 	registry := f.reports.merger.registryReader()

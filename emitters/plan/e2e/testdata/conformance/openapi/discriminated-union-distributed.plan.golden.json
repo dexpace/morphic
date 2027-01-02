@@ -75,13 +75,13 @@
         "wireKey": "method"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Payment",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Refund": {
       "union": "discriminated",
@@ -94,13 +94,13 @@
         "wireKey": "method"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Refund",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/integer": {},
     "type/primitive/string": {}

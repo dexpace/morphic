@@ -31,8 +31,8 @@ type Member struct {
 // another member of a different neutral name holds, and the symbol each was
 // given. No function changes one, so it is safe for concurrent use.
 type Collision struct {
-	AssignedSymbol, ExistingSymbol string
-	Renamed, Existing              Member
+	RenamedSymbol, ExistingSymbol string
+	Renamed, Existing             Member
 }
 
 // Resolve names every member of one scope (docs/emitters/refine/naming.md),
@@ -156,7 +156,7 @@ func (state *resolution) nameRank(rank []Member) {
 		symbol, key := state.suffixed(postponed.base, postponed.key)
 		if holder, held := state.holders[postponed.key]; held && holder.Name.Neutral != postponed.member.Name.Neutral {
 			state.collisions = append(state.collisions, Collision{
-				Renamed: postponed.member, Existing: holder, AssignedSymbol: symbol, ExistingSymbol: state.symbols[holder.ID].Identifier,
+				Renamed: postponed.member, Existing: holder, RenamedSymbol: symbol, ExistingSymbol: state.symbols[holder.ID].Identifier,
 			})
 		}
 		state.give(postponed.member, symbol, key, true /* suffixed */)

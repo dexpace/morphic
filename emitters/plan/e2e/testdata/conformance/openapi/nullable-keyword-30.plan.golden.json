@@ -2,23 +2,23 @@
   "types": {
     "type/anonymous/components/schemas/Holder/properties/listed": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Holder/properties/listed",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Holder/properties/unlisted": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Holder/properties/unlisted",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Holder": {
       "flattenedProperties": [

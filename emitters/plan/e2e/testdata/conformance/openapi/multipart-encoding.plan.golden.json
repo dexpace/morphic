@@ -69,13 +69,13 @@
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/labels": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/labels",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/labels/oneOf/1": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/tags": {},

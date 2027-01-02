@@ -239,7 +239,7 @@ func (c *scalarChains) intersectEntries(near, far []keywordEntry) []keywordEntry
 
 // tighterBound returns the tighter of near and far, the bound tightening as
 // direction says, near on a tie. A bound that does not parse is passed over,
-// as pass's are, since irverify reports it; near is kept where neither parses.
+// as passes's are, since irverify reports it; near is kept where neither parses.
 func tighterBound(near, far parsedBound, direction tightening) parsedBound {
 	if near.text == nil {
 		return far

@@ -129,11 +129,11 @@ rest; `--diagnostics-limit 0` writes every one, and `--min-severity warning` or 
 error` counts the findings below that severity instead of writing them. After the findings, each on
 a line indented so no reader of `<severity> <code>` lines takes it for a finding, come a line for
 each code and severity some findings of which were not written, a line for each triage rule that
-matched no finding, and, once anything was left unwritten, a tally:
+matched no diagnostic, and, once anything was left unwritten, a tally:
 
 ```
   1303 more info openapi/degraded-construct not shown
-  triage rule for openapi/unresolved-ref at /components/schemas/Pet matched no finding
+  triage rule for openapi/unresolved-ref at /components/schemas/Pet matched no diagnostic
   32 of 1890 findings shown: 4 error, 222 warning, 1664 info, 0 suppressed
 ```
 

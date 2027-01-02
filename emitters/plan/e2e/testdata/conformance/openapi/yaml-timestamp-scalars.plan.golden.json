@@ -17,13 +17,13 @@
   "types": {
     "type/openapi/components/schemas/D": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/D",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/K": {},
     "type/openapi/components/schemas/R": {},

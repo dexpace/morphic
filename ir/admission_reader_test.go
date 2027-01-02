@@ -100,9 +100,9 @@ func propertyOf(owner ir.TypeID, name string, typ ir.TypeRef, required bool) ir.
 }
 
 // TestValueChecker_CountsAUnionsVariants pins how a union answers from
-// its variants: anyOf yes on any yes and no where every variant says no, oneOf
-// yes where exactly one says yes and the rest no, and no where two say yes or
-// none does, and unknown wherever a variant's unknown could decide.
+// its variants: anyOf valid on any valid and invalid where every variant is, oneOf
+// valid where exactly one is valid and the rest invalid, and invalid where two are valid or
+// none is, and unknown wherever a variant's unknown could decide.
 func TestValueChecker_CountsAUnionsVariants(t *testing.T) {
 	t.Parallel()
 	short := aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))})
@@ -164,7 +164,7 @@ func TestValueChecker_ReadsNullFromTheReferenceJudged(t *testing.T) {
 }
 
 // TestValueChecker_JudgesAValueByItsConstraints pins a bound or a
-// pattern that excludes the value as a no, and a pattern outside the subset
+// pattern that excludes the value as invalid, and a pattern outside the subset
 // ir reads as unknown, which never refuses.
 func TestValueChecker_JudgesAValueByItsConstraints(t *testing.T) {
 	t.Parallel()
@@ -307,7 +307,7 @@ func TestValueChecker_ReadsRequiredNamesAndCounts(t *testing.T) {
 	}
 }
 
-// TestValueChecker_AnswersUnknownWhereAFactIsUnread pins the yes that
+// TestValueChecker_AnswersUnknownWhereAFactIsUnread pins the valid answer that
 // becomes unknown: a member only a pattern's catch-all could match, a member a
 // union in a composition closed after it might evaluate, and a validation-only
 // or degraded entry kept by a composed model or by a member's declaration, so
@@ -381,7 +381,7 @@ func TestValueChecker_ReadsATopTypedMemberByItsAliasBounds(t *testing.T) {
 // alias chain whose maximums no one value states, the nearer alias's 5 and the
 // farther one's, which no Decimal reads: neither refuses a number, which the
 // bound may still exclude, so one within the type answers unknown, past the
-// nearer maximum or not, and one the type refuses answers no.
+// nearer maximum or not, and one the type refuses answers invalid.
 func TestValueChecker_HoldsAValueToTheBoundsAnAliasChainAgreesOn(t *testing.T) {
 	t.Parallel()
 	small := ir.PrimitiveTypeID(ir.PrimitiveUint8)
@@ -417,9 +417,9 @@ func (sourceFormat recordingSourceFormat) CheckUnmodeled(string, ir.UnmodeledEnt
 
 // TestValueChecker_AsksTheSourceFormatWhatItCannotRead pins a kept
 // unimplemented entry and an encoding ir does not read as the source format's:
-// its yes and its no are facts read, and with no source format to ask each
+// its valid and invalid answers are facts read, and with no source format to ask each
 // answers unknown, alone and as a variant of an anyOf or a oneOf, since no
-// fact read says yes.
+// fact read admits it.
 func TestValueChecker_AsksTheSourceFormatWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	keptLength := aliasOf("type/keptLength", primitiveRef(ir.PrimitiveString), nil)
@@ -757,7 +757,7 @@ func TestValueChecker_HoldsAModelAsItReadItUntilWithoutModelCache(t *testing.T) 
 // TestValueChecker_JudgesAPositionsOwnBoundsBesideItsType pins Check
 // with position bounds: a value is judged against the type and against the
 // bounds the position declares beside it, each binding a value of its kind, a
-// pattern outside the subset ir reads leaving a yes unknown, over a leaf, an
+// pattern outside the subset ir reads leaving a valid answer unknown, over a leaf, an
 // enum whose own bound refuses one of its members, and a list a walk of the
 // value judges.
 func TestValueChecker_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
@@ -1398,10 +1398,10 @@ func TestValueChecker_ForkedSiblingsDoNotShareChainDeclarations(t *testing.T) {
 	assert.Equal(t, ir.MatchValid, admitsOf(reader, refTo("type/C"), bothStrings), "C closes second and does not inherit B's b declaration")
 }
 
-// TestUnmodeled_HasUnreadAssertion pins that HasUnmodeledConstraint returns true
+// TestUnmodeled_HasUnmodeledConstraint pins that HasUnmodeledConstraint returns true
 // only when at least one entry has ReasonValidationOnly or
 // ReasonDegradedLowering.
-func TestUnmodeled_HasUnreadAssertion(t *testing.T) {
+func TestUnmodeled_HasUnmodeledConstraint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name      string

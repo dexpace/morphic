@@ -40,13 +40,13 @@
     "type/anonymous/paths/~1pets/get/responses/200/content/application~1json/schema": {},
     "type/anonymous@schemas~1pet.yaml/components/schemas/Pet/properties/status": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 3,
           "pointer": "/components/schemas/Pet/properties/status",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/NewPet": {
       "flattenedProperties": [

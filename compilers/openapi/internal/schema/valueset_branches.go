@@ -213,7 +213,7 @@ func (u refusingUnion) keptAs() string {
 }
 
 // memberJudgments is how the union beside a value set judges its members:
-// those it keeps, which it admits or the reader cannot judge, whether one is
+// those it keeps, which it admits or the checker cannot judge, whether one is
 // such, and those it refuses.
 type memberJudgments struct {
 	kept    []setMember
@@ -318,7 +318,7 @@ func (j *memberJudge) admittedBy(val ir.Value, left *int) int {
 // no value for `false`, and the keywords of the schema object its $refs lead to
 // (branchFacts). A branch the judge does not read, one whose kinds the
 // kind-inference policy read among them, names a node the judge does not hold,
-// which the reader answers unknown for.
+// which the checker answers unknown for.
 func (j *memberJudge) branchRef(loweringContext schemactx.Context, path string, schemaStatement *schemaast.NormalizedSchema) ir.TypeRef {
 	id := compilerkit.TypeID("union-judge", path)
 	unread := ir.TypeRef{Target: compilerkit.TypeID("union-judge", path+"/unread")}
@@ -390,7 +390,7 @@ func saysNothingOfAValue(key schemaast.Key) bool {
 // holding it: a Scalar holding their bounds over what their type and value set
 // admit (branchCore), and false where branchCore reads none. A keyword
 // it reads no node of, a format, a content keyword or one its dialect does not
-// define among them, caps what the reader answers, a yes being unknown: the
+// define among them, caps what the checker answers, a valid one being unknown: the
 // keywords of a schema conjoin, so a value the others refuse it refuses too.
 func (j *memberJudge) branchFacts(at schemactx.Context, path string, schema *schemaast.Schema) bool {
 	capped := slices.ContainsFunc(schema.Keys, func(key schemaast.Key) bool {

@@ -90,7 +90,7 @@ lowered beside others that are not.
 ## The plan's digest
 
 `Digest` is a SHA-256 hash of two things: the document's digest and the policy's encoding under
-the options the document's own codec pins (INV7). The digest is SHA-256 over the document's
+the options the document's own codec pins (INV7). The document's digest is SHA-256 over its
 canonical JSON (`MarshalJSONTo`) with `sources` and `diagnostics` left out, which `Build` never
 reads, so a spec reformatted, which moves only where its reports point, keeps its plan's digest,
 as does a build that words a report anew. Two plans therefore share a `Digest` exactly when they
@@ -113,6 +113,6 @@ plan's policy alone: a target's naming tables and the runtime policy shape no pl
   promises them only within one build. The golden holding a digest is of one document stamped
   with an `irVersion` of its own, and the corpus's plan goldens leave the digest out, as an IR
   golden leaves out the `irVersion` it hashes, so a bump of that rewrites none.
-- **A document that does not encode has no digest.** One holding a string that is not UTF-8 has
-  no canonical JSON, so no digest. `Build` reports it as an error
+- **A plan of a document that does not encode has no digest.** A document holding a string that is
+  not UTF-8 has no canonical JSON to hash. `Build` reports it as an error
   `emitters/plan/json-marshal-failed` and leaves `Digest` empty.

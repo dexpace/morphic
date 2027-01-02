@@ -140,7 +140,7 @@ func buildListedTuple(loweringContext schemactx.Context, types *compilerkit.Type
 	return tuple, diags
 }
 
-// keepPrefixItems keeps on unmodeled, verbatim, the prefixItems schema writes
+// keepPrefixItems keeps on keptMap, verbatim, the prefixItems schema writes
 // beside the items list its dialect reads as the tuple, which is the dialect's
 // own spelling of one, where no text makes the two one tuple
 // (docs/compilers/openapi.md#tuples), and reports it once.

@@ -26,7 +26,7 @@ type Type struct {
                                     // distribution serves (below)
     Union      UnionShape           // a union's wire shape, one of four (../refine/unions.md); "" = not a union
     Discriminator *DiscriminatorFacts // a union's or hierarchy's discriminator, as variant IDs
-    AllowUnknown bool               // a union, polymorphic base, model narrowing a union or enum
+    AllowsUnknown bool               // a union, polymorphic base, model narrowing a union or enum
                                     // keeps a value no variant or member recognizes rather than
                                     // refusing it; on a non-flags enum carrying Enum.Constraints,
                                     // decided after CheckConstraints filters members and any
@@ -107,7 +107,7 @@ Note what `plan.Type` does *not* do: it does not choose Go's sealed interface vs
 does not case anything, does not resolve reserved words, and does not copy a fact the IR states
 outright ([plan or refine](plan-or-refine.md)). `FlattenedProperties` is the *computed* flattening;
 the IR keeps `Base`, `Implements` and `Mixins` distinct beside it, so a class-based target can map
-`Base→extends` / `Implements→interfaces` / `Mixins→inline` where the three first targets flatten
+`Base→extends` / `Implements→interfaces` / `Mixins→inline` where the first targets flatten
 ([inheritance](../refine/models.md#inheritance)). The plan does not decide which — that is
 per-language ([refine](../refine/pipeline.md)).
 
@@ -123,7 +123,7 @@ or the top type where the model has no catch-all or scopes values by `Patterns`,
 governs a name is ECMA-262's to say and no target's matcher is held to it. A conjunct that is no
 model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref: Tags}]` when `Tags` is a list, is in
 `Unflattened` as the entry names it: the declaration over `FlattenedProperties` does not hold what
-it admits, so each refiner lowers it or degrades with a code of its own; the three targets lower a
+it admits, so each refiner lowers it or degrades with a code of its own; the first targets lower a
 union there as [inheritance](../refine/models.md#inheritance) says.
 
 ## A discriminator's routes

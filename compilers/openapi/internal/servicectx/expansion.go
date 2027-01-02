@@ -108,7 +108,7 @@ func ChargeExpansion(serviceContext Context, raw int) {
 
 // ExpansionBudgetExceeded reports whether the copies made so far weigh past the
 // budget, for a lowering to ask before it makes one more: the document is then
-// refused (Context.ExpansionBudgetError), so nothing more need copy.
+// refused (Context.ExpansionBudgetDiagnostic), so nothing more need copy.
 func ExpansionBudgetExceeded(serviceContext Context) bool {
 	return serviceContext.expansion.spent.Exhausted()
 }

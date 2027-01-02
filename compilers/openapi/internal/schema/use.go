@@ -30,9 +30,10 @@ import (
 // ending on it.
 const maxFallbackReferenceHops = 64
 
-// UseSite is what speaks for one position beside the schema written there: the
-// entries of its allOf read as written beside it, then what it falls back to.
-type UseSite struct {
+// PositionAnnotationSources is what speaks for one position beside the schema
+// written there: the entries of its allOf read as written beside it, then what
+// it falls back to.
+type PositionAnnotationSources struct {
 	FlattenedAllOfEntries []annotation.FlattenedAllOfEntry
 	// Referents is what the position falls back to, nearest first
 	// (docs/compilers/openapi.md#ref-use-site).
@@ -59,13 +60,13 @@ type UseSite struct {
 // Site is u as annotation.Read takes it, for schema, the schema written at the
 // position. A position that lost its $ref still reads it, so a Site here is a
 // reference site whatever schema writes.
-func (u UseSite) Site(schema *schemaast.Schema) annotation.SchemaPositionAnnotationSources {
+func (u PositionAnnotationSources) Site(schema *schemaast.Schema) annotation.SchemaPositionAnnotationSources {
 	return annotation.SchemaPositionAnnotationSources{Kind: annotation.Reference, Node: schema, FlattenedAllOfEntries: u.FlattenedAllOfEntries, Referents: u.Referents}
 }
 
 // SiteAt is Site for schema written at pointer, saying what the dialect schema
 // is read in spells otherwise, which annotation.Read keeps (dialectIn).
-func (u UseSite) SiteAt(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) annotation.SchemaPositionAnnotationSources {
+func (u PositionAnnotationSources) SiteAt(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) annotation.SchemaPositionAnnotationSources {
 	site := u.Site(schema)
 	site.Dialect = dialectIn(loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer)), schema)
 	return site
@@ -97,7 +98,7 @@ func writesRef(schema *schemaast.Schema) bool {
 // warning at that default's own position where no ir.Value holds it. The
 // carrier then takes none: a later hop's default is not what the nearest
 // writes.
-func (u UseSite) Default(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (*ir.Value, []ir.Diagnostic) {
+func (u PositionAnnotationSources) Default(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) (*ir.Value, []ir.Diagnostic) {
 	chain := u.Site(schema).Chain()
 	own := len(chain) - len(u.Referents) + u.narrowedFrom
 	for i, statementSchema := range chain {
@@ -120,7 +121,7 @@ func (u UseSite) Default(loweringContext schemactx.Context, schema *schemaast.Sc
 // for the carrier at pointer: the site's own, a flattened entry's, or a
 // referent's where it is written, in whichever document. A referent the
 // bindings place nowhere is reported at the carrier, which reads it.
-func (u UseSite) defaultAt(loweringContext schemactx.Context, i int, pointer jsontext.Pointer) ir.Provenance {
+func (u PositionAnnotationSources) defaultAt(loweringContext schemactx.Context, i int, pointer jsontext.Pointer) ir.Provenance {
 	switch entryIndex := i - 1; {
 	case i == 0:
 		return loweringContext.Place().At(jsonpointer.Append(pointer, "default"))
@@ -137,7 +138,7 @@ func (u UseSite) defaultAt(loweringContext schemactx.Context, i int, pointer jso
 
 // takes reports whether the position admits node: the narrowing does, or node
 // is the null its reference admits.
-func (u UseSite) takes(node *yaml.Node) bool {
+func (u PositionAnnotationSources) takes(node *yaml.Node) bool {
 	return u.narrowed.takes(node) || (u.nullable && isNullValue(node))
 }
 
@@ -147,7 +148,7 @@ func (u UseSite) takes(node *yaml.Node) bool {
 // members, any stating a deprecation by a key states it of the use, and any
 // asking for redaction asks it of the use. No `deprecated` withdraws them, as
 // none withdraws another's keyword (annotation.EffectiveDeprecated).
-func (u UseSite) fallbackKeys(loweringContext schemactx.Context) promotion.Referent {
+func (u PositionAnnotationSources) fallbackKeys(loweringContext schemactx.Context) promotion.Referent {
 	from := promotion.Referent{HasBaseDeprecation: u.deprecatedBase}
 	fallbackReferent := false
 	for _, schema := range u.Referents {
@@ -263,28 +264,28 @@ func decoratesOnly(loweringContext schemactx.Context, schema *schemaast.Schema) 
 }
 
 // referenceReferentsNearestFirst returns what read's $ref says of a use,
-// nearest first, as a UseSite's referents: what is written beside it, then what it
+// nearest first, as a PositionAnnotationSources's referents: what is written beside it, then what it
 // lands on lends.
-func (read readThroughAllOfReference) referenceReferentsNearestFirst(loweringContext schemactx.Context) UseSite {
-	var use UseSite
+func (read readThroughAllOfReference) referenceReferentsNearestFirst(loweringContext schemactx.Context) PositionAnnotationSources {
+	var use PositionAnnotationSources
 	use.appendFallbackReferent(read.ref.Schema, placeOf(loweringContext, read.ref))
 	use.appendFallbackReferents(fallbackAnnotationsOf(loweringContext, declared(loweringContext, read.ref)))
 	return use
 }
 
-// ResolveUseSite reads what speaks for a carrier holding schemaStatement at pointer,
+// ResolvePositionAnnotationSources reads what speaks for a carrier holding schemaStatement at pointer,
 // which lowered to typeRef: what a $ref names, or what
 // readThroughAllOfReferenceOf reads on through, an inline principal speaking as
 // a flattened entry, as its node sits at the position. A composition throughRef
 // reads no $ref through lends nothing: its Model holds what it composes as Base
 // and Mixins.
-func ResolveUseSite(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema, typeRef ir.TypeRef, pointer jsontext.Pointer) UseSite {
+func ResolvePositionAnnotationSources(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema, typeRef ir.TypeRef, pointer jsontext.Pointer) PositionAnnotationSources {
 	if schemaStatement.Ref != nil {
 		use := fallbackAnnotationsOf(loweringContext, declared(loweringContext, schemaStatement))
 		use.nullable = typeRef.Nullable
 		return use
 	}
-	used := UseSite{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
+	used := PositionAnnotationSources{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
 	if !ok {
 		return used
@@ -305,8 +306,8 @@ func ResolveUseSite(loweringContext schemactx.Context, schemaStatement *schemaas
 // only to a $ref its lowering lost; of one its Base holds, it reads only
 // whether a keyword or a key along it deprecates the node, which the node's own
 // member keys then annotate (promotion.Referent.HasBaseDeprecation).
-func nodeUse(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, target ir.TypeRef) UseSite {
-	use := UseSite{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schema, pointer, target)}
+func nodeUse(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, target ir.TypeRef) PositionAnnotationSources {
+	use := PositionAnnotationSources{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schema, pointer, target)}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, pointer)
 	switch {
 	case !ok:
@@ -382,7 +383,7 @@ func fallbackDeprecationEdges(loweringContext schemactx.Context, from *schemaast
 // fallbackStore caches fallbackAnnotationsOf per schema so chains of bare $refs
 // backfill every hop in a single O(N) walk.
 type fallbackStore struct {
-	of    map[*schemaast.Schema]UseSite
+	of    map[*schemaast.Schema]PositionAnnotationSources
 	reads int
 	hops  int
 }
@@ -394,14 +395,14 @@ type fallbackStore struct {
 // decorator or a narrowing enum whatever its own $ref lends in turn. Only that
 // end is read for what it admits, so the narrowing starts past its entries.
 // Every $ref landing on schemaStatement asks, so it is read once a run.
-func fallbackAnnotationsOf(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) UseSite {
+func fallbackAnnotationsOf(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) PositionAnnotationSources {
 	store := &schemaRunStoresOf(loweringContext).fallback
 	if cached, ok := store.of[schemaStatement.Schema]; ok {
 		return cached
 	}
 	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved && !writesMoreThanRef(schemaStatement.Schema) {
-		store.of[schemaStatement.Schema] = UseSite{}
-		return UseSite{}
+		store.of[schemaStatement.Schema] = PositionAnnotationSources{}
+		return PositionAnnotationSources{}
 	}
 	var bareHops []*schemaast.Schema
 	current := schemaStatement
@@ -414,7 +415,7 @@ func fallbackAnnotationsOf(loweringContext schemactx.Context, schemaStatement *s
 		next, _ := declaredOf(loweringContext, current)
 		current = next
 	}
-	var result UseSite
+	var result PositionAnnotationSources
 	if current != nil {
 		if cached, ok := store.of[current.Schema]; ok {
 			result = cached
@@ -433,8 +434,8 @@ func fallbackAnnotationsOf(loweringContext schemactx.Context, schemaStatement *s
 // readLent reads what fallbackAnnotationsOf remembers. A run of aliases is read
 // within one turn, so only the read-throughs throughRef reads spend
 // maxFallbackReferenceHops, and revisiting a statement stops immediately.
-func readLent(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) UseSite {
-	var use UseSite
+func readLent(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) PositionAnnotationSources {
+	var use PositionAnnotationSources
 	seen := map[*schemaast.NormalizedSchema]bool{}
 	for turn := range maxFallbackReferenceHops {
 		if schemaStatement == nil || seen[schemaStatement] {
@@ -463,7 +464,7 @@ func readLent(loweringContext schemactx.Context, schemaStatement *schemaast.Norm
 // run ends on and its lending entries, and returns that schema. It is false,
 // the run lending nothing past what it appended, where the run ends on no
 // schema, as a chain that loops or fails does.
-func (u *UseSite) appendFallbackChainRun(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) (*schemaast.Schema, bool) {
+func (u *PositionAnnotationSources) appendFallbackChainRun(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) (*schemaast.Schema, bool) {
 	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved {
 		return nil, false
 	}
@@ -487,7 +488,7 @@ func (u *UseSite) appendFallbackChainRun(loweringContext schemactx.Context, sche
 // narrowTo has u admit what schema admits where schema, the end of the first
 // run of a chain, narrows what its own $ref admits: past it, a referent's
 // default is taken only where schema admits it.
-func (u *UseSite) narrowTo(loweringContext schemactx.Context, schema *schemaast.Schema) {
+func (u *PositionAnnotationSources) narrowTo(loweringContext schemactx.Context, schema *schemaast.Schema) {
 	if readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, ""); ok && readThroughAllOfReference.narrows {
 		u.narrowed, u.narrowedFrom = &readThroughAllOfReference.admits, len(u.Referents)
 	}
@@ -496,21 +497,21 @@ func (u *UseSite) narrowTo(loweringContext schemactx.Context, schema *schemaast.
 // appendFallbackReferent appends schema, written at, to what u falls back to.
 // It and appendFallbackReferents are the only conjuncts of Referents and
 // places, which keep each referent's place at its index.
-func (u *UseSite) appendFallbackReferent(schema *schemaast.Schema, at referentPlace) {
+func (u *PositionAnnotationSources) appendFallbackReferent(schema *schemaast.Schema, at referentPlace) {
 	u.Referents = append(u.Referents, schema)
 	u.places = append(u.places, at)
 }
 
 // appendFallbackReferents appends what from falls back to, each referent with
 // its place, to what u falls back to.
-func (u *UseSite) appendFallbackReferents(from UseSite) {
+func (u *PositionAnnotationSources) appendFallbackReferents(from PositionAnnotationSources) {
 	u.Referents = append(u.Referents, from.Referents...)
 	u.places = append(u.places, from.places...)
 }
 
 // lendEntries appends the lending entries of s, written at, each placed
 // beneath it.
-func (u *UseSite) lendEntries(loweringContext schemactx.Context, schema *schemaast.Schema, at referentPlace) {
+func (u *PositionAnnotationSources) lendEntries(loweringContext schemactx.Context, schema *schemaast.Schema, at referentPlace) {
 	for _, entry := range lendingEntries(loweringContext, schema) {
 		u.appendFallbackReferent(entry.schema.Schema, at.beneath(entry.pointer))
 	}

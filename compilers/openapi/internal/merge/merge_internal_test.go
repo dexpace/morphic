@@ -246,7 +246,7 @@ func sitelessNode(node ir.TypeDef) any {
 // InstanceTypeAcceptance is FieldDeclarationContext.InstanceTypeAcceptance: every instance under /untyped and
 // some under /some, exactly, every one inexactly under /loose, and none
 // elsewhere, as a structure stating its instance type admits none of another.
-func (w *stubWalk) InstanceTypeAcceptance(at ir.Provenance, _ JSONTypeKeyword) (admits TypeAcceptance, exact bool) {
+func (w *stubWalk) InstanceTypeAcceptance(at ir.Provenance, _ JSONInstanceType) (admits TypeAcceptance, exact bool) {
 	switch {
 	case untypedAt(at):
 		return AdmitsEveryOfKind, true

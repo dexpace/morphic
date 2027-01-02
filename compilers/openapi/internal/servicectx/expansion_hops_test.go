@@ -50,7 +50,7 @@ func admittedUnder(t *testing.T, src string, limit int) bool {
 	a, ok := serviceContext.Doc.Paths.Get("/a")
 	require.True(t, ok)
 	p, _, _ := servicectx.ResolveObjectRef[soa.Parameter](serviceContext, a.GetObject().Get().GetParameters()[0], "/paths/~1a/get/parameters/0")
-	_, refused := serviceContext.ExpansionBudgetError()
+	_, refused := serviceContext.ExpansionBudgetDiagnostic()
 	require.Equal(t, p == nil, refused, "a copy resolves exactly when it is not refused, under %d", limit)
 	return p != nil
 }

@@ -934,7 +934,7 @@ func (k outcomeKeeps) besideTag(positionNode ir.TypeDef) (keywords, tagged []str
 	return slices.DeleteFunc(slices.Clone(k.keywords), func(key string) bool { return key == "discriminator" }), []string{"discriminator"}
 }
 
-// keepTagBeside keeps on unmodeled the discriminator schema, written at
+// keepTagBeside keeps on keptMap the discriminator schema, written at
 // pointer, writes beside an allOf whose inline principal's Union holds its
 // own, tagged naming it or nothing: verbatim, its routes resolved, as
 // keepUnreadKeys keeps one, with a report saying whose discriminator the Union
@@ -1021,7 +1021,7 @@ func keptEntryWhy(subject string, entryKept keptEntry, undecided bool, shape str
 		"adds; " + names.kept + " (" + strings.Join(entryKept.unreadKeywords, ", ") + ") is kept verbatim under Unmodeled"
 }
 
-// keepRefConjuncts keeps on unmodeled each $ref conjunct of refEntries, one a
+// keepRefConjuncts keeps on keptMap each $ref conjunct of refEntries, one a
 // refinement, a composition or a failed read leaves unlowered: the reference
 // as written, its text alone, under the key keptRefKeys ranks it by, at the
 // entry writing it. What an entry writes beside its $ref is kept apart, as an
@@ -1149,13 +1149,13 @@ func primitiveNoun(primitive ir.PrimitiveKind) string {
 	}
 }
 
-// keepConjuncts keeps on unmodeled the conjuncts schema, written at pointer,
+// keepConjuncts keeps on keptMap the conjuncts schema, written at pointer,
 // writes beside its own keywords, which a choice passed over: where they are
 // references alone, beside them or on its allOf's entries, each as a refinement
 // keeps a $ref it passes over (keepRefConjuncts), so `{allOf: [{$ref: T}], K}`
 // keeps what `{$ref: T, K}` does; else the $ref written beside them so, and the
 // allOf whole. It returns the keywords it kept, `$ref` and `allOf`, in that
-// order, and how a report names what unmodeled holds of each: an allOf of
+// order, and how a report names what keptMap holds of each: an allOf of
 // references as its entries' $refs.
 func keepConjuncts(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer,
 ) (written, named []string, diags []ir.Diagnostic) {

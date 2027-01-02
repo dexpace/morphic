@@ -668,12 +668,12 @@ var rules = map[string][]string{
 	// else, so a caller compiling directly reads as the engine does without
 	// composing a pipeline.
 	"engine/docloader": {module + "/compilers"},
-	// What a caller rules about a run's findings, and the findings as evaluated.
-	// It reaches ir, and jsonerror, which words a refusal of the rules' file:
-	// the engine applies it, and the renderer reads it.
+	// What a caller rules about a run's findings, and the findings once the
+	// rules are applied. It reaches ir, and jsonerror, which words a refusal of
+	// the rules' file: the engine applies it, and the renderer reads it.
 	"engine/triage": {module + "/ir", module + "/jsonerror"},
 	// The one renderer of a run's findings, for a person and for a program. It
-	// reaches ir, the evaluated findings and jsonerror, which words a report
+	// reaches ir, the triaged findings and jsonerror, which words a report
 	// that does not encode: it renders what a run returned and nothing of how
 	// the run was composed.
 	"engine/report": {module + "/ir", module + "/jsonerror", module + "/engine/triage"},

@@ -159,7 +159,7 @@ type operationIndex struct {
 }
 
 // indexOperations indexes operations, the document's operations
-// (irindex.Index.Ops). byDecl holds those the source
+// (irindex.Index.Operations). byDecl holds those the source
 // declares, whose provenance names serviceContext's source.
 func indexOperations(serviceContext servicectx.Context, operations []*ir.Operation) operationIndex {
 	ix := operationIndex{byID: map[ir.OperationID]*ir.Operation{}, byName: map[string][]*ir.Operation{}, byDecl: map[jsontext.Pointer][]*ir.Operation{}}

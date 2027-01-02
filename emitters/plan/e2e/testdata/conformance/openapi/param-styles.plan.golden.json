@@ -31,13 +31,13 @@
     "type/anonymous/paths/~1search/get/parameters/4/content/application~1json/schema": {},
     "type/anonymous/paths/~1search/parameters/0/schema": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1search/parameters/0/schema",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/string": {}
   },

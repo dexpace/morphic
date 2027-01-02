@@ -63,7 +63,7 @@ func TestValidate_ScenarioKeyIsNeverEmpty(t *testing.T) {
 }
 
 // TestValidate_ScenarioKeyNamesAParameterOfItsOwnOperation pins the claim only
-// pass makes: a key resolves to a parameter some operation declares, and that
+// passes makes: a key resolves to a parameter some operation declares, and that
 // is not the example's own operation, so it is reported once as an error at the
 // example's input, where a key of the operation itself reports nothing.
 func TestValidate_ScenarioKeyNamesAParameterOfItsOwnOperation(t *testing.T) {

@@ -21,7 +21,7 @@ const CodeCollision = "emitters/ident/collision"
 func CollisionDiagnostic(collision Collision, at, existing ir.Provenance) ir.Diagnostic {
 	message := fmt.Sprintf("two names collide in one scope: %q renders %q and is given %q, "+
 		"beside %q, which renders %q and is given %q",
-		collision.Renamed.ID, collision.Renamed.Rendered.Identifier, collision.AssignedSymbol,
+		collision.Renamed.ID, collision.Renamed.Rendered.Identifier, collision.RenamedSymbol,
 		collision.Existing.ID, collision.Existing.Rendered.Identifier, collision.ExistingSymbol)
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, CodeCollision, message, at)
 	diagnostic.Related = []ir.Related{{Role: ir.RelatedPrevailing, Provenance: existing}}

@@ -118,10 +118,10 @@ var (
 		t.Helper()
 		return eng.Run(t.Context(), writeSpec(t, testspec.OpenAPI31Ping), opts)
 	}}
-	runFromABuffer = entry{"RunOverlay", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
+	runFromABuffer = entry{"RunMemorySpec", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()
 		spec := compilers.Source{Path: filepath.Join(t.TempDir(), "spec.yaml"), Data: []byte(testspec.OpenAPI31Ping)}
-		return eng.RunOverlay(t.Context(), spec, opts)
+		return eng.RunMemorySpec(t.Context(), spec, opts)
 	}}
 	runFromMemory = entry{"RunMemorySources", func(t *testing.T, eng *engine.Engine, opts engine.RunOptions) (*engine.Result, error) {
 		t.Helper()

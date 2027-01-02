@@ -321,7 +321,7 @@ func TestValidate_ResolvedRefsInEveryFieldAreClean(t *testing.T) {
 // spelling change on either side breaks this rather than quietly producing two
 // reports of one defect.
 //
-// The two walks stay separate implementations — the layering permits pass to
+// The two walks stay separate implementations — the layering permits passes to
 // import ir/irverify, but a diagnostic and a violation are different types with
 // different audiences — so nothing except this test keeps them in step.
 func TestValidate_LocatesDanglingRefsWhereIrverifyDoes(t *testing.T) {

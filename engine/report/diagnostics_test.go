@@ -289,7 +289,7 @@ func finding(sev ir.Severity, code, pointer string) triage.Finding {
 // TestWriteText_WithholdsPastTheCountOfACode pins MaxPerCode: the first findings
 // of each code and severity, in reported order, one per line, the rest counted
 // by a line of their own once every finding is written, and a tally of all of
-// them. A code at two ratings is two groups, each held to the count alone.
+// them. A code at two severities is two groups, each held to the count alone.
 func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
 	t.Parallel()
 	runReport := report.Summary{Sources: []ir.SourceInfo{{Path: "s.yaml"}}, Findings: []triage.Finding{
@@ -377,9 +377,9 @@ func TestWriteText_NamesEachUnusedRule(t *testing.T) {
 	}}
 	var w strings.Builder
 	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{}))
-	assert.Equal(t, "  triage rule for a matched no finding\n"+
-		"  triage rule for b at /p matched no finding\n"+
-		"  triage rule for c at node service/x matched no finding\n", w.String())
+	assert.Equal(t, "  triage rule for a matched no diagnostic\n"+
+		"  triage rule for b at /p matched no diagnostic\n"+
+		"  triage rule for c at node service/x matched no diagnostic\n", w.String())
 }
 
 // TestWriteText_CountsUnusedRulesPastTheCountOfACode holds the unused rules to
@@ -395,11 +395,11 @@ func TestWriteText_CountsUnusedRulesPastTheCountOfACode(t *testing.T) {
 	}}
 	var w strings.Builder
 	require.NoError(t, report.WriteText(&w, runReport, report.TextOptions{MaxPerCode: 1}))
-	assert.Equal(t, "  triage rule for a at /1 matched no finding\n"+
-		"  triage rule for b at /2 matched no finding\n"+
-		"  triage rule for c at /6 matched no finding\n"+
-		"  2 more of the triage rules for a matched no finding\n"+
-		"  1 more of the triage rules for b matched no finding\n", w.String())
+	assert.Equal(t, "  triage rule for a at /1 matched no diagnostic\n"+
+		"  triage rule for b at /2 matched no diagnostic\n"+
+		"  triage rule for c at /6 matched no diagnostic\n"+
+		"  2 more of the triage rules for a matched no diagnostic\n"+
+		"  1 more of the triage rules for b matched no diagnostic\n", w.String())
 }
 
 // TestWriteText_RefusesOptionsItCannotRead pins a MinSeverity naming no
@@ -457,8 +457,8 @@ func TestWriteText_EscapesWhatASpecWrites(t *testing.T) {
 		`info a dir\t/s.yaml#/S\nerror openapi-forged spec.yaml: forged: m`+"\n"+
 		`info a\x00 dir\t/s.yaml#/1: m`+"\n"+
 		`  1 more info a\x00 not shown`+"\n"+
-		`  triage rule for u\x1b at /\n matched no finding`+"\n"+
-		`  triage rule for v at node s/\x1b matched no finding`+"\n"+
+		`  triage rule for u\x1b at /\n matched no diagnostic`+"\n"+
+		`  triage rule for v at node s/\x1b matched no diagnostic`+"\n"+
 		"  5 of 6 findings shown: 0 error, 3 warning, 3 info, 0 suppressed\n", w.String())
 	for i, line := range strings.Split(strings.TrimSuffix(w.String(), "\n"), "\n") {
 		assert.Negative(t, strings.IndexFunc(line, func(r rune) bool { return r < 0x20 || r == 0x7f }), "line %d: %q", i, line)

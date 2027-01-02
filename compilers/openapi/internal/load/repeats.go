@@ -106,14 +106,14 @@ func writtenItem(rp *soa.ReferencedPathItem, b *refmodel.Bindings, sibs PathItem
 }
 
 // paramRepeats reports each entry of the parameter list held by the object at
-// owner that repeats an earlier entry's slot (ids.ParamKeyOf), which OpenAPI
+// owner that repeats an earlier entry's key (ids.ParamKeyOf), which OpenAPI
 // forbids, at the repeat, naming the first holder, and its spelling where a
 // header's differs. The rule table states the rule and leaves it here, where
 // every entry is read through its $ref.
 //
 // An entry is read as the lowering reads it (refmodel.ResolveObject), so a repeat
 // reported here is one the lowering finds; one whose $ref resolved to nothing
-// has no slot.
+// has no key.
 func paramRepeats(at func(jsontext.Pointer) ir.Provenance, b *refmodel.Bindings, params []*soa.ReferencedParameter,
 	owner jsontext.Pointer,
 ) []ir.Diagnostic {

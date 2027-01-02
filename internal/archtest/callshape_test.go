@@ -42,8 +42,8 @@ var unimportedCallBaseline = map[string]map[string]int{
 		// The settlement queue runs what a lowering deferred, once the registry
 		// is whole and in order (#898), as operation's form parts and item
 		// defaults and its stream elements are, and
-		// Types.ReserveNodeAtCoordinate's queue builds a node a reference names
-		// that no lowering built: designed seams. Types.Intern also calls the
+		// TypeInterner.ReserveNodeAtCoordinate's queue builds a node a reference names
+		// that no lowering built: designed seams. TypeInterner.Intern also calls the
 		// build schema hands it before it returns: an immediate callback.
 		"compilers/openapi/internal/operation": 3,
 		"compilers/openapi/internal/schema":    7,
@@ -165,7 +165,7 @@ var unimportedCallBaseline = map[string]map[string]int{
 		// filtered visitor for). The lookup an ir.AliasChainIndex and an
 		// ir.ValueChecker read their types through, and the
 		// ir.AliasChainStep implementations an ir.AliasChainValues is built of,
-		// operation's, merge's, httpconventions' and pass's run memos among them:
+		// operation's, merge's, httpconventions' and passes's run memos among them:
 		// designed seams (GitHub #1478). And the fold's
 		// ir.FormatChecker, which the reader asks what ir cannot read:
 		// an immediate callback (GitHub #2208).

@@ -327,10 +327,10 @@ func readElsewhere(targets map[ExtensionTarget][]ExtensionSource, src ExtensionS
 // off the same member of the key, and states nothing where one does.
 func listed(targets map[ExtensionTarget][]ExtensionSource, src ExtensionSource, raw ir.RawValue) (bool, sourceValueMeaning) {
 	if listsWord(src, raw) {
-		return true, extValuePresent
+		return true, extValueStated
 	}
 	if readElsewhere(targets, src, raw) {
-		return false, extValueAbsent
+		return false, extValueUnstated
 	}
 	return false, extValueInvalid
 }
@@ -591,7 +591,7 @@ func openness(promoter Promoter, unmodeled ir.Unmodeled, target ExtensionTarget,
 			if len(src.Values) > 0 {
 				return listed(promoter.targets, src, raw)
 			}
-			return extensionOpenness(raw), extValuePresent
+			return extensionOpenness(raw), extValueStated
 		},
 	})
 	if open {
@@ -605,11 +605,11 @@ func openness(promoter Promoter, unmodeled ir.Unmodeled, target ExtensionTarget,
 type sourceValueMeaning int
 
 const (
-	// extValueAbsent is a value the target reads as no statement of its fact,
+	// extValueUnstated is a value the target reads as no statement of its fact,
 	// which is not a defect of the value.
-	extValueAbsent sourceValueMeaning = iota
-	// extValuePresent is a value that fills the target.
-	extValuePresent
+	extValueUnstated sourceValueMeaning = iota
+	// extValueStated is a value that fills the target.
+	extValueStated
 	// extValueInvalid is a value of a form the target cannot hold, which is reported.
 	extValueInvalid
 )
@@ -636,9 +636,9 @@ func textReading(target ExtensionTarget) reading[string] {
 			case !ok:
 				return "", extValueInvalid
 			case text == "":
-				return "", extValueAbsent
+				return "", extValueUnstated
 			default:
-				return text, extValuePresent
+				return text, extValueStated
 			}
 		},
 	}
@@ -704,7 +704,7 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at,
 				"extension %q is not an object, so no member of it is read", src.Key))
 		}
-		if located != extValuePresent {
+		if located != extValueStated {
 			continue
 		}
 		v, said := reader.read(src, raw)
@@ -716,7 +716,7 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 			}
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at,
 				"extension %q %s, so it does not fill %s", src, want, reader.target))
-		case said != extValuePresent:
+		case said != extValueStated:
 		case !found:
 			chosen, first, chosenAt, found = v, src, at, true
 		case v != chosen:
@@ -738,7 +738,7 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 func readStability(promoter Promoter, src ExtensionSource, raw ir.RawValue) (ir.Stability, sourceValueMeaning) {
 	if text, ok := extensionText(raw); ok {
 		if tier := stabilityTier(text); tier != ir.StabilityUnstated {
-			return tier, extValuePresent
+			return tier, extValueStated
 		}
 	}
 	deprecation := promoter.deprecationReading()
@@ -746,8 +746,8 @@ func readStability(promoter Promoter, src ExtensionSource, raw ir.RawValue) (ir.
 		if other.Key != src.Key || other.Member != src.Member {
 			continue
 		}
-		if _, said := deprecation.read(other, raw); said != extValueAbsent {
-			return ir.StabilityUnstated, extValueAbsent
+		if _, said := deprecation.read(other, raw); said != extValueUnstated {
+			return ir.StabilityUnstated, extValueUnstated
 		}
 	}
 	return ir.StabilityUnstated, extValueInvalid
@@ -777,9 +777,9 @@ func stabilityTier(word string) ir.Stability {
 func statesDeprecated(raw ir.RawValue) (bool, sourceValueMeaning) {
 	if text, ok := extensionText(raw); ok {
 		if text == "deprecated" {
-			return true, extValuePresent
+			return true, extValueStated
 		}
-		return false, extValueAbsent
+		return false, extValueUnstated
 	}
 	return statesBoolean(raw)
 }
@@ -794,9 +794,9 @@ func statesBoolean(raw ir.RawValue) (bool, sourceValueMeaning) {
 		return false, extValueInvalid
 	}
 	if *flag {
-		return true, extValuePresent
+		return true, extValueStated
 	}
-	return false, extValueAbsent
+	return false, extValueUnstated
 }
 
 // value returns what s reads of entry, and where that sits: the entry's value
@@ -805,7 +805,7 @@ func statesBoolean(raw ir.RawValue) (bool, sourceValueMeaning) {
 // with no members cannot hold one (extValueInvalid).
 func (s ExtensionSource) value(entry ir.UnmodeledEntry) (ir.RawValue, ir.Provenance, map[string]ir.RawValue, sourceValueMeaning) {
 	if s.Member == "" {
-		return entry.Value, entry.Provenance, nil, extValuePresent
+		return entry.Value, entry.Provenance, nil, extValueStated
 	}
 	var members map[string]ir.RawValue
 	if err := json.Unmarshal(entry.Value, &members); err != nil || members == nil {
@@ -813,11 +813,11 @@ func (s ExtensionSource) value(entry ir.UnmodeledEntry) (ir.RawValue, ir.Provena
 	}
 	raw, present := members[s.Member]
 	if !present {
-		return nil, entry.Provenance, members, extValueAbsent
+		return nil, entry.Provenance, members, extValueUnstated
 	}
 	at := entry.Provenance
 	at.Pointer = jsonpointer.Append(at.Pointer, s.Member)
-	return raw, at, members, extValuePresent
+	return raw, at, members, extValueStated
 }
 
 // extensionText reads a preserved extension value as a string. Every

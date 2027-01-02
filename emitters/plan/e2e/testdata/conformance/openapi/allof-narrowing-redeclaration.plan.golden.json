@@ -4,43 +4,43 @@
     "type/anonymous/components/schemas/ArrayBesideUntypedLast/allOf/0/properties/p": {},
     "type/anonymous/components/schemas/EnumNarrowFirst/allOf/0/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumNarrowFirst/allOf/0/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/EnumValueTypeNarrowFirst/allOf/0/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumValueTypeNarrowFirst/allOf/0/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/EnumValueTypeWideFirst/allOf/1/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumValueTypeWideFirst/allOf/1/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/EnumWideFirst/allOf/1/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumWideFirst/allOf/1/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/HexBroadFirst/allOf/1/properties/p": {
       "scalar": {
@@ -65,65 +65,65 @@
     },
     "type/composed/components/schemas/AliasMeetsFirst/allOf/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/AliasMeetsFirst/allOf/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/AliasMeetsLast/allOf/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/AliasMeetsLast/allOf/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/AliasedListMeetsFirst/allOf/properties/p": {},
     "type/composed/components/schemas/AliasedListMeetsFirst/allOf/properties/p/items": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/AliasedListMeetsFirst/allOf/properties/p/items",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/AliasedListMeetsLast/allOf/properties/p": {},
     "type/composed/components/schemas/AliasedListMeetsLast/allOf/properties/p/items": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/AliasedListMeetsLast/allOf/properties/p/items",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/EnumValueTypesMeet/allOf/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumValueTypesMeet/allOf/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/EnumsMeet/allOf/properties/p": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/EnumsMeet/allOf/properties/p",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/ListNarrowFirst/allOf/properties/p": {},
     "type/composed/components/schemas/ListWideFirst/allOf/properties/p": {},
@@ -254,24 +254,24 @@
     },
     "type/openapi/components/schemas/LaterLetters": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/LaterLetters",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/LetterList": {},
     "type/openapi/components/schemas/Letters": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Letters",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/ListNarrowFirst": {
       "flattenedProperties": [

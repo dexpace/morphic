@@ -103,7 +103,7 @@ func tagGroups(promoter promotion.Promoter, groups []ir.OperationGroup, defs []i
 	return diags
 }
 
-// vendorExtensions returns the entries of unmodeled kept as the tag's own
+// vendorExtensions returns the entries of keptMap kept as the tag's own
 // vendor extensions, unscoped: its externalDocs object's stay on the tag alone.
 func vendorExtensions(keptMap ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled

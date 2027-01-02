@@ -258,7 +258,7 @@ func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 
 // TestGenerate_ReportsWhatItWrote holds the summary line, one per target in
 // key order after the findings, to what each root's plan did: a file kept as
-// its owner's counted kept, and a temporary file an interrupted write left,
+// its owner's counted preserved, and a temporary file an interrupted write left,
 // pruned, counted nowhere. The JSON report is all JSON writes to stderr.
 func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	generation := map[string]string{"a.go": "a\n", "b.go": "b\n", "c.go": "c\n", "e.go": "e\n"}

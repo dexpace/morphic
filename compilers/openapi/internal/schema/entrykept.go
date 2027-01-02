@@ -72,7 +72,7 @@ type keptEntry struct {
 }
 
 // UseSiteKeywordPreserver keeps a keyword a carrier has no field for, written by
-// schema at pointer, onto unmodeled, reporting whether it handled the keyword.
+// schema at pointer, onto keptMap, reporting whether it handled the keyword.
 type UseSiteKeywordPreserver interface {
 	KeepCarrierKeyword(keyword string, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer) (diags []ir.Diagnostic, handled bool)
 }
@@ -596,7 +596,7 @@ func namesOf(entryStatement *schemaast.NormalizedSchema) entryNames {
 }
 
 // keepEntryUnion keeps the union keyword an inline entry entrySchema at pointer
-// writes verbatim on unmodeled, as degraded_lowering, and reports it as the
+// writes verbatim on keptMap, as degraded_lowering, and reports it as the
 // same union written beside the allOf is reported, why saying why it is no
 // variant's.
 func keepEntryUnion(loweringContext schemactx.Context, keptMap *ir.Unmodeled, entrySchema *schemaast.Schema, keyword string, pointer jsontext.Pointer, why string) []ir.Diagnostic {
@@ -609,7 +609,7 @@ func keepEntryUnion(loweringContext schemactx.Context, keptMap *ir.Unmodeled, en
 }
 
 // keepEntryDynamicRef keeps the dynamic reference keyword the inline entry
-// entrySchema at pointer writes verbatim on unmodeled, as degraded_lowering,
+// entrySchema at pointer writes verbatim on keptMap, as degraded_lowering,
 // and reports it at the keyword, as recordUnexpandedDynamicRef reports one
 // beside the allOf: no entry expands one, as it is a conjunct the IR cannot
 // intersect with the rest.

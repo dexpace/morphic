@@ -28,9 +28,9 @@ func TestDisallowedAddressError_IsErrDisallowedAddressSpaceNamingTheAddress(t *t
 func TestDocumentRead_MostPrivateIsTheMorePrivateOfItsSpaces(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ space, bound, want compilers.AddressSpace }{
-		{compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified, compilers.AddressSpaceUnspecified},
+		{compilers.AddressSpaceUnset, compilers.AddressSpaceUnset, compilers.AddressSpaceUnset},
 		{compilers.AddressSpacePublic, compilers.AddressSpacePublic, compilers.AddressSpacePublic},
-		{compilers.AddressSpaceUnspecified, compilers.AddressSpacePrivate, compilers.AddressSpacePrivate},
+		{compilers.AddressSpaceUnset, compilers.AddressSpacePrivate, compilers.AddressSpacePrivate},
 		{compilers.AddressSpaceLoopback, compilers.AddressSpacePublic, compilers.AddressSpaceLoopback},
 	} {
 		got := compilers.DocumentRead{AddressSpace: tc.space, MaxDialedSpace: tc.bound}.MostPrivate()

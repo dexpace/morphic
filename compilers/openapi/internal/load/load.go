@@ -177,7 +177,7 @@ type Document struct {
 	// RuleSet is what the table says at the minor the source declares, in the
 	// dialect its jsonSchemaDialect names, which its Encoding Objects and its
 	// schemas where none names its own (Dialects) are read with, from the table
-	// the load judged it against: a document of ExternalDocs read at that minor in
+	// the load judged it against: a document of ExternalDocuments read at that minor in
 	// that dialect shares them.
 	RuleSet RuleSet
 }

@@ -352,7 +352,7 @@ func dynamicHop(loweringContext schemactx.Context, at reftable.DocumentPointer) 
 	return next, ok
 }
 
-// recordUnexpandedDynamicRef keeps a dynamic reference verbatim on unmodeled,
+// recordUnexpandedDynamicRef keeps a dynamic reference verbatim on keptMap,
 // under the keyword it is written as, when it was not expanded, so the
 // reference survives the position lowering without it (the irreducible half of
 // docs/compilers/openapi.md#dynamic-ref). An expanded one is already the

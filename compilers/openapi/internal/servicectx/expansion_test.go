@@ -266,13 +266,13 @@ components:
 	p, _, at := servicectx.ResolveObjectRef[soa.Parameter](serviceContext, params[0], usePtr)
 	require.NotNil(t, p, "a copy weighing the budget is within it")
 	assert.Equal(t, "/components/parameters/P", string(at))
-	_, refused := serviceContext.ExpansionBudgetError()
+	_, refused := serviceContext.ExpansionBudgetDiagnostic()
 	assert.False(t, refused)
 
 	p, _, at = servicectx.ResolveObjectRef[soa.Parameter](serviceContext, params[0], usePtr)
 	assert.Nil(t, p, "a second copy crosses it")
 	assert.Equal(t, usePtr, string(at))
-	_, refused = serviceContext.ExpansionBudgetError()
+	_, refused = serviceContext.ExpansionBudgetDiagnostic()
 	assert.True(t, refused)
 
 	p, _, at = servicectx.ResolveObjectRef[soa.Parameter](serviceContext, params[0], usePtr)
@@ -314,7 +314,7 @@ components:
 		require.True(t, ok)
 		p, _, _ := servicectx.ResolveObjectRef[soa.Parameter](serviceContext, a.GetObject().Get().GetParameters()[0], usePtr)
 		assert.Equal(t, admitted, p != nil, "under %d", limit)
-		_, refused := serviceContext.ExpansionBudgetError()
+		_, refused := serviceContext.ExpansionBudgetDiagnostic()
 		assert.Equal(t, !admitted, refused, "under %d", limit)
 	}
 }
@@ -352,11 +352,11 @@ paths:
 
 	servicectx.ChargeExpansionAt(serviceContext, "/paths/~1a/parameters/0", param)
 	servicectx.ChargeExpansion(serviceContext, 3)
-	_, refused := serviceContext.ExpansionBudgetError()
+	_, refused := serviceContext.ExpansionBudgetDiagnostic()
 	assert.False(t, refused, "a copy weighing 25 and three raw bytes beside it reach the budget of 28")
 	assert.False(t, servicectx.ExpansionBudgetExceeded(serviceContext), "a budget reached is not crossed")
 	servicectx.ChargeExpansion(serviceContext, 1)
-	_, refused = serviceContext.ExpansionBudgetError()
+	_, refused = serviceContext.ExpansionBudgetDiagnostic()
 	assert.True(t, refused, "one more crosses it")
 	assert.True(t, servicectx.ExpansionBudgetExceeded(serviceContext))
 }

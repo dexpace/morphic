@@ -108,10 +108,10 @@ const (
 // constructOf returns the key of one construct of kind named name.
 func constructOf(kind, name string) string { return kind + "\x00" + name }
 
-// paramConstruct returns the key of the construct a parameter of slot is, so
-// two layers declaring one slot, a header's in any case, declare one construct.
-func paramConstruct(slot ids.ParamKey) string {
-	return constructOf(constructParameter, slot.In+"\x00"+slot.Name)
+// paramConstruct returns the key of the construct a parameter of key is, so
+// two layers declaring one key, a header's in any case, declare one construct.
+func paramConstruct(key ids.ParamKey) string {
+	return constructOf(constructParameter, key.In+"\x00"+key.Name)
 }
 
 // itemConstruct is one construct a layer declares: its key, how a finding

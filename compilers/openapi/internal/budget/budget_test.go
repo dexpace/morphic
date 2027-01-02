@@ -40,7 +40,7 @@ func TestBudget_RemainingIsWhatIsLeft(t *testing.T) {
 
 	var free budget.Counter
 	free.Spend(math.MaxInt)
-	assert.Equal(t, budget.Unbounded(), free.Remaining(), "the zero Budget is unbounded")
+	assert.Equal(t, budget.Unbounded(), free.Remaining(), "the zero Counter is unbounded")
 	assert.Equal(t, budget.Unbounded(), free.Limit())
 }
 

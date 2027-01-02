@@ -46,9 +46,9 @@ func (r *proxiedReader) ReadDocument(ctx context.Context, req compilers.Document
 	r.reqs = append(r.reqs, req.MaxAddressSpace)
 	read := compilers.DocumentRead{Data: []byte("D: {$ref: '" + reachPriv + "#/S'}\n")}
 	switch {
-	case req.MaxAddressSpace == compilers.AddressSpaceUnspecified:
+	case req.MaxAddressSpace == compilers.AddressSpaceUnset:
 		return read, nil
-	case r.resolved == compilers.AddressSpaceUnspecified:
+	case r.resolved == compilers.AddressSpaceUnset:
 		return compilers.DocumentRead{}, compilers.ErrUnverifiableAddressSpace
 	case r.resolved > req.MaxAddressSpace:
 		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: "name.example", Space: r.resolved}
@@ -93,10 +93,10 @@ func TestExternal_WhoReadsAProxiedDocumentTurnsOnNoOrderOfAsking(t *testing.T) {
 	direct := spacedReads()
 	direct.docs[orderPrivate] = spacedDoc{data: "Q: {type: string}\n", space: compilers.AddressSpacePrivate}
 	for resolved, admitted := range map[compilers.AddressSpace]map[string]bool{
-		compilers.AddressSpacePublic:      {"file": true, "public": true, "private": true},
-		compilers.AddressSpacePrivate:     {"file": true, "public": false, "private": true},
-		compilers.AddressSpaceLoopback:    {"file": true, "public": false, "private": false},
-		compilers.AddressSpaceUnspecified: {"file": true, "public": false, "private": false},
+		compilers.AddressSpacePublic:   {"file": true, "public": true, "private": true},
+		compilers.AddressSpacePrivate:  {"file": true, "public": false, "private": true},
+		compilers.AddressSpaceLoopback: {"file": true, "public": false, "private": false},
+		compilers.AddressSpaceUnset:    {"file": true, "public": false, "private": false},
 	} {
 		why := map[string]string{}
 		for _, order := range orderSequences() {
@@ -142,7 +142,7 @@ func TestExternal_AJudgementThatPassesBoundsTheDocumentForLaterAskers(t *testing
 		_, err := external.document(t.Context(), orderProxied, asker)
 		require.NoError(t, err, asker)
 	}
-	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified, compilers.AddressSpacePublic}, docReader.reqs,
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnset, compilers.AddressSpacePublic}, docReader.reqs,
 		"read for the file, judged once for the public document, and the private one admitted unread")
 }
 
@@ -174,7 +174,7 @@ func TestExternal_AJudgementIsKeptForItsReachAndItsBoundForEvery(t *testing.T) {
 		_, err = external.document(t.Context(), orderProxied, asker)
 		barredWith(t, err, "it is at a private address, which a reference in a document read from a public one")
 	}
-	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnspecified, compilers.AddressSpacePublic}, docReader.reqs,
+	assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnset, compilers.AddressSpacePublic}, docReader.reqs,
 		"read once, and judged once at the reach both askers share")
 
 	passed := proxiedExternal(&proxiedReader{resolved: compilers.AddressSpacePublic, direct: direct})
@@ -187,7 +187,7 @@ func TestExternal_AJudgementIsKeptForItsReachAndItsBoundForEvery(t *testing.T) {
 	for _, reach := range []compilers.AddressSpace{compilers.AddressSpacePublic, compilers.AddressSpacePrivate} {
 		err = passed.read.judgementAt(orderProxied, reach, func() (compilers.AddressSpace, error) {
 			t.Errorf("reach %d is judged by the bound a judgement stated, with no read", reach)
-			return compilers.AddressSpaceUnspecified, nil
+			return compilers.AddressSpaceUnset, nil
 		})
 		assert.NoError(t, err, "reach %d", reach)
 	}

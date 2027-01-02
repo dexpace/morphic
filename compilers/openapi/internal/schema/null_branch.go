@@ -158,7 +158,7 @@ func nullBranchesKept(loweringContext schemactx.Context, kept []keptNullBranch) 
 	return held, reports
 }
 
-// recordNullBranches keeps each of kept on unmodeled and returns the reports,
+// recordNullBranches keeps each of kept on keptMap and returns the reports,
 // each paired with its branch's key (nullBranchesKept).
 func recordNullBranches(loweringContext schemactx.Context, keptMap *ir.Unmodeled, kept []keptNullBranch) unmodeled.KeptReports {
 	held, reports := nullBranchesKept(loweringContext, kept)
@@ -166,7 +166,7 @@ func recordNullBranches(loweringContext schemactx.Context, keptMap *ir.Unmodeled
 	return reports
 }
 
-// keepNullBranch keeps keptBranch whole in unmodeled under its key, but
+// keepNullBranch keeps keptBranch whole in keptMap under its key, but
 // each extension no JSON holds, reporting one written below keptBranch's own
 // keywords, which the branch's reading does not reach.
 func keepNullBranch(loweringContext schemactx.Context, keptMap *ir.Unmodeled, keptBranch keptNullBranch) (bool, []ir.Diagnostic) {

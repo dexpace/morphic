@@ -4,7 +4,8 @@
 # Each finding of the library's validation that the compiler's table does not
 # make, or the table makes and the library does not: document, position, rule,
 # the side that makes it, and the reason, a key of validationReasons. A rule
-# is the library's, or a code of the compiler's from after "openapi/".
+# is the library's without its "validation-", or a code of the compiler's from
+# after "openapi/validation/", else "openapi/".
 # Regenerating keeps each reason a disagreement still has and marks a new one
 # unclassified, which fails until a reason is written for it.
 compilers/openapi/internal/canary/testdata/validation/A01-later_OpenAPI.jsonSchemaDialect__3.0.3.yaml	3:20	later-version-construct	compiler	version-gate

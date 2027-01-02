@@ -255,7 +255,7 @@ func TestWithCache_SecondRunSkipsEveryStage(t *testing.T) {
 }
 
 // TestWithCache_EachEntryPointReadsTheCache runs each way into the pipeline
-// twice, since each composes its own docloader.
+// twice, since each composes its own reader.
 func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 	t.Parallel()
 	src := compilers.Source{Path: "spec.yaml", Data: []byte(testspec.OpenAPI31Ping)}
@@ -264,8 +264,8 @@ func TestWithCache_EachEntryPointReadsTheCache(t *testing.T) {
 		"Run": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.Run(ctx, onDisk, engine.RunOptions{})
 		},
-		"RunOverlay": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
-			return compileEngine.RunOverlay(ctx, src, engine.RunOptions{})
+		"RunMemorySpec": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
+			return compileEngine.RunMemorySpec(ctx, src, engine.RunOptions{})
 		},
 		"RunMemorySources": func(compileEngine *engine.Engine, ctx context.Context) (*engine.Result, error) {
 			return compileEngine.RunMemorySources(ctx, []compilers.Source{src}, engine.RunOptions{})

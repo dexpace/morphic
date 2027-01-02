@@ -710,7 +710,7 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 // TestFoldValueChecker_AdmitsPerNode pins the fold's value
 // checker (NewFoldValueChecker) over the nodes a fold intersects, a held
 // format's grammar among them (sourceFormatAdmissions): a value is adopted
-// only where it says yes.
+// only where it answers valid.
 func TestFoldValueChecker_AdmitsPerNode(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
@@ -1213,7 +1213,7 @@ func TestTypeJudge_AUnionWithinATypeStopsAtTheBudget(t *testing.T) {
 // its value.
 func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 	t.Parallel()
-	for primitiveKind, want := range map[ir.PrimitiveKind]JSONTypeKeyword{
+	for primitiveKind, want := range map[ir.PrimitiveKind]JSONInstanceType{
 		ir.PrimitiveBool: InstanceBoolean, ir.PrimitiveInt32: InstanceInteger, ir.PrimitiveInteger: InstanceInteger,
 		ir.PrimitiveUint64: InstanceInteger, ir.PrimitiveFloat64: InstanceNumber, ir.PrimitiveNumber: InstanceNumber,
 		ir.PrimitiveDecimal: InstanceNumber, ir.PrimitiveString: InstanceString, ir.PrimitiveBytes: InstanceString,
@@ -1223,7 +1223,7 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		typeDef ir.TypeDef
-		want    JSONTypeKeyword
+		want    JSONInstanceType
 	}{
 		{&ir.Model{}, InstanceObject},
 		{&ir.Map{}, InstanceObject},

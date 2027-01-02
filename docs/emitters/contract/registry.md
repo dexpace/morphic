@@ -81,7 +81,8 @@ configuration's fault is reported by the first run whatever the spec holds, and 
 run after the one a spec error failed. The engine generates only where the findings the passes
 leave have not failed the run (architecture.md §4): at the default threshold a document carrying a
 finding of error severity that no rule suppressed reaches no emitter, and a caller that wants one
-built from it anyway says so with the `none` threshold or a rule suppressing the finding.
+built from it anyway says so with the `none` threshold or a rule suppressing the finding or
+overriding its severity.
 
 ## Capabilities
 

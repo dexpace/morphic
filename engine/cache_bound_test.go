@@ -39,7 +39,7 @@ func (r *boundReader) ReadDocument(_ context.Context, req compilers.DocumentRequ
 	switch {
 	case !ok:
 		return compilers.DocumentRead{}, fmt.Errorf("no document %s", req.Location)
-	case !r.lax && req.MaxAddressSpace != compilers.AddressSpaceUnspecified && boundDoc.bound > req.MaxAddressSpace:
+	case !r.lax && req.MaxAddressSpace != compilers.AddressSpaceUnset && boundDoc.bound > req.MaxAddressSpace:
 		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: boundDoc.bound}
 	}
 	return compilers.DocumentRead{Data: []byte(boundDoc.data), AddressSpace: boundDoc.space, MaxDialedSpace: boundDoc.bound}, nil

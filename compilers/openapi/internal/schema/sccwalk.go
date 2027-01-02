@@ -59,7 +59,7 @@ func schemaRunStoresOf(loweringContext schemactx.Context) *schemaRunStores {
 	return schemactx.Memoize(loweringContext, schemaRunStoresKey{}, func() *schemaRunStores {
 		return &schemaRunStores{
 			memberSummaries:    memberSummaryIndex{of: map[*schemaast.Schema]memberSummary{}},
-			fallback:           fallbackStore{of: map[*schemaast.Schema]UseSite{}},
+			fallback:           fallbackStore{of: map[*schemaast.Schema]PositionAnnotationSources{}},
 			reachedRoots:       map[*schemaast.NormalizedSchema]boundRoot{},
 			deprecatedBase:     map[*schemaast.NormalizedSchema]bool{},
 			nullIdiom:          map[*schemaast.Schema]bool{},

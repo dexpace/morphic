@@ -45,9 +45,9 @@ func (r *spacedReader) ReadDocument(_ context.Context, req compilers.DocumentReq
 	switch {
 	case !ok:
 		return compilers.DocumentRead{}, fmt.Errorf("no document %s", req.Location)
-	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && doc.fails != nil:
+	case req.MaxAddressSpace != compilers.AddressSpaceUnset && doc.fails != nil:
 		return compilers.DocumentRead{}, doc.fails
-	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && doc.space > req.MaxAddressSpace:
+	case req.MaxAddressSpace != compilers.AddressSpaceUnset && doc.space > req.MaxAddressSpace:
 		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: doc.space}
 	}
 	return compilers.DocumentRead{Data: []byte(doc.data), AddressSpace: doc.space}, nil

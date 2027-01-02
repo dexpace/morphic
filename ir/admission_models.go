@@ -327,7 +327,7 @@ func (reader *ValueChecker) readCompositionEdges(model *Model, composition *mode
 
 // computeEvaluatedAnswer returns whether a member a model closed after
 // composition declares none for is evaluated by its own composition. A
-// catch-all with a value or a map evaluates and judges it itself (yes);
+// catch-all with a value or a map evaluates and judges it itself (valid);
 // patterns alone, an unread assertion, or a union may evaluate it (unknown);
 // otherwise it is refused as unevaluated-only.
 func (composition *modelCompositionFacts) computeEvaluatedAnswer() admissionAnswer {

@@ -340,7 +340,7 @@ func (v *reached) positionOf(target reachedTarget, pointer jsontext.Pointer) ref
 }
 
 // versionOf returns the version target's object is held to: that of
-// the document holding it, read at the minor it declares (ExternalDoc), as locatorFor
+// the document holding it, read at the minor it declares (ExternalDocument), as locatorFor
 // places a finding there, and the source's for an object in the source or in a
 // document no entry lists.
 func (v *reached) versionOf(target reachedTarget) string {

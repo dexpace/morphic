@@ -161,7 +161,7 @@ func TestShadowed_ReturnsWhatCarriedPassesOver(t *testing.T) {
 
 	delete(own, "openapi:x-stability")
 	assert.Empty(t, cmp.Diff([]ir.Unmodeled{{"openapi:x-stability": vendorExtension(`6`)}},
-		promotion.Shadowed(promoter, own, "content/m", "content/m/schema")), "the nearest scope is Carried's")
+		promotion.Shadowed(promoter, own, "content/m", "content/m/schema")), "the nearest scope is ScopedExtensions'")
 	assert.Nil(t, promotion.Shadowed(promoter, own, "schema"), "nothing nearer writes the key")
 }
 

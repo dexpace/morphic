@@ -55,9 +55,9 @@ func replacementReading() reading[string] {
 			case !ok:
 				return "", extValueInvalid
 			case len(names) == 0:
-				return "", extValueAbsent
+				return "", extValueUnstated
 			default:
-				return string(asList(raw)), extValuePresent
+				return string(asList(raw)), extValueStated
 			}
 		},
 	}

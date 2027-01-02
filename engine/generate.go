@@ -136,12 +136,12 @@ func (e *Engine) generate(ctx context.Context, result *Result, run preparedRun) 
 	if err != nil {
 		return nil, fmt.Errorf("engine: generate: %w", err)
 	}
-	changesets, syncDiagnostics, err := reconcileWrites(ctx, e.identity, run.targetRun.projectConfig, generated)
+	changesets, reconcileDiagnostics, err := reconcileWrites(ctx, e.identity, run.targetRun.projectConfig, generated)
 	if err != nil {
 		return nil, err
 	}
 	gated.Diagnostics = slices.Concat(gated.Diagnostics, run.targetRun.projectDiagnostics,
-		run.targetRun.targets.Diagnostics(), generated.Diagnostics, syncDiagnostics)
+		run.targetRun.targets.Diagnostics(), generated.Diagnostics, reconcileDiagnostics)
 	gated.TargetOutputs = generated.TargetOutputs
 	evaluated, err := run.evaluate(gated, changesets)
 	// Every diagnostic joined since the first verdict was held to the

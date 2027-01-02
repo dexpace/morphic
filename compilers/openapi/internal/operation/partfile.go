@@ -51,7 +51,7 @@ func readPartFile(serviceContext servicectx.Context, part bodyPart, contentTypes
 // defaults to (untypedPartFile).
 func fileFor(serviceContext servicectx.Context, least binaryKind, contentTypes []string) partFile {
 	switch {
-	case least == binaryExplicit:
+	case least == schemaBinary:
 		return partFile{file: true}
 	case !least.open():
 		return partFile{}
@@ -68,7 +68,7 @@ func fileFor(serviceContext servicectx.Context, least binaryKind, contentTypes [
 // OpenAPI 3.1 is application/octet-stream, and any other is no file.
 func untypedPartFile(serviceContext servicectx.Context, least binaryKind) partFile {
 	contentType, ok := servicectx.EncodingRules(serviceContext).ContentType(specrules.DefaultUntyped)
-	if least != binaryUntyped || !ok {
+	if least != schemaUntyped || !ok {
 		return partFile{}
 	}
 	return partContentFile(serviceContext, []string{contentType})
@@ -115,13 +115,13 @@ func readElements(serviceContext servicectx.Context, js *oas3.JSONSchema[oas3.Re
 		}
 	}
 	if rest.Form == schemaast.FormAbsent {
-		return binaryOther
+		return schemaNotBinary
 	}
 	if !rest.Form.IsFalseSchema() {
 		elements = append(elements, rest)
 	}
 	if len(elements) == 0 {
-		return binaryOther
+		return schemaNotBinary
 	}
 	return leastOf(serviceContext, elements, func(elementContext servicectx.Context, schemaStatement *schemaast.NormalizedSchema) binaryKind {
 		return readFile(elementContext, schemaast.ParsedAt(schemaStatement))

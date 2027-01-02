@@ -124,7 +124,7 @@ func TestPathItem_WithNoOperationKeepsItsDocs(t *testing.T) {
 // TestPathItem_WithNoOperationKeepsItsParameters pins that a path item mounting
 // no operation keeps its parameters, which lower only by merging into an
 // operation, on every route (GitHub #1080). Each entry is kept as written, a
-// $ref and the fields beside it included, under the slot its ID would take,
+// $ref and the fields beside it included, under the key its ID would take,
 // its name escaped as one token.
 func TestPathItem_WithNoOperationKeepsItsParameters(t *testing.T) {
 	t.Parallel()
@@ -151,7 +151,7 @@ func TestPathItem_WithNoOperationKeepsItsParameters(t *testing.T) {
 }
 
 // TestPathItem_WithNoOperationNumbersARepeatedParameter pins that a list
-// repeating a slot, which OpenAPI forbids, keeps every entry, each repeat under
+// repeating a key, which OpenAPI forbids, keeps every entry, each repeat under
 // the number its ID would end in, and is reported once, by the load phase.
 func TestPathItem_WithNoOperationNumbersARepeatedParameter(t *testing.T) {
 	t.Parallel()

@@ -568,7 +568,7 @@ func TestIdempotency_PopulatedRoundTrip(t *testing.T) {
 	}
 }
 
-// TestPagination_JSONContract pins Pagination's contract that Inferred
+// TestPagination_JSONContract pins Pagination's contract that IsInferred
 // carries no omitempty — whether a pagination scheme was declared or
 // heuristically detected is always a fact worth recording
 // (docs/ir/interaction-patterns.md), never an absence — and that a fully

@@ -209,7 +209,7 @@ func (c registryCheck) node(n ast.Node) {
 }
 
 // target reports e when it is an element of a registry, other than one of the
-// type registry a Apply method is handed, written in its own body while the
+// type registry an Apply method is handed, written in its own body while the
 // parameter stays bound to it.
 func (c registryCheck) target(e ast.Expr) {
 	ix, ok := ast.Unparen(e).(*ast.IndexExpr)

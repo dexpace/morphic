@@ -4,6 +4,7 @@
 package openapi_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,8 +17,8 @@ import (
 )
 
 // TestSwitchOptions_EveryNameIsAMarker holds each option that switches a
-// policy to the marker the policy leaves on what it fills, the title-names
-// policy aside, which leaves none: a switch spelled as a literal can name a
+// policy to the marker the policy leaves on what it fills, but for title-names,
+// which leaves none, and promotions, whose marker is extension-promotion: a switch spelled as a literal can name a
 // marker no code writes, and a marker renamed beside its literal leaves a
 // caller switching off a name nothing reads.
 func TestSwitchOptions_EveryNameIsAMarker(t *testing.T) {
@@ -49,20 +50,35 @@ func TestSwitchOptions_EveryNameIsAMarker(t *testing.T) {
 	assert.Empty(t, markers, "a marker with no option to switch it off")
 }
 
-// TestDecodeOptions_RefusesARetiredName pins that the option nullable-inference
-// replaces is no alias: the old spelling is an unknown option, refused as any
-// is, and the list the refusal prints names its successor.
+// TestDecodeOptions_RefusesARetiredName pins that an option replacing another is
+// no alias of it: the old spelling is an unknown option, refused as any is, and
+// the list the refusal prints names its successor, which takes the old value.
 func TestDecodeOptions_RefusesARetiredName(t *testing.T) {
 	t.Parallel()
-	_, err := openapi.New().DecodeOptions(compilers.OptionSet{
-		Settings: map[string]string{"nullable-widening": "false"},
-	})
-	require.Error(t, err)
-	assert.ErrorContains(t, err, `unknown option "nullable-widening"`)
-	assert.ErrorContains(t, err, "nullable-inference")
+	for retired, tc := range map[string]struct {
+		successor, value string
+		beside           map[string]string
+	}{
+		"nullable-widening":   {successor: "nullable-inference", value: "false"},
+		"locate":              {successor: "ref-map", value: "https://example.com/x/=."},
+		"overlay-lax":         {successor: "overlay-allow-unmatched", value: "true", beside: map[string]string{"overlay": "patch.yaml"}},
+		"extension-promotion": {successor: "promotions", value: "false"},
+	} {
+		t.Run(retired, func(t *testing.T) {
+			t.Parallel()
+			decode := func(name string) error {
+				settings := map[string]string{name: tc.value}
+				maps.Copy(settings, tc.beside)
+				_, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: settings})
+				return err
+			}
 
-	_, err = openapi.New().DecodeOptions(compilers.OptionSet{
-		Settings: map[string]string{"nullable-inference": "false"},
-	})
-	assert.NoError(t, err, "the successor is accepted")
+			err := decode(retired)
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "unknown option \""+retired+"\"")
+			assert.ErrorContains(t, err, tc.successor)
+
+			assert.NoError(t, decode(tc.successor), "the successor is accepted")
+		})
+	}
 }

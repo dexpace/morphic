@@ -19,7 +19,7 @@ import (
 )
 
 // paramRepeatComponents are the components every case below draws on: two
-// parameters holding one slot, and a third holding another.
+// parameters holding one key, and a third holding another.
 const paramRepeatComponents = `components:
   parameters:
     Limit: {name: limit, in: query, schema: {type: integer}}
@@ -48,7 +48,7 @@ func repeatsAt(t *testing.T, src string) map[jsontext.Pointer]string {
 // parameter list is written, lowered or not: a path item's entries an operation
 // shadows, a path item with no operation, a component path item nothing
 // mounts, a component callback, and a webhook. Each repeat is reported once, at
-// itself, naming the first entry holding its slot, whether its entries are
+// itself, naming the first entry holding its key, whether its entries are
 // inline or $refs.
 func TestParameterRepeats_ReportsEveryListTheSourceWrites(t *testing.T) {
 	t.Parallel()

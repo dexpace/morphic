@@ -63,7 +63,7 @@ func ParsedAt(st *NormalizedSchema) *model {
 
 // read returns the schema object js holds, read on the first ask and
 // remembered, which reads no other object: where the bindings read it, its
-// node, its truth and, for a stated one, its keys in their slots, its
+// node, its form and, for a stated one, its keys in their slots, its
 // reference and each slot's values.
 func (t *SchemaCache) read(js *model) *Schema {
 	if schema, ok := t.schemas[js]; ok {

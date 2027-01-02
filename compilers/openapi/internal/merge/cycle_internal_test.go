@@ -334,7 +334,7 @@ func (w *countingWalk) CompareTypeAnnotations(kept, other ir.TypeID) AnnotationC
 	return w.stubWalk.CompareTypeAnnotations(kept, other)
 }
 
-func (w *countingWalk) InstanceTypeAcceptance(at ir.Provenance, kind JSONTypeKeyword) (admits TypeAcceptance, exact bool) {
+func (w *countingWalk) InstanceTypeAcceptance(at ir.Provenance, kind JSONInstanceType) (admits TypeAcceptance, exact bool) {
 	w.asked++
 	return w.stubWalk.InstanceTypeAcceptance(at, kind)
 }

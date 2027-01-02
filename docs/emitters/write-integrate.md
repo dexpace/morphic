@@ -169,15 +169,15 @@ type Entry struct {
   alone ([below](#a-document-the-user-writes-around)).
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
   where no file is written or pruned, no directory is removed, no write journal exists, no file
-  exists at the temporary path both are written through and the manifest the run would write is the
-  one the root holds, its `OptionsVersion` and every `Inputs` field included, nothing is written, so
-  a regeneration that changes nothing touches nothing and leaves every modification time. A file
-  written once or marked `@morphic:ignore-file` is set aside. `MorphicBuild` is a version, not the
-  hash of the executable the plan and IR caches key on, since a team's machines share the manifest
-  and must agree on what it holds, and it holds the Go release beside Morphic's, since its
-  `go/format` shapes Go's output ([emit rules](emit/rules.md)). The run generates whatever the
-  manifest says: what is compared is what it generated, so a change being developed, whose version
-  names no one tree, is never skipped.
+  exists at the temporary path the manifest and the journal are written through, and the manifest
+  the run would write is the one the root holds, its `OptionsVersion` and every `Inputs` field
+  included, nothing is written, so a regeneration that changes nothing touches nothing and leaves
+  every modification time. A file written once or marked `@morphic:ignore-file` is set aside.
+  `MorphicBuild` is a version, not the hash of the executable the plan and IR caches key on, since a
+  team's machines share the manifest and must agree on what it holds, and it holds the Go release
+  beside Morphic's, since its `go/format` shapes Go's output ([emit rules](emit/rules.md)). The run
+  generates whatever the manifest says: what is compared is what it generated, so a change being
+  developed, whose version names no one tree, is never skipped.
 - **A scoped run.** A run under a `Scope` writes what the scope selects, removes and prunes nothing
   outside it, a README block among them, and keeps the prior manifest's entry of every entity, file
   and region it leaves out, so its manifest is the whole SDK's: the next run's names, staleness

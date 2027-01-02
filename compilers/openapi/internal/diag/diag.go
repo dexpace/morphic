@@ -426,7 +426,7 @@ const (
 	// UnloweredConstruct reports a construct malformed or contradictory, so not
 	// lowered as written: a consumer gets the IR without it. A default no
 	// ir.Value holds is reported once, where it is written, and every carrier
-	// reading it takes none (schema.UseSite.Default).
+	// reading it takes none (schema.PositionAnnotationSources.Default).
 	UnloweredConstruct = "openapi/unlowered-construct"
 	// UnpreservableConstruct reports a construct that reached the IR in no form at
 	// all: the compiler had no field to model it and its source node could not be

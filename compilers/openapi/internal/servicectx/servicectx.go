@@ -59,7 +59,7 @@ type Context struct {
 	// chain names weigh, and each additionalOperations entry what it copies of
 	// its path item (ChargeExpansion). Copies share it on purpose: the budget is
 	// the run's, so once it is crossed no copy lowers a $ref or such an entry,
-	// and the run is refused (ExpansionBudgetError).
+	// and the run is refused (ExpansionBudgetDiagnostic).
 	expansion *expansion
 }
 
@@ -118,8 +118,8 @@ func New(srcIndex int, doc *load.Document, policy Policy) Context {
 // reads its Encoding Objects with: the source at srcIndex, where the overlay
 // is named as the writer of a position it introduced or rewrote, read with its
 // own rows, and each other whose name the documents a reference read beside
-// the source know (load.ExternalDocs.Named), at the minor and in the dialect it is
-// read in (load.ExternalDoc.RuleSet). Two names one document is read by are two
+// the source know (load.ExternalDocuments.Named), at the minor and in the dialect it is
+// read in (load.ExternalDocument.RuleSet). Two names one document is read by are two
 // entries naming one Document.Sources entry.
 func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx.BoundDocument, map[reftable.DocID]specrules.EncodingRules) {
 	documents := map[reftable.DocID]schemactx.BoundDocument{
@@ -144,7 +144,7 @@ func documentsOf(srcIndex int, doc *load.Document) (map[reftable.DocID]schemactx
 
 // sourcesOf returns doc's input files, in the order Provenance.Source indexes
 // them: the source being lowered, then the overlay applied to it if there was
-// one, then each document a reference read beside it (load.ExternalDocs).
+// one, then each document a reference read beside it (load.ExternalDocuments).
 func sourcesOf(doc *load.Document) []ir.SourceInfo {
 	out := []ir.SourceInfo{doc.Source}
 	if doc.Overlay.Applied() {
@@ -169,12 +169,12 @@ func InDocument(serviceContext Context, id reftable.DocID) (Context, bool) {
 	return serviceContext, true
 }
 
-// ExpansionBudgetError returns the error refusing the document when the copies its
-// $refs and path items made weighed past [Policy.MaxReferenceExpansion], and
+// ExpansionBudgetDiagnostic returns the finding refusing the document when the
+// copies its $refs and path items made weighed past [Policy.MaxReferenceExpansion], and
 // false when they did not. It is meant to be asked once every lowering has
 // returned: a copy past the budget lowers nothing, so a crossing after the
 // question goes unreported.
-func (c Context) ExpansionBudgetError() (ir.Diagnostic, bool) {
+func (c Context) ExpansionBudgetDiagnostic() (ir.Diagnostic, bool) {
 	return c.expansion.refusal(c.SrcIndex)
 }
 
@@ -217,7 +217,7 @@ func EncodingRules(serviceContext Context) specrules.EncodingRules {
 // ends on, in whichever document (InDocument), as the bindings' table places
 // it, or, for an inline entry, serviceContext and usePtr themselves. Past
 // [Policy.MaxReferenceExpansion] a $ref resolves to nothing
-// ([Context.ExpansionBudgetError]).
+// ([Context.ExpansionBudgetDiagnostic]).
 func ResolveObjectRef[T, S any, R chainable[T, S], P interface {
 	*T
 	GetRootNode() *yaml.Node

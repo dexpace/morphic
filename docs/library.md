@@ -36,12 +36,12 @@ return irwrite.WriteDocumentFile(ctx, "api.ir.json", res.Document, irwrite.Compa
 
 ## Inputs
 
-`RunOverlay` compiles a spec held in memory, such as an edited buffer, as the file at its path, and
-reads every other document from disk as `Run` does. `RunMemorySources` compiles sources already in
-memory: the first is the spec, every source is a document its references or its settings may name by
-its `Path`, and nothing else is read, so a spec split across files compiles without a file written.
-`RunDocument` runs the passes over a document already compiled, such as one decoded from a file,
-and then evaluates and generates targets as `Run` does.
+`RunMemorySpec` compiles a spec held in memory, such as an edited buffer, as the file at its path,
+and reads every other document from disk as `Run` does. `RunMemorySources` compiles sources already
+in memory: the first is the spec, every source is a document its references or its settings may name
+by its `Path`, and nothing else is read, so a spec split across files compiles without a file
+written. `RunDocument` runs the passes over a document already compiled, such as one decoded from a
+file, and then evaluates and generates targets as `Run` does.
 
 ## Output
 

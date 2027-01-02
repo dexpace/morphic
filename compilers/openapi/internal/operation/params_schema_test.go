@@ -941,7 +941,7 @@ func TestParams_ABoundBesideAReferenceIsReadByItsNamedType(t *testing.T) {
 }
 
 // TestParams_AnUnconvertibleDefaultIsReportedWhereItIsWritten holds a
-// parameter's default to the reading a property's takes (schema.UseSite.Default):
+// parameter's default to the reading a property's takes (schema.PositionAnnotationSources.Default):
 // one the IR holds no value for leaves the parameter none and is reported once,
 // as a construct left unlowered, at the default itself rather than its schema.
 func TestParams_AnUnconvertibleDefaultIsReportedWhereItIsWritten(t *testing.T) {

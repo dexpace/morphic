@@ -44,7 +44,7 @@ new IR field reaches.
 - **Rule.** A rule in `docs/emitters` that changes what a refine step produces or reads names it in
   that step's row of `docs/emitters/refine/steps.md` and in each target's step table under
   `docs/emitters/targets`.
-- **Why.** #1740 added per-variant `Required` and `Redacted` to `plan.Type.Composed`, updating
+- **Why.** #1740 added per-variant `RequiredProperties` and `Redacted` to `plan.Type.Composed`, updating
   `LowerModels` and `ProjectVisibilityShapes` while leaving `LowerOptionality` and `LowerRedaction`
   reading the type's own `RequiredProperties` and `Redacted` alone (#1720).
 - **Probe.** For each field the change adds to a plan type,

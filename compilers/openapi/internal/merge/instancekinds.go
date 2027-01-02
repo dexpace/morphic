@@ -15,7 +15,7 @@ import (
 // instanceKindsOf is the set of JSON instance kinds a value of kind may be,
 // the one conversion between the two readings: a number is an integer or one
 // with a fraction, and every other kind, the null among them, is its own.
-func instanceKindsOf(kind JSONTypeKeyword) typeformat.JSONInstanceKinds {
+func instanceKindsOf(kind JSONInstanceType) typeformat.JSONInstanceKinds {
 	switch kind {
 	case InstanceString:
 		return typeformat.InstanceString
@@ -66,7 +66,7 @@ func saysNothingBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSO
 	return typeformat.InstanceKindsKeywordAppliesTo(keyword, entry.Value)&kinds == 0
 }
 
-// judgedAgainst returns the entries of unmodeled judgedEntries reads, less
+// judgedAgainst returns the entries of keptMap judgedEntries reads, less
 // each saying nothing beside kinds. It writes to no map it was given.
 func judgedAgainst(keptMap ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
 	judged := judgedEntries(keptMap)
