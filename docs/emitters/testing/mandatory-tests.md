@@ -394,31 +394,20 @@ them.
     ([auth](../operations/auth.md#unresolved-schemes)).
 29. **T-29 · Inclusive unions** — on every target, an `anyOf` over two open models that one value
     fits decodes that value into both and re-encodes it as an equal JSON value; a member the two
-    write at different values is an encode error, as is a member the open variant declares that a
-    caller sets beside a closed one that cannot hold it, while one no variant names, held by a
-    free-form object beside them, goes back out as it came, a member changed on a model beside such
-    an object goes out changed, and a union with neither set refuses to encode. A member the API
-    adds to a closed variant, which no other names, leaves the value in that variant, of a `oneOf`
-    of two closed models one of which lists every member of the other, inside a list, under a
-    variant that is a union, and beside an open variant of an `anyOf`, which holds it still, and so
-    does one added to a closed model two members below an open variant; of two closed variants only
-    their constraints tell apart it leaves the value in the one whose constraints it meets; one
-    another variant declares leaves it there too where a `type` both list says the value is not that
-    variant's, makes it unrecognized where that variant would read it but for a value no enum or
-    union of it lists, and moves it where that variant admits it; a value of a variant, open or
-    closed, holding an enum value or a nested union's value the document does not list, or a nested
-    model missing a member it requires, at any depth, is unrecognized where a sibling would admit it
-    and drop a member the variant names, but for one the variant lists a single value for, and is
-    never read as that sibling, while one holding a `null` at an optional member that admits none is
-    read as the variant, the member absent; of two variants of a `oneOf` admitting a value, the one
-    that drops a member the other names is never read, and where each drops one of the other's
-    neither is; a value holding `use: sig` is read as the variant that declares no `use`, though a
-    sibling lists `enc` alone for it; any other value an open variant alone admits is read as it
-    whatever closed variant is listed first; a value holding the members two closed variants each
-    require, each as many of the other's, is unrecognized in an `anyOf` as in a `oneOf`; in Go, a
-    struct of a caller's holding an inclusive union, a closed one of a number, a string and a model
-    with a list, and a tagged one that leaves the tag optional reads back equal to what it wrote,
-    through `encoding/json` too, with one text however often it is written, under
+    write at different values is an encode error, while one no variant names, held by a free-form
+    object beside them, goes back out as it came, a member changed on a model beside such an object
+    goes out changed, and a union with neither set refuses to encode. Each change an API makes at
+    any place of a value a variant holds, a member no variant declares, one another variant does, an
+    enum's value or a nested union's not listed, a nested model missing a member it requires and a
+    `null` at an optional member, leaves the value in its variant, in one that drops nothing another
+    names, or whole and unrecognized: made so in turn to one full value of each variant, of a
+    `oneOf` and an `anyOf`, open and closed, in a list and under a variant that is a union. The
+    value stays with its variant where that alone lists its `type`, and where the one member another
+    names there is one that other lists a single value for, as `enum: [enc]` beside a `use: sig`,
+    and two closed variants only their constraints tell apart leave it in the one whose constraints
+    it meets; in Go, a struct of a caller's holding an inclusive union, a closed one of a number, a
+    string and a model with a list, and a tagged one that leaves the tag optional reads back equal
+    to what it wrote, through `encoding/json` too, with one text however often it is written, under
     `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a
     time and one that buffers a model, each element of a list of such unions keeping its own value,
     two of them their fallbacks; and two closed variants each requiring a member of its own that

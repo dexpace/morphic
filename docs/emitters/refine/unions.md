@@ -103,6 +103,48 @@ golden spec's single-result envelope declares `result` as `anyOf: [{type: object
 In an envelope or under a key, `null` is a variant's payload rather than the union's value, as in
 `{kind, value}` whose `value` is `null`: the tag names that variant, which keeps it.
 
+## When a variant admits a value
+
+A variant **reads** a value that fits it at every position it reaches, as the JSON wire lays it out
+([plan.Type](../plan/types.md#variants-that-can-share-a-value)). Its JSON kind is one the position's
+type admits, or, where text carries it, the type reads that text, as each scalar's codec does. Each
+literal and closed enum holds it, an enum's values counted as
+[plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them. A model carries each
+member its `plan.Type.RequiredProperties` and `UndeclaredRequired` list that the shape it travels in
+holds and keeps required ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)),
+and a tuple the positions its `MinItems` requires and none past its `ElementTypes` without a `Rest`
+([tuples](../../ir/containers.md#tuples)). What a model does not declare it passes over, a closed
+one under `OpenModels` as well. A `null` fits where the position admits it, and at an optional
+member it reads as absent, as [outside a union](models.md#optionality--nullability--presence-inv8).
+A polymorphic base reads what its own decode order [below](#a-value-no-variant-recognizes) holds in
+a variant, its fallback aside.
+
+**A variant admits a value it reads, unless it would drop a member, at any depth, that another
+variant names there and could hold.** Another could hold it that would read the value were its enums
+and its unions open and no model inside it missing a member, save one that says the value is not its
+own: its closed enum or literal refuses a value the first's lists at that member, or, for that
+member alone, lists one value and meets another, as an encryption key's `use: [enc]` meets `sig`. In
+an inclusive union, a member another variant holds beside it is not dropped.
+
+So a value an API changed is never read as a variant that loses part of it: it stays with its own,
+or is unrecognized and kept whole. Changing one place of a full value of each variant of the golden
+spec's untagged unions had 1,073 of 5,802 values lose a member to the first variant that read them,
+and has 21 under this rule, each a member of one listed value; a user of a new `type` was read as a
+team, and a host of two addresses as one of the first alone (spec @490dda2e).
+
+A model names what it declares, what it requires with no property declared and, where it has a
+catch-all, every other member. A map and an `any` name every member, a [free-form
+object](../plan/types.md#a-free-form-object) only what it requires, and a union, a polymorphic base
+or a model narrowing a union what each of its variants does. As a variant, each of those three is
+first read by this rule over its own variants.
+
+Bar what a scalar's codec reads, all this is a fact of the value and the IR, so targets set the same
+variants wherever their codecs read the same texts, and a target's check decides it from the IR
+rather than from what its JSON library accepts: json/v2 decodes `null` into a Go `string` as `""`
+without an error. `Constraints` decide no admission, since they are a caller's check to run ([when a
+check runs](constraints.md#check-timing)), bar a tuple's `MinItems`, which states its required
+positions rather than bounding them.
+
 ## A value several variants admit
 
 An `anyOf` lets one value satisfy several variants, and what the union holds then turns on whether
@@ -131,32 +173,6 @@ it is inclusive in the shape it travels in, which the plan proves once
 A tag picks one variant, so a discriminated or key-tagged union is never inclusive, whatever
 `Exclusive` says.
 
-A variant admits a value when the value fits it at every position it reaches, read as the JSON wire
-lays it out ([plan.Type](../plan/types.md#variants-that-can-share-a-value)), a polymorphic base
-admitting what its own decode order [below](#a-value-no-variant-recognizes) holds in a variant, its
-fallback aside: its JSON kind is one the position's type admits, or, where text carries it, the
-position's type reads that text; `null` only where the position admits `null`, or at an optional
-member where [the policy's second step](../plan/policy.md#undeclared-members-of-a-closed-model)
-reads it as absent; each closed model, literal and closed enum holds it, a closed model reading past
-what it does not list only as the union's rule for one says ([plan
-policy](../plan/policy.md#undeclared-members-of-a-closed-model)), an enum's values counted as
-[plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them, and a tuple with no
-`Rest` holds no element past its `ElementTypes`; each scalar's codec reads its text; every model it
-reaches reads its members as the shape it travels in declares them, a member that shape leaves out
-being undeclared, and carries each member its `plan.Type.RequiredProperties` and
-`UndeclaredRequired` list that the shape holds and keeps required
-([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape
-making them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the
-positions its `MinItems` requires ([tuples](../../ir/containers.md#tuples)). And it holds no member
-the variant would drop for another that reads it, in an open variant as in a closed one ([plan
-policy](../plan/policy.md#undeclared-members-of-a-closed-model)). Bar what each scalar's codec
-reads, that is a fact of the value and the IR, so targets set the same variants wherever their
-codecs read the same texts, and a target's check decides it from the IR rather than from what its
-JSON library accepts: json/v2 decodes `null` into a Go `string` as `""` without an error.
-`Constraints` take no part, since they are a caller's check to run ([when a check
-runs](constraints.md#check-timing)), bar a tuple's `MinItems`, which states its required positions
-rather than bounding them. So whether a variant admits a value never depends on a bound.
-
 Decoding an inclusive union tries each variant whose kinds include the value's JSON kind, or every
 variant where text carries the value, in declaration order, and sets every one that admits the
 value. If none admits it, the order [below](#a-value-no-variant-recognizes) applies: the fallback on
@@ -182,12 +198,8 @@ write `2025-01-01T00:00:00Z` for a timestamp that arrived as `2025-01-01T00:00:0
 a `string` variant beside it holds as it arrived: the string's text is the one both read back, so it
 is the one written. A position with no such text is an encode error, never a pick that reports
 nothing, as a member two variants hold at different values is. The merged value is then checked
-against each set variant's admission, as a decoded one is: a member one variant writes that a closed
-one beside it neither holds nor would read past ([plan
-policy](../plan/policy.md#undeclared-members-of-a-closed-model)), as after a caller adds to the open
-one a member it declares, is an encode error too, since the closed variant would no longer read the
-value back. A union with no variant set refuses to encode and fails validation, and the fallback is
-never set beside a variant.
+against each set variant's admission, as a decoded one is. A union with no variant set refuses to
+encode and fails validation, and the fallback is never set beside a variant.
 
 An inclusive union within the nesting limits ([how deep a value
 nests](models.md#how-deep-a-value-nests)) is valid when one set variant is, which is all `anyOf`
@@ -359,14 +371,13 @@ holds the rule.
 **A variant that owns a tag takes a value holding none only where no other recognized variant
 does.** Encoding writes that variant's tag into the value, so a guess among several would send a tag
 nobody gave it: of the golden spec's rules, one that arrived with no `action` was read as the first
-its union lists, a rule that blocks, and went back out as one. Where several take it, by the rules
-for [a closed model's undeclared members](../plan/policy.md#undeclared-members-of-a-closed-model),
-it is the first of those that own no tag, a polymorphic base's own shape counted among them whatever
-routes to it, and where none does, a value no variant recognizes. A union with a `Default` gives it
-that variant before any that owns a tag, as OpenAPI 3.2 has a missing tag read. Most values of the
-golden spec's variants that leave the tag optional fit several without it. Each of the seven users
-GitHub's description gives with no `user_view_type` does, and reads as the variant it is (spec
-@490dda2e). T-56 holds this section.
+its union lists, a rule that blocks, and went back out as one. Where several [admit
+it](#when-a-variant-admits-a-value), it is the first of those that own no tag, a polymorphic base's
+own shape counted among them whatever routes to it, and where none does, a value no variant
+recognizes. A union with a `Default` gives it that variant before any that owns a tag, as OpenAPI
+3.2 has a missing tag read. Most values of the golden spec's variants that leave the tag optional
+fit several without it. Each of the seven users GitHub's description gives with no `user_view_type`
+does, and reads as the variant it is (spec @490dda2e). T-56 holds this section.
 
 ## A discriminated union
 

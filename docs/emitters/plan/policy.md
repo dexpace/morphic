@@ -180,67 +180,9 @@ refused and the rules proving two union variants apart
 ([plan.Type](types.md#variants-that-can-share-a-value)) read the declared
 `Model.AdditionalPropertiesMode` still, so opening a model moves no declaration.
 
-**A union reads the document's words first, and then what each variant would drop.** Of a value a
-union types:
-
-1. **Where any variant admits the value as declared**, the union reads it as it would with no
-   policy. An inclusive union sets beside those each variant kept out only by members no variant
-   names at their position, in a closed model at any depth of it, or by a `null` the next step reads
-   past. So an API adding a member unsets none, but where a catch-all, a map or an `any` names it.
-2. **Where none does**, each variant is asked with a `null` at an optional member that admits none
-   read as the member absent, as it is [outside a
-   union](../refine/models.md#optionality--nullability--presence-inv8), and with its closed models
-   reading past what they do not list, but one that would read none of an object's members, and
-   counts each member so passed over, at any depth, that another variant names at that position.
-   Where some count none, an inclusive union takes every one. Any other takes those of them that
-   pass over the fewest members, named or not, and chooses among these as it does among variants
-   that admit a value as declared, by their constraints too.
-3. **Where every variant counts some**, the one that counts fewest alone admits the value. Where
-   several count as few, the value is unrecognized, in an inclusive union and in one the plan proves
-   disjoint too.
-
-**No variant takes a value whose member it would drop for another.** In each step above, a variant
-does not admit a value holding a member it would drop, at any depth, that another variant names
-there, where that other holds each member it requires itself and would read the rest as step 2 does,
-were the closed enums, the literals and the unions in it open and no model it holds missing a member
-it requires. A value each variant is so kept from is unrecognized, its JSON whole. Three things let
-the first variant take it:
-
-- in an inclusive union, the other is set beside it, and holds the member;
-- at a member both declare, the value holds one the first's closed enum or literal lists and the
-  other's does not, as a `type` naming the first says;
-- the member is one the other lists a single value for, and the value holds a different one, which
-  says as much: a signing key's `use: sig` beside an encryption key whose `use` is `enum: [enc]`.
-
-Without the rule a user of a new `type` was read as a team, a host of two addresses as one of the
-first alone, and a protection rule whose reviewer fits neither type its union lists as a rule with
-no reviewers. Changing one place of a full value of each variant of the golden spec's untagged
-unions, an enum's value or a nested union's to one not listed or an optional member's to `null`,
-gave 1,073 of 5,802 values read as another variant with a member lost without the rule, and 21 with
-it, each losing the one-valued member alone; GitHub's published description gave 297 of 1,260 and
-none. Each example the golden spec declares reads as it did without the rule, and seven of GitHub's
-are kept whole, that protection rule's and a pull request's whose repository's owner lacks a member
-it requires (spec @490dda2e). Turning `OpenModels` off leaves a closed model refusing what it does
-not list, and the rest of this as it is.
-
-A model names what it declares, what it requires with no property declared, and, where it has a
-catch-all, every other member, whatever its `Patterns`. A map and an `any` name every member, while
-a [free-form object](types.md#a-free-form-object), though each use of it is a map, names only what
-it requires. A union, a polymorphic base or a model narrowing a union names what each of its
-variants does. As a variant it is first read by its own rule, over its own variants alone, and
-admits nothing where that takes none. It then counts what the variant so taken counts, the fewest
-where an inclusive one takes several, each variant's siblings there being others to it as well.
-
-So a value the document gives a variant is read as it, or as one that loses nothing by the reading,
-as each full and each minimal value of each variant was in ten published descriptions, the golden
-spec, GitHub's, Stripe's, Okta's, Datadog's, OpenAI's, Discord's, Intercom's, Box's and Klaviyo's. A
-name the API adds, at any depth, moves or unsets a variant only where another names it, where a
-catch-all, a map or an `any` in the union does, or, in an exclusive union, where a closed variant
-gains it beside an open one that names all the value's other members. Added at each object of a full
-value of each variant of the golden spec's untagged unions, one no variant declares left 4,780 of
-4,803 values where they were and 23 whole and unrecognized. A tagged union reads none of this where
-its tag picks the variant, and its [recognized
-variants](../refine/unions.md#the-tag-a-variants-value-carries) are told apart by this rule.
+In a union a closed variant reads a value the same way, and [one
+rule](../refine/unions.md#when-a-variant-admits-a-value) says which variant takes it, with the
+policy on or off.
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).
