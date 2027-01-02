@@ -155,7 +155,9 @@ The larger two hold copies of the first. A caller of one group's own entry took 
 (`TS2307`) and to load (`ERR_MODULE_NOT_FOUND`, and `MODULE_NOT_FOUND` from `require`, Node.js
 22.24.0). A type a caller names keeps its state in a `#private` field, and `src/internal` reads it
 through a function the class's `static` block hands out. The declaration file then shows `#private;`
-and a `private constructor()`, and nothing else.
+in its place, and for a class only the runtime builds, a `Connection`'s, a `private constructor()`.
+A failure's constructor stays public, since failures extend one another and a caller's may extend
+them.
 
 - **What it opens.** A caller builds a group's client itself: `connect(options)` returns a
   `Connection`, which holds the transport, the server and the credentials and shows none of them,
@@ -172,10 +174,10 @@ and a `private constructor()`, and nothing else.
 
 `emitters/typescript/tsast` holds [one node per
 declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body): a type
-alias; a class, a client's or a receiver's; a function; and a constant, an operation's record. An
-alias holds a type expression, a sum of its own: a named type, a literal, a union, an intersection,
-an object with its members and its index signature, a list, a tuple and `unknown`. An object's
-member holds its wire name, and no identifier beside it.
+alias; a class, a client's, a receiver's or a receiver's response; a function; and a constant, an
+operation's record. An alias holds a type expression, a sum of its own: a named type, a literal, a
+union, an intersection, an object with its members and its index signature, a list, a tuple and
+`unknown`. An object's member holds its wire name, and no identifier beside it.
 
 No type has a codec, so the kinds of body are few:
 
@@ -251,6 +253,8 @@ second member. Each was compiled against a caller's program with 7.1.2:
   type over the class. It is additive, as it is on Go.
 
 A response member turned optional, a request member removed and an argument newly required each
-broke the caller, as on Go. An optional member added broke none. An operation with no input but its
-path's gaining one takes a `params` argument ahead of `options`, which broke a caller passing
-`options`, and is reported so.
+broke the caller, as on Go. An optional member added broke none but where another variant of an
+untagged union names the member: `in` then tells the two apart no longer, and the change is reported
+as breaking, as [the shared table](../../surface-verification.md) has it. An operation with no input
+but its path's gaining one takes a `params` argument ahead of `options`, which broke a caller
+passing `options`, and is reported so.

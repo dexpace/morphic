@@ -20,8 +20,9 @@ How each [return shape](../../operations/returns.md) lowers in Kotlin.
 
 `Response`, `EnvelopedResponse` and `OtherResponse` hold the headers and the body as they arrived
 the way a failure does ([what a failure prints](errors.md#what-a-failure-prints)). The `toString` of
-the first two shows the status and the body through the body's own
-([redaction](../../refine/redaction.md#a-redacted-value)), and no raw header, as
+the first two shows the status and the body through the body's own, or the marker where the body's
+type is sensitive, which a `String` of its own would not show and the operation's record tells the
+runtime ([redaction](../../refine/redaction.md#a-redacted-value)), and no raw header, as
 [Go's](../go/returns.md#what-a-response-prints) do. `OtherResponse` keeps a class's `toString`,
 which prints neither.
 

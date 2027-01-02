@@ -52,7 +52,8 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   ran on.
 - **`equals`, `hashCode` and `toString` are generated.** The first two read each member through its
   type's own `equals` and `hashCode`, a `Double` among them, since `==` calls `0.0` and `-0.0` equal
-  while their hashes differ. `toString` shows a member the model redacts as `[REDACTED]`
+  while their hashes differ. `toString` shows a member the model redacts as `[REDACTED]`, and the
+  whole value so where the model's own type is sensitive
   ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type `Nothing?` is compared
   by neither, since kotlinc warns of a condition that is always true.
 - **`build` copies each list and map it is given**, at every level, into one that refuses a change,
@@ -83,9 +84,10 @@ rule](../../refine/models.md#optionality--nullability--presence-inv8)), so an op
 `Optional<JsonElement?>`: as a `JsonElement?` it read `null` as absent and left it out when sent
 back (kotlinx-serialization 1.6.2).
 
-`Optional` is the runtime's sealed interface of two: `Absent`, and `Of(value)`. A caller writes
-`note = Optional.Of(null)` to send `null`, and leaves `note` unset to send nothing. The other three
-states need no wrapper, since a nullable type tells two values apart ([the shared
+`Optional` is the runtime's sealed interface of two: `Absent`, and `Of(value)`, whose `toString` is
+its class's name alone, since it cannot tell whether the member it was read from is redacted. A
+caller writes `note = Optional.Of(null)` to send `null`, and leaves `note` unset to send nothing.
+The other three states need no wrapper, since a nullable type tells two values apart ([the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8)). The cost is that a `null`
 sent for a member whose schema admits none reads as absent, which the member's documentation says.
 

@@ -48,8 +48,10 @@ no exported fields`) and `encoding/json` writes their other members. What a type
 that shows only what has a form of its own: `Response` and `EnvelopedResponse` declare `String`,
 `GoString` and `LogValue`, showing the status and `Body` and `Headers`
 [rendered](models.md#rendering), a list of models among them
-([redaction](../../refine/redaction.md#a-redacted-value)), and `OtherResponse` and `APIError` are Go
-errors, whose `Error` quotes neither.
+([redaction](../../refine/redaction.md#a-redacted-value)). A body whose own type is sensitive, as
+the token six of the golden spec's operations answer with is, is a `runtime.Secret` in each of the
+four, `EnvelopedResponse[runtime.Secret[string], …]`, while the plain method returns the `string`.
+`OtherResponse` and `APIError` are Go errors, whose `Error` quotes neither the headers nor the body.
 
 Three other holders were built, and each leaks to some reader. Plain fields, with a `Format` method
 on each type beside `GoString`, answer every verb `fmt` is handed the value under, and nothing once

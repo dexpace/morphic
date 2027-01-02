@@ -39,7 +39,9 @@ A name JavaScript gives every object needs care, and the golden spec has none:
   reads as that function where it is absent, and a literal leaving it out does not compile, its
   inherited type being no fit (`TS2322`). The target reports it as a warning
   `emitters/typescript/inherited-member-name`, and the member's documentation says to ask
-  `Object.hasOwn` first. The runtime reads every path so.
+  `Object.hasOwn` first, and to build a value without it by a cast. A shape that leaves such a
+  member out declares no `?: never` for it, which every literal would fail. The runtime reads every
+  path so.
 - **`__proto__`** arrives as an ordinary member, but `{ "__proto__": v }` written as a literal sets
   the prototype and sends nothing. Its documentation says to write `{ ["__proto__"]: v }`.
 
@@ -99,9 +101,10 @@ Three things still pass. An undeclared member travels, a JavaScript caller or a 
 types, and a value typed `unknown` holds anything. **What is sent is always the value given.**
 Removing undeclared members at run time would need a table per type.
 
-One member a shape leaves out has no such line, a tag its union routes by ([the
-tag](unions.md#the-tag)). On the golden spec the rule writes 871 such members, and every type
-compiled.
+One member a shape leaves out has no such line, a tag that routes to the model in any union or base
+holding it as a variant, directly or through a union nested there ([the tag](unions.md#the-tag)):
+beside the tag the outer union intersects it with, `never` would leave no value of it. On the golden
+spec the rule writes 871 such members, and every type compiled.
 
 ## Catch-alls
 
@@ -121,7 +124,9 @@ A catch-all of `unknown` needs none added. 135 of the golden spec's models decla
 catch-all, 56 of them a typed one. Typing the whole model as an intersection keeps each exact and
 lets no literal be written.
 
-A member `plan.Type.UndeclaredRequired` lists is a required member of the catch-all's type.
+A member `plan.Type.UndeclaredRequired` lists is a required member. Beside a catch-all it is typed
+as the index signature is, its `Patterns`' types included, since TypeScript refuses `unknown` beside
+a narrower signature (`TS2411`), and with no catch-all it is `unknown`.
 
 ## Unknown members
 
@@ -171,9 +176,9 @@ The SDK prints, hashes and compares nothing. A `validate` function stops at the 
 ## Recursive references
 
 An alias may name itself through an object, a list or a map, so the cycles Go must break need
-nothing here. A list or a map whose cycle holds nothing else, which would otherwise be written in
-place without end, declares an alias for itself, `type Tree = Tree[]`; what it declares on Go and
-Kotlin is open (#2675). One made of unions and scalars alone is refused (`TS2456`): `A = B | string`
-beside `B = A | number`. Each admits what the others of its cycle do, so each is written as the
-union of every variant the cycle's unions hold outside it, here `string | number` for both, as it is
-for a cycle of three or more.
+nothing here. A list, a map or a tuple whose cycle holds nothing else, which would otherwise be
+written in place without end, declares an alias for itself, `type Tree = Tree[]` or `type Chain =
+[string, Chain?]`; what it declares on Go and Kotlin is open (#2675). One made of unions and scalars
+alone is refused (`TS2456`): `A = B | string` beside `B = A | number`. Each admits what the others
+of its cycle do, so each is written as the union of every variant the cycle's unions hold outside
+it, here `string | number` for both, as it is for a cycle of three or more.

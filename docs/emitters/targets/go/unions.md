@@ -67,10 +67,11 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
 ```
 
 - **A pointer per variant**, whatever the variant's Go type, so nil means "does not admit it" for a
-  slice or a string too. Each field takes the variant's part of the name its wrapper takes in a
-  closed sum, `Zone` where the wrapper would be `TargetZone`, so two variants that lower to one Go
-  type stay apart, and yields to the methods and the fallback the struct declares itself ([reserved
-  names](naming.md#reserved-names)): Go refuses a field and a method of one name.
+  slice or a string too. One whose type is sensitive is a `*runtime.Secret[T]` ([a redacted
+  member](models.md#a-redacted-member)). Each field takes the variant's part of the name its wrapper
+  takes in a closed sum, `Zone` where the wrapper would be `TargetZone`, so two variants that lower
+  to one Go type stay apart, and yields to the methods and the fallback the struct declares itself
+  ([reserved names](naming.md#reserved-names)): Go refuses a field and a method of one name.
 - **The struct declares the codec pair**, as a closed sum's struct does. `UnmarshalJSONFrom` reads
   the value once (`dec.ReadValue()`) and decides which variants admit it by a check generated from
   the IR over that value, which reads nullability and required members where json/v2 does not. It
@@ -91,10 +92,13 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,
   no wrapper and no switch-completeness test.
 - **A member any set field redacts** ([redaction](../../refine/redaction.md#a-redacted-value)) is
-  the marker where the union is [rendered](models.md#rendering), whichever set field holds it. Each
-  field keeps its variant's own type, so a member one variant declares plainly stays plain there,
-  and `fmt`, which prints a pointer below the struct it is handed as an address, shows no variant's
-  members.
+  the marker where the union is [rendered](models.md#rendering), whichever set field holds it. A
+  variant that states plainly a position another redacts is held as a `runtime.Secret[*Account]`,
+  whose `Value()` is the pointer, nil where the variant does not admit the value. `fmt` prints a
+  pointer below the struct it is handed as an address, but follows it under a verb a pointer has no
+  form for, `%s` among them: held as an `*Account`, such a member showed in 2,107 of 2,912
+  renderings, an unexported field of a caller's struct included, where no method of the union's is
+  asked, and held so in none (Go 1.27.5).
 
 ## Discriminators
 

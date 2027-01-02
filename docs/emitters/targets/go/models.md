@@ -90,12 +90,14 @@ func (u UserCreate) LogValue() slog.Value { return state.RedactedLog(u) }
 ## Model methods
 
 Most models have none: the struct's tags say all json/v2 needs. A method is there only where the
-plain struct is wrong, and the codec pair has three conditions:
+plain struct is wrong, and the codec pair has three conditions. A tuple's positional struct and a
+[union's](unions.md) take the first three rows by the same conditions:
 
 | Method | On a model |
 |---|---|
 | `LogValue` | holding a redacted position, itself or below it ([a redacted member](#a-redacted-member)) |
 | `Format` | that can hold itself through a list or a map ([nesting](#nesting)) |
+| `String`, `GoString`, `Format`, `LogValue` | whose type is sensitive, in place of the two above: each shows `[REDACTED]`, as [a sensitive enum's](types.md#enums) does |
 | `MarshalJSONTo`, `UnmarshalJSONFrom` | whose catch-all has a `Key`, that is `Positional`, or with a member whose wire name no tag can state |
 | `UnmarshalJSONFrom` | any, where `plan.Policy.OpenModels` is off |
 
@@ -137,9 +139,10 @@ changes in the same generation, which is the break a caller sees.
 
 Each redacted position holds its value as a `runtime.Secret[T]`, `T` being what it lowers to
 otherwise: a member, a sensitive list element or map value, a variant wrapper's `Value`, a request
-type's or a headers type's field. A map with sensitive keys is held whole. An argument passed by
-position and a value a method returns bare are held by nothing of the SDK's, so each is its plain
-type.
+type's or a headers type's field, and the `Body` of a [response](returns.md#what-a-response-prints)
+or a failure whose body type is sensitive. A map with sensitive keys is held whole. An argument
+passed by position and a value a method returns bare are held by nothing of the SDK's, so each is
+its plain type.
 
 ```go
 type Secret[T any] struct {                // unexported, so only the runtime reads it
@@ -181,7 +184,11 @@ members stay apart, so a log can be queried by them:
 
 A `[]User`, or a caller's struct holding a `User`, handed to that handler is written by reflection
 and shows the wire form, as [the shared rule](../../refine/redaction.md#a-redacted-value) says of
-any encoder. The text handler showed it in none of the three.
+any encoder. The text handler showed it in none of the three. `Opt` and `OptNil` declare `LogValue`
+whatever they hold, since a caller hands one to a logger as it does any member, and without it the
+handler wrote the secret of the model an `OptNil` held. An unset optional member is a nil pointer,
+which `log/slog` writes as the text of a recovered panic (`LogValue panicked`). A method on the
+pointer would answer it, and leave a model held by value with none.
 
 The costs are a caller's: it writes `runtime.SecretOf(new("…"))` and reads `.Value()`, and a member
 a document starts or stops marking changes type. T-43 holds this section.
@@ -212,12 +219,15 @@ union's alias is its struct's alone, its variants being fields. T-60 holds this 
 
 **One renderer of the runtime's writes both a log and a print**, and it walks the value, not its
 JSON text. A struct the SDK declares, which opens with the blank field [below](#nesting), is written
-member by member under the names its tags give, a catch-all's entries beside them, whatever codec it
-declares; a list and a map entry by entry; and an `Opt`, an `OptNil` and a closed union as what it
-holds. A `Secret` is the marker. An inclusive union's set variants are walked together, so a
-position any of them marks is the marker, and a value two of them share is walked once. Any other
-value is its own JSON text, or its type's name where it has none, as a file's reader has. The walk
-counts its levels and its values, and writes `...` for one past either limit.
+field by field, whatever codec it declares: each under the name its tag gives, or under the field's
+own where no tag names it, as of a request type, a tuple and a member whose wire name no tag can
+state, and an embedded catch-all's entries beside them. A list and a map are written entry by entry,
+and an `Opt`, an `OptNil`, a closed union and its wrapper as what they hold. A `Secret` is the
+marker, and so is a value whose type is sensitive. An inclusive union's set variants are walked
+together, one held [in a `Secret`](unions.md#an-inclusive-union) as the others are, so a position
+any of them marks is the marker, and a value two of them share is walked once. Any other value is
+its own JSON text, or its type's name where it has none, as a file's reader has. The walk counts its
+levels and its values, and writes `...` for one past either limit.
 
 Rendering through the wire codecs was built first and lost. An encoder hands its writer nothing
 until it flushes, so a value holding itself through a list reached json/v2's own limit and printed
@@ -263,13 +273,14 @@ its variants' pointers. Built so, the same value was refused at the 65th level, 
 deep in two variants each encoded at once, and one holding a child twice at each of 30 levels was
 refused at a count of 100,000 in 15 ms (Go 1.27.5).
 
-So a model that can hold itself through a list or a map, and no other, declares `Format(fmt.State,
-rune)`, one line calling the runtime, which writes the value [rendered](#rendering). With no
-`Format`, such a value ended the process (Go 1.27.5). `fmt` asks no method under a verb it reports
-as bad, `%w` outside `Errorf` among them, nor of a value in an unexported field, and there follows
-such a value until the process ends, under `%v` too. `Opt` and `OptNil` hold their value in one, so
-each declares `Format` as such a model does, and a caller's own struct may still hold such a value
-so; a decoded value is a tree, so only a value its caller built to hold itself meets it.
+So a model, a tuple's positional struct or a union that can hold itself through a list or a map, and
+no other, declares `Format(fmt.State, rune)`, one line calling the runtime, which writes the value
+[rendered](#rendering). With no `Format`, such a value ended the process (Go 1.27.5). `fmt` asks no
+method under a verb it reports as bad, `%w` outside `Errorf` among them, nor of a value in an
+unexported field, and there follows such a value until the process ends, under `%v` too. `Opt` and
+`OptNil` hold their value in one, so each declares `Format` as such a model does, and a caller's own
+struct may still hold such a value so; a decoded value is a tree, so only a value its caller built
+to hold itself meets it.
 
 Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
 caller holds is comparable, from its first generation: a model's, a tuple's positional struct, an

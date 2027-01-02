@@ -946,18 +946,21 @@ does not name holds as written.
     `log.Printf`, and `%p` of a value among them, of one held directly, by pointer, in an exported
     and an unexported field of the test's own type, in a slice and in a map, and of a failure
     holding one, which a member held as a plain field or through a pointer fails; and it shows as
-    the marker in a sensitive type's own form where the target declares one, an enum's among them,
-    in every logging event, one a structured logger writes as JSON included, and in every error
-    message, a transport failure's that quotes a redacted path segment or query value included, a
-    collection as the marker alone and a map whose values alone are redacted with its keys shown,
-    and two models holding equal secrets are equal to a comparison by content, `reflect.DeepEqual`
-    among them, and two holding different ones are not; and it goes out and comes back on the wire
-    byte for byte, an optional one left unset absent from the request and one set to its zero value
-    written, and in Go a redacted field of each form an optional position takes, an `OptNil`, a map,
-    a slice and a pointer left nil, a nil pointer to a type declaring `IsZero` on its value and one
-    declaring it on its pointer among them, and a number under implicit presence, written and left
-    out exactly as a plain field of its type and tag is, never panicking; a member one variant of an
-    inclusive union marks and another does not is the marker in a log of it, and the fallback of a
+    the marker in a sensitive type's own form where the target declares one, an enum's and a model's
+    among them, in the form of a response whose body's own type is sensitive, in that of each
+    wrapper of the runtime's a member is held in, in every logging event, one a structured logger
+    writes as JSON included, and in every error message, a transport failure's that quotes a
+    redacted path segment or query value included, a collection as the marker alone and a map whose
+    values alone are redacted with its keys shown, and two models holding equal secrets are equal to
+    a comparison by content, `reflect.DeepEqual` among them, and two holding different ones are not;
+    and it goes out and comes back on the wire byte for byte, an optional one left unset absent from
+    the request and one set to its zero value written, and in Go a redacted field of each form an
+    optional position takes, an `OptNil`, a map, a slice and a pointer left nil, a nil pointer to a
+    type declaring `IsZero` on its value and one declaring it on its pointer among them, and a
+    number under implicit presence, written and left out exactly as a plain field of its type and
+    tag is, never panicking; a member one variant of an inclusive union marks and another does not
+    is the marker in a log of it and shows in no other form of it, in Go under no verb and flag, one
+    a pointer has no form for among them, and held in an unexported field, and the fallback of a
     union whose variant holds a redacted position shows none of what it holds; a raw body holding
     one is never logged or printed ([redaction](../refine/redaction.md)).
 44. **T-44 · Stability** — an operation's own tier, its nearest group's when it states none, and
@@ -1459,12 +1462,12 @@ does not name holds as written.
     beside a field that passes among them, in either order of the fields, a constraint's failure
     answering `false`; a value failing 1,001 checks reports 1,000 and that there were more, and one
     failing 1,000 beside an inclusive union whose passing field drops the others' failures says
-    nothing more; in Go a value holding itself through a slice, a map, an inclusive union and a
-    closed one is refused by the encoder, under a caller's plain `json.Marshal` too, and printed to
-    the limit and no further under every `fmt` verb that asks its type a method, its type in another
-    package than the one holding it, one holding itself through a pointer alone being refused alike
-    and printed as an address, a value two variants of an inclusive union each hold a list of
-    encodes at 31 levels in time in proportion to its size, and no generated field carries a
+    nothing more; in Go a value holding itself through a slice, a map, a tuple's rest, an inclusive
+    union and a closed one is refused by the encoder, under a caller's plain `json.Marshal` too, and
+    printed to the limit and no further under every `fmt` verb that asks its type a method, its type
+    in another package than the one holding it, one holding itself through a pointer alone being
+    refused alike and printed as an address, a value two variants of an inclusive union each hold a
+    list of encodes at 31 levels in time in proportion to its size, and no generated field carries a
     `validate` tag, which a reflection validator would follow past it; a Kotlin model built from a
     list its caller then changes keeps its members and its hash; and a `Nesting.MaxDepth` a target
     cannot hold to, one above 64 on Multiplatform, is reported and none is read to another depth
@@ -1864,13 +1867,13 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-22, T-36 | a value no variant or member lists arrives as it came and may be sent back, whatever the policy says, with `UnlistedVariant` or `Unlisted` in the type where it is open and not where it is closed, but for an enum of one member, which is its literal, an open one over `bool`, which is `boolean`, and one the document declares open, which any string satisfies; no `Default` and no `FallbackMember` is substituted; an `any` keeps each integer exact, while a fraction has a double's precision and integer-like names come first |
 | T-23, T-27, T-65 | a body that is no JSON, or is past a nesting limit, does not decode; one that is JSON of another shape than its type is returned as it came, and no member is found to be at fault; a failure's `body` is `unknown`, read by no typed accessor; and a parameter in a credential's slot, or of a type a scheme names, is a member of a plain object, which prints what it holds, while the URL as shown, an event and a failure show the marker |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
-| T-30 | a member a shape a caller writes leaves out, but a tag its union routes by, is declared `?: never`, so a value holding it does not compile |
+| T-30 | a member a shape a caller writes leaves out, but a tag that routes to it in any union, is declared `?: never`, so a value holding it does not compile |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
 | T-46 | a payload of each variant, and a literal a caller writes in each shape, fits the model's type and narrows to the entry composed over that variant, the model's own members beside; no codec encodes or decodes one ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |
 | T-47, T-51 | a date, a time, a UUID and bytes are strings, sent as the caller wrote them, percent-encoded and quoted as their position asks, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
-| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given |
+| T-56 | the type asks the caller for the variant's tag, and a value without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but for one whose member is a plain string or number; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given |
 | T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |

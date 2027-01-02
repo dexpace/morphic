@@ -81,10 +81,12 @@ and 24.24.0 and on Bun 1.4.5.
 
 A body is written by `JSON.stringify` after one walk over the value. The walk refuses what
 `JSON.stringify` would change without saying so: `NaN` and the infinities, a function, a symbol, an
-`undefined` in a list, and an object that is no plain one, no list and has no `toJSON`, as a `Map`
-and a `Uint8Array` are, each of which it drops or writes as `null`, `{}` or an object of indices. An
-`undefined` member is left out, which is what absent means. The refusal is a `RefusedError`, and
-nothing is sent.
+`undefined` in a list, an invalid `Date`, and an object that is no plain one, no list and has no
+`toJSON`, as a `Map` and a `Uint8Array` are, each of which it drops or writes as `null`, `{}` or an
+object of indices. An instance of a caller's own class is refused with them, though `JSON.stringify`
+writes its fields, since what such a class keeps in a `#private` field or a getter would be left out
+as silently. An `undefined` member is left out, which is what absent means. The refusal is a
+`RefusedError`, and nothing is sent.
 
 ### Reading by value
 

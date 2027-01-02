@@ -52,7 +52,8 @@ declare, which the OpenAPI compiler's secret policy marks `Secret`
 Redacting changes how a value is shown and nothing else. Every rendering an SDK makes of a value as
 text, other than its wire form, shows a redacted one as `[REDACTED]`: each form the target's
 printing and logging read of every type the SDK or its runtime declares that holds one, a model, a
-request type, a union, each variant's wrapper and a response's headers type among them, and of a
+request type, a union, each variant's wrapper, a response with its headers type, one whose body's
+own type is sensitive included, and a wrapper an optional member is held in among them, and of a
 sensitive type the SDK declares itself, where the target can give it one; the lifecycle events the
 logging hooks emit ([runtime policy](../contract/runtime-policy.md)); a URL's path segment or query
 value from a redacted parameter; a header's value; and every error message, a transport failure's
@@ -68,15 +69,14 @@ reading its fields, as Node's `console.log` and `JSON.stringify` do a JavaScript
 Kotlin/JS one's among them, since no form a type declares reaches either. TypeScript's declared
 types are erased, so a value of one is such an object always: there only what the SDK itself writes
 is redacted, its events, its logging hooks and its failures' text, and the documentation of a
-redacted member says that printing the value shows it. A credential an auth
-injector writes is no IR fact this reads: it is kept out of every rendering by where the auth step
-runs, not by a mark ([auth](../operations/auth.md#where-a-credential-can-be-read)). A redacted
-collection shows the marker alone, not its length, since how many tokens or keys a value holds can
-be what a reader must not learn. A body kept as it arrived, a failure's `RawBody` or a fallback's
-untyped JSON, holds the wire's bytes, so no rendering above prints a raw body whose declared type
-holds a redacted position, showing its decoded, redacted form instead. The docs emitter marks a
-redacted parameter or property secret and shows a placeholder for its example
-([docs](../docs-and-mock.md#what-the-docs-render)).
+redacted member says that printing the value shows it. A credential an auth injector writes is no IR
+fact this reads: it is kept out of every rendering by where the auth step runs, not by a mark
+([auth](../operations/auth.md#where-a-credential-can-be-read)). A redacted collection shows the
+marker alone, not its length, since how many tokens or keys a value holds can be what a reader must
+not learn. A body kept as it arrived, a failure's `RawBody` or a fallback's untyped JSON, holds the
+wire's bytes, so no rendering above prints a raw body whose declared type holds a redacted position,
+showing its decoded, redacted form instead. The docs emitter marks a redacted parameter or property
+secret and shows a placeholder for its example ([docs](../docs-and-mock.md#what-the-docs-render)).
 
 ## What the runtime holds raw
 
