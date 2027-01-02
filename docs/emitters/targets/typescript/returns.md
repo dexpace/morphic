@@ -15,8 +15,8 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
 - **An envelope.** `getZone()` returns `Promise<Zone>`, or `Promise<Zone | undefined>` where the
   member at `Value` is optional, and `| null` where it is nullable. `getZoneWithResponse()` returns
   a `runtime.EnvelopedResponse<Zone, GetZoneHeaders, GetZoneResponse>`, whose `envelope` is the
-  body. The flag is read: a body whose flag says it failed rejects with the [failure](errors.md) of
-  its status, where nothing else of a body is checked.
+  body. The flag is read: a body whose flag says it failed rejects with an [`APIError`](errors.md),
+  where nothing else of a body is checked.
 - **Another declared response.** With no body, the return gains `| undefined`.
 - **A body of text** is read [as a text](../../refine/text.md#reading-a-text) where it is a
   `text/plain` whose type is a leaf, a count among them, and is its text under any other `text/*`
