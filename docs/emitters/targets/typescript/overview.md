@@ -243,27 +243,25 @@ and no row of the shared table calls none, is breaking on TypeScript**, a wrong 
 version number and a wrong *additive* a caller's build. Each was compiled against a caller's program
 with 5.0.4 and 7.1.2. Additive are:
 
-- **A declaration, a method, an optional argument or a deprecation mark added**, a member of
-  `CallOptions` or `ClientOptions` and a client's member for a new group among them.
+- **A declaration, a method or a deprecation mark added**, a member of `CallOptions` or
+  `ClientOptions` and a client's member for a new group among them.
 - **A member's or an argument's type widened, or either made optional, where it is only sent**, a
   value added to an enum or a variant to a union that a request alone holds among them.
 - **A member added**, optional, or required where the type is only read and no write shape is an
   alias of it, but to a type an untagged union is or holds, at any depth, or one written with an
   index signature: reading `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each
   stopped compiling (`TS2339`).
-- **A `readOnly` member added**, with the same exceptions, to a model whose write shape is already a
-  type of its own ([a shape per lifecycle](models.md#a-shape-per-lifecycle)).
 - **A value added to an open enum of two or more**, and **a variant added to an open tagged union**
   that owns a tag and declares each member all the others do, which a caller reads before it tells
   them apart: for each a `switch` already needs its `default`.
 
-Additive is a verdict and no promise that every program compiles. Each of these fails one that must
-name every member, value or variant, as a `Record` over them, a table of handlers or a test's
-fixture does, one that hands a value one declaration reads to another declaration's type, as an
-enum's read from a `GET` and sent in a `PUT` that declares its own, or what is left of a union to a
-function, and one that reads a member of what is left, every member at once, as `Object.entries`
-does, or what it built to send, or sets a default ahead of a spread. Each such type's documentation
-says that it grows.
+Additive is a verdict and no promise that every program compiles. One fails that must name every
+member, value or variant, as a `Record` over them, a table of handlers or a test's fixture does;
+that reads them all at once, as `Object.entries` does, or what is left after those it names; or that
+takes the type past the call it came from or goes to: hands its value to another declaration's type,
+as an enum read from a `GET` and sent in a `PUT` that declares its own, or to one of the caller's,
+extends it, tells it from another type by `in`, reads what it built to send, or sets a default ahead
+of a spread. Each such type's documentation says that it grows.
 
 So these are breaking, among others: an enum's second member where the enum is read and was its one
 member's literal ([enums](types.md#enums)), since a `switch` over it has no `default` (`TS2366`); a
