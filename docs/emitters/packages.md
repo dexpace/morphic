@@ -109,7 +109,7 @@ emitters/
 │   ├── emitter.go     #   New() returns the target the engine registers
 │   ├── tsast/         #   typed TypeScript AST (sealed sum) + printer
 │   ├── refine/        #   IR+Plan → tsast — the ordered lowering pipeline (refine/pipeline.md)
-│   ├── emit/          #   tsast → []byte via a printer laying out canonical code; the runtime's files
+│   ├── emit/          #   tsast → []byte via printer; the runtime's files
 │   └── naming/        #   TypeScript's naming data: each role's convention, the reserved names
 ├── kotlin/            # ◀ FIRST TARGET (TargetKey "kotlin-jvm"), and later "kotlin-multiplatform"
 │   ├── emitter.go     #   NewJVM(), and later NewMultiplatform(): one pipeline, two Platform profiles

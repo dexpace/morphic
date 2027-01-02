@@ -16,8 +16,8 @@ configuration gave it ([below](#a-target-is-configured-once)).
 ```go
 package emitters
 
-// TargetKey identifies an emitter in the registry: "go", "kotlin-jvm", "kotlin-multiplatform",
-// "docs", "mock/go", …
+// TargetKey identifies an emitter in the registry: "go", "typescript", "kotlin-jvm",
+// "kotlin-multiplatform", "docs", "mock/go", …
 type TargetKey string
 
 // Emitter is one target — a language SDK, a docs site, a mock server, a validator.

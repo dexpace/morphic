@@ -1,7 +1,7 @@
 # Plan fact or refine fact
 
 The plan classifies and refine decides ([the plan](overview.md)), and three first targets
-([milestones](../milestones.md#the-three-tracks)) test that line from the first model. A candidate
+([milestones](../milestones.md#parallel-targets)) test that line from the first model. A candidate
 field belongs in the plan only when all three of these hold:
 
 1. **Neutral.** Its value is the same for every target. Ask it concretely: would Go, TypeScript,
@@ -88,4 +88,4 @@ theirs reads it. So the change that adds a field to the plan, or changes what on
 - **keeps out what one target alone can use.** That is the target's own refine decision, in its own
   packages, until another target's documents name a use for it and all three tests hold.
 
-No test holds either: a review does, until the second target reads the field in code.
+No test holds either: a review does, until every first target reads the field in code.

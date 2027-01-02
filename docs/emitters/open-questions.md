@@ -27,8 +27,8 @@
    verdict, is decided when surface verification (M4) is built against real cross-revision diffs.
 
 7. **Behavior server distribution.** The server T-14 runs against is Go in this repository, and
-   two of the first targets are tested in another language. How a suite here starts it is settled
-   in [the behavior server](testing/behavior-server.md).
+   two of the first targets are tested in another language. How a suite here starts it is settled in
+   [the behavior server](testing/behavior-server.md).
    How an SDK's owner would run it outside this repository, as a released binary or a container
    image, is still open.
 8. **Kotlin's unit size.** The [size check](refine/output-units.md#the-size-check) needs a default

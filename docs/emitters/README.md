@@ -239,8 +239,8 @@ while reusing the same `plan` and refine step library.
 
 ## The first targets
 
-The first milestone builds three targets from one plan, in parallel ([the three
-tracks](milestones.md#the-three-tracks)): Go (`"go"`), TypeScript (`"typescript"`) and Kotlin/JVM
+The first milestone builds three targets from one plan, in parallel ([parallel
+targets](milestones.md#parallel-targets)): Go (`"go"`), TypeScript (`"typescript"`) and Kotlin/JVM
 (`"kotlin-jvm"`). Each reads the same plan and lowers the same facts. Kotlin Multiplatform
 (`"kotlin-multiplatform"`: JVM, Native/iOS and JS/Wasm from common code) follows them, on
 Kotlin/JVM's package.
