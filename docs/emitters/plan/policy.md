@@ -153,9 +153,9 @@ having no effective fallback, so `OpenEnums` governs `plan.Type.AllowsUnknown` a
 without a fallback, and downstream targets read that effective fallback rather than the refused one.
 Turning the policy off leaves every enum as the IR says. Admission and the rules proving variants
 disjoint read the declared `Closed` ([plan.Type](types.md#variants-that-can-share-a-value)), so
-opening an enum changes no union's shape: inside a union, a value an enum does not list is not its
-variant's, unless that variant [alone takes the value's JSON
-kind](../refine/unions.md#variant-admission), and an open union keeps it as its own unknown.
+opening an enum changes no union's shape: a union asks its variants for a value with each enum
+closed, and with each enum of several values open only where none [admits
+it](../refine/unions.md#variant-admission), and keeps as its own unknown what none admits then.
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
 are all it admits. The SDK honours that in what it sends: its constants name the surviving listed

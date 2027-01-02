@@ -107,27 +107,33 @@ A variant **reads** a value that fits it at every position it reaches, as the JS
 ([plan.Type](../plan/types.md#variants-that-can-share-a-value)). Its JSON kind is one the position's
 type admits, but where text carries it, and a scalar's codec reads it. Each literal and closed enum
 holds it, an enum's values counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value)
-counts them, but the one variant that takes the value's JSON kind reads what an enum or a union in
-it does not list as it would outside a union, since no other could be meant: Stripe's `anyOf:
-[string, Account]` holds an account with a new error `code` as an account. A model carries each
-member its `plan.Type.RequiredProperties` and `UndeclaredRequired` list that the shape it travels in
-holds and keeps required ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)),
-a `ClientOptional` one aside, and a tuple the positions its `MinItems` requires and none past its
-`ElementTypes` without a `Rest` ([tuples](../../ir/containers.md#tuples)). What a model does not
-declare it passes over, a closed one under `OpenModels` as well, but one with no catch-all does not
-read an object that holds members and none it names. A `null` fits where the position admits it, and
-at an optional member it reads as absent, as [outside a
-union](models.md#optionality--nullability--presence-inv8). A polymorphic base reads what its own
-decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fallback aside.
+counts them. A model carries each member its `plan.Type.RequiredProperties` and `UndeclaredRequired`
+list that the shape it travels in holds and keeps required
+([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), a `ClientOptional` one
+aside, and a tuple the positions its `MinItems` requires and none past its `ElementTypes` without a
+`Rest` ([tuples](../../ir/containers.md#tuples)). What a model does not declare it passes over, a
+closed one under `OpenModels` as well, but one with no catch-all does not read an object that holds
+members and none it names. A `null` fits where the position admits it, and at an optional member it
+reads as absent, as [outside a union](models.md#optionality--nullability--presence-inv8). A
+polymorphic base reads what its own decode order [below](#a-value-no-variant-recognizes) holds in a
+variant, its fallback aside until the variants are asked again.
 
 **A variant admits a value it reads, unless an object it reaches there, at any depth, holds a member
 it would drop and does not name, another variant names that member, and that other names more of the
-object's members, or as many and reads the value too.** Another does not count where it refuses the
-one value the variant lists for a member of its own, as for its `type`, and the value holds; a
-variant that is a union lists none. An inclusive union asks this once, of the variants that read the
-value as if they were one, which drop what none of them holds, and sets all of them or none.
+object's members, or as many and reads the value too.** Another does not count where the value
+holds, at a top-level member, the one value the variant lists for it, as for its `type`, and the
+other refuses that value; a variant that is a union or a list lists none. An inclusive union asks
+this once, of the variants that read the value as if they were one, which drop what none of them
+holds, and sets all of them or none.
 
-So a value its own variant no longer reads is unrecognized and kept whole, and not handed to a
+**Where none admits the value, each is asked once more**, now reading what an enum of several values
+or a union in it does not list as it would [outside a
+union](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list). So a role of a type Okta's
+document did not list is still read as the custom role whose members it has, and Stripe's `anyOf:
+[string, Account]` holds an account with a new error `code`. A literal and an enum of one value stay
+closed, since they tell variants apart.
+
+So a value its own variant still does not read is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
 spec's untagged unions, an enum's or a nested union's value it does not list, a `null` at an
 optional member or a required member left out, had 1,086 of 11,324 values lose a member to the first
@@ -136,10 +142,10 @@ first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The r
 some values a document admits: Okta's example of a signing key holds a `use` its variant does not
 declare and the encryption key beside it lists one other value for, and read as the signing key it
 would lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes
-2,968 leave it unrecognized, 9 lose a member to a sibling that names more, and the rest lose at most
+2,779 leave it unrecognized, 9 lose a member to a sibling that names more, and the rest lose at most
 the new member. A rule that asked instead whether the sibling's required and single-valued members
 are there left 2,690, and lost a member in 646 of the 11,324. Over 11 pairs of published revisions
-of four APIs the two differ on 107 of 14,404 values, 105 of which go here to their own variant alone
+of four APIs the two differ on 102 of 14,404 values, 100 of which go here to their own variant alone
 and 2 to none. T-29 holds this section.
 
 A model names what it declares, a member its shape leaves out among them, and what it requires with
@@ -148,12 +154,12 @@ of their variants does, and are first read by this rule over them. A map, an `an
 a [free-form object](../plan/types.md#a-free-form-object) hold what they are given and name nothing
 more.
 
-Bar what a scalar's codec reads, all this is a fact of the value and the IR, so targets set the same
-variants wherever their codecs read the same texts, and a target's check decides it from the IR
-rather than from what its JSON library accepts: json/v2 decodes `null` into a Go `string` as `""`
-without an error. `Constraints` decide no admission, since they are a caller's check to run ([when a
-check runs](constraints.md#check-timing)), bar a tuple's `MinItems`, which states its required
-positions rather than bounding them.
+Bar what a scalar's codec reads, all this is a fact of the value, the IR and the plan's policy, so
+targets set the same variants wherever their codecs read the same texts, and a target's check
+decides it from the IR rather than from what its JSON library accepts: json/v2 decodes `null` into a
+Go `string` as `""` without an error. `Constraints` decide no admission, since they are a caller's
+check to run ([when a check runs](constraints.md#check-timing)), bar a tuple's `MinItems`, which
+states its required positions rather than bounding them.
 
 ## A value several variants admit
 
@@ -191,13 +197,13 @@ on a closed one. Trying every variant is what `anyOf` asks: no step of the ladde
 whether a second variant admits a value too.
 
 Decoding never repeats beneath a position, however inclusive unions nest. Whether a type admits a
-position of the value is decided once per type and position, and what the position decodes to at
-that type is decoded once and given to every set variant holding it there. Decoding each variant
-afresh would decode a position once per path to it: under a union of two models that both hold a
-list of the union, the innermost position of a value nested `d` deep would decode `2^d` times.
-Decoded once per type, a value costs time in proportion to its size where a target decodes from one
-parsed tree, and to its size times the variants tried along its deepest path of inclusive unions
-where a target reads the bytes once per variant.
+position of the value is decided once per type and position each time the variants are asked, and
+what the position decodes to at that type is decoded once and given to every set variant holding it
+there. Decoding each variant afresh would decode a position once per path to it: under a union of
+two models that both hold a list of the union, the innermost position of a value nested `d` deep
+would decode `2^d` times. Decoded once per type, a value costs time in proportion to its size where
+a target decodes from one parsed tree, and to its size times the variants tried along its deepest
+path of inclusive unions where a target reads the bytes once per variant.
 
 Encoding writes one value that each set variant decodes back to what it holds. Objects merge member
 by member, in the order the first set variant writes them, then each later variant's new members,
