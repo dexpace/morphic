@@ -6,8 +6,6 @@ package ident
 import (
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"unicode/utf8"
 )
 
@@ -60,23 +58,13 @@ type upperCaseRun struct {
 	offset rune
 }
 
-// The properties a line of case-table text names, as General Category writes
-// them, and the one naming the upper-case mapping.
-const (
-	propertyUpperCaseLetter = "Lu"
-	propertyLetter          = "L"
-	propertyDigit           = "Nd"
-	propertyMark            = "M"
-	propertyUpperCase       = "upper"
-)
-
 // UnicodeCaseTables returns the case tables of unicodeVersion, which is
 // "17.0.0" alone, the version every options version so far names, and an error
 // wrapping [ErrInvalidTables] for any other.
 func UnicodeCaseTables(unicodeVersion string) (CaseTables, error) {
 	switch unicodeVersion {
 	case "17.0.0":
-		return parseCaseTables(unicodeVersion, unicode17)
+		return unicode17(), nil
 	default:
 		return CaseTables{}, fmt.Errorf("unicode %q: no case tables are held for it, only for 17.0.0: %w",
 			unicodeVersion, ErrInvalidTables)
@@ -142,155 +130,6 @@ func compareRange(span RuneRange, character rune) int {
 	default:
 		return 0
 	}
-}
-
-// parseCaseTables reads text, in the form unicode17's header states, as the
-// case tables of version. It refuses, naming the line, any line of another
-// form or a range not after its property's previous one, and a text missing a
-// property.
-func parseCaseTables(version, text string) (CaseTables, error) {
-	tables := CaseTables{version: version}
-	lineNumber := 0
-	for line := range strings.Lines(text) {
-		lineNumber++
-		line = strings.TrimSuffix(line, "\n")
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if err := tables.addLine(line); err != nil {
-			return CaseTables{}, fmt.Errorf("case tables of Unicode %s, line %d: %w: %w", version, lineNumber, err, ErrInvalidTables)
-		}
-	}
-	if err := tables.checkComplete(); err != nil {
-		return CaseTables{}, fmt.Errorf("case tables of Unicode %s: %w: %w", version, err, ErrInvalidTables)
-	}
-	return tables, nil
-}
-
-// addLine adds the range one line of case-table text gives to its property.
-func (tables *CaseTables) addLine(line string) error {
-	fields := strings.Split(line, " ")
-	property := fields[0]
-	if property == propertyUpperCase {
-		return tables.addUpperCaseRun(fields[1:])
-	}
-	ranges, err := tables.propertyRanges(property)
-	if err != nil {
-		return err
-	}
-	if len(fields) != 2 {
-		return fmt.Errorf("%q is not a property and one range", line)
-	}
-	span, err := parseRange(fields[1])
-	if err != nil {
-		return err
-	}
-	return appendRange(ranges, span)
-}
-
-// propertyRanges returns where the ranges of property are kept.
-func (tables *CaseTables) propertyRanges(property string) (*[]RuneRange, error) {
-	switch property {
-	case propertyUpperCaseLetter:
-		return &tables.upperCaseLetters, nil
-	case propertyLetter:
-		return &tables.letters, nil
-	case propertyDigit:
-		return &tables.digits, nil
-	case propertyMark:
-		return &tables.marks, nil
-	default:
-		return nil, fmt.Errorf("property %q is none of Lu, L, Nd, M and upper", property)
-	}
-}
-
-// addUpperCaseRun adds the range and offset of an upper line, given its fields
-// after the property.
-func (tables *CaseTables) addUpperCaseRun(fields []string) error {
-	if len(fields) != 2 {
-		return fmt.Errorf("upper line holds %d fields after its property, not a range and an offset", len(fields))
-	}
-	span, err := parseRange(fields[0])
-	if err != nil {
-		return err
-	}
-	offset, err := strconv.ParseInt(fields[1], 10, 32)
-	if err != nil || offset == 0 {
-		return fmt.Errorf("offset %q is not a signed decimal other than zero", fields[1])
-	}
-	if !inUnicode(span.First+rune(offset)) || !inUnicode(span.Last+rune(offset)) {
-		return fmt.Errorf("offset %d maps range %U..%U outside Unicode", offset, span.First, span.Last)
-	}
-	if count := len(tables.upperCase); count > 0 && tables.upperCase[count-1].span.Last >= span.First {
-		return fmt.Errorf("upper range %U..%U is not after the one before it", span.First, span.Last)
-	}
-	tables.upperCase = append(tables.upperCase, upperCaseRun{span: span, offset: rune(offset)})
-	return nil
-}
-
-// appendRange appends span to ranges, which it must come after.
-func appendRange(ranges *[]RuneRange, span RuneRange) error {
-	if count := len(*ranges); count > 0 && (*ranges)[count-1].Last >= span.First {
-		return fmt.Errorf("range %U..%U is not after the one before it", span.First, span.Last)
-	}
-	*ranges = append(*ranges, span)
-	return nil
-}
-
-// checkComplete refuses tables missing any property, which a text cut short
-// would leave without a word.
-func (tables CaseTables) checkComplete() error {
-	for _, property := range []struct {
-		name  string
-		empty bool
-	}{
-		{propertyUpperCaseLetter, len(tables.upperCaseLetters) == 0},
-		{propertyLetter, len(tables.letters) == 0},
-		{propertyDigit, len(tables.digits) == 0},
-		{propertyMark, len(tables.marks) == 0},
-		{propertyUpperCase, len(tables.upperCase) == 0},
-	} {
-		if property.empty {
-			return fmt.Errorf("the text holds no %s line", property.name)
-		}
-	}
-	return nil
-}
-
-// parseRange reads first..last, each a code point in the form parseCodePoint
-// reads, the first no later than the last.
-func parseRange(field string) (RuneRange, error) {
-	firstText, lastText, found := strings.Cut(field, "..")
-	if !found {
-		return RuneRange{}, fmt.Errorf("%q is not a range first..last", field)
-	}
-	first, err := parseCodePoint(firstText)
-	if err != nil {
-		return RuneRange{}, err
-	}
-	last, err := parseCodePoint(lastText)
-	if err != nil {
-		return RuneRange{}, err
-	}
-	if first > last {
-		return RuneRange{}, fmt.Errorf("range %U..%U ends before it starts", first, last)
-	}
-	return RuneRange{First: first, Last: last}, nil
-}
-
-// parseCodePoint reads four to six upper-case hexadecimal digits naming a code
-// point of Unicode.
-func parseCodePoint(text string) (rune, error) {
-	const fewestDigits, mostDigits = 4, 6
-	if len(text) < fewestDigits || len(text) > mostDigits || strings.Trim(text, "0123456789ABCDEF") != "" {
-		return 0, fmt.Errorf("%q is not four to six upper-case hexadecimal digits", text)
-	}
-	const codePointBits = 21 // utf8.MaxRune's
-	value, err := strconv.ParseUint(text, 16, codePointBits)
-	if err != nil || value > utf8.MaxRune {
-		return 0, fmt.Errorf("%q names no code point of Unicode", text)
-	}
-	return rune(value), nil
 }
 
 // inUnicode reports whether character is a code point Unicode has room for.

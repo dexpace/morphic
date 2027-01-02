@@ -12,29 +12,13 @@ import (
 	"github.com/dexpace/morphic/emitters/ident"
 )
 
-// madeUpTables are case tables in which x is a decimal digit and no letter,
-// which no Unicode version holds, so a rule asking the unicode package of the
-// building release in place of the tables answers otherwise.
-const madeUpTables = `Lu 0041..005A
-L 0041..005A
-L 0061..0077
-L 0079..007A
-Nd 0030..0039
-Nd 0078..0078
-M 0300..036F
-upper 0061..0077 -32
-upper 0079..007A -32
-`
-
 // TestRules_ReadTheTablesTheyAreGiven holds each rule that asks what a
 // character is to the tables, never to the building release
 // (docs/emitters/refine/naming.md): the break, the start rule, a path name's
 // leading word and a suffix's separator.
 func TestRules_ReadTheTablesTheyAreGiven(t *testing.T) {
 	t.Parallel()
-	madeUpCaseTables, err := ident.ParseCaseTables("made up", madeUpTables)
-	require.NoError(t, err)
-	tables, err := ident.NewTables(nil, nil, madeUpCaseTables)
+	tables, err := ident.NewTables(nil, nil, ident.MadeUpCaseTables())
 	require.NoError(t, err)
 
 	assert.Equal(t, "Vx", ident.Compose("", unspelled("v", "x"), pascal, tables), "a letter beside the digit x takes no _")

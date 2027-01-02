@@ -271,6 +271,11 @@ linters:
         linters:
           - funlen
           - gocognit
+      # unicode17 is long because a Unicode version's case tables are, and they are
+      # data, one composite literal with no statement to split out.
+      - path: ^emitters/ident/unicode17\.go$
+        linters:
+          - funlen
       # A unix socket path is capped near 104 bytes and t.TempDir spells the
       # whole test name into its path, so this test builds a short one itself.
       - path: internal/harness/path_test\.go
