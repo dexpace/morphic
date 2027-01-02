@@ -69,8 +69,8 @@ components:
 	assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 	assert.Equal(t, "ghost", scheme.Name.Source)
 
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError),
-		"reported as an error, once: %+v", diags)
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityWarning),
+		"reported as a warning, once: %+v", diags)
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnresolvedRef, ir.SeverityError),
 		"a requirement is no $ref, and nothing it names is lost")
 }
@@ -104,7 +104,7 @@ components:
 				{Scheme: ids.DeclaredAuth("other"), Scopes: []string{"read"}},
 			}, svc.Auth[1].Schemes, "both members of the AND, in source order")
 			assert.Contains(t, doc.Auth, ids.UnresolvedAuthByName("ghost"))
-			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError), "%+v", diags)
+			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityWarning), "%+v", diags)
 		})
 	}
 }
@@ -246,7 +246,7 @@ components:
 	assert.Equal(t, []ir.AuthID{ids.DeclaredAuth("key")}, schemeUses(svc.Auth[0]))
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(svc.Auth[1]), "in its own place")
 	assert.Empty(t, svc.Auth[2].Schemes, "the trailing empty option still means no-auth-is-fine")
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError))
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityWarning))
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 	require.True(t, ok, "reported: %+v", diags)
 	assert.Equal(t, jsontext.Pointer("/security/1"), diagnostic.Provenance.Pointer,
@@ -423,6 +423,55 @@ paths: {}
 			}
 			require.Len(t, reported, 1, "%+v", diags)
 			assert.Contains(t, reported[0], fmt.Sprintf("unresolved scheme %q", tc.key), "the key as written")
+		})
+	}
+}
+
+// TestSecurityRequirement_UnresolvedKeySeverity pins how a key reaching no
+// mechanism is graded. At 3.0 and 3.1 every key is a name, a warning. At 3.2 a
+// key a component could be named by is one where no document by that name is
+// read, and any other is a URI, an error where it names nothing, as a $ref that
+// does is. A key naming an entry of no mechanism, or one whose own $ref is
+// broken, by its name or its URI, is a warning beside that entry's error.
+func TestSecurityRequirement_UnresolvedKeySeverity(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		version, key string
+		want         ir.Severity
+	}{
+		{"3.0.3", "ghost", ir.SeverityWarning},
+		{"3.0.3", "#/x-schemes/ghost", ir.SeverityWarning},
+		{"3.0.3", "nomech", ir.SeverityWarning},
+		{"3.1.1", "ghost", ir.SeverityWarning},
+		{"3.1.1", "a ghost", ir.SeverityWarning},
+		{"3.1.1", "#/x-schemes/ghost", ir.SeverityWarning},
+		{"3.1.1", "nomech", ir.SeverityWarning},
+		{"3.2.0", "ghost", ir.SeverityWarning},
+		{"3.2.0", "ghost.v2_a-b", ir.SeverityWarning},
+		{"3.2.0", "123", ir.SeverityWarning},
+		{"3.2.0", "nomech", ir.SeverityWarning},
+		{"3.2.0", "broken", ir.SeverityWarning},
+		{"3.2.0", "#/components/securitySchemes/nomech", ir.SeverityWarning},
+		{"3.2.0", "#/components/securitySchemes/broken", ir.SeverityWarning},
+		{"3.2.0", "a ghost", ir.SeverityError},
+		{"3.2.0", "gh+ost", ir.SeverityError},
+		{"3.2.0", "#/components/securitySchemes/ghost", ir.SeverityError},
+		{"3.2.0", "#/components/schemas/key", ir.SeverityError},
+		{"3.2.0", "./ghost", ir.SeverityError},
+		{"3.2.0", "other.yaml#/components/securitySchemes/key", ir.SeverityError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.version+" "+tc.key, func(t *testing.T) {
+			t.Parallel()
+			_, _, diags := serviceSpec(t, `openapi: `+tc.version+`
+info: {title: T, version: "1"}
+security: [{"`+tc.key+`": []}]
+paths: {}
+`+uriSchemes+`    broken: {$ref: "#/components/securitySchemes/absent"}
+`)
+			diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
+			require.True(t, ok, "reported: %+v", diags)
+			assert.Equal(t, tc.want, diagnostic.Severity)
 		})
 	}
 }
@@ -1149,7 +1198,7 @@ components:
 
 // TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss is the
 // reproduction of issue #694: a name matched exactly and reaching no scheme is
-// often a declared one in another case or with a typo, and the error names it.
+// often a declared one in another case or with a typo, and the finding names it.
 // Resolution stays exact, so the requirement names the unresolved scheme all the
 // same. An entry that reaches no mechanism is no hint, a name with no near miss
 // draws the plain text, and in a 3.2 document the hint comes before the URI
@@ -1159,13 +1208,18 @@ func TestSecurityRequirement_AnUnresolvedNameNamesADeclaredNearMiss(t *testing.T
 	const plain = "the requirement is kept, and the scheme has no mechanism"
 	cases := []struct {
 		version, key, want string
+		severity           ir.Severity
 	}{
-		{"3.1.1", "ApiKey", `"ApiKey": ` + plain + `; a scheme named "apiKey" is declared`},
-		{"3.1.1", "apiKye", `"apiKye": ` + plain + `; a scheme named "apiKey" is declared`},
-		{"3.1.1", "basicAuth", `"basicAuth": ` + plain},
-		{"3.1.1", "oauth", `"oauth": ` + plain},
+		{"3.1.1", "ApiKey", `"ApiKey": ` + plain + `; a scheme named "apiKey" is declared`, ir.SeverityWarning},
+		{"3.1.1", "apiKye", `"apiKye": ` + plain + `; a scheme named "apiKey" is declared`, ir.SeverityWarning},
+		{"3.1.1", "basicAuth", `"basicAuth": ` + plain, ir.SeverityWarning},
+		{"3.1.1", "oauth", `"oauth": ` + plain, ir.SeverityWarning},
+		{"3.2.0", "apiKye", `"apiKye": ` + plain + `; a scheme named "apiKey" is declared; ` +
+			"it names another document, and external references are not read", ir.SeverityWarning},
+		{"3.2.0", "#/components/securitySchemes/basic_auth", `"#/components/securitySchemes/basic_auth": ` + plain,
+			ir.SeverityWarning},
 		{"3.2.0", "#/components/securitySchemes/api_key", `"#/components/securitySchemes/api_key": ` + plain +
-			`; a scheme named "apiKey" is declared; it names nothing in the document it points into`},
+			`; a scheme named "apiKey" is declared; it names nothing in the document it points into`, ir.SeverityError},
 	}
 	for _, tc := range cases {
 		t.Run(tc.version+" "+tc.key, func(t *testing.T) {
@@ -1182,15 +1236,16 @@ components:
 			require.Len(t, svc.Auth, 1)
 			assert.Equal(t, []string{"security requirement references unresolved scheme " + tc.want},
 				messagesAt(diags, diag.UnresolvedSecurityScheme))
+			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, tc.severity), "%+v", diags)
 		})
 	}
 }
 
-// TestSecurityRequirement_EveryErrorForANameNamesItsNearMiss pins that the hint
-// is the name's and not its first requirement's: each requirement naming it, at
-// the document and on an operation, beside a declared scheme or alone, is
-// reported with the hint, so which one a walk meets first decides nothing.
-func TestSecurityRequirement_EveryErrorForANameNamesItsNearMiss(t *testing.T) {
+// TestSecurityRequirement_NearMissAtEveryRequirement pins that the hint is the
+// name's and not its first requirement's: each requirement naming it, at the
+// document and on an operation, beside a declared scheme or alone, is reported
+// with the hint, so which one a walk meets first decides nothing.
+func TestSecurityRequirement_NearMissAtEveryRequirement(t *testing.T) {
 	t.Parallel()
 	_, _, diags := serviceSpec(t, `openapi: 3.1.1
 info: {title: T, version: "1"}
