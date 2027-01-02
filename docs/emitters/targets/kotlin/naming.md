@@ -60,11 +60,12 @@ there. A variant of each name failed the build ("conflicting declarations", "dup
 name 'p/Pet$DefaultImpls'"), and built once escaped.
 
 **A model** and an inclusive union's class: `jsonDepth` and `jsonValues`, the depth and the count a
-value records ([nesting](models.md#nesting)). A property meets no function, so one named `equals`,
-`hashCode`, `copy`, `validate` or `class` keeps its name: a model holding each compiled, decoded and
-compared. A builder's property whose name begins with `is` and then no letter of `a` to `z` carries
-`@set:JvmName("setIsOn")`: Kotlin names the setter of `isOn` `setOn`, as it does that of `on`, and a
-builder holding both of one type failed ("platform declaration clash").
+value records ([nesting](models.md#nesting)), and `additionalProperties`, the catch-all's, on a
+model that has none too, since a document can give it one. A property meets no function, so one
+named `equals`, `hashCode`, `copy`, `validate` or `class` keeps its name: a model holding each
+compiled, decoded and compared. A builder's property whose name begins with `is` and then no letter
+of `a` to `z` carries `@set:JvmName("setIsOn")`: Kotlin names the setter of `isOn` `setOn`, as it
+does that of `on`, and a builder holding both of one type failed ("platform declaration clash").
 
 **A function's parameters**: what the template writing the function binds beside them, `build` in a
 model's factory, and `request` and `onHeaders` in an operation's method, which a parameter yields

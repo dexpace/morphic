@@ -43,10 +43,12 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
 
   A name inside a block is the builder's before it is the caller's own class's. So where the spec
   adds a property `zone`, a block reading a caller's own member `zone` reads the builder's once it
-  is recompiled, which the package's documentation says, with the form that never moves,
-  `this@Service.zone`. It is additive all the same, as a member added to any receiver is in Kotlin.
-  A block taking the builder as `it` was weighed, and was refused: each line of every caller's would
-  carry the prefix, for a collision a qualified name settles.
+  is recompiled, and one nested in another's, the outer builder gaining `zone`, stops compiling and
+  names the remedy, where without the marker it compiled and sent the outer's null (kotlinc 2.1.21
+  and 2.4.0). The package's documentation gives the form that never moves, `this@Service.zone`. The
+  change is additive all the same, as the surface's rule for a member added is: a program compiled
+  before it runs on. A block taking the builder as `it` was weighed, and was refused: each line of
+  every caller's would carry the prefix, for a collision a qualified name settles.
 
   The document's order was refused. JSON gives an object's members none, and two required strings a
   revision lists the other way round swap at every call: built from `U("a1", "Ada")`, a compiled
@@ -61,10 +63,12 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   ran on.
 - **`equals`, `hashCode` and `toString` are generated.** The first two read each member through its
   type's own `equals` and `hashCode`, a `Double` among them, since `==` calls `0.0` and `-0.0` equal
-  while their hashes differ. `toString` shows a member the model redacts as `[REDACTED]`, and the
-  whole value so where the model's own type is sensitive
-  ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type `Nothing?` is compared
-  by neither, since kotlinc warns of a condition that is always true.
+  while their hashes differ. `toString` appends to one `StringBuilder`, since kotlinc 2.4.0 compiles
+  a template of fewer than 200 parts to a call whose frames grow with them: nested, a model of 199
+  members so written overflowed Java 11's default stack at 24 levels, and appended printed 64 on 256
+  KB. It shows a member the model redacts as `[REDACTED]`, and the whole value so where the model's
+  own type is sensitive ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type
+  `Nothing?` is compared by neither, since kotlinc warns of a condition that is always true.
 - **`build` copies each list and map it is given**, at every level, into one that refuses a change,
   and an `any` member's `JsonElement`. So a built model holds no collection its caller can change:
   its hash is fixed, and it cannot hold itself. The walk remembers each element it has copied and
@@ -87,7 +91,7 @@ as an input named `body` and two inputs of one wire name by their locations' nam
 
 | State | Declared as | Written | Read |
 |---|---|---|---|
-| required, non-null | `T` | always | a missing or null member is refused |
+| required, non-null | `T` | always | a missing or null member is refused, but for a null of an open union, which its `Unknown` holds |
 | required, nullable | `T?` | `null` where null | a missing member is refused |
 | optional, non-null | `T? = null` | left out where null | a missing or null member is null |
 | optional, nullable | `Optional<T?> = Optional.Absent` | left out where absent, `null` where it holds null | all three told apart |
@@ -100,7 +104,9 @@ back (kotlinx-serialization 1.6.2).
 `Optional` is the runtime's sealed interface of two: `Absent`, and `Of(value)`, whose `toString` is
 its class's name alone, since it cannot tell whether the member it was read from is redacted. A
 caller writes `note = Optional.Of(null)` to send `null`, and leaves `note` unset to send nothing.
-The other three states need no wrapper, since a nullable type tells two values apart ([the shared
+Its codec refuses `Absent`, which JSON has no form for, so a caller's own `@Serializable` class
+holding one marks the property `@EncodeDefault(NEVER)`. The other three states need no wrapper,
+since a nullable type tells two values apart ([the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8)). The cost is that a `null`
 sent for a member whose schema admits none reads as absent, which the member's documentation says.
 
@@ -144,10 +150,11 @@ kotlinx gives a class no way to refuse what that setting admits.
 
 A model with a catch-all (`AdditionalProperties`) carries no annotation, which would drop the
 undeclared members before its serializer saw them. Its serializer reads the object whole through
-`JsonDecoder.decodeJsonElement` and folds them into the map. Where the catch-all's `Key` is set, it
-reads each name through the key's text serializer ([types](types.md#integers)), refuses two that
-read as one key, and writes each key's text back: with a `Long` key, `{"1": …, "2.0": …}` read as 1
-and 2, which were written `{"1": …, "2": …}`, and `{"1": …, "1e0": …}` was refused (Kotlin 2.4.0).
+`JsonDecoder.decodeJsonElement` and folds them into the map, the property `additionalProperties`.
+Where the catch-all's `Key` is set, it reads each name through the key's text serializer
+([types](types.md#integers)), refuses two that read as one key, and writes each key's text back:
+with a `Long` key, `{"1": …, "2.0": …}` read as 1 and 2, which were written `{"1": …, "2": …}`, and
+`{"1": …, "1e0": …}` was refused (Kotlin 2.4.0).
 
 ## Recursive references
 
@@ -191,11 +198,13 @@ its getter `@JvmSynthetic` ([the runtime](overview.md#what-a-caller-reaches-of-t
 where its union writes an object around the variant, an enveloped or a key-tagged one, and none
 otherwise, as an inclusive union's class adds none; and `jsonValues`, how many values that form
 holds, the sum of its members' and one for itself, a wrapper's being the object it writes and its
-tag, or none, and an inclusive union's class none, held at the greatest `Int` once past it. The
-records hold because a built value never changes. Without the second annotation the plugin takes
-each for a member: a caller's `Json { encodeDefaults = true }` wrote both, a body holding one set
-it, and a member the API names `jsonDepth` did not compile ("duplicate serial name"). Nothing
-recurses into a value past either limit:
+tag, or none, and an inclusive union's class none, held at the greatest `Int` once past it. A
+union's interface declares each as a function, `@InternalSdkApi fun jsonDepth(): Int`, since the ABI
+dump's filter does not see a marker on an interface's property. The records hold because a built
+value never changes. Without the second annotation the plugin takes each for a member: a caller's
+`Json { encodeDefaults = true }` wrote both, a body holding one set it, and a member the API names
+`jsonDepth` did not compile ("duplicate serial name"). Nothing recurses into a value past either
+limit:
 
 - the client refuses to encode it, with an error and nothing sent;
 - `toString` shows its class, its depth and its count alone;

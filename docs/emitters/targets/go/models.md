@@ -110,14 +110,14 @@ cost, and its documentation says so. `LogValue` and `Format` are promoted alike,
 struct embedding a model that declares one logs or prints the model's members and not its own, which
 the documentation of each says too. A model gains `LogValue` where a type below it gains a secret.
 
-- **A catch-all** (`AdditionalProperties`) is the struct's one embedded fallback, a `map[string]T`
-  tagged `json:",embed"`, which receives the undeclared members. One whose `Key` is set is a
-  `map[K]T`, `K` the key's Go type, tagged `json:"-"`, since json/v2 embeds only a map with string
-  keys: the model's codec pair receives the undeclared members in an embedded `map[string]T` of its
-  own and reads each name as [a map's key](../../contract/type-table.md#a-maps-key-is-text) is read,
-  refusing two names that read as one key, and writes each key's text back. Holding the names as
-  sent, in a `map[string]T`, was the alternative, and keeps `"1"` and `"1.0"` apart where Kotlin
-  reads one key. T-61 holds it.
+- **A catch-all** is the struct's one embedded fallback, a field `AdditionalProperties` of type
+  `map[string]T` tagged `json:",embed"`, which receives the undeclared members. One whose `Key` is
+  set is a `map[K]T`, `K` the key's Go type, tagged `json:"-"`, since json/v2 embeds only a map with
+  string keys: the model's codec pair receives the undeclared members in an embedded `map[string]T`
+  of its own and reads each name as [a map's key](../../contract/type-table.md#a-maps-key-is-text)
+  is read, refusing two names that read as one key, and writes each key's text back. Holding the
+  names as sent, in a `map[string]T`, was the alternative, and keeps `"1"` and `"1.0"` apart where
+  Kotlin reads one key. T-61 holds it.
 - **A positional model** is an array on the wire ([T-4](../../testing/mandatory-tests.md)), and
   json/v2 writes a struct as an object whatever its tags say, so the pair writes the members in
   their order and reads them by index, refusing to write one set after an optional one left unset,

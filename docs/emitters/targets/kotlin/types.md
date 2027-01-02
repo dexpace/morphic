@@ -43,7 +43,10 @@ A map's key names the row's text serializer instead, a `KSerializer` over a stri
 value's text and reads one](../../contract/type-table.md#a-maps-key-is-text), and never the row's
 `Codec`, which cannot tell a name from a string value. The map itself codes through the runtime's
 serializer for a typed key, which refuses a second name reading as a key it holds, where kotlinx's
-own kept the last of `{"1": …, "1.0": …, "1e0": …}`. T-61 holds this section.
+own kept the last of `{"1": …, "1.0": …, "1e0": …}`. A caller's own `@Serializable` class holding a
+map keyed by an integer enum gets no such serializer, and kotlinx hands the enum's codec a name it
+cannot read ("no integer"), which the enum's documentation says: such a class names the runtime's
+for the map, or keys it by the enum's `value`. T-61 holds this section.
 
 ## A JSON value
 
