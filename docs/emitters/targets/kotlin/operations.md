@@ -138,8 +138,9 @@ reads a body through the client's publisher, asking for the next bytes only when
 so neither a slow server nor a slow caller holds a thread. `TransportRequest.body()` gives the bytes
 the runtime holds, which a signer reads and a redirect sends again, and `source()` what a
 `Transport` sends: a new one at each call, but for a stream its caller writes, which is given once.
-The template settles what the client does otherwise than the shared rules ask, each seen on Java 21
-and, where it names them, 11 and 17:
+What the client does otherwise than the shared rules ask, and a form that kept them ([what
+binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http-library)), each
+seen on Java 21 and, where it names them, 11 and 17:
 
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with

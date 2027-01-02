@@ -626,6 +626,14 @@ something the field does not hold. The engine resolves the layers once for each 
 brings its own top layer, and reports a diagnostic the embedded and project layers alone draw once
 for the run, as the plan's are reported.
 
+## What a target's document says of its HTTP library
+
+The rules here and in the documents under `operations/` bind every target, and [T-37, T-47 and
+T-65](../testing/mandatory-tests.md) hold them against the library each target sends through. A
+target's document says where that library, left alone, breaks one, and a form that kept it when it
+was tried, at the version named. **The rule binds a builder, and the form does not**: another that
+passes the tests is as good, and one that misses a case they hold is corrected there.
+
 ## How deep a value nests
 
 `Nesting.MaxDepth` is the depth to which every target reads a JSON text, a response's body, an

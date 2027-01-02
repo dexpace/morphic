@@ -124,6 +124,9 @@ which headers go to the next origin, and a key in a header of the API's own coul
 
 ## Platform restrictions
 
+What `fetch` does otherwise than the shared rules ask, and a form that kept them ([what
+binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http-library)):
+
 - **`User-Agent` and `Cookie`.** Chromium 159 dropped both without an error, and Node.js 22.24.0
   sent both. So in a browser a cookie parameter, and an `api_key` in a cookie, are the browser's to
   send, and `Telemetry.ClientHeader` names the client.
