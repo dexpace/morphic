@@ -21,7 +21,7 @@ type Member struct {
 	// Suffixed order it.
 	Rendered Rendered
 	// Name is what the member was rendered from: its Neutral tells a meeting,
-	// and FromHint orders it.
+	// and FromHint and Inferred order it.
 	Name Name
 	// Rank orders the members, ascending: the target's to give.
 	Rank int
@@ -38,11 +38,11 @@ type Meeting struct {
 // Resolve names every member of one scope (docs/emitters/refine/naming.md),
 // returning each member's Rendered with Identifier its symbol, which a member
 // of a second scope takes, and the meetings sorted by the member's ID. Ranks
-// are named ascending, each in two passes over its members, those the source
-// declared and nothing shaped first, then by ID: the first gives each its
-// escaped name where it is free, the second each other that name with the
-// lowest free suffix, 2 up. It refuses, with [ErrScope], the zero scope and a
-// member list it cannot name, and, with [ErrTables], the zero tables.
+// are named ascending, each in two passes over its members: declared names
+// before hints, of each the inferred or suffixed last, then by ID. The first
+// gives each its escaped name where it is free, the second each other that name
+// with the lowest free suffix, 2 up. It refuses, with [ErrScope], the zero scope
+// and a member list it cannot name, and, with [ErrTables], the zero tables.
 func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered, []Meeting, error) {
 	if scope.compared == nil {
 		return nil, nil, fmt.Errorf("a scope was not built by its constructor: %w", ErrScope)
@@ -73,28 +73,35 @@ func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered,
 	return state.symbols, state.meetings, nil
 }
 
-// compareMembers orders members by rank, then those the source declared and
-// nothing shaped before the others, then by ID.
+// compareMembers orders members by rank, then a declared name before a hint,
+// then an inferred or suffixed identifier after one that is neither, then by ID.
 func compareMembers(left, right Member) int {
-	if byRank := cmp.Compare(left.Rank, right.Rank); byRank != 0 {
-		return byRank
-	}
-	if shaped(left) != shaped(right) {
-		if shaped(left) {
-			return 1
-		}
-		return -1
-	}
-	return strings.Compare(left.ID, right.ID)
+	return cmp.Or(
+		cmp.Compare(left.Rank, right.Rank),
+		compareFalseFirst(left.Name.FromHint, right.Name.FromHint),
+		compareFalseFirst(isInferredOrSuffixed(left), isInferredOrSuffixed(right)),
+		strings.Compare(left.ID, right.ID),
+	)
 }
 
-// shaped reports whether something other than the source named member: a
-// hint, the names of its characters, a heuristic of Render or PathName, or an
-// earlier scope's suffix. The name's own mark is read on the name as well as
-// on what Render or PathName returned, so a member rendered by other means is
-// ordered alike.
-func shaped(member Member) bool {
-	return member.Name.FromHint || member.Name.Inferred != "" || member.Rendered.Inferred != "" || member.Rendered.Suffixed
+// compareFalseFirst orders false before true.
+func compareFalseFirst(left, right bool) int {
+	switch {
+	case left == right:
+		return 0
+	case right:
+		return -1
+	default:
+		return 1
+	}
+}
+
+// isInferredOrSuffixed reports whether the names of its characters or a
+// heuristic of Render or PathName gave member's identifier, or an earlier scope
+// suffixed it. The name's own mark is read on the name as well as on what Render
+// or PathName returned, so a member rendered by other means is ordered alike.
+func isInferredOrSuffixed(member Member) bool {
+	return member.Name.Inferred != "" || member.Rendered.Inferred != "" || member.Rendered.Suffixed
 }
 
 // checkMembers refuses, in two sweeps over the members in order, an empty or
