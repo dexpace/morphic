@@ -84,8 +84,8 @@ The matrix is each construct and fact by order and limit, with the diff each pro
 
 - **Rule.** For a change that orders, dedupes or breaks a tie by a pointer, or folds what a `$ref`
   brings, compose two files each holding one schema at the same pointers in both orders, and diff
-  the whole `types` registry and diagnostics. Where a harness summary skips an oracle with
-  "reads another file", mark that cell unreached rather than clean.
+  the whole `types` registry and diagnostics. Where a harness summary has an oracle skip the
+  spec with "reads another file", mark that cell unreached rather than clean.
 - **Why.** On #1977 (`138893f76`), two files declaring `/properties/id` gave `x-order` provenance
   `source` 1 in one order and 2 in the other while `sequence-order-invariance` skipped the input
   (fixed at `148e7c720`, #1982).

@@ -139,7 +139,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** The words, added lines with identifiers split, then files:
   `w='stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|plant(s|ed|ing)?|witness(es|ed|ing)?|redden(s|ed|ing)?|bit(es?|ing)|bod(y|ies)'`;
   `git diff origin/main...HEAD -U0 -- docs/compilers/openapi.md compilers/openapi | sed -E '/^\+/!d; /^\+\+\+ /!s/([[:lower:][:digit:]])([[:upper:]])|([[:upper:]])([[:upper:]][[:lower:]])|_/\1\3 \2\4/g' | grep -iwE "^\+\+\+|$w"`;
-  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|plant|witness|redden|reach|bod(y|ie)'`.
+  `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|plant|witness|redden|bit(e|ing)|reach|bod(y|ie)'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`

@@ -37,7 +37,7 @@ goes to the type owning the broken state
 - Before trusting "identical" or "none found", print what ran
   (`references/differentials.md#validate-the-instrument-first`).
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like
-  kills.
+  results.
 - Iterate with `go test` on touched packages; finish on `make gate` or CI's run
   on the final head: `go test` is no coverage gate
   (`references/toolchain.md#coverage-per-package`), and the gate runs no race detector

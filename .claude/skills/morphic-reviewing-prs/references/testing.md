@@ -233,7 +233,7 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
   doubling: validation turned quadratic (#2384).
 - **Probe.** At #2354's `775043ada`, inject `false &&` before `!chains.counted` at
   `$PWD/pass/validate_bounds.go:238` through an overlay:
-  `go test -count=1 -timeout=30m "$PWD/pass"` names only
+  `go test -count=1 -timeout=30m -overlay=<file> "$PWD/pass"` names only
   `TestValidate_DiscriminatorRoutesCostLinearWork` and
   `TestValidate_ExposedPropertiesCostLinearBytes` failing.
 

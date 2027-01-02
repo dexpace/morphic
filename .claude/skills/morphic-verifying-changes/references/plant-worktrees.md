@@ -64,7 +64,7 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
   `references/mutation.md#mutant-run-owns-its-cache`, reruns over `./...` a survivor of a run its
   packages or args narrow unless `./...`'s clean run fails, and prints per mutant a label beside
   the facts it maps: exit status, packages passed, failing tests, a build marker, a failed clean
-  run's, a `no verdict`, `references/mutation.md`'s no result.
+  run's, a `no verdict` read by `references/mutation.md`.
 - **Why.** Each review wrote its own runner, and each met its own failure: a mutant that no longer
   compiled read as a build failure only where its runner looked (#2565).
 - **Probe.** `python3.14 -m unittest test_plant`, run in `scripts/`, plants a mutant of each
