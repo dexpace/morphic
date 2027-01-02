@@ -76,7 +76,7 @@ func TestTypeDefMembers_AreAllClassified(t *testing.T) {
 		for member, fieldType := range jsonMemberNames(structType) {
 			seenMembers[member] = true
 			if member == "name" && fieldType == reflect.TypeFor[string]() {
-				// Encoding.Name, Field.Name, ConstructorValue.Name are string meaning fields;
+				// Encoding.Name, ObjectField.Name, ConstructorValue.Name are string meaning fields;
 				// token scanners skip "name" only when its value is a Naming object.
 				assert.True(t, ir.IsMetadataJSONField(member), "%s.%s", structType.Name(), member)
 				continue

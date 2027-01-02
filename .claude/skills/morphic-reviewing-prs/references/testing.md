@@ -232,7 +232,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   member count failed only two `passes` tests, scaling tests whose allocations nearly quadrupled per
   doubling: validation turned quadratic (#2384).
 - **Probe.** At #2354's `775043ada`, plant `false &&` before `!chains.counted` at
-  `passes/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./passes` names
+  line 238 of `validate_bounds.go` in `passes`, then `pass`: its tests name
   only `TestValidate_DiscriminatorRoutesCostLinearWork` and
   `TestValidate_ExposedPropertiesCostLinearBytes` failing.
 

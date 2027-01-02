@@ -34,7 +34,7 @@ const KeptMappingKey = "openapi:discriminator/mapping"
 // edge.
 type modelDiscriminators struct {
 	stored map[ir.TypeID]*storedDiscriminator
-	// admission is the settlement's value admission reader, built lazily at
+	// admission is the settlement's value checker, built lazily at
 	// the first constrained tag refusal check and reset if a model swaps to a
 	// Map.
 	admission *ir.ValueChecker
@@ -493,7 +493,7 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 // refusesTag reports whether any constrained declaration of id's tag member
 // along id's composition refuses name, memoized per (id, property, name) across
 // routeTable and subtypeTagReading settlements. It skips allocating a value
-// admission reader when no constrained declaration exists.
+// checker when no constrained declaration exists.
 func (s *modelDiscriminators) refusesTag(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex,
 	id ir.TypeID, property, name string,
 ) bool {
@@ -861,7 +861,7 @@ func unconstrainedStringOrAny(property *ir.Property) bool {
 	return property.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveString) || property.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveAny)
 }
 
-// valueAdmission returns the run's shared value admission reader, building it
+// valueAdmission returns the run's shared value checker, building it
 // lazily against registry and aliases on first constrained tag check.
 func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueChecker {
 	if s.admission == nil {

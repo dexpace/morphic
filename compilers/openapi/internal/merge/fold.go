@@ -840,8 +840,8 @@ const maxFoldAdmissionJudgments = 1 << 18
 // adopts reports whether the field adopts value, which declarations[index]
 // wrote, and whether declarations[index]'s own type and constraints already
 // refuse value. A value is refused only where a bound another declaration
-// carried, an entry another kept verbatim, or the fold's value admission
-// reader says no; an unknown answer refuses nothing.
+// carried, an entry another kept verbatim, or the fold's value
+// checker says no; an unknown answer refuses nothing.
 func (f *fieldFold) adopts(index declarationIndex, value ir.Value) (admitted, ownRefuses bool) {
 	own := &f.reports.declarations[index].property
 	registry := f.reports.merger.registryReader()

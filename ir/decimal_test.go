@@ -311,10 +311,10 @@ func TestParseDecimal_ReadsAHugeLiteralWithoutAllocating(t *testing.T) {
 	}
 }
 
-// TestDecimalLiteral_DecimalReadsWhatNewBigValBuilt holds the two to one grammar: a
+// TestDecimalLiteral_DecimalReadsWhatNewDecimalLiteralBuilt holds the two to one grammar: a
 // DecimalLiteral NewDecimalLiteral built always reads back, and a DecimalLiteral that was never built
 // through it, such as one a decoder produced, is refused rather than guessed at.
-func TestDecimalLiteral_DecimalReadsWhatNewBigValBuilt(t *testing.T) {
+func TestDecimalLiteral_DecimalReadsWhatNewDecimalLiteralBuilt(t *testing.T) {
 	t.Parallel()
 	for _, s := range bigValDecimalForms {
 		decimalLiteral, err := ir.NewDecimalLiteral(s)

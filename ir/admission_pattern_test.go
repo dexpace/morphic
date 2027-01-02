@@ -540,7 +540,7 @@ func TestCheckConstraints_AnswersUnknownForBytesBesideAPattern(t *testing.T) {
 		"a length refusing them")
 }
 
-// patternedTypes holds a pattern ^a at each place a value admission reader
+// patternedTypes holds a pattern ^a at each place a value checker
 // reads one: an alias's bounds, an enum's, a union's and a property's.
 func patternedTypes() ir.TypeRegistry {
 	startsWithA := &ir.Constraints{Pattern: "^a"}
@@ -588,7 +588,7 @@ func TestValueChecker_JudgesAPatternWhereverItIsWritten(t *testing.T) {
 }
 
 // TestValueChecker_ChargesPatternMatchWorkSymmetrically pins that
-// Admits charges pattern match work identically on cache misses, cache hits,
+// Check charges pattern match work identically on cache misses, cache hits,
 // and WithoutModelCache checkers (no memo-across-charged-walks asymmetry), leaves
 // PatternCache.BudgetLeft untouched when judgments run short, and spends
 // compile budget once per distinct pattern across related readers.
@@ -804,7 +804,7 @@ func TestPatternCache_MatchesCachesAndBoundsCompileBudget(t *testing.T) {
 	ans, spent, ok = reader.CheckConstraintsWithin(&ir.Constraints{Pattern: "^a"}, textValue("a"), 10)
 	assert.Equal(t, []any{ir.MatchValid, 1, true}, []any{ans, spent, ok})
 
-	// Repeated over-budget judgment calls on one Admits call never underflow judgmentsLeft.
+	// Repeated over-budget judgment calls on one Check call never underflow judgmentsLeft.
 	twoPatterns := ir.NewValueChecker(nil, nil, nil, ir.NewPatternCache(ir.DefaultPatternCompileBudget))
 	ans, spent, ok = twoPatterns.CheckConstraintsWithin(&ir.Constraints{Pattern: "a{1000}"}, textValue("bbbbbbbbbb"), 1)
 	assert.Equal(t, []any{ir.MatchUnknown, 1, false}, []any{ans, spent, ok})

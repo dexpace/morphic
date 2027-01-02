@@ -75,7 +75,7 @@ func checkVariantTags(ctx context.Context, chains *aliasChains, admission *value
 			refuser, why = read.routedRefuser(chains.types, admission, union, target, reading.catchAlls, &byTarget)
 		}
 		if refuser != "" {
-			diags = append(diags, diagAt(CodeDiscriminatorTagMismatch,
+			diags = append(diags, diagAt(CodeDiscriminatorTagNotAdmitted,
 				variantRefusesTagMessage(target, union.ID, discriminator.PropertyName, refuser, why, reading.targetHoldsTag),
 				string(union.ID), union.Provenance))
 		}

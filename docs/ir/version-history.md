@@ -1570,7 +1570,7 @@ it sees. Changes made together in one bump are listed together under it.
     - `passes` findings: `pass/bounds-admit-no-value` → `pass/unsatisfiable-bounds`,
       `pass/default-outside-type` → `pass/invalid-default-value`,
       `pass/discriminator-unrouted-variant` → `pass/discriminator-unmapped-variant`,
-      `pass/discriminator-variant-refuses-tag` → `pass/discriminator-tag-mismatch`,
+      `pass/discriminator-variant-refuses-tag` → `pass/discriminator-tag-not-admitted`,
       `pass/enum-member-outside-bounds` → `pass/enum-value-out-of-bounds`,
       `pass/example-outside-type` → `pass/invalid-example-value`, and
       `pass/no-finite-value` → `pass/uninhabited-type`.

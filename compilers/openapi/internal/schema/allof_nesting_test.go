@@ -192,7 +192,7 @@ func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
 			assert.Empty(t, model.RequiredProperties, "every name found its property")
 		}
 	})
-	t.Run("a name no own property declares is listed in Requires", func(t *testing.T) {
+	t.Run("a name no own property declares is listed in RequiredProperties", func(t *testing.T) {
 		t.Parallel()
 		m := `    M:
       allOf:

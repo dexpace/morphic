@@ -232,7 +232,7 @@ verdict failed writes nothing and a failed `generate` write exits `2`.
 
 | Member | Holds |
 |---|---|
-| `version` | the report's schema version, `3` |
+| `version` | the report's schema version, `4` |
 | `failed` | the verdict, the one the exit status reads |
 | `sources` | the files each `provenance.source` indexes, as an IR document's `sources` |
 | `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity` as it is rated, `accepted` when a rule accepted it, and `rule`, the rule it met |

@@ -310,7 +310,7 @@ type Reply struct {
 	// empty.
 	Channel *ChannelID `json:"channel,omitzero"`
 	// Address is the dynamic reply address: where in the request message the
-	// reply destination lives, e.g. In:"header", Segments:[replyTo] (AsyncAPI
+	// reply destination lives, e.g. Location:"header", Segments:[replyTo] (AsyncAPI
 	// Operation Reply Address runtime expressions).
 	Address *PropertyPath `json:"address,omitzero"`
 	// Messages is the reply payload message set; when Channel is set it must be a

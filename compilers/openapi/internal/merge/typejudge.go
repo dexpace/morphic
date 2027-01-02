@@ -45,8 +45,8 @@ const (
 	// is one of a node holding both, so each folds into the field (builder).
 	relIntersect
 	// relUndecided is a pair the judgment cannot show to share a value or to
-	// share none: a source read it does not follow, a value the value admission
-	// reader cannot judge, or two nodes keeping references not shown alike. The
+	// share none: a source read it does not follow, a value the value
+	// checker cannot judge, or two nodes keeping references not shown alike. The
 	// fold lowers it as an overlap and says only that it cannot tell.
 	relUndecided
 )
@@ -101,7 +101,7 @@ type registryReader struct {
 	// aliasMemos are the run's memos of answers along its alias chains, which
 	// every alias walk reads through (Merger.AliasChainMemos).
 	aliasMemos *AliasChainMemos
-	// admission is the fold's value admission reader
+	// admission is the fold's value checker
 	// (Merger.ValueChecker).
 	admission *ir.ValueChecker
 }
@@ -183,7 +183,7 @@ func (judge typeJudge) relateAt(firstRef, secondRef ir.TypeRef, depth int) relat
 
 // nullAlone relates a type admitting null alone, a nullable reference to a
 // closed enum of no member (ir.AliasChainIndex.IsNullOnly), to another:
-// within it where the value admission reader says the other admits null,
+// within it where the value checker says the other admits null,
 // disjoint where it says it does not, and unrelated where it cannot tell
 // (GitHub #1857). It decides nothing where neither or both admit null alone.
 func (judge siteJudge) nullAlone(firstRef, secondRef ir.TypeRef) (relation, bool) {
@@ -628,7 +628,7 @@ func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 // againstKind judges typeDef, which ends in no primitive kind and is no
 // structure, against kindRef, a type that ends in kindInfo and resolves to
 // kindNode, from typeDef's side. Anything but a literal is unrelated to it. A
-// literal is disjoint where the value admission reader says kindRef refuses
+// literal is disjoint where the value checker says kindRef refuses
 // its value, undecided where it cannot tell, and overlapping where it admits
 // it, unless a held format narrows kindInfo: then it is narrower where kindRef
 // says nothing more (saysOnlyFormat), and otherwise judged by what else

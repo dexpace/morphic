@@ -245,14 +245,14 @@ func (reader *ValueChecker) cachedLookup(id TypeID) (TypeDef, bool) {
 	return typeDef, typeDef != nil
 }
 
-// admissionKey is one type judged against one node of the value an Admits
+// admissionKey is one type judged against one node of the value a Check
 // call judges.
 type admissionKey struct {
 	value *Value
 	id    TypeID
 }
 
-// admissionCall is one Admits call's state: the answers its walks have
+// admissionCall is one Check call's state: the answers its walks have
 // settled, by type and value node, so a type reached by two paths is judged
 // once against each node, and the judgments it may still take.
 type admissionCall struct {

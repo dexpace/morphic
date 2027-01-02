@@ -5,8 +5,8 @@ type TypePlan struct {
     Flattened  []ir.PropertyID      // ir.FlattenedProperties over Base+Implements+Mixins+own: the
                                     // declaration each member takes, in layout order — COMPUTED
     Required   []ir.PropertyID      // the flattened properties an instance must carry: each one
-                                    // a declaration marks Required or a Requires names
-    Undeclared []string             // the names Requires lists that no flattened property declares,
+                                    // a declaration marks Required or a RequiredProperties names
+    Undeclared []string             // the names RequiredProperties lists that no flattened property declares,
                                     // in order: members only the catch-all governs
     Redacted   []ir.PropertyID      // the flattened members a value is redacted at: each whose
                                     // ir.FlatProperty.Secret is set, as one of its declarations is

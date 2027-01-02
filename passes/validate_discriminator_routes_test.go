@@ -17,7 +17,7 @@ import (
 
 // The codes of the two discriminator checks a variant's own reading draws.
 const (
-	refusesTag      = "pass/discriminator-tag-mismatch"
+	refusesTag      = "pass/discriminator-tag-not-admitted"
 	unroutedVariant = "pass/discriminator-unmapped-variant"
 )
 

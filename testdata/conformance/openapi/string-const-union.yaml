@@ -5,7 +5,7 @@ components:
   schemas:
     # A oneOf of string consts is a string enum in another spelling. The
     # compiler keeps it a union of literals, each holding what its branch says
-    # of its value, for pass.ConstUnions to normalize.
+    # of its value, for passes.ConstUnions to normalize.
     Color:
       oneOf:
         - {const: red, title: Red, description: The colour red.}

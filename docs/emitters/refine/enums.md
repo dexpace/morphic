@@ -65,9 +65,9 @@ policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) and refine ju
 `Value` against `Enum.Constraints` through `ir.ValueChecker.CheckConstraints` alone
 ([admission answers](../../ir/values.md#admission-answers)), which is bounded by `PatternCache`'s
 compile and work caps, and drop a member from the surviving set and generated constants only when
-the reader returns `ir.MatchInvalid`: no valid instance equals it, so a generated SDK must not offer it.
+the checker returns `ir.MatchInvalid`: no valid instance equals it, so a generated SDK must not offer it.
 A member answering `ir.MatchUnknown` — such as against a `Pattern` outside the RE2-equivalent
-subset the reader checks ([patterns](../../ir/values.md#patterns)) or a `Precision` or `Scale` — is
+subset the checker reads ([patterns](../../ir/values.md#patterns)) or a `Precision` or `Scale` — is
 kept, matching `pass/enum-value-out-of-bounds` and guaranteeing that `plan` and every target drop
 the exact same members rather than diverging by regex engine or caller budget.
 

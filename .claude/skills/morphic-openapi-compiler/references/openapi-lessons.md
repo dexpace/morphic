@@ -360,7 +360,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
   `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
   one-hop twin was kept (#2372).
-- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
+- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additionalPropertiesMode` and
   `unmodeled` members.
 
 ## Run a heuristic default over what the golden spec writes

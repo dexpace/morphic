@@ -5,23 +5,23 @@ package ir
 
 import "strconv"
 
-// MatchResult is a reader's answer to whether a type admits a value: yes or no
-// where the facts it read decide, and unknown where a fact it could not read
+// MatchResult is a checker's answer to whether a type admits a value: valid or
+// invalid where the facts it read decide, and unknown where a fact it could not read
 // might (docs/ir/values.md#admission-answers). Its zero value is MatchUnknown.
 type MatchResult uint8
 
 const (
-	// MatchUnknown is the zero default: the answer where a fact the reader did
+	// MatchUnknown is the zero default: the answer where a fact the checker did
 	// not read might decide.
 	MatchUnknown MatchResult = iota
-	// MatchValid is the answer where every fact the reader read about the type
+	// MatchValid is the answer where every fact the checker read about the type
 	// admits the value, and none is left unread.
 	MatchValid
-	// MatchInvalid is the answer where a fact the reader read refuses the value.
+	// MatchInvalid is the answer where a fact the checker read refuses the value.
 	MatchInvalid
 )
 
-// MatchResultFromBool is a judged answer: yes where holds, no otherwise.
+// MatchResultFromBool is a judged answer: valid where holds, invalid otherwise.
 func MatchResultFromBool(holds bool) MatchResult {
 	if holds {
 		return MatchValid

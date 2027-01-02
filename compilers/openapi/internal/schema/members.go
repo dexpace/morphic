@@ -39,7 +39,7 @@ type members struct {
 	registry        ir.TypeRegistry
 	aliases         *ir.AliasChainIndex
 	aliasChainMemos *merge.AliasChainMemos
-	// valueAdmission is the folds' value admission reader over registry and
+	// valueAdmission is the folds' value checker over registry and
 	// aliases (runValueAdmissionReader), built with aliasChainMemos.
 	valueAdmission *ir.ValueChecker
 	// reach answers what the round's composition reaches, from an index over

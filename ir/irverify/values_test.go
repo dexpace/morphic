@@ -17,7 +17,7 @@ import (
 
 // valueDoc embeds value as the one property default of an otherwise sound
 // document — a model referencing itself as its one property's type, the way
-// bigValCarriers does, so nothing but value is open to question.
+// decimalLiteralCarriers does, so nothing but value is open to question.
 func valueDoc(value ir.Value) *ir.Document {
 	model := &ir.Model{
 		ID:   "type/x/M",
@@ -218,7 +218,7 @@ func valueCarrierCases() []valueCarrierCase {
 // valueCodes are the three codes checkValues can report (ir/irverify/values.go).
 // Filtering to them is what lets a fixture in this file skip re-proving it
 // satisfies every other structural rule Verify runs: its answer about naming,
-// references or bigvals is not this file's business.
+// references or decimal literals is not this file's business.
 var valueCodes = map[string]bool{
 	"ir/unknown-value-kind":    true,
 	"ir/value-missing-payload": true,
