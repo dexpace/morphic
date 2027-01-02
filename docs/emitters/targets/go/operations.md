@@ -247,8 +247,8 @@ over HTTP/2, and with it none. The package's documentation says that a source sl
 still be read once the call has returned.
 
 **The runtime writes `Accept-Encoding` itself**, on each request whose caller gave none, and undoes
-the coding ([a compressed response](../../operations/returns.md)). Left to ask, `net/http` undoes it
-and takes `Content-Encoding` and `Content-Length` out of the response, so a header the document
+the coding ([a compressed response](../../operations/returns.md)). Left to ask, `net/http` undoes
+one and takes `Content-Encoding` and `Content-Length` out of the response, so a header the document
 declares read as absent.
 
 **The default transport is a clone of `http.DefaultTransport` with its own bounds off**, the 10 s of

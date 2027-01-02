@@ -74,7 +74,7 @@ parts apart by them: seven of the golden spec's operations upload the modules of
 named in the metadata by its file name. One its caller leaves unnamed takes the member's wire name,
 and one with no media type the first `PartEncoding.ContentTypes` lists, or
 `application/octet-stream` where it lists none or a range. A name holding a `"`, a `\` or a control
-character, and a media type holding one of the last, fails the call unsent, as [a part's own
+character, and a media type holding one of the last, fails the call unsent, as [a part's own name
 does](text.md#escaping), since writers escape each their own way.
 
 A form or multipart content whose type, read through `plan.Type.Alias` and its scalar chain, is a
