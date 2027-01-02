@@ -5,7 +5,8 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
 - **A scalar, a list, a map or a union.** `Promise<number>`, `Promise<Pet>`.
 - **A file.** `Promise<runtime.BinaryResponse>`, its bytes those `fetch` gives, which undoes a
   `Content-Encoding` and leaves it and `Content-Length` in the headers as they arrived, holding
-  `contentType`, `body`, a `ReadableStream<Uint8Array>`, and `bytes()`, which reads it whole.
+  `contentType`, `body`, a `ReadableStream<Uint8Array>`, and `bytes()`, which reads it whole as the
+  runtime's `Bytes`.
 - **No body.** `Promise<void>`. A body that arrives all the same is read and dropped.
 - **Declared headers.** `getZoneWithResponse()` returns `Promise<runtime.APIResponse<Zone,
   GetZoneHeaders>>`, with `status`, `body`, `headers` and `rawHeaders()`. The runtime's type is
@@ -22,7 +23,15 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
   whose type is a string, such as a `text/csv`. One of any other media type the runtime has no
   reader for is a file, reported as `emitters/typescript/unsupported-media-type`.
 - **A body that is no JSON** where JSON is declared, a proxy's HTML in a `200` among them, rejects
-  with an `OtherResponseError`.
+  with an `OtherResponseError`, as on Node.js one whose `Content-Encoding` it does not hold does, by
+  the code of what undoes it (`Z_DATA_ERROR`). Elsewhere `fetch` gives no code, and that one is a
+  `TransportError`.
+
+**Bytes the SDK hands out are `runtime.Bytes`**, `ReturnType<typeof Uint8Array.from>`, a file's, a
+raw body's and the ones a receiver's check verifies. From 5.9 `Uint8Array` alone stands for one over
+shared memory too, which `crypto.subtle`, `new Blob` and `new Response` refuse (`TS2345`), so a
+caller verifying a signature did not compile. This form compiles there and on 5.0.4, and a caller's
+function taking a `Uint8Array` accepts it.
 
 A body that is JSON of another shape than its type is returned as it came, since nothing checks it
 ([a value is its JSON](overview.md#values-as-json)). `OtherResponse` is an error class here,

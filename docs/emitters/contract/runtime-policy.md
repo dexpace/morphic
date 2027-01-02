@@ -217,15 +217,16 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
 - **A URL a response supplies**, a redirect's `Location`, a link to the next page or a place to
   poll, is requested as the target's URL library resolves it against the URL of the request it
   answered, less that URL's user, password, query and fragment. The next request is built from the
-  resolved URL and from nothing else of the response's text. Its origin is the scheme, host and port
-  the library holds for it, hosts compared with ASCII letter case folded and ports as numbers, one
-  left out being the scheme's, 80 or 443. Where that is the origin of the request the operation's
-  bindings built, the next request carries a base URL's user and password and what the auth step
-  writes, as that one did ([auth](../operations/auth.md#where-a-credential-can-be-read)); to any
-  other origin it carries neither. A URL the library does not resolve, one that is not `http` or
-  `https`, and one holding a user or a password, which RFC 9110 §4.2.4 deprecates and only the
-  response can have written, is not followed: the redirect is returned as the response, or fails as
-  a transport's failure does where the library refuses it before the runtime reads it
+  resolved URL and from nothing else of the response's text, whose bytes past ASCII are read as
+  UTF-8 where they are valid. Its origin is the scheme, host and port the library holds for it,
+  hosts compared with ASCII letter case folded and ports as numbers, one left out being the
+  scheme's, 80 or 443. Where that is the origin of the request the operation's bindings built, the
+  next request carries a base URL's user and password and what the auth step writes, as that one did
+  ([auth](../operations/auth.md#where-a-credential-can-be-read)); to any other origin it carries
+  neither. A URL the library does not resolve, one that is not `http` or `https`, and one holding a
+  user or a password, which RFC 9110 §4.2.4 deprecates and only the response can have written, is
+  not followed: the redirect is returned as the response, or fails as a transport's failure does
+  where the library refuses it before the runtime reads it
   ([Go](../targets/go/emit.md#runtime-templates)), and the link or the place fails the walk or the
   wait. A grammar of the runtime's own deciding which URL is followed was written first, and no
   grammar reads a text as two libraries do: it followed no host holding `_`, and it read `

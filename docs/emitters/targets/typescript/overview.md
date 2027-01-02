@@ -85,7 +85,8 @@ the runtime, and one copy's `Connection` is no other's. What a caller's settings
 
 At run time `require` loaded the package on Node.js 20.20.2, 22.24.0 and 24.24.0 and on Bun 1.4.5.
 So a CommonJS caller needs 5.8 under `nodenext`, or a bundler's resolution, and changes none of its
-code.
+code. A loader of its own is another matter: Jest 30.5.2 refused the package from a CommonJS test on
+22.24.0 until told to transform it.
 
 ## The package
 
@@ -236,38 +237,41 @@ declaration files `tsc` writes ([surface verification](../../surface-verificatio
 extractor's library is open. The two versions export different interfaces to the compiler, and which
 one it uses is settled when the extractor is built (M4).
 
-Types are structural, so severity follows the side a type is on. Each change here breaks a caller's
-program, and the verdict departs from Go's for a widened member that is only sent, for an enum's
-second member and for a member or a variant that stops an `in` telling two variants apart. Each was
-compiled against a caller's program with 7.1.2:
+Types are structural, so severity follows the side a type is on, and a caller's `in`, `typeof` or
+spread can fail on a change that leaves every name in place. So **a change this list does not name
+is breaking on TypeScript**, a wrong *breaking* costing a version number and a wrong *additive* a
+caller's build. Each was compiled against a caller's program with 5.0.4 and 7.1.2. Additive are:
 
-- **A member's type widened** breaks where the member is read, and is additive where it is only
-  sent.
-- **A required member added to a type that is read** breaks a caller that builds one, as a test's
-  fixture does (`TS2741`). It is additive all the same, as a response gaining a member must be, and
-  each such type's documentation says it gains members.
-- **A member added to an enum** breaks a caller's record over the listed members,
-  `Record<Exclude<Status, runtime.Unlisted<string>>, string>` (`TS2741`). It is additive too, and
-  the enum's documentation says so. A `switch` keeps compiling, since an unlisted value already
-  needs a `default`. **An enum's second member breaks**, and is reported so: an enum of one is its
-  literal ([enums](types.md#enums)), so a caller's `switch` with no `default` stops compiling
-  (`TS2366`), and so does its value given to the literal's type (`TS2322`). One that is only sent is
-  a member's type widened, and additive.
-- **A variant added to an open tagged union** breaks a caller whose `default` reads a member of the
-  unlisted variant, `value["note"]`, which the new one lacks (`TS7053`). It is additive, as an
-  enum's member is.
-- **A variant added to an untagged union** breaks a caller's `in` where it names a member another
-  variant names: `"segments" in r ? r.language : ""` compiled over two forms of a transcription and
-  not beside a third that has `segments` too (`TS2339`). It is reported as breaking, since a
-  compiled program then reads the new variant as the old, and is additive where it names none.
-- **A `readOnly` member added** is refused in a value read, rid of the others and sent ([a shape per
-  lifecycle](models.md#a-shape-per-lifecycle)). It is additive, as any member is.
-- **A method added to a client** breaks a caller's object that must hold them all, through a mapped
-  type over the class. It is additive, as it is on Go.
+- **A declaration, a method or an optional argument added**, a member of `CallOptions` or
+  `ClientOptions` among them. A caller's object that must hold each method of a client, through a
+  mapped type over the class, then fails to compile, as on Go.
+- **A member's type widened where it is only sent**, a value added to an enum a request alone holds
+  among them.
+- **An optional member added**, to a type only sent or to one read, unless it widens the index
+  signature of a typed catch-all where that is read, or another variant of an untagged union holding
+  the type names it: reading `series["Chrome"]!.map(…)` and `"segments" in r ? r.language : ""` each
+  stopped compiling (`TS2339`).
+- **A required member added to a type that is read** and that no write shape is an alias of, under
+  the same two conditions. A caller that builds one, as a test's fixture does, fails to compile
+  (`TS2741`), and each such type's documentation says it gains members.
+- **A `readOnly` member added** to a model whose write shape is already a type of its own ([a shape
+  per lifecycle](models.md#a-shape-per-lifecycle)). It is refused in a value read, rid of the others
+  and sent.
+- **A value added to an open enum of two or more**, which breaks a caller's record over the listed
+  members, `Record<Exclude<Status, runtime.Unlisted<string>>, string>` (`TS2741`), and no `switch`,
+  since an unlisted value already needs a `default`. The enum's documentation says so.
+- **A variant added to an open tagged union**, which breaks a caller whose `default` reads a member
+  of the unlisted variant, `value["note"]`, that the new one lacks (`TS7053`).
+- **A variant added to an open untagged union of objects** that is an object too, every member
+  stated and none named by another variant.
 
-A response member turned optional, a request member removed and an argument newly required each
-broke the caller, as on Go. An optional member added broke none but where another variant of an
-untagged union names the member: `in` then tells the two apart no longer, and the change is reported
-as breaking in [both of the shared tables](../../surface-verification.md). An operation with no
-input but its path's gaining one takes a `params` argument ahead of `options`, which broke a caller
-passing `options`, and is reported so.
+So these are breaking, among others: an enum's second member where the enum is read, since an enum
+of one is its literal ([enums](types.md#enums)) and a `switch` over it has no `default` (`TS2366`);
+a required member added to a type a caller sends, which each caller's literal then lacks (`TS2739`),
+as the golden spec's `builds_CreateWorkerRequest` gained two in a month; a model's first `readOnly`
+member, which gives its write shape a type of its own, so a value read and sent back is refused
+(`TS2375`); a variant that is a string, a map or a model with a catch-all added to an untagged
+union, beside which `in` no longer compiles or reads its member as `unknown`; a response member
+turned optional and a request member removed. An operation with no input but its path's gaining one
+takes a `params` argument ahead of `options`, which broke a caller passing `options`, and is
+breaking too.

@@ -115,7 +115,8 @@ its type is the catch-all's, each of its `Patterns`', each declared member's, on
 out among them, since a value read and rid of it still has its type in its signature, and each
 [tag's](unions.md#the-tag) a union around it adds together, and `undefined` where a member is
 optional or left out of the shape, without which a caller whose `exactOptionalPropertyTypes` is off
-fails on a declaration that compiles here:
+fails on a declaration that compiles here. A map a model composes, which `plan.Type.Unflattened`
+holds, is a catch-all of its value's type so:
 
 ```ts
 export type Labels = {

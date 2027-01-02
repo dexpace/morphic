@@ -56,14 +56,17 @@ accountsUpdateAccount(
   `name` too. The runtime writes a multipart body itself, as one `Blob` of its parts under a
   boundary of its own: `FormData` gives a part either a file name or no `Content-Type`, so the JSON
   `metadata` of a Worker's upload went out as a file named `blob`, which a server reading fields did
-  not find, and it writes each line feed of a string part as two characters (Node.js 22.24.0). A
-  body that is a map is under `body`, as any whole body is, and the entries of a catch-all beside a
-  form's members are under `entries`, an input of that name taking a trailing underscore. A body
-  that is bytes whole, a file or a stream the caller writes, is a `runtime.File`, a
-  `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`, whichever the caller has.
-  The last is named for itself, since a caller whose `lib` is TypeScript 5.9's `dom` has one that is
-  no `AsyncIterable`, a response's `body` among them, and the runtime reads it through
-  `getReader()`.
+  not find, and it writes each line feed of a string part as two characters (Node.js 22.24.0). On
+  Bun a `Blob` made over a file's holds none of its bytes, so a `Bun.file(path)` part went out empty
+  and the call succeeded (1.4.5): where the whole's `size` is not the sum of its parts', the runtime
+  reads each file part's `arrayBuffer()` first. A part's name is a `File`'s alone, since a
+  `Bun.file`'s is its whole path. A body that is a map is under `body`, as any whole body is, and
+  the entries of a catch-all beside a form's members are under `entries`, an input of that name
+  taking a trailing underscore. A body that is bytes whole, a file or a stream the caller writes, is
+  a `runtime.File`, a `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`,
+  whichever the caller has. The last is named for itself, since a caller whose `lib` is TypeScript
+  5.9's `dom` has one that is no `AsyncIterable`, a response's `body` among them, and the runtime
+  reads it through `getReader()`.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -88,23 +91,25 @@ record names and no other.
 `options.signal` ends a call at any point, a wait between attempts included. The method then rejects
 with the signal's own `reason`, which is the caller's value and no failure of the runtime's. The
 runtime ends a body the caller was writing itself, erroring the request's stream and calling the
-source's `return()`, whenever the call ends, or for a method returning a stream, the stream does:
-left to `fetch`, an endless source was still being read 300 ms after its call was aborted, and its
-`finally` never ran (Node.js 22.24.0).
+source's `return()`, whenever the call ends, or for a method returning a stream, the stream does,
+and hands `fetch` a large chunk in pieces of 64 KB, since `fetch` takes one of any size at once and
+`Request` would count while it is still being sent: left to `fetch`, an endless source was still
+being read 300 ms after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
 attempt ends. It rejects with a `TimeoutError`. It counts from the send for a body `fetch` is handed
 whole, since `fetch` says nothing of what it has sent. Node.js's `fetch` has three bounds of its
-own, which no option of it raises: 10 s to connect, 300 s without a response's head and 300 s
-without a body's next byte, the last counted while the caller works on what it has read too. The
-runtime makes each a `TimeoutError`, by its code (`UND_ERR_CONNECT_TIMEOUT`,
-`UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0), and the client's documentation says
-that on Node.js a stream quiet for 300 s ends whatever its reader is doing. So `Timeout.Request` and
-`Timeout.Idle` hold to 5m at most here: a configured one past it is reported as [a setting that
-cannot apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option,
-or `Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
-own, whose documentation says that one calling `fetch` keeps these bounds. Joining the two signals
-with `AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
+own: 10 s to connect, 300 s without a response's head and 300 s without a body's next byte, the last
+counted while the caller works on what it has read too. The runtime makes each a `TimeoutError`, by
+its code (`UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0),
+and the client's documentation says that on Node.js a stream quiet for 300 s ends whatever its
+reader is doing. So `Timeout.Request` and `Timeout.Idle` hold to 5m at most here: a configured one
+past it is reported as [a setting that cannot
+apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option, or
+`Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
+own, whose documentation says that one calling `fetch` keeps these bounds unless it passes a
+`dispatcher` that sets them. Joining the two signals with `AbortSignal.any` would raise the browser
+floor and leave the runtime to guess which one fired.
 
 ## Redirects
 
@@ -125,8 +130,8 @@ which headers go to the next origin, and a key in a header of the API's own coul
 - **A base URL holding a user and a password.** `fetch` refuses it, and its message quotes the URL
   whole. The runtime takes both out of the URL and sends them as `Authorization: Basic`, unless the
   auth step writes that header.
-- **Methods and headers `fetch` does not send.** It refuses a `GET` or a `HEAD` holding a body, and
-  a `TRACE`, so an operation of one gets no method and is reported as
+- **Methods and headers `fetch` does not send.** It refuses a `GET` or a `HEAD` holding a body, a
+  `CONNECT` and a `TRACE`, so an operation of one gets no method and is reported as
   `emitters/typescript/unsupported-binding`. Of a header parameter, Node.js's refuses `Expect`,
   `Transfer-Encoding`, `Upgrade`, `Keep-Alive` and a `Connection` of any value but `close` and
   `keep-alive`, which it drops over HTTP/2, and sends its own `Host` with nothing said, so an
@@ -135,7 +140,10 @@ which headers go to the next origin, and a key in a header of the API's own coul
   body](../../refine/requests.md#the-body), a stream's too. One that disagrees with a body the
   runtime holds, a string, a `Blob` or bytes, is a `RefusedError`, compared before anything is sent:
   given one shorter than such a body, Node.js's `fetch` sent nothing and never ended (22.24.0). A
-  browser refuses more, `Content-Length` among them, and says nothing.
+  browser refuses more, `Content-Length` among them, and says nothing, and Deno sends a stream
+  chunked whatever length it states (2.9.10). Node.js's also adds `accept-language: *`,
+  `sec-fetch-mode: cors` and, beside a conditional header, `cache-control: no-cache`, which T-12
+  allows for, and a `Sec-Fetch-Mode` parameter is reported with the others.
 - **A head it does not read.** One past 16 KB, and a `100 Continue` no request asked for, each reach
   the runtime as a closed connection does (`UND_ERR_HEADERS_OVERFLOW`, `UND_ERR_SOCKET`, 22.24.0), a
   transport's failure.
@@ -179,9 +187,11 @@ language floor](overview.md#the-language-floor)). The runtime reads the body thr
 `getReader()`, since Safari iterates a `ReadableStream` only from 27. `Timeout.Idle` is a timer that
 runs while a read waits for bytes, and not while the caller works on the last. A client stream takes
 a `runtime.Source<T>`, an `AsyncIterable<T>`, in `params.body`, which needs `fetch`'s streaming
-request body and was not measured. No compiler marks a variant's event terminal, and a stream that
-has one ends with its body, reported as `emitters/typescript/unsupported-terminal-variant`, since no
-variant is chosen. T-24 holds the rest.
+request body and was not measured. An element that reads the frame's fields (`FrameMembers`) is
+built by the runtime from the operation's record, which names each field the element holds and, for
+each variant its `event` picks, whether `data` is JSON or text. No compiler marks a variant's event
+terminal, and a stream that has one ends with its body, reported as
+`emitters/typescript/unsupported-terminal-variant`, since no variant is chosen. T-24 holds the rest.
 
 ## Auth
 
@@ -218,7 +228,7 @@ An `alpha` or `beta` operation's documentation gives its tier a paragraph after 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is a class
 `Receiver`, built from `{ auth, verify, unauthenticated }`, with `parseZoneCreated(request:
 runtime.InboundRequest, peer?: { certificates: Uint8Array[] }): Promise<ZoneCreatedRequest>` for
-each. `verify` is the caller's check, `(request: runtime.InboundRequest, body: Uint8Array, check:
+each. `verify` is the caller's check, `(request: runtime.InboundRequest, body: runtime.Bytes, check:
 runtime.InboundCheck) => boolean | Promise<boolean>`, and an `InboundCheck` holds the `operation`,
 the `alternative`'s place, the `scheme` and its `scopes`, as
 [Go's](../go/operations.md#operations-the-api-sends) does, and the `certificates` of `peer`, the
