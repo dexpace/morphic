@@ -33,7 +33,7 @@ func TestWithCache_AMovedSpaceIsNoHit(t *testing.T) {
 	}}
 	spec := writeSpec(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"+
 		"    A: {$ref: '"+fetched+"#/X'}\n")
-	opts := engine.RunOptions{CompilerOptions: map[string]string{"allow-external-refs": "true"}}
+	opts := engine.RunOptions{TextCompilerOptions: map[string]string{"allow-external-refs": "true"}}
 	eng, counter := cachedEngine(t, newMemoryCache(), "b1")
 	engine.ReadUnder(eng, docs)
 	run := func() *engine.Result {

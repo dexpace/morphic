@@ -357,7 +357,7 @@ func TestDecode_ReportsEachMovedDefaultOfRandomValues(t *testing.T) {
 		raw, err := json.Marshal(written, json.Deterministic(true))
 		require.NoError(t, err)
 		versioned := strings.Replace(string(raw), "{", `{"version":`+strconv.Itoa(stated)+`,`, 1)
-		_, _, report, err := options.Decode(schema, []byte(versioned), behindCode)
+		_, _, report, err := options.Decode(schema, []byte(versioned), upgradeCode)
 		require.NoError(t, err, "%s", raw)
 
 		again := randomDefaults(seed)

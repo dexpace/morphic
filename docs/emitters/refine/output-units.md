@@ -38,38 +38,38 @@ declaration out of the root unit. Both are off by default, and the first that ap
    overlay, and a type it declares, inline in a parameter or response it holds included, names that
    entry ([identity](../../ir/identity.md)), so a key names a file the references read.
 2. **Split by group.** With `SplitByGroup`, each top-level operation group is a unit, holding the
-   group's operations, its sub-client and every type only its operations reach, as `TypePlan.ReachableFrom`
-   says; `ReachableFrom` spreads from each operation's roots along the type graph as usage does
-   ([derived-facts](../../ir/derived-facts.md)), a service's `CommonErrors` counting as every one of
-   its groups' roots, since each of its operations can return them. A type several groups reach goes
-   to a shared unit, and a type none reaches stays in the root with the client. With no partition,
-   no cycle can arise: whatever a reached type holds is reached by every group that reaches it, so a
-   group unit imports at most the shared unit and the runtime's, the shared unit at most the
-   runtime's, which imports none ([the runtime's unit](#the-runtimes-unit)), and only the root,
-   which nothing imports, holds a type that may reach into a group. A sub-client holds what its
-   operations read of the client, its transport, server, credentials and client settings, as values
-   of the runtime's types or of types its operations reach, which the client hands it when built,
-   since a declaration of the root's would import the root. A type moves between a group's unit and
-   the shared unit only when the set of groups reaching it changes, which takes a change to the
-   operations that reach it. An operation a hint places in another group, by `Remount` or
-   `AlsoMount` ([shaping hints](../contract/shaping-hints.md)), counts as each top-level group under
-   which a client gets a method for it, so what it reaches goes where a type those groups reach
-   goes: two groups mounting each other's operations would otherwise import each other. What a
-   target derives from such an operation for a caller to name, its request, headers and response
-   headers types, goes there too, into the shared unit where those are several groups, since each
-   one's method names it, and into the one group's unit where every mount sits under it, as one in a
-   group and one in its subgroup do: left in the operation's own group, it makes two groups mounting
-   each other's operations import each other, which Go refuses as `import cycle not allowed`, and a
-   copy in each group's unit gives one operation two request types, so a caller cannot hand the
-   value it built for one method to the other and the surface differ sees two declarations where the
-   manifest keys one. Its row of the runtime's settings is no such declaration, and goes with each
-   method (below). An operation `Remount` alone moves counts as the one group, which holds what it
-   derives. Placement reads the hints for that alone, and changing one moves the types its operation
-   reaches and what it derives, renaming them for a caller as any move does. Leaving an alias in the
-   group the declaration left, so a caller's import of it still compiles, was weighed: with Kotlin
-   2.4.0 a caller star-importing that group's package and `shared` then fails, `unresolved
-   reference`, the alias meeting the class, and the alias would stay for every later generation.
-   T-18 holds it.
+   group's operations, its sub-client and every type only its operations reach, as
+   `plan.Type.ReachableFrom` says; `ReachableFrom` spreads from each operation's roots along the
+   type graph as usage does ([derived-facts](../../ir/derived-facts.md)), a service's `CommonErrors`
+   counting as every one of its groups' roots, since each of its operations can return them. A type
+   several groups reach goes to a shared unit, and a type none reaches stays in the root with the
+   client. With no partition, no cycle can arise: whatever a reached type holds is reached by every
+   group that reaches it, so a group unit imports at most the shared unit and the runtime's, the
+   shared unit at most the runtime's, which imports none ([the runtime's unit](#the-runtimes-unit)),
+   and only the root, which nothing imports, holds a type that may reach into a group. A sub-client
+   holds what its operations read of the client, its transport, server, credentials and client
+   settings, as values of the runtime's types or of types its operations reach, which the client
+   hands it when built, since a declaration of the root's would import the root. A type moves
+   between a group's unit and the shared unit only when the set of groups reaching it changes, which
+   takes a change to the operations that reach it. An operation a hint places in another group, by
+   `Remount` or `AlsoMount` ([shaping hints](../contract/shaping-hints.md)), counts as each
+   top-level group under which a client gets a method for it, so what it reaches goes where a type
+   those groups reach goes: two groups mounting each other's operations would otherwise import each
+   other. What a target derives from such an operation for a caller to name, its request, headers
+   and response headers types, goes there too, into the shared unit where those are several groups,
+   since each one's method names it, and into the one group's unit where every mount sits under it,
+   as one in a group and one in its subgroup do: left in the operation's own group, it makes two
+   groups mounting each other's operations import each other, which Go refuses as `import cycle not
+   allowed`, and a copy in each group's unit gives one operation two request types, so a caller
+   cannot hand the value it built for one method to the other and the surface differ sees two
+   declarations where the manifest keys one. Its row of the runtime's settings is no such
+   declaration, and goes with each method (below). An operation `Remount` alone moves counts as the
+   one group, which holds what it derives. Placement reads the hints for that alone, and changing
+   one moves the types its operation reaches and what it derives, renaming them for a caller as any
+   move does. Leaving an alias in the group the declaration left, so a caller's import of it still
+   compiles, was weighed: with Kotlin 2.4.0 a caller star-importing that group's package and
+   `shared` then fails, `unresolved reference`, the alias meeting the class, and the alias would
+   stay for every later generation. T-18 holds it.
 
 The root unit's name is the options'. A group's unit is the group's name rendered for a package
 under the root, the shared unit is `shared` under the root, the runtime's is `runtime` under the

@@ -1,0 +1,23 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Always": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Always/allOf/1/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/BareFalse": {},
+    "type/openapi/components/schemas/ClosedEmpty": {},
+    "type/openapi/components/schemas/Never": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Never/allOf/1/properties/id"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

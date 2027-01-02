@@ -286,7 +286,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** On each merged tree `references/merging-main.md#trial-merge-happened` confirms, build
   and run there, never a binary built from another tree: `git grep` each removed name; for goldens,
-  `go test ./compilers/openapi/e2e ./cmd/morphic-census ./emitters/plan/plantest`; for an added
+  `go test ./compilers/openapi/e2e ./cmd/morphic-census ./emitters/plan/e2e`; for an added
   package or archtest rule, `go test ./internal/archtest`; for an analyzer,
   `go vet -vettool=<tool> <changed packages>`; for a skill edit,
   `references/merging-main.md#trial-merge-lints-the-skills`.

@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // TestScope_MappingTarget_WhereTheCompilerResolvedTheValue pins where the
@@ -42,7 +42,7 @@ func TestScope_MappingTarget_WhereTheCompilerResolvedTheValue(t *testing.T) {
           missing: '#/$defs/missing'
           bare: Cat
 `
-	bound := loadBound(t, externalDocument(t), openapitest.ComponentSpec(schemas), load.Options{Reader: reader.Disk{}})
+	bound := loadBound(t, externalDocument(t), openapitest.ComponentSpec(schemas), load.Options{Reader: docloader.Default{}})
 	require.NotNil(t, bound.component(t, "Pet").GetSchema().GetDiscriminator())
 	documentPointer := reftable.DocumentPointer{Pointer: "/components/schemas/Pet/discriminator"}
 

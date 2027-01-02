@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -146,7 +146,7 @@ func TestCompile_AJSONDocumentReadsAlikeBehindEverySpelling(t *testing.T) {
 
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: "root.yaml", Data: []byte(src)}},
-			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 		require.NoError(t, err, scheme)
 		require.NotNil(t, doc, scheme)

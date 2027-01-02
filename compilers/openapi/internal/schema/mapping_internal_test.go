@@ -24,7 +24,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -79,7 +79,7 @@ func TestDeclaredAt_NamesNoUndeclaredComponentOrUnreadDocument(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte("X: {type: object}\n"), 0o600))
 	loaded, _, err := load.Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"),
 		Data: []byte(openapitest.ComponentSpec("    Pet: {discriminator: {propertyName: k, mapping: {x: './ext.yaml#/X'}}}\n"))},
-		load.Options{Reader: reader.Disk{}})
+		load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, loaded)
 	unlisted := *loaded

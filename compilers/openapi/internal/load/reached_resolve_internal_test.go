@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -788,7 +788,7 @@ func TestResolve_ValidatesOnceUnderAnUpperCasedScheme(t *testing.T) {
 
 	run := func(scheme string) []ir.Diagnostic {
 		src := compilers.Source{Path: "root.yaml", Data: []byte(respelledRoot(scheme, host))}
-		_, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+		_, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 		require.NoError(t, err)
 		return diags
 	}
@@ -1137,7 +1137,7 @@ paths:
         "202": {$ref: 'ext.yaml#/components/responses/Broken'}
 `)}
 
-	doc, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+	doc, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 
 	var placed []string
@@ -1202,7 +1202,7 @@ paths:
       responses: {"200": {description: ok}}
 `)}
 
-			doc, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+			doc, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 			require.NoError(t, err)
 
 			var placed []string
@@ -1254,7 +1254,7 @@ components:
 				"  /c: {get: {parameters: [{$ref: 'ext.yaml#/components/parameters/Hop'}], responses: {\"200\": {description: ok}}}}\n" +
 				"components: {schemas: {R: {$ref: 'ext.yaml#/components/schemas/S'}}}\n")}
 
-			_, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+			_, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 			require.NoError(t, err)
 
 			read := map[jsontext.Pointer]string{}
@@ -1313,7 +1313,7 @@ func TestResolve_ReachedFindingsDoNotDependOnDeclarationOrder(t *testing.T) {
 		}
 		src += "components:\n  responses:\n    Alias: {$ref: 'ext.yaml#/components/responses/R'}\n"
 		_, diags, err := Load(t.Context(), 0,
-			compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}, Options{Reader: reader.Disk{}})
+			compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}, Options{Reader: docloader.Default{}})
 		require.NoError(t, err)
 		out := make([]string, 0, len(diags))
 		for _, diagnostic := range diags {
@@ -1373,7 +1373,7 @@ paths:
         "200": {$ref: 'ext.yaml#/components/responses/R'}
 `)}
 
-	doc, diags, err := Load(t.Context(), 0, src, Options{Reader: reader.Disk{}})
+	doc, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	assert.Empty(t, diags)

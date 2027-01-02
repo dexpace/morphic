@@ -1,0 +1,37 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1search/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1search/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1search/get/parameters/0/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1search/get/parameters/0/content/application~1json/schema/properties/kind"
+      ]
+    },
+    "type/anonymous/paths/~1search/get/responses/200/headers/X-Search/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1search/get/responses/200/headers/X-Search/content/application~1json/schema/properties/hits"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

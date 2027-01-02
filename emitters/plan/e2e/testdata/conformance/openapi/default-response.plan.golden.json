@@ -1,0 +1,64 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1item/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1item/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1ping/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1ping/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1purge/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1purge/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
+  },
+  "types": {
+    "type/anonymous/paths/~1purge/post/responses/default/content/application~1json/schema": {
+      "flattenedProperties": [
+        "property/openapi/paths/~1purge/post/responses/default/content/application~1json/schema/properties/purged"
+      ]
+    },
+    "type/openapi/components/schemas/Item": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Item/properties/id"
+      ]
+    },
+    "type/openapi/components/schemas/Problem": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Problem/properties/message"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

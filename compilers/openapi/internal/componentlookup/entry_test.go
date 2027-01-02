@@ -25,7 +25,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -235,7 +235,7 @@ func compileFixture(t *testing.T, path string) *ir.Document {
 
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: path, Data: data}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -414,7 +414,7 @@ components:
   pathItems:
     P: {get: {responses: {"200": {description: ok}}}}
     Q: {$ref: '#/components/pathItems/P'}
-`)}, load.Options{Reader: reader.Disk{}})
+`)}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	rp, ok := doc.Doc.Paths.Get("/hop")

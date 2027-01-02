@@ -25,13 +25,13 @@ import (
 	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // diskReader is a reader of the documents on disk and on the network, under
 // opts, that has read none.
 func diskReader(opts Options) *external {
-	opts.Reader = reader.Disk{}
+	opts.Reader = docloader.Default{}
 	return newExternal(opts, newExternalReads(sourceDocument{}, opts.MaxExternalDocuments), &aside{})
 }
 
@@ -41,7 +41,7 @@ func diskReader(opts Options) *external {
 func TestExternal_DocumentOfAMissingFilePassesTheReadersErrorThrough(t *testing.T) {
 	t.Parallel()
 	name := filepath.Join(t.TempDir(), "missing.yaml")
-	_, told := reader.Disk{}.ReadDocument(t.Context(), compilers.DocumentRequest{Location: name})
+	_, told := docloader.Default{}.ReadDocument(t.Context(), compilers.DocumentRequest{Location: name})
 	require.ErrorIs(t, told, fs.ErrNotExist, "sanity: the reader reports the file missing")
 
 	_, err := diskReader(Options{}).document(t.Context(), name, "spec.yaml")

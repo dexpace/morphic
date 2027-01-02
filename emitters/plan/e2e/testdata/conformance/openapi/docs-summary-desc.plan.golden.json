@@ -1,0 +1,31 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1ping/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1ping/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/openapi/components/schemas/UserId": {
+      "scalar": {
+        "root": "type/primitive/uuid"
+      }
+    },
+    "type/primitive/uuid": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

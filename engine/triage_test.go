@@ -33,14 +33,14 @@ func TestReadTriage_ReadsTheRulesAFileLists(t *testing.T) {
 	t.Parallel()
 	path := writeTriage(t, []byte(`{"rules": [
 		{"code": "x/a", "severity": "info", "reason": "first"},
-		{"code": "x/b", "pointer": "/p", "accept": true, "reason": "second"}
+		{"code": "x/b", "pointer": "/p", "suppress": true, "reason": "second"}
 	]}`))
 
 	rules, err := engine.ReadTriage(t.Context(), path)
 	require.NoError(t, err)
 	assert.Equal(t, []triage.Rule{
 		{Code: "x/a", Severity: ir.SeverityInfo, Reason: "first"},
-		{Code: "x/b", Pointer: "/p", Accept: true, Reason: "second"},
+		{Code: "x/b", Pointer: "/p", Suppress: true, Reason: "second"},
 	}, rules)
 }
 

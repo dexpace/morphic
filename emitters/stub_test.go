@@ -70,10 +70,10 @@ func (s stubEmitter) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic,
 // unless panicIn names Configuration, where it panics. It generates by calling
 // generate where a test sets it, and otherwise by returning output.
 type stubGenerator struct {
-	generate      func(context.Context, emitters.EmitterInput) emitters.EmitterOutput
+	generate      func(context.Context, emitters.Input) emitters.Output
 	configuration emitters.Configuration
 	panicIn       string
-	output        emitters.EmitterOutput
+	output        emitters.Output
 }
 
 // Configuration panics, or answers the configuration set.
@@ -86,7 +86,7 @@ func (s stubGenerator) Configuration() emitters.Configuration {
 
 // Generate calls the generate set, or returns the output set, which the test
 // still holds and may change once Generate has returned.
-func (s stubGenerator) Generate(ctx context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+func (s stubGenerator) Generate(ctx context.Context, input emitters.Input) emitters.Output {
 	if s.generate != nil {
 		return s.generate(ctx, input)
 	}
@@ -127,7 +127,7 @@ func oneSourceDocument() *ir.Document {
 // it implies and the plan built from them, each computed once. It fails the
 // test where irverify finds doc malformed or the plan reports a finding, so a
 // row's input breaks nothing the row does not say.
-func inputOf(t *testing.T, doc *ir.Document) emitters.EmitterInput {
+func inputOf(t *testing.T, doc *ir.Document) emitters.Input {
 	t.Helper()
 	require.Empty(t, irverify.Verify(doc), "the test document is malformed")
 	return plannedInput(t, doc)
@@ -136,10 +136,10 @@ func inputOf(t *testing.T, doc *ir.Document) emitters.EmitterInput {
 // plannedInput returns the input for doc, with the facts it implies and the
 // plan built from them, failing the test where the plan reports a finding. It
 // leaves doc unverified, for its caller to hold to what irverify finds.
-func plannedInput(t *testing.T, doc *ir.Document) emitters.EmitterInput {
+func plannedInput(t *testing.T, doc *ir.Document) emitters.Input {
 	t.Helper()
 	facts := irfacts.New(doc)
 	built, diags := plan.Build(doc, facts, plan.Policy{})
 	require.Empty(t, diags, "the plan reports a finding")
-	return emitters.EmitterInput{Doc: doc, Facts: facts, Plan: built}
+	return emitters.Input{Doc: doc, Facts: facts, Plan: built}
 }

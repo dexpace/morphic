@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -191,7 +191,7 @@ components:
       type: object
       properties: {kind: {type: string}}
       oneOf: [{$ref: './ext.yaml#/components/schemas/Sub'}, {type: object}]
-`)}, load.Options{Reader: reader.Disk{}})
+`)}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.Empty(t, diags)
 	require.Len(t, loaded.Others.List(), 1, "sanity: the load reads ext.yaml")

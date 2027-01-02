@@ -1,0 +1,17 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Node": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Node/properties/value",
+        "property/openapi/components/schemas/Node/properties/next"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

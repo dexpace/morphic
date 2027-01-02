@@ -40,18 +40,18 @@ var errDiagnosticsChanged = errors.New("changed Document.Diagnostics, which the 
 // carries does (Result.Sources).
 var errSourceOutOfRange = errors.New("reported a diagnostic indexing no source")
 
-// runPasses runs the plan's passes in order, each over the document the one before it
-// returned, and returns the last document with every diagnostic they reported.
-// ctx is asked before each pass and after the last, so a run cancelled during
-// a pass or a verification, which reads no context, starts nothing more and
-// returns no document. A pass that outlasts its context holds the run until it
-// returns.
+// runPasses runs the prepared run's passes in order, each over the document
+// the one before it returned, and returns the last document with every
+// diagnostic they reported. ctx is asked before each pass and after the last,
+// so a run cancelled during a pass or a verification, which reads no context,
+// starts nothing more and returns no document. A pass that outlasts its
+// context holds the run until it returns.
 //
-// sum is the fingerprint of doc when the plan verifies, which each pass's
+// sum is the fingerprint of doc when the run verifies, which each pass's
 // result is then held to.
-func (p plan) runPasses(ctx context.Context, doc *ir.Document, sum fingerprint) (*ir.Document, []ir.Diagnostic, error) {
+func (r preparedRun) runPasses(ctx context.Context, doc *ir.Document, sum fingerprint) (*ir.Document, []ir.Diagnostic, error) {
 	var found []ir.Diagnostic
-	for _, np := range p.passes {
+	for _, np := range r.passes {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, fmt.Errorf("engine: stop before pass %q: %w", np.name, err)
 		}
@@ -59,7 +59,7 @@ func (p plan) runPasses(ctx context.Context, doc *ir.Document, sum fingerprint) 
 		if err != nil {
 			return nil, nil, err
 		}
-		if sum, err = p.afterPass(np, sum, doc, next, diags); err != nil {
+		if sum, err = r.afterPass(np, sum, doc, next, diags); err != nil {
 			return nil, nil, err
 		}
 		doc, found = next, append(found, diags...)

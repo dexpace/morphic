@@ -61,8 +61,8 @@ var callShapeBaseline = map[string]map[string]int{
 		// DocumentReader, through which load reads the documents references and
 		// overlays name, and judges a document read before for an asker its
 		// first read stated no bound for: I/O at a designed seam.
-		"engine":        2,
-		"engine/reader": 6,
+		"engine":           2,
+		"engine/docloader": 6,
 	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed
@@ -116,8 +116,8 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/componentlookup": {
 		// DirectoryLocator, through which Places asks the reader where a
 		// directory lies: I/O at a designed seam, as DocumentReader is load's.
-		"engine":        1,
-		"engine/reader": 2,
+		"engine":           1,
+		"engine/docloader": 2,
 	},
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
@@ -138,9 +138,9 @@ var callShapeBaseline = map[string]map[string]int{
 	"engine/internal/atomicfile": {
 		// Replace and ReplaceInRoot call the fill they are handed before they
 		// return: an immediate callback.
-		"engine/artifacts": 1,
-		"engine/cache":     1,
-		"engine/output":    1,
+		"engine/cache":    1,
+		"engine/filesync": 1,
+		"engine/irwrite":  1,
 	},
 	"internal/harness": {
 		// A format's Cases, which the harness asks for its axes, and for the

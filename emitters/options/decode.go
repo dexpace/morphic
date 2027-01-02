@@ -52,13 +52,13 @@ type Version[T any] struct {
 // docs/emitters/contract/options.md: migrated to the current shape, decoded
 // strictly over a copy of the stated version's defaults, a null admitted only
 // where the member's type is a pointer. It returns the value, the version
-// stated, and, for one behind the last, the upgrade report coded behindCode. A
+// stated, and, for one behind the last, the upgrade report coded upgradeCode. A
 // version that is no integer of 1 or more wraps ErrInvalidVersion, one past
 // the last ErrNewerVersion. Any error returns the zero T. A T DecodeLayer
 // panics on panics here, which Registry.Configure returns as the target's breach.
-func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, stated int, diagnostics []ir.Diagnostic, err error) {
+func Decode[T any](schema Schema[T], raw []byte, upgradeCode string) (value T, version int, diagnostics []ir.Diagnostic, err error) {
 	var zero T
-	if err = checkSchema(schema, behindCode); err != nil {
+	if err = checkSchema(schema, upgradeCode); err != nil {
 		return zero, 0, nil, err
 	}
 	members, err := objectMembers(raw)
@@ -66,20 +66,20 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 		return zero, 0, nil, err
 	}
 	lastVersion := len(schema.Versions)
-	if stated, err = statedVersion(members, lastVersion); err != nil {
+	if version, err = statedVersion(members, lastVersion); err != nil {
 		return zero, 0, nil, err
 	}
 	delete(members, versionMember)
-	migrated, err := migrate(schema, members, stated)
+	migrated, err := migrate(schema, members, version)
 	if err != nil {
 		return zero, 0, nil, err
 	}
 
-	if value, err = decodeVersion(schema, stated, migrated); err != nil {
+	if value, err = decodeVersion(schema, version, migrated); err != nil {
 		return zero, 0, nil, err
 	}
-	if stated == lastVersion {
-		return value, stated, nil, nil
+	if version == lastVersion {
+		return value, version, nil, nil
 	}
 	// The report is the difference of two decodes of one configuration
 	// (docs/emitters/contract/options.md): a setting it writes holds one value
@@ -88,19 +88,19 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 	if err != nil {
 		return zero, 0, nil, err
 	}
-	if diagnostics, err = upgradeReport(migrated, value, current, stated, lastVersion, behindCode); err != nil {
-		return zero, 0, nil, fmt.Errorf("upgrade report from options version %d: %w", stated, err)
+	if diagnostics, err = upgradeReport(migrated, value, current, version, lastVersion, upgradeCode); err != nil {
+		return zero, 0, nil, fmt.Errorf("upgrade report from options version %d: %w", version, err)
 	}
-	return value, stated, diagnostics, nil
+	return value, version, diagnostics, nil
 }
 
 // checkSchema refuses a schema Decode cannot read a configuration by: one
 // holding no version, or one with no code to report a version behind under.
-func checkSchema[T any](schema Schema[T], behindCode string) error {
+func checkSchema[T any](schema Schema[T], upgradeCode string) error {
 	if len(schema.Versions) == 0 {
 		return errors.New("options schema holds no version")
 	}
-	if behindCode == "" {
+	if upgradeCode == "" {
 		return errors.New("options schema: empty code for a configuration behind the last version")
 	}
 	return nil

@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // remoteDoc is a document whose one schema is a $ref to ref, as a network
@@ -28,7 +28,7 @@ func remoteDoc(ref string) string {
 func remoteReader(t *testing.T) *external {
 	t.Helper()
 	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
-	return newExternal(Options{Reader: reader.Disk{}}, newExternalReads(self, budget.Unbounded()), &aside{})
+	return newExternal(Options{Reader: docloader.Default{}}, newExternalReads(self, budget.Unbounded()), &aside{})
 }
 
 // TestExternal_ASourceReadOverTheNetworkReadsNoFile pins the read every

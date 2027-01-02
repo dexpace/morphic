@@ -23,7 +23,7 @@ import (
 // namingTree is the package, below the module, whose production code asks what
 // a character is of the CaseTables it is given, never of the Go release building
 // Morphic (docs/emitters/refine/naming.md); the packages beneath it ask alike.
-const namingTree = "emitters/naming"
+const namingTree = "emitters/ident"
 
 // Why each route's answers rename no symbol a generation shipped.
 const (
@@ -34,23 +34,23 @@ const (
 	messageRoute = "message, from which no identifier is read"
 )
 
-// releaseTableRoutes names each function through which emitters/naming's
+// releaseTableRoutes names each function through which emitters/ident's
 // production code may reach the Unicode data of the Go release building it,
 // with why what it returns renames nothing. The sweep reads into none of them,
 // and an entry it never reaches fails.
 var releaseTableRoutes = map[string]string{
-	"ir.CanonicalWords":         wordGrammarRoute,
-	"ir.HasCanonicalWords":      wordGrammarRoute,
-	"ir.IsWordRune":             wordGrammarRoute,
-	"ir.SourceWords":            wordGrammarRoute,
-	"pathfold.Fold":             pathFoldRoute,
-	"fmt.Errorf":                "an error's " + messageRoute,
-	"emitters/naming.Collision": "a warning's " + messageRoute,
-	"crypto/sha256.Sum256":      "the SHA-256 of bytes, whose interface calls reach a hash, which reads no character",
+	"ir.CanonicalWords":                  wordGrammarRoute,
+	"ir.HasCanonicalWords":               wordGrammarRoute,
+	"ir.IsWordRune":                      wordGrammarRoute,
+	"ir.SourceWords":                     wordGrammarRoute,
+	"pathfold.Fold":                      pathFoldRoute,
+	"fmt.Errorf":                         "an error's " + messageRoute,
+	"emitters/ident.CollisionDiagnostic": "a warning's " + messageRoute,
+	"crypto/sha256.Sum256":               "the SHA-256 of bytes, whose interface calls reach a hash, which reads no character",
 }
 
 // TestReleaseTables_NamingReachesThemThroughARouteAlone holds every function
-// emitters/naming's production packages declare, and each one's initializer, to
+// emitters/ident's production packages declare, and each one's initializer, to
 // reaching the Go release's Unicode data through a releaseTableRoutes entry
 // alone, so a toolchain upgrade renames no symbol. It derives what each
 // function reaches, where a list of the standard library's readers kept by hand
@@ -280,7 +280,7 @@ func TestReleaseTables_ReportsEachWayToThem(t *testing.T) {
 		{"formatting a number reads none", "strconv.FormatInt", "", nil},
 		{"hex reads none", "encoding/hex.EncodeToString", "", nil},
 		{"decoding UTF-8 reads none", "unicode/utf8.DecodeRuneInString", "", nil},
-		{"a character's name reads none", "github.com/dexpace/morphic/emitters/naming.characterName", "", nil},
+		{"a character's name reads none", "github.com/dexpace/morphic/emitters/ident.characterName", "", nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -474,7 +474,7 @@ func plantedTablePackages(t *testing.T, sources ...string) *ssa.Package {
 
 // TestTreeFunctions_TakesEachPackageBeneathAndItsInitializer holds treeFunctions
 // to the packages at and beneath a tree, each with its initializer, and to no
-// package whose path only begins with the tree's: what emitters/naming, with
+// package whose path only begins with the tree's: what emitters/ident, with
 // no package beneath it and an initializer reading no table, cannot show.
 func TestTreeFunctions_TakesEachPackageBeneathAndItsInitializer(t *testing.T) {
 	t.Parallel()

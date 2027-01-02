@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -44,7 +44,7 @@ func TestPathItemRefSiblings_ExternalRefFollowsTheCompilesPolicy(t *testing.T) {
 		t.Helper()
 		opts := compilers.Options{FormatOptions: openapi.Options{AllowExternalRefs: allow}}
 		if allow {
-			opts.Reader = reader.Disk{}
+			opts.Reader = docloader.Default{}
 		}
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: pathItemRefSiblingsExternalFixture, Data: append([]byte(nil), data...)}}, opts)
@@ -118,7 +118,7 @@ func TestPathItemRefSiblings_EachSideReadsInItsOwnDocument(t *testing.T) {
 	use := filepath.Join(dir, "main.yaml")
 	doc, _, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: use, Data: []byte(crossDocumentUse)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -384,7 +384,7 @@ paths:
     get:
       operationId: useGet
       responses: {"200": {description: OK}}
-`)}}, compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 			assert.Empty(t, irverify.Verify(doc))
@@ -420,7 +420,7 @@ paths:
     get:
       operationId: useGet
       responses: {"200": {description: OK}}
-`)}}, compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -551,7 +551,7 @@ func TestPathItemRefSiblings_APointerBesideTheRefReadsTheFieldsInEitherOrder(t *
 // orders, with nothing reported.
 func TestPathItemRefSiblings_APointerIntoTheFieldsTakesWhatTheyDeclare(t *testing.T) {
 	t.Parallel()
-	for _, opts := range []compilers.Options{{}, {Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}} {
+	for _, opts := range []compilers.Options{{}, {Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}} {
 		compile := func(src string) (*ir.Document, []ir.Diagnostic) {
 			doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(src)}}, opts)
 			require.NoError(t, err)
@@ -789,7 +789,7 @@ paths:
       responses: {"200": {description: OK}}
 `, "")
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: root, Data: []byte(src)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
