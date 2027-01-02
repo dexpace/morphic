@@ -25,7 +25,7 @@ COMMITTER = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM
 
 # What a stub answers compile --help with: that it takes the limit flag, as a build of today does.
 HELP = """if "--help" in sys.argv:
-    sys.exit(print("--diagnostics-per-code-limit count"))
+    sys.exit(print("--diagnostics-limit count"))
 """
 # A stub for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
 FAKE = """#!{python}
@@ -418,7 +418,7 @@ class FindingsTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def build(self, side, last, flag="--diagnostics-per-code-limit"):
+    def build(self, side, last, flag="--diagnostics-limit"):
         """A build whose fourth finding is last and whose help lists flag."""
         b = self.root / side
         b.write_text(FINDINGS.format(python=sys.executable, last=last, flag=flag))
@@ -426,10 +426,12 @@ class FindingsTest(unittest.TestCase):
         return b
 
     def test_a_base_older_than_the_limit_flag_is_compared_whole(self):
-        # A build of 87fe1c6e to a22fdf93's parent takes the flag by an older name, and an earlier
-        # one takes none and writes every finding: each compares with head's four, and stderr says
-        # once which side runs without the flag.
-        for flag, why in (("--diag-limit", "with --diag-limit, its older name"),
+        # A build of 87fe1c6e on takes the flag by one of its older names until it took today's, and
+        # an earlier one takes none and writes every finding: each compares with head's four, and
+        # stderr says once which side runs without the flag.
+        for flag, why in (("--diagnostics-per-code-limit",
+                           "with --diagnostics-per-code-limit, its older name"),
+                          ("--diag-limit", "with --diag-limit, its older name"),
                           ("", "with no limit")):
             for last, what in (("E", ""), ("D", "diagnostics")):
                 with self.subTest(flag=flag, last=last):
@@ -440,7 +442,7 @@ class FindingsTest(unittest.TestCase):
                     self.assertEqual([(r.codes, r.what) for r in results], [((0, 0), what)] * 2)
                     [notice] = error.getvalue().splitlines()
                     self.assertTrue(notice.startswith("sweep: base's compile lists no "
-                                                      "--diagnostics-per-code-limit, so it runs "
+                                                      "--diagnostics-limit, so it runs "
                                                       + why), notice)
         # The JSON report takes no limit, so a build with none to give it is as good as another.
         json, error = ["--diagnostics-format=json"], io.StringIO()
@@ -456,7 +458,7 @@ class FindingsTest(unittest.TestCase):
                 self.assertEqual((r.codes, r.what), ((0, 0), "diagnostics"))
 
     def test_a_limit_is_added_only_where_the_flags_set_none_and_write_text(self):
-        limit = ["--diagnostics-per-code-limit", "0"]
+        limit = ["--diagnostics-limit", "0"]
         cases = [([], [*limit]),
                  (["--verify"], ["--verify", *limit]),
                  (["--diagnostics-format", "text"], ["--diagnostics-format", "text", *limit]),
@@ -470,8 +472,8 @@ class FindingsTest(unittest.TestCase):
                  (["--diagnostics-format", "json"], ["--diagnostics-format", "json"]),
                  (["--diagnostics-format=json"], ["--diagnostics-format=json"]),
                  (["--diagnostics-format"], ["--diagnostics-format", *limit]),
-                 (["--diagnostics-per-code-limit", "5"], ["--diagnostics-per-code-limit", "5"]),
-                 (["--diagnostics-per-code-limit=5"], ["--diagnostics-per-code-limit=5"])]
+                 (["--diagnostics-limit", "5"], ["--diagnostics-limit", "5"]),
+                 (["--diagnostics-limit=5"], ["--diagnostics-limit=5"])]
         for flags, want in cases:
             with self.subTest(flags=flags):
                 self.assertEqual(

@@ -98,7 +98,7 @@ type lookupCase struct {
 	primitive ir.PrimitiveKind
 	encoding  typemap.Encoding
 	wantType  string
-	wantFound typemap.Found
+	wantFound typemap.MatchKind
 	wantOK    bool
 }
 
@@ -110,7 +110,7 @@ func TestLookup_FindsTheRowAndSaysHowItWasFound(t *testing.T) {
 			row, found, ok := typemap.Lookup(tc.table(t), tc.primitive, tc.encoding)
 			assert.Equal(t, tc.wantOK, ok)
 			assert.Equal(t, tc.wantFound, found)
-			assert.Equal(t, tc.wantOK, found != 0, "the zero Found is none, which only a miss returns")
+			assert.Equal(t, tc.wantOK, found != 0, "the zero MatchKind is none, which only a miss returns")
 			assert.Empty(t, cmp.Diff(typemap.Row{Type: tc.wantType}, row))
 		})
 	}
@@ -120,7 +120,7 @@ func TestLookup_FindsTheRowAndSaysHowItWasFound(t *testing.T) {
 // the IR gives no meaning, which pin that Lookup answers them, not that the
 // answer is right.
 func lookupCases() []lookupCase {
-	exact, travelsAs, primitive, none := typemap.Exact, typemap.TravelsAs, typemap.Primitive, typemap.Found(0)
+	exact, wireType, primitive, none := typemap.MatchExact, typemap.MatchWireType, typemap.MatchPrimitiveDefault, typemap.MatchKind(0)
 	uuidDefaultOnly := func(*testing.T) typemap.Table {
 		return typemap.Table{Primitives: map[ir.PrimitiveKind]map[string]typemap.Row{ir.PrimitiveUUID: {"": {Type: "U"}}}}
 	}
@@ -134,23 +134,23 @@ func lookupCases() []lookupCase {
 	return []lookupCase{
 		{"1 a keyed row", fullTable, ir.PrimitiveBytes, encoding("base64url", ir.PrimitiveString), "bytes/base64url", exact, true},
 		{"2 an encoding with no row", fullTable, ir.PrimitiveString, encoding("email", ""), "default string", primitive, true},
-		{"3 a timestamp travelling as int64", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveInt64), "default int64", travelsAs, true},
-		{"3 a timestamp travelling as integer", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveInteger), "default integer", travelsAs, true},
-		{"3 a timestamp travelling as number", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveNumber), "default number", travelsAs, true},
-		{"3 a timestamp travelling as string", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveString), "default string", travelsAs, true},
-		{"4 a string-spelled kind under another spelling", fullTable, ir.PrimitiveUUID, encoding("hex", ""), "default string", travelsAs, true},
+		{"3 a timestamp travelling as int64", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveInt64), "default int64", wireType, true},
+		{"3 a timestamp travelling as integer", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveInteger), "default integer", wireType, true},
+		{"3 a timestamp travelling as number", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveNumber), "default number", wireType, true},
+		{"3 a timestamp travelling as string", fullTable, ir.PrimitiveDatetimeOffset, encoding("unixTimestamp", ir.PrimitiveString), "default string", wireType, true},
+		{"4 a string-spelled kind under another spelling", fullTable, ir.PrimitiveUUID, encoding("hex", ""), "default string", wireType, true},
 		{"5 no encoding", fullTable, ir.PrimitiveInt64, typemap.Encoding{}, "default int64", exact, true},
 		{"6 text to encode takes the bytes row", fullTable, ir.PrimitiveString, encoding("base64", ir.PrimitiveString), "bytes/base64", exact, true},
-		{"7 text to encode with no bytes row", fullTable, ir.PrimitiveString, encoding("base32", ir.PrimitiveString), "default string", travelsAs, true},
+		{"7 text to encode with no bytes row", fullTable, ir.PrimitiveString, encoding("base32", ir.PrimitiveString), "default string", wireType, true},
 		{"8 encoded text already", fullTable, ir.PrimitiveString, encoding("base64", ""), "string/base64", exact, true},
 		{"8 encoded text with no row", fullTable, ir.PrimitiveString, encoding("base58", ""), "default string", primitive, true},
-		{"9 bytes travelling as text", fullTable, ir.PrimitiveBytes, encoding("base32", ir.PrimitiveString), "default string", travelsAs, true},
-		{"10 an unknown date encoding", fullTable, ir.PrimitiveDatetimeOffset, encoding("x-unknown", ""), "default string", travelsAs, true},
+		{"9 bytes travelling as text", fullTable, ir.PrimitiveBytes, encoding("base32", ir.PrimitiveString), "default string", wireType, true},
+		{"10 an unknown date encoding", fullTable, ir.PrimitiveDatetimeOffset, encoding("x-unknown", ""), "default string", wireType, true},
 		{"10 a known date encoding", fullTable, ir.PrimitiveDatetimeOffset, encoding("http-date", ""), "datetime_offset/http-date", exact, true},
-		{"11 an int64 as text", fullTable, ir.PrimitiveInt64, encoding("string", ir.PrimitiveString), "default string", travelsAs, true},
-		{"11 a decimal as text", fullTable, ir.PrimitiveDecimal, encoding("string", ir.PrimitiveString), "default string", travelsAs, true},
+		{"11 an int64 as text", fullTable, ir.PrimitiveInt64, encoding("string", ir.PrimitiveString), "default string", wireType, true},
+		{"11 a decimal as text", fullTable, ir.PrimitiveDecimal, encoding("string", ir.PrimitiveString), "default string", wireType, true},
 		{"12 a kind that is not string-spelled", fullTable, ir.PrimitiveInteger, encoding("double", ""), "default integer", primitive, true},
-		{"13 the wire type before the string rule", fullTable, ir.PrimitiveUUID, encoding("x", ir.PrimitiveInt64), "default int64", travelsAs, true},
+		{"13 the wire type before the string rule", fullTable, ir.PrimitiveUUID, encoding("x", ir.PrimitiveInt64), "default int64", wireType, true},
 		{"14 no meaning: a wire type equal to the primitive", fullTable, ir.PrimitiveBytes, encoding("weird", ir.PrimitiveBytes), "default bytes", primitive, true},
 		{"15 no meaning: an int64 under a string wire type with no name", fullTable, ir.PrimitiveInt64, encoding("", ir.PrimitiveString), "default int64", exact, true},
 		{"15 no meaning: a string wire type with no name", fullTable, ir.PrimitiveString, encoding("", ir.PrimitiveString), "default string", exact, true},
@@ -159,9 +159,9 @@ func lookupCases() []lookupCase {
 		{"18 an undeclared kind", fullTable, "int65", typemap.Encoding{}, "", none, false},
 		{"18 an undeclared wire type", fullTable, ir.PrimitiveUUID, encoding("x", "int65"), "", none, false},
 		{"18 an undeclared kind the table holds a row for", undeclaredKindRow, "int65", typemap.Encoding{}, "I", exact, true},
-		{"18 an undeclared wire type the table holds a row for", undeclaredKindRow, ir.PrimitiveUUID, encoding("x", "int65"), "I", travelsAs, true},
-		{"19 keys compare exactly, as text", fullTable, ir.PrimitiveBytes, encoding("Base64URL", ir.PrimitiveString), "default string", travelsAs, true},
-		{"19 keys compare exactly", fullTable, ir.PrimitiveBytes, encoding("Base64URL", ""), "default string", travelsAs, true},
+		{"18 an undeclared wire type the table holds a row for", undeclaredKindRow, ir.PrimitiveUUID, encoding("x", "int65"), "I", wireType, true},
+		{"19 keys compare exactly, as text", fullTable, ir.PrimitiveBytes, encoding("Base64URL", ir.PrimitiveString), "default string", wireType, true},
+		{"19 keys compare exactly", fullTable, ir.PrimitiveBytes, encoding("Base64URL", ""), "default string", wireType, true},
 		{"20 a slash in an encoding name", fullTable, ir.PrimitiveString, encoding("A.B.C.D/N", ""), "string/A.B.C.D/N", exact, true},
 		{"21 an empty table", empty, ir.PrimitiveInt64, typemap.Encoding{}, "", none, false},
 		{"22 no meaning: a string under another wire type", fullTable, ir.PrimitiveString, encoding("base32", ir.PrimitiveInt64), "string/base32", exact, true},
@@ -242,10 +242,10 @@ func TestLookup_StringSpelledKindsTravelAsText(t *testing.T) {
 		require.True(t, ok, "%s", kind)
 		if stringSpelled[kind] {
 			assert.Equal(t, typemap.Row{Type: "string"}, row, "%s travels as text", kind)
-			assert.Equal(t, typemap.TravelsAs, found, "%s", kind)
+			assert.Equal(t, typemap.MatchWireType, found, "%s", kind)
 		} else {
 			assert.Equal(t, typemap.Row{Type: string(kind)}, row, "%s travels as itself", kind)
-			assert.Equal(t, typemap.Primitive, found, "%s", kind)
+			assert.Equal(t, typemap.MatchPrimitiveDefault, found, "%s", kind)
 		}
 	}
 }
@@ -275,12 +275,12 @@ func TestLookup_ReturnsACopy(t *testing.T) {
 		name         string
 		primitive    ir.PrimitiveKind
 		encoding     typemap.Encoding
-		wantFound    typemap.Found
+		wantFound    typemap.MatchKind
 		defaultRowOf ir.PrimitiveKind
 	}{
-		{"the key's own row", ir.PrimitiveDecimal, typemap.Encoding{}, typemap.Exact, ir.PrimitiveDecimal},
-		{"the row the value travels as", ir.PrimitiveUUID, encoding("hex", ""), typemap.TravelsAs, ir.PrimitiveString},
-		{"the key primitive's own default row", ir.PrimitiveDecimal, encoding("x", ""), typemap.Primitive,
+		{"the key's own row", ir.PrimitiveDecimal, typemap.Encoding{}, typemap.MatchExact, ir.PrimitiveDecimal},
+		{"the row the value travels as", ir.PrimitiveUUID, encoding("hex", ""), typemap.MatchWireType, ir.PrimitiveString},
+		{"the key primitive's own default row", ir.PrimitiveDecimal, encoding("x", ""), typemap.MatchPrimitiveDefault,
 			ir.PrimitiveDecimal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

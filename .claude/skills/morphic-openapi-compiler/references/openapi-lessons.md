@@ -184,7 +184,7 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** When an IR invariant leans on a validator finding, probe every spelling (`$ref`,
   path-level and operation-level, a path item mounted twice) through the harness, `validate` and
-  `compile --skip-validate`, against `main`.
+  `compile --disable-pass validate`, against `main`.
 - **Why.** The duplicate-parameter check fired for inline entries only (#811).
 
 ## Spec validity is not the IR's range

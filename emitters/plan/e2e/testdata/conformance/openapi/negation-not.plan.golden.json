@@ -1,0 +1,16 @@
+{
+  "types": {
+    "type/openapi/components/schemas/NotFoo": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/NotFoo/properties/a"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

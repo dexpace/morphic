@@ -1,0 +1,57 @@
+{
+  "operations": {
+    "operation/openapi/paths/~1payments/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1payments/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1payments/post": {
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1payments~1{id}/delete": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1payments~1{id}/delete",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1payments~1{id}/patch": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1payments~1{id}/patch",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1payments~1{id}/put": {
+      "effects": {
+        "idempotent": true
+      }
+    }
+  },
+  "types": {
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

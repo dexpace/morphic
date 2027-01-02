@@ -194,7 +194,7 @@ func TestMerge_WritesNeitherArgument(t *testing.T) {
 	assert.Empty(t, cmp.Diff(before, merged), "writing the built-in table wrote the merged one")
 }
 
-func TestMoved_ListsABuiltInRowTheUserDoesNotReplace(t *testing.T) {
+func TestDiff_ListsABuiltInRowTheUserDoesNotReplace(t *testing.T) {
 	t.Parallel()
 	dependency := func(module, minVersion string) *typemap.Dependency {
 		return &typemap.Dependency{Module: module, MinVersion: minVersion}
@@ -243,7 +243,7 @@ func TestMoved_ListsABuiltInRowTheUserDoesNotReplace(t *testing.T) {
 		},
 		Externals: map[string]typemap.Row{"c": {Type: "Mine"}},
 	}
-	want := typemap.MovedRows{
+	want := typemap.RowDiff{
 		Primitives: []typemap.PrimitiveKey{
 			{Primitive: ir.PrimitiveBytes, Encoding: "base64url"},
 			{Primitive: ir.PrimitiveDate},
@@ -257,10 +257,10 @@ func TestMoved_ListsABuiltInRowTheUserDoesNotReplace(t *testing.T) {
 		},
 		Externals: []string{"a", "b", "e"},
 	}
-	assert.Empty(t, cmp.Diff(want, typemap.Moved(stated, current, user)))
+	assert.Empty(t, cmp.Diff(want, typemap.Diff(stated, current, user)))
 }
 
-func TestMoved_SortsByPrimitiveThenEncoding(t *testing.T) {
+func TestDiff_SortsByPrimitiveThenEncoding(t *testing.T) {
 	t.Parallel()
 	added := typemap.Table{
 		Primitives: map[ir.PrimitiveKind]map[string]typemap.Row{
@@ -278,7 +278,7 @@ func TestMoved_SortsByPrimitiveThenEncoding(t *testing.T) {
 	key := func(primitive ir.PrimitiveKind, encoding string) typemap.PrimitiveKey {
 		return typemap.PrimitiveKey{Primitive: primitive, Encoding: encoding}
 	}
-	want := typemap.MovedRows{
+	want := typemap.RowDiff{
 		Primitives: []typemap.PrimitiveKey{
 			key(ir.PrimitiveAny, ""), key(ir.PrimitiveBool, ""), key(ir.PrimitiveBool, "a"),
 			key(ir.PrimitiveBool, "z"), key(ir.PrimitiveBytes, ""), key(ir.PrimitiveBytes, "base64"),
@@ -289,28 +289,28 @@ func TestMoved_SortsByPrimitiveThenEncoding(t *testing.T) {
 		Externals: []string{"a", "m", "z"},
 	}
 	for range 32 {
-		assert.Empty(t, cmp.Diff(want, typemap.Moved(typemap.Table{}, added, typemap.Table{})))
+		assert.Empty(t, cmp.Diff(want, typemap.Diff(typemap.Table{}, added, typemap.Table{})))
 	}
 }
 
-func TestMoved_IsEmptyBetweenATableAndItself(t *testing.T) {
+func TestDiff_IsEmptyBetweenATableAndItself(t *testing.T) {
 	t.Parallel()
-	assert.Empty(t, cmp.Diff(typemap.MovedRows{}, typemap.Moved(builtInTable(), builtInTable(), typemap.Table{})))
+	assert.Empty(t, cmp.Diff(typemap.RowDiff{}, typemap.Diff(builtInTable(), builtInTable(), typemap.Table{})))
 }
 
-func TestMissing_ListsEachKindWithNoDefaultRow(t *testing.T) {
+func TestMissingDefaults_ListsEachKindWithNoDefaultRow(t *testing.T) {
 	t.Parallel()
 	kinds := declaredKinds(t)
-	assert.Equal(t, kinds, typemap.Missing(typemap.Table{}), "an empty table misses every declared kind, sorted")
+	assert.Equal(t, kinds, typemap.MissingDefaults(typemap.Table{}), "an empty table misses every declared kind, sorted")
 
 	everyKind := typemap.Table{Primitives: map[ir.PrimitiveKind]map[string]typemap.Row{}}
 	for _, kind := range kinds {
 		everyKind.Primitives[kind] = map[string]typemap.Row{"": {Type: string(kind)}}
 	}
 	everyKind.Primitives["int65"] = map[string]typemap.Row{"": {Type: "int65"}}
-	assert.Empty(t, typemap.Missing(everyKind), "a default row for every kind misses none")
+	assert.Empty(t, typemap.MissingDefaults(everyKind), "a default row for every kind misses none")
 
 	everyKind.Primitives[ir.PrimitiveUUID] = map[string]typemap.Row{"hex": {Type: "UUID"}}
-	assert.Equal(t, []ir.PrimitiveKind{ir.PrimitiveUUID}, typemap.Missing(everyKind),
+	assert.Equal(t, []ir.PrimitiveKind{ir.PrimitiveUUID}, typemap.MissingDefaults(everyKind),
 		"a kind only keyed rows name has no default row")
 }

@@ -87,7 +87,7 @@ var walkCallers = map[string]walkCaller{
 	"internal/harness.carriers": {
 		answer: "a carrier a stopped walk did not reach declines its case as not judged, so no instance is admitted unread",
 	},
-	"engine/report.keptAtOrBelow": {answer: "reads the stop"},
+	"engine/report.unmodeledAtOrBelow": {answer: "reads the stop"},
 
 	"emitters/plan.operationPlans": {answer: validateReports},
 

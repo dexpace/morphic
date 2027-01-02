@@ -52,7 +52,7 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 
 	assert.Empty(t, cmp.Diff(fromEmpty, fromNil), "(-empty +nil)")
 	assert.Empty(t, fromNil.Types)
-	assert.NotEmpty(t, fromNil.Version, "an empty document has a digest as any other has")
+	assert.NotEmpty(t, fromNil.Digest, "an empty document has a digest as any other has")
 }
 
 // purityDoc builds widgetDoc with a type for each path a policy switch takes:
@@ -104,64 +104,64 @@ func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
 	assert.Equal(t, policy, built.Policy)
 }
 
-// TestBuild_VersionNamesTheDocumentAndThePolicy holds the plan's identity
-// (T-31): one document under one policy has one version, a policy field or
+// TestBuild_DigestNamesTheDocumentAndThePolicy holds the plan's identity
+// (T-31): one document under one policy has one digest, a policy field or
 // anything the document says moves it, and the document's sources and
 // diagnostics, which Build never reads, do not.
-func TestBuild_VersionNamesTheDocumentAndThePolicy(t *testing.T) {
+func TestBuild_DigestNamesTheDocumentAndThePolicy(t *testing.T) {
 	t.Parallel()
-	version := func(mutate func(*ir.Document), policy plan.Policy) string {
+	digest := func(mutate func(*ir.Document), policy plan.Policy) string {
 		doc := widgetDoc()
 		if mutate != nil {
 			mutate(doc)
 		}
 		built := build(t, doc, policy)
-		require.Len(t, built.Version, 64, "a SHA-256 in hexadecimal")
-		return built.Version
+		require.Len(t, built.Digest, 64, "a SHA-256 in hexadecimal")
+		return built.Digest
 	}
-	reference := version(nil, plan.Policy{})
+	reference := digest(nil, plan.Policy{})
 
-	assert.Equal(t, reference, version(nil, plan.Policy{}), "one document under one policy")
-	assert.Equal(t, reference, version(func(doc *ir.Document) {
+	assert.Equal(t, reference, digest(nil, plan.Policy{}), "one document under one policy")
+	assert.Equal(t, reference, digest(func(doc *ir.Document) {
 		doc.Sources = []ir.SourceInfo{{Path: "moved/widgets.yaml"}, {Path: "overlay.yaml"}}
 	}, plan.Policy{}), "the sources are left out of the digest")
-	assert.Equal(t, reference, version(func(doc *ir.Document) { doc.Sources = nil }, plan.Policy{}))
-	assert.Equal(t, reference, version(func(doc *ir.Document) {
+	assert.Equal(t, reference, digest(func(doc *ir.Document) { doc.Sources = nil }, plan.Policy{}))
+	assert.Equal(t, reference, digest(func(doc *ir.Document) {
 		doc.Diagnostics = append(doc.Diagnostics,
 			ir.NewDiagnostic(ir.SeverityWarning, "test/other", "reworded", ir.Provenance{}))
 	}, plan.Policy{}), "the diagnostics are left out of the digest")
-	assert.Equal(t, reference, version(func(doc *ir.Document) { doc.Diagnostics = nil }, plan.Policy{}))
+	assert.Equal(t, reference, digest(func(doc *ir.Document) { doc.Diagnostics = nil }, plan.Policy{}))
 
 	moved := map[string]string{
-		"OpenUnions":      version(nil, plan.Policy{OpenUnions: true}),
-		"OpenEnums":       version(nil, plan.Policy{OpenEnums: true}),
-		"StrictExclusive": version(nil, plan.Policy{StrictExclusive: true}),
-		"ProtocolEffects": version(nil, plan.Policy{ProtocolEffects: true}),
-		"the document's name": version(func(doc *ir.Document) {
+		"OpenUnions":      digest(nil, plan.Policy{OpenUnions: true}),
+		"OpenEnums":       digest(nil, plan.Policy{OpenEnums: true}),
+		"StrictExclusive": digest(nil, plan.Policy{StrictExclusive: true}),
+		"ProtocolEffects": digest(nil, plan.Policy{ProtocolEffects: true}),
+		"the document's name": digest(func(doc *ir.Document) {
 			doc.Name = "gadgets"
 		}, plan.Policy{}),
-		"a type's fact the plan does not read": version(func(doc *ir.Document) {
+		"a type's fact the plan does not read": digest(func(doc *ir.Document) {
 			doc.Types["type/widget"].Common().Docs.Description = "a widget"
 		}, plan.Policy{}),
-		"a type the registry gains": version(func(doc *ir.Document) {
+		"a type the registry gains": digest(func(doc *ir.Document) {
 			doc.Types["type/other"] = &ir.Any{ID: "type/other"}
 		}, plan.Policy{}),
-		"the IR's version": version(func(doc *ir.Document) {
+		"the IR's version": digest(func(doc *ir.Document) {
 			doc.IRVersion = "0.0.1"
 		}, plan.Policy{}),
 	}
 	seen := map[string]string{reference: "the reference"}
 	for what, got := range moved {
-		assert.NotContains(t, seen, got, "%s shares a version with %s", what, seen[got])
+		assert.NotContains(t, seen, got, "%s shares a digest with %s", what, seen[got])
 		seen[got] = what
 	}
 }
 
-// TestBuild_VersionHashesTheDigestThenThePolicy holds the version to the two
-// things the plan's documents say it hashes, computed here apart from Build:
-// the SHA-256 of the document's canonical JSON with its sources and
+// TestBuild_DigestHashesTheDocumentDigestThenThePolicy holds the digest to the
+// two things the plan's documents say it hashes, computed here apart from
+// Build: the SHA-256 of the document's canonical JSON with its sources and
 // diagnostics left out, then the policy's canonical JSON.
-func TestBuild_VersionHashesTheDigestThenThePolicy(t *testing.T) {
+func TestBuild_DigestHashesTheDocumentDigestThenThePolicy(t *testing.T) {
 	t.Parallel()
 	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 	doc := widgetDoc()
@@ -181,7 +181,7 @@ func TestBuild_VersionHashesTheDigestThenThePolicy(t *testing.T) {
 	require.NoError(t, err)
 	want := sha256.Sum256(append(digest[:], policyJSON...))
 
-	assert.Equal(t, hex.EncodeToString(want[:]), build(t, doc, policy).Version)
+	assert.Equal(t, hex.EncodeToString(want[:]), build(t, doc, policy).Digest)
 }
 
 // singleSwitchPolicies returns the zero policy and one turning on each switch
@@ -196,10 +196,10 @@ func singleSwitchPolicies() []plan.Policy {
 	}
 }
 
-// versionGolden holds the version of one document under each policy.
-const versionGolden = "testdata/version.golden.txt"
+// digestGolden holds the digest of one document under each policy.
+const digestGolden = "testdata/digest.golden.txt"
 
-// TestBuild_VersionIsPinned holds the version of one document, under each
+// TestBuild_DigestIsPinned holds the digest of one document, under each
 // policy, to a golden (T-31): what Build hashes is the same from run to run
 // and from build to build, so a toolchain or a codec that moves a byte of it,
 // a policy's encoding or a document's but for its sources and diagnostics,
@@ -207,7 +207,7 @@ const versionGolden = "testdata/version.golden.txt"
 // version of its own, so a bump of the IR's moves nothing, and neither do the
 // document's sources and diagnostics nor a field it leaves unset that the
 // encoding omits.
-func TestBuild_VersionIsPinned(t *testing.T) {
+func TestBuild_DigestIsPinned(t *testing.T) {
 	t.Parallel()
 	doc := widgetDoc()
 	doc.IRVersion = "0.0.0"
@@ -215,13 +215,13 @@ func TestBuild_VersionIsPinned(t *testing.T) {
 	for _, policy := range singleSwitchPolicies() {
 		raw, err := json.Marshal(policy, ir.CanonicalOptions())
 		require.NoError(t, err)
-		fmt.Fprintf(&pinned, "%s %s\n", build(t, doc, policy).Version, raw)
+		fmt.Fprintf(&pinned, "%s %s\n", build(t, doc, policy).Digest, raw)
 	}
 
-	irtest.CompareBytes(t, versionGolden, []byte(pinned.String()))
+	irtest.CompareBytes(t, digestGolden, []byte(pinned.String()))
 }
 
-func TestBuild_ADocumentThatDoesNotEncodeHasNoVersion(t *testing.T) {
+func TestBuild_ADocumentThatDoesNotEncodeHasNoDigest(t *testing.T) {
 	t.Parallel()
 	doc := widgetDoc()
 	doc.Name = "not UTF-8: \xff"
@@ -230,12 +230,12 @@ func TestBuild_ADocumentThatDoesNotEncodeHasNoVersion(t *testing.T) {
 
 	require.Len(t, diagnostics, 1)
 	assert.Equal(t, ir.SeverityError, diagnostics[0].Severity)
-	assert.Equal(t, "emitters/plan/unencodable", diagnostics[0].Code)
-	assert.Regexp(t, `^the document has no canonical JSON, so its plan has no version: `+
+	assert.Equal(t, "emitters/plan/json-marshal-failed", diagnostics[0].Code)
+	assert.Regexp(t, `^the document has no canonical JSON, so its plan has no digest: `+
 		`"/name": invalid JSON after byte \d+: invalid UTF-8$`, diagnostics[0].Message)
 	assert.Equal(t, ir.NoSource, diagnostics[0].Provenance.Source, "the finding names no place in a source")
 	require.NotNil(t, built)
-	assert.Empty(t, built.Version)
+	assert.Empty(t, built.Digest)
 	assert.Len(t, built.Types, len(doc.Types), "the types are planned all the same")
 }
 
@@ -346,7 +346,7 @@ func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
 
 func TestPlan_RefusesToEncodeAStringThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
-	unencodable := &plan.Plan{Types: map[ir.TypeID]plan.TypePlan{"type/model": {Undeclared: []string{"\xff"}}}}
+	unencodable := &plan.Plan{Types: map[ir.TypeID]plan.Type{"type/model": {UndeclaredRequired: []string{"\xff"}}}}
 
 	_, err := json.Marshal(unencodable, jsontext.AllowInvalidUTF8(true))
 
@@ -385,7 +385,7 @@ func TestPlan_UnmarshalReachesAFixedPoint(t *testing.T) {
 			var first plan.Plan
 			require.NoError(t, json.Unmarshal([]byte(input), &first))
 			assert.Nil(t, first.Types)
-			assert.Empty(t, first.Version)
+			assert.Empty(t, first.Digest)
 
 			raw, err := json.Marshal(&first)
 			require.NoError(t, err)
@@ -402,7 +402,7 @@ func TestPlan_UnmarshalReachesAFixedPoint(t *testing.T) {
 func TestPlan_UnmarshalReadsThePlanAlone(t *testing.T) {
 	t.Parallel()
 	minimal := &plan.Plan{
-		Types: map[ir.TypeID]plan.TypePlan{"type/base": {Flattened: []ir.PropertyID{"type/base/id"}}},
+		Types: map[ir.TypeID]plan.Type{"type/base": {FlattenedProperties: []ir.PropertyID{"type/base/id"}}},
 	}
 	raw, err := json.Marshal(minimal)
 	require.NoError(t, err)
@@ -424,19 +424,19 @@ func TestPlan_UnmarshalReadsThePlanAlone(t *testing.T) {
 		input   string
 		options []json.Options
 	}{
-		"malformed syntax": {input: `{"version":`},
-		"unknown member":   {input: `{"version":"refused","bogus":1}`, options: []json.Options{json.RejectUnknownMembers(false)}},
-		"wrong type":       {input: `{"version":123}`},
+		"malformed syntax": {input: `{"digest":`},
+		"unknown member":   {input: `{"digest":"refused","bogus":1}`, options: []json.Options{json.RejectUnknownMembers(false)}},
+		"wrong type":       {input: `{"digest":123}`},
 		"duplicate name": {
-			input:   `{"version":"a","version":"b"}`,
+			input:   `{"digest":"a","digest":"b"}`,
 			options: []json.Options{jsontext.AllowDuplicateNames(true)},
 		},
 		"invalid UTF-8": {
-			input:   "{\"version\":\"\xff\"}",
+			input:   "{\"digest\":\"\xff\"}",
 			options: []json.Options{jsontext.AllowInvalidUTF8(true)},
 		},
 		"case-insensitive name": {
-			input:   `{"VERSION":"abc"}`,
+			input:   `{"DIGEST":"abc"}`,
 			options: []json.Options{json.MatchCaseInsensitiveNames(true)},
 		},
 	} {
@@ -466,7 +466,7 @@ func TestPlan_UnmarshalErrorsNameThePublicType(t *testing.T) {
 	assert.Equal(t, reflect.TypeFor[plan.Plan](), semanticErr.GoType,
 		"the error must name plan.Plan, not the internal alias")
 
-	err = json.Unmarshal([]byte(`{"version":123}`), &target)
+	err = json.Unmarshal([]byte(`{"digest":123}`), &target)
 	require.Error(t, err)
 	fieldErr, ok := errors.AsType[*json.SemanticError](err)
 	require.True(t, ok, "want *json.SemanticError, got %T: %v", err, err)

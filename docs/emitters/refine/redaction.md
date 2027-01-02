@@ -12,11 +12,11 @@ only the first would print in the clear every value the IR marks through its typ
 type is a sensitive component, a list of `format: password` strings, a parameter or a header whose
 type is sensitive. So the plan reads both once:
 
-- `TypePlan.Sensitive` is true of a type that is `Sensitive` or whose `Base`, a scalar's or a
+- `plan.Type.Sensitive` is true of a type that is `Sensitive` or whose `Base`, a scalar's or a
   model's, reaches one, read as the IR's flattening reads it for `FlatProperty.Secret`: a `Base`
   cycle the IR permits ends at a type already on the chain. Collapsing a decorator never hides one,
   as a `Sensitive` node is no decorator ([decorators](decorators.md)).
-- `TypePlan.Redacted` lists the flattened members of a model a value is redacted at: each whose
+- `plan.Type.Redacted` lists the flattened members of a model a value is redacted at: each whose
   `FlatProperty.Secret` is set, which the IR accumulates over every declaration of the member, an
   `Overridden` one included, as it does requiredness ([the
   flattening](../../ir/models.md#the-flattening)). A member a later conjunct redeclares without

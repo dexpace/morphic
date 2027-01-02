@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // TestHops_ListsTheReferencesAChainPassesThrough pins Hops over an alias
@@ -76,7 +76,7 @@ paths:
   /b: {$ref: '#/paths/~1c'}
   /c: {get: {responses: {"200": {description: OK}}}}
 `)}
-	doc, _, err := load.Load(t.Context(), 0, src, load.Options{Reader: reader.Disk{}})
+	doc, _, err := load.Load(t.Context(), 0, src, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	item, ok := doc.Doc.Paths.Get("/a")

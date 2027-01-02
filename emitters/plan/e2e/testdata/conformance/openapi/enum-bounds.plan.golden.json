@@ -1,0 +1,56 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Mixed/enum/0": {},
+    "type/anonymous/components/schemas/Mixed/enum/1": {},
+    "type/openapi/components/schemas/Mixed": {
+      "union": "one_of",
+      "inferred": {
+        "AllowsUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Mixed",
+          "inferred": "open-unions"
+        }
+      },
+      "allowsUnknown": true
+    },
+    "type/openapi/components/schemas/Mode": {
+      "inferred": {
+        "AllowsUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Mode",
+          "inferred": "open-enums"
+        }
+      },
+      "allowsUnknown": true
+    },
+    "type/openapi/components/schemas/Port": {
+      "inferred": {
+        "AllowsUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Port",
+          "inferred": "open-enums"
+        }
+      },
+      "allowsUnknown": true
+    },
+    "type/openapi/components/schemas/Region": {
+      "allowsUnknown": true
+    },
+    "type/openapi/components/schemas/Tags": {
+      "inferred": {
+        "AllowsUnknown": {
+          "source": 0,
+          "pointer": "/components/schemas/Tags",
+          "inferred": "open-enums"
+        }
+      },
+      "allowsUnknown": true
+    }
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -68,7 +68,7 @@ func loadTargets(t *testing.T, path, spec string, external bool) (*LoadedOpenAPI
 // references name from disk when external is set, and reads none otherwise.
 func readingIf(external bool) Options {
 	if external {
-		return Options{Reader: reader.Disk{}}
+		return Options{Reader: docloader.Default{}}
 	}
 	return Options{}
 }

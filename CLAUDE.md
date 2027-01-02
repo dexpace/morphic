@@ -251,24 +251,26 @@ emitters/*   Layer 2 — each package imports what docs/emitters/packages.md tab
 engine/      Layer 3 — orchestration; imports everything below. It owns every read, write and
              rendering, so a second driver needs nothing from the CLI:
   cache/     what a run compiled, kept on disk between processes, and what names a build.
-             Imports reader and internal/atomicfile.
-  reader/    what a run's references name, from disk, the network or memory. Imports compilers.
-  triage/    the rules a caller writes about a run's findings, and the findings as rated.
+             Imports docloader and internal/atomicfile.
+  docloader/ what a run's references name, from disk, the network or memory. Imports compilers.
+  triage/    the rules a caller writes about a run's findings, and the findings once the
+             rules are applied.
              Imports ir and jsonerror.
   report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
              triage.
-  output/    the IR document to a stream or a file, through engine/internal/atomicfile.
+  irwrite/   the IR document to a stream or a file, through engine/internal/atomicfile.
   project/   the project configuration a run generates from: the plan's policy and each
              target's output root and options, decoded and validated. Imports ir, pathfold,
              pathfmt, emitters, emitters/options and emitters/plan.
-  emit/      the emit stage: each target configured before the spec is read, then the plan
+  generation/ the emit stage: each target configured before the spec is read, then the plan
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
-  artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after, so an interrupted write recovers. Imports ir, panicguard,
-             pathfold, pathfmt, emitters, emitters/manifest and engine/internal/atomicfile.
-cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
-             triage and artifacts) + pathfmt + its command framework (cobra, pflag).
+  filesync/  a generation's writes and prunes under its output root, planned as a Changeset
+             before the run's verdict and applied after, so an interrupted write recovers.
+             Imports ir, panicguard, pathfold, pathfmt, emitters, emitters/manifest and
+             engine/internal/atomicfile.
+cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, irwrite,
+             triage and filesync) + pathfmt + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/
@@ -327,10 +329,10 @@ These all exist already — extend them rather than building a parallel mechanis
 - **Golden IR snapshots**: `spec → IR → JSON`, compared via `ir/irtest` (`-update` rewrites).
   Corpus under `testdata/golden/`. A golden stores no `irVersion`: the helper asserts the stamp and
   leaves it out, so a version bump rewrites no golden.
-- **Plan goldens**: `emitters/plan/plantest` builds the plan of every IR golden under `testdata/`,
+- **Plan goldens**: `emitters/plan/e2e` builds the plan of every IR golden under `testdata/`,
   with no compiler in the loop, and holds each to a golden of its own; `-update` rewrites them and
-  removes one whose document is gone. A plan golden leaves the plan's `Version` out, as an IR
-  golden leaves out the `irVersion` it hashes; `TestBuild_VersionIsPinned` holds the version of one
+  removes one whose document is gone. A plan golden leaves the plan's `Digest` out, as an IR
+  golden leaves out the `irVersion` it hashes; `TestBuild_DigestIsPinned` holds the digest of one
   document. A change that moves or adds an IR golden runs the update.
 - **IR shape pin**: `TestIRVersion_PinsTheEncodedShape` describes every type `ir.Document` reaches,
   through `internal/jsonshape`, and holds `ir.IRVersion` to the description's hash in the
@@ -443,10 +445,10 @@ These all exist already — extend them rather than building a parallel mechanis
   `go/types` can race when one load checks several at once (golang/go#81122), so a type another
   package declares is compared through `Package.Imported`, the copy the package itself sees.
 - **Target tests**: `emitters/emittertest` holds what every target's tests share: `Fake`, a target
-  whose configuration and generation a test hands it, `Bind`, which configures one through the
+  whose configuration and generation a test hands it, `Configure`, which configures one through the
   registry's checked call, and `CompareTree`, which holds a generation's artifacts to a golden tree
   of files, `-update` rewriting it.
-- **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/artifacts` runs the
+- **Interrupted writes**: `TestInterrupted_EveryCutPointRecovers` in `engine/filesync` runs the
   planning model's scenarios over its roots, each run cut after each operation, and holds the next
   run to recovering the root. `TestInterrupted_EveryRandomHistoryRecovers` draws histories those
   scenarios do not hold, paths changing from run to run, the owner saving between and within them

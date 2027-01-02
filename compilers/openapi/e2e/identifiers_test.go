@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -81,7 +81,7 @@ func TestCompile_AnIdentifierIsNotRequested(t *testing.T) {
 	for _, schemas := range [][]string{{pet, byID}, {byID, pet}} {
 		dir := t.TempDir()
 		layout(t, dir, map[string]string{"other.yaml": splitPet})
-		recorded := &recordingReader{inner: reader.Disk{}}
+		recorded := &recordingReader{inner: docloader.Default{}}
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(specNaming(schemas...))}},
 			compilers.Options{Reader: recorded, FormatOptions: openapi.Options{AllowExternalRefs: true}})

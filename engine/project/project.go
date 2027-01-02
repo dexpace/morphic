@@ -21,16 +21,17 @@ import (
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// CodeProjectBehind reports, as info, a default of the project's
+// CodeConfigOutdated reports, as info, a default of the project's
 // configuration that moved between the version a file states and the current
 // one.
-const CodeProjectBehind = "engine/project-behind"
+const CodeConfigOutdated = "engine/outdated-project-version"
 
-// Project is the configuration a run generates from. It is safe for concurrent
-// reads while its Targets map and each Target's Options bytes are not changed.
-type Project struct {
-	// Plan is the policy the plan is built under (docs/emitters/plan/policy.md).
-	Plan plan.Policy
+// Config is the project configuration a run generates from. It is safe for
+// concurrent reads while its Targets map and each Target's Options bytes are
+// not changed.
+type Config struct {
+	// PlanPolicy is the policy the plan is built under (docs/emitters/plan/policy.md).
+	PlanPolicy plan.Policy
 	// Targets holds each target the project configures, by key.
 	Targets map[emitters.TargetKey]Target
 }
@@ -46,11 +47,11 @@ type Target struct {
 }
 
 // file is the project configuration as its file writes it, in the current
-// shape: the plan and each target's options are held as raw JSON, decoded by
-// their own rules.
+// shape: the plan policy and each target's options are held as raw JSON,
+// decoded by their own rules.
 type file struct {
-	Plan    jsontext.Value                    `json:"plan,omitzero"`
-	Targets map[emitters.TargetKey]fileTarget `json:"targets,omitempty"`
+	PlanPolicy jsontext.Value                    `json:"planPolicy,omitzero"`
+	Targets    map[emitters.TargetKey]fileTarget `json:"targets,omitempty"`
 }
 
 // fileTarget is one target as the file writes it.
@@ -68,31 +69,31 @@ func projectSchema() options.Schema[file] {
 // Decode reads raw, a project configuration, as every versioned configuration
 // is read (docs/emitters/contract/project.md), resolving a relative output
 // against directory, the absolute path of the directory holding the file. It
-// returns the project, which Validate holds, and the upgrade reports: the
-// project's own under CodeProjectBehind, then the plan's policy's under
-// plan.CodePolicyBehind. A fault is an error, the invocation's.
-func Decode(raw []byte, directory string) (Project, []ir.Diagnostic, error) {
+// returns the config, which Validate holds, and the upgrade reports: the
+// project's own under CodeConfigOutdated, then the plan's policy's under
+// plan.CodePolicyOutdated. A fault is an error, the invocation's.
+func Decode(raw []byte, directory string) (Config, []ir.Diagnostic, error) {
 	if !filepath.IsAbs(directory) {
-		return Project{}, nil, fmt.Errorf("project: directory %s is not an absolute path", pathfmt.Quote(directory))
+		return Config{}, nil, fmt.Errorf("project: directory %s is not an absolute path", pathfmt.Quote(directory))
 	}
-	written, _, report, err := options.Decode(projectSchema(), raw, CodeProjectBehind)
+	written, _, report, err := options.Decode(projectSchema(), raw, CodeConfigOutdated)
 	if err != nil {
-		return Project{}, nil, fmt.Errorf("project: %w", err)
+		return Config{}, nil, fmt.Errorf("project: %w", err)
 	}
-	if written.Plan == nil {
-		return Project{}, nil, errors.New(`project: no "plan" member, so no policy anyone chose; write "plan": {"version": 1} for that version's defaults`)
+	if written.PlanPolicy == nil {
+		return Config{}, nil, errors.New(`project: no "planPolicy" member, so no policy anyone chose; write "planPolicy": {"version": 1} for that version's defaults`)
 	}
-	policy, _, planReport, err := plan.DecodePolicy(written.Plan)
+	policy, _, planReport, err := plan.DecodePolicy(written.PlanPolicy)
 	if err != nil {
-		return Project{}, nil, fmt.Errorf("project: plan: %w", err)
+		return Config{}, nil, fmt.Errorf("project: planPolicy: %w", err)
 	}
 	targets, err := decodeTargets(written.Targets, directory)
 	if err != nil {
-		return Project{}, nil, err
+		return Config{}, nil, err
 	}
-	decoded := Project{Plan: policy, Targets: targets}
+	decoded := Config{PlanPolicy: policy, Targets: targets}
 	if err = Validate(decoded); err != nil {
-		return Project{}, nil, err
+		return Config{}, nil, err
 	}
 	return decoded, append(report, planReport...), nil
 }

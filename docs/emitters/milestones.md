@@ -74,8 +74,8 @@ or with that work where nothing else calls it, as the step runner does.
 | Shared | Home | Read first by |
 |---|---|---|
 | what a construct lowers to on every target, and which choice a target makes for itself | the shared documents | each target's documents |
-| the primary response and how it is read, the request content, the errors, and each shape of a type | `emitters/plan` ([OpPlan](plan/operations.md), [TypePlan](plan/types.md)) | each target's types and client |
-| what an anonymous type is named by, and which of two names yields | `emitters/naming` ([naming](refine/naming.md)) | each target's types |
+| the primary response and how it is read, the request content, the errors, and each shape of a type | `emitters/plan` ([plan.Operation](plan/operations.md), [plan.Type](plan/types.md)) | each target's types and client |
+| what an anonymous type is named by, and which of two names yields | `emitters/ident` ([naming](refine/naming.md)) | each target's types |
 | the step runner, and the lowering helpers targets share | `emitters/refine` ([the refine layer](refine/pipeline.md)) | the first target with a pipeline |
 | the operation group each first client covers | [the first client's group](#the-first-clients-group), one for all three | each client |
 | the requests a client must send and the responses it must read | the behavior server and its workflows ([behavior server](testing/behavior-server.md)) | each client |
@@ -200,13 +200,13 @@ It builds, of the layout's packages:
 - `pathfold` and `emitters/options`, the vocabulary under everything else;
 - `emitters`, the contract, the registry and the two checked calls, with the members each struct
   has at landing ([the contract](contract/emitter.md#the-structs-grow-with-their-readers));
-- `emitters/manifest` at file level, `emitters/naming` and `emitters/typemap`;
+- `emitters/manifest` at file level, `emitters/ident` and `emitters/typemap`;
 - `engine/project`, holding the plan's policy and each target's options and output root; the emit
-  stage over one snapshot, `engine/emit`; `engine/artifacts`, the planned writes ([write /
+  stage over one snapshot, `engine/generation`; `engine/filesync`, the planned writes ([write /
   integrate](write-integrate.md)); and the command that generates;
 - `emitters/emittertest`: a fake target, a golden tree and the oracles every target is held to.
 
-`naming` and `typemap` land ahead of their first caller, since they hold the rules two targets
+`ident` and `typemap` land ahead of their first caller, since they hold the rules two targets
 must agree on and each is tested against its document without a target. Everything else the
 layout names lands with its first reader, since a package or a member with no caller is held by no
 test:

@@ -17,7 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -512,7 +512,7 @@ $defs:
 	doc, _, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(mainSpec)}},
 		compilers.Options{
-			Reader:        reader.Disk{},
+			Reader:        docloader.Default{},
 			FormatOptions: openapi.Options{AllowExternalRefs: true},
 		})
 	require.NoError(t, err)

@@ -1,0 +1,16 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Resource": {
+      "flattenedProperties": [
+        "property/openapi/components/schemas/Resource/properties/a"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": true,
+    "openEnums": true,
+    "strictExclusive": false,
+    "protocolEffects": true
+  }
+}

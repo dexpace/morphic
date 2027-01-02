@@ -20,7 +20,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/engine/docloader"
 )
 
 // spellingsBase is the discriminated schema whose one mapping entry is target.
@@ -124,7 +124,7 @@ func mappingDiags(t *testing.T, dir, src string, external bool) []string {
 	t.Helper()
 	opts := compilers.Options{FormatOptions: openapi.Options{AllowExternalRefs: external}}
 	if external {
-		opts.Reader = reader.Disk{}
+		opts.Reader = docloader.Default{}
 	}
 	_, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}}, opts)

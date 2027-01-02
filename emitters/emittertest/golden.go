@@ -22,8 +22,8 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// testingT is the part of testing.TB that Bind and CompareTree use, so a double
-// reads what each reports of a failure.
+// testingT is the part of testing.TB that Configure and CompareTree use, so a
+// double reads what each reports of a failure.
 type testingT interface {
 	Helper()
 	Failed() bool
@@ -37,8 +37,8 @@ type testingT interface {
 // which irtest declares, it rewrites the tree to hold the artifacts alone,
 // unless the test has already failed, so a regression cannot be written into
 // its own golden. It refuses an empty directory name, artifacts
-// emitters.CheckArtifacts refuses, as a generation's are, and a tree holding
-// anything but directories and regular files.
+// emitters.ValidateArtifacts refuses, as a generation's are, and a tree
+// holding anything but directories and regular files.
 func CompareTree(t *testing.T, directory string, artifacts []emitters.Artifact) {
 	t.Helper()
 	compareTree(t, directory, artifacts)
@@ -86,7 +86,7 @@ func compareOrUpdateTree(directory string, artifacts []emitters.Artifact, update
 	if directory == "" {
 		return nil, errors.New("compare tree: empty directory name")
 	}
-	if err := emitters.CheckArtifacts(artifacts); err != nil {
+	if err := emitters.ValidateArtifacts(artifacts); err != nil {
 		return nil, fmt.Errorf("compare tree %s: %w", directory, err)
 	}
 	generated := make(map[string][]byte, len(artifacts))
