@@ -401,43 +401,47 @@ them.
     their constraints tell apart it leaves the value in the one whose constraints it meets; one
     another variant declares leaves it there too where that variant does not admit the value and no
     other passes over as few of the others' members, and moves it where it does admit it; a value of
-    a variant, open or closed, holding an enum value the document does not list, at any depth, is
-    unrecognized where a sibling would admit it and drop a member the variant names, and is never
-    read as that sibling; any other value an open variant alone admits is read as it whatever closed
-    variant is listed first; a value holding the members two closed variants each require, each as
-    many of the other's, is unrecognized in an `anyOf` as in a `oneOf`; in Go, a struct of a
-    caller's holding an inclusive union and a closed one of a number, a string and a model with a
-    list reads back equal to what it wrote, through `encoding/json` too, with one text however often
-    it is written, under `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an
-    unmarshaler of its own for a time and one that buffers a model, each element of a list of such
-    unions keeping its own value, two of them their fallbacks; and two closed variants each
-    requiring a member of its own that neither declares are told apart by it, as a free-form object
-    requiring one is from a closed model without it. A `string` variant beside a `datetime_offset`
-    one re-encodes a timestamp as the text it arrived as. A value one set variant holds within its
-    bounds validates though another's bound fails, where the target checks a constraint, and a
-    member one variant marks `Secret` is redacted in the union's rendering though the other declares
-    it plainly. A union of two models that both hold a list of the union decodes a value nested 64
-    deep, each position once per type, and does so under a caller's own json/v2 options, which stop
-    at the union, or a caller's own `Json`, whose settings keep applying inside the variants; two
-    elements of a list, each an inclusive union reached through a closed one at the same place, each
-    decode to their own value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and
-    by a member one model requires and the other cannot hold, lowers as a closed sum and decodes
-    each value into the one variant admitting it, by trying each where the ladder tells none apart
-    or names one that does not admit it, while a closed model with a catch-all governing that member
-    separates nothing, nor does a `ClientOptional` member, a member compared under any name but its
-    JSON one, or, where the union is read, a `writeOnly` member or one an open model declares at
-    another type only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and
-    `Inclusive` is the same in either order the unions are planned. An `anyOf` of `string` and
-    `integer` that a query parameter carries is inclusive, and a mock reads `since=-10` into both. A
-    union of two models a required member separates, sent in a merge-patch body and read in a
-    response, is inclusive in its patch shape and a closed sum where it is read, and adding the
-    `PATCH` operation changes no other declaration; sent as that body's list, its elements keep the
-    member and it stays closed. A required member no shape holds (`Visibility.None`) is required of
-    no value, and of two tuple variants, one with two required positions and one with one and no
-    `Rest`, each admits only its own length. A `null` that two nullable variants admit, one of them
-    a nullable reference to an enum with no member, or a variant that is such a union does, is held
-    by the reference, as a nullable one's is. A value no variant admits takes the fallback on an
-    open union and is a coded error on a closed one
+    a variant, open or closed, holding an enum value or a nested union's value the document does not
+    list, or a `null` at an optional member that admits none, at any depth, is unrecognized where a
+    sibling would admit it and drop a member the variant names, and is never read as that sibling;
+    of two variants of a `oneOf` admitting a value, the one that drops a member the other names is
+    never read, and where each drops one of the other's neither is; a value holding `use: sig` is
+    read as the variant that declares no `use`, though a sibling lists `enc` alone for it; any other
+    value an open variant alone admits is read as it whatever closed variant is listed first; a
+    value holding the members two closed variants each require, each as many of the other's, is
+    unrecognized in an `anyOf` as in a `oneOf`; in Go, a struct of a caller's holding an inclusive
+    union and a closed one of a number, a string and a model with a list reads back equal to what it
+    wrote, through `encoding/json` too, with one text however often it is written, under
+    `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a
+    time and one that buffers a model, each element of a list of such unions keeping its own value,
+    two of them their fallbacks; and two closed variants each requiring a member of its own that
+    neither declares are told apart by it, as a free-form object requiring one is from a closed
+    model without it. A `string` variant beside a `datetime_offset` one re-encodes a timestamp as
+    the text it arrived as. A value one set variant holds within its bounds validates though
+    another's bound fails, where the target checks a constraint, and a member one variant marks
+    `Secret` is redacted in the union's rendering though the other declares it plainly. A union of
+    two models that both hold a list of the union decodes a value nested 64 deep, each position once
+    per type, and does so under a caller's own json/v2 options, which stop at the union, or a
+    caller's own `Json`, whose settings keep applying inside the variants; two elements of a list,
+    each an inclusive union reached through a closed one at the same place, each decode to their own
+    value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and by a member one
+    model requires and the other cannot hold, lowers as a closed sum and decodes each value into the
+    one variant admitting it, by trying each where the ladder tells none apart or names one that
+    does not admit it, while a closed model with a catch-all governing that member separates
+    nothing, nor does a `ClientOptional` member, a member compared under any name but its JSON one,
+    or, where the union is read, a `writeOnly` member or one an open model declares at another type
+    only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is
+    the same in either order the unions are planned. An `anyOf` of `string` and `integer` that a
+    query parameter carries is inclusive, and a mock reads `since=-10` into both. A union of two
+    models a required member separates, sent in a merge-patch body and read in a response, is
+    inclusive in its patch shape and a closed sum where it is read, and adding the `PATCH` operation
+    changes no other declaration; sent as that body's list, its elements keep the member and it
+    stays closed. A required member no shape holds (`Visibility.None`) is required of no value, and
+    of two tuple variants, one with two required positions and one with one and no `Rest`, each
+    admits only its own length. A `null` that two nullable variants admit, one of them a nullable
+    reference to an enum with no member, or a variant that is such a union does, is held by the
+    reference, as a nullable one's is. A value no variant admits takes the fallback on an open union
+    and is a coded error on a closed one
     ([unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
@@ -1376,17 +1380,19 @@ them.
 56. **T-56 · The tag a variant's value carries** — on every target, a discriminated union whose
     variants leave the tag a plain string encodes a variant built with that member unset, or set to
     another variant's tag, with the one tag routing to it, and decodes the result as that variant; a
-    variant two tags route to writes the one its value holds, and for a value holding neither
-    refuses, with a coded error, where its shape requires the member and writes it as it is where
-    not, and a payload holding no tag decodes as the variant recognition finds among those whose
-    shape does not require one; a variant pinning its tag as a number is routed by that number's
-    value, a payload spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does
-    and one carrying it as the string `"10016"` failing in that variant; of two routes spelling one
-    number, `1` and `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and
-    `1e0` a payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that
-    is a union carries the outer union's tag in the object its value is, added where that object has
-    no such member; and a variant that owns no tag, one whose member pins another value than the
-    name routing to it among them, decodes by recognition, before `Default`, in a union declaring a
+    variant two tags route to writes the one its value holds, writes a value holding no tag as it is
+    where its shape does not require the member, and refuses with a coded error one holding another
+    tag, or none where the shape requires it; a payload holding no tag decodes as the variant that
+    alone takes it among those whose shape does not require one, and where several do as a base's
+    own shape or, on a union, as none; a tag no route names decodes as no base's own shape a
+    decode-only route names; a variant pinning its tag as a number is routed by that number's value,
+    a payload spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one
+    carrying it as the string `"10016"` failing in that variant; of two routes spelling one number,
+    `1` and `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
+    payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a
+    union carries the outer union's tag in the object its value is, added where that object has no
+    such member; and a variant that owns no tag, one whose member pins another value than the name
+    routing to it among them, decodes by recognition, before `Default`, in a union declaring a
     `Default` too, where a value no such variant admits decodes as `Default`, and refuses to encode
     a value carrying another variant's tag, as `Default`'s variant refuses one another variant
     owning no tag admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds decodes as the

@@ -232,13 +232,14 @@ recognition finds. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then 
 `Default` ([discriminator](../../ir/models.md#discriminator)): on a discriminated union, a tag is
 routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil,
 then by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag
-that names none, the one recognition finds among the variants that own no tag, and for a value
-holding no tag, among those and each whose shape leaves the tag's member out or optional
-([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on a union whose
-`AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded
-decode error. A tag that names a variant whose body fails to decode is an error either way: the
-variant is known, and the value does not match it. The fallback is one more variant, `Unknown`,
-holding the value as the target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
+that names none, the one recognition finds among the variants that own no tag, a polymorphic base's
+own shape aside where a decode-only route names it, since a new subtype is then kept whole, and for
+a value holding no tag, the one [below](#a-value-with-no-tag); then `Discriminator.Default`; then,
+on a union whose `AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and
+otherwise a coded decode error. A tag that names a variant whose body fails to decode is an error
+either way: the variant is known, and the value does not match it. The fallback is one more variant,
+`Unknown`, holding the value as the target's untyped JSON value
+([Go](../targets/go/unions.md#the-fallback),
 [TypeScript](../targets/typescript/unions.md#the-unlisted-variant),
 [Kotlin](../targets/kotlin/unions.md#the-fallback)). It re-encodes as the same JSON value, its
 members in order and each number's text intact. It has no factory, since only a response produces
@@ -300,9 +301,9 @@ A decode-only route is no tag a variant owns, since no encoder writes it.
   variant with one own tag writes it at the tag's member, whatever the value holds there, and adds
   the member where the variant declares none: the variant fixes its tag, so a caller need not set
   it, and a value built with the member unset does not go out with a tag nothing routes. A variant
-  with several, as an alias in the mapping gives one, writes the tag its value holds, and a value
-  holding none of them is written as it is where the variant's shape leaves the member optional and
-  is a coded encode error where it requires it, never a pick among them; in an envelope, where no
+  with several, as an alias in the mapping gives one, writes the tag its value holds where it is one
+  of them, a value holding no tag as it is where the variant's shape leaves the member optional, and
+  refuses any other with a coded encode error, never picking among them; in an envelope, where no
   member says which, it writes the first in the byte order of their texts, as the compiler chooses a
   subtype's `DiscriminatorValue`. A variant with none, one `Default` names among them, writes its
   value as held, and a value whose tag routes to another variant is a coded encode error, since
@@ -319,9 +320,8 @@ that owns no tag, whether none routes to it or its member refuses each one that 
 variant some value takes, and so is any for a value that holds no tag where its shape does not
 require one: GitHub's three operations answering a user leave `user_view_type` out of each published
 example, though the union maps both its variants by it. So decoding finds such a variant by
-recognition, as an untagged union finds a variant ([above](#variant-identity-and-recognition)), for
-a tag that names none among the variants that own none and for no tag among every recognized
-variant, `Default`'s aside, and before `Default` ([a value no variant
+recognition, as an untagged union finds a variant ([above](#variant-identity-and-recognition)),
+`Default`'s aside, and before `Default` ([a value no variant
 recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length
 of the longest acyclic (simple) `ir.Supertypes` chain from the subtype to the base — visiting no
 type twice, so composition cycles ([composition](../../ir/models.md#composition)) terminate at the
@@ -347,6 +347,19 @@ route reads, and one synthesized from the member's own set carried a string rout
 order as the compiler chooses a subtype's `DiscriminatorValue`, would serve an example but not the
 encoder of a value whose member says which, which would send a tag the caller did not choose. T-56
 holds the rule.
+
+### A value with no tag
+
+**A variant that owns a tag takes a value holding none only where no other recognized variant
+does.** Encoding writes that variant's tag into the value, so a guess among several would send a tag
+nobody gave it: of the golden spec's rules, one that arrived with no `action` was read as the first
+its union lists, a rule that blocks, and went back out as one. Where several take it, by the rules
+for [a closed model's undeclared members](../plan/policy.md#undeclared-members-of-a-closed-model),
+it is the first of those that own no tag, a polymorphic base's own shape among them, and where none
+does, a value no variant recognizes. Of the values of the golden spec's tagged variants that leave
+the tag optional, one full and one minimal, 18 of 328 stripped of it fit one variant alone. Each of
+the seven users GitHub's description gives with no `user_view_type` does, and reads as the variant
+it is (spec @490dda2e). T-56 holds this section.
 
 ## A discriminated union
 
