@@ -278,7 +278,7 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** Beyond step 4 of `CONTRIBUTING.md`'s lowering-rule recipe, a spec under
   `testdata/conformance/openapi/` writes no mapping key twice and no anchor name on two nodes, so
-  the order oracle can permute it (`TestHarness_InRepoCorpus` fails a decline it does not list),
+  the order oracle can permute it (`TestHarness_InRepoCorpus` fails a skip it does not list),
   and gives an unknown path-item key a mapping value with `responses`, an operation as
   `docs/parser-library.md#embedded-map-keys` reads it. A value the library refuses adds rows to the
   validation oracle's disagreements: run

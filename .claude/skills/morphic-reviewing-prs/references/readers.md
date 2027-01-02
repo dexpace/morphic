@@ -215,7 +215,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Probe.** The report's `skills` line names, for each reader, every skill the table lists for the
   angles it ran.
 
-## Read each cell a reader resolved against what its rule asks
+## Read each cell a reader settled against what its rule asks
 `audit-what-a-reader-cleared`
 
 - **Rule.** Before a delegated reader's round counts, read each cell its report settles against

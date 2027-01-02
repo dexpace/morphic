@@ -130,7 +130,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `retired-words-in-their-scope`
 
 - **Rule.** In `docs/compilers/openapi.md` and `compilers/openapi`, which #2439 moved to the rules'
-  words, a word retired under the Words table is not written, bar a diagnostic code, rule key or
+  words, a word retired under the Words table is not added, bar a diagnostic code, rule key or
   code name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
   *join*, retired in one sense, or *body*, an HTTP body alone, for its sense.
 - **Why.** The probe read every path and sense, listing 54 lines of #2512's `e35765a34`, none in
@@ -184,7 +184,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 
-## Take the term a compiler or SDK-generator engineer recognises on sight
+## Take the term a compiler or SDK-generator engineer recognizes on sight
 `term-an-engineer-would-use`
 
 - **Rule.** Every name and normative term is one the domain already uses in that sense: the source

@@ -5,7 +5,7 @@ comments and messages let a reader find, follow and extend it without asking. It
 `morphic-checking-style`, which holds the Go the change adds to the styleguide.
 
 1. **Names.** Each new identifier, and each name a finding proposes, is a term a compiler or
-   SDK-generator engineer recognises on sight, never plain English or a document's phrasing
+   SDK-generator engineer recognizes on sight, never plain English or a document's phrasing
    (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
    written out
    (`.claude/skills/morphic-checking-style/references/departures.md#names-long-at-any-scope`);

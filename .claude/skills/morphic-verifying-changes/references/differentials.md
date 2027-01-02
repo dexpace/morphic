@@ -102,7 +102,7 @@ says nothing. These rules decide whether the answer means anything.
 - **Probe.** In an empty directory, `echo a | sed $'s/a/b/w\tf'; ls -A` lists `f`, and
   `echo a | sed --sandbox $'s/a/b/w\tf'` exits 1: "e/r/w commands disabled in sandbox mode".
 
-## Probe the merge point, not only the output
+## Probe where two computations must agree, not only the output
 `invariant-probe`
 
 - **Rule.** Where two computations of positions must agree, assert the agreement for every object
@@ -177,12 +177,12 @@ says nothing. These rules decide whether the answer means anything.
   schema whose `examples` array lowered reversed in one order (#1818).
 - **Probe.** Inject an order dependence in the fact and see whether the oracle fails.
 
-## An oracle that declines a spec asked it nothing
+## An oracle that skips a spec asked it nothing
 `order-oracle-errors`
 
 - **Rule.** Before claiming an oracle covered a spec, read its result: the `skipped` column of
   the summary `morphic-harness` prints after its report, or `Result.OracleResults`. An oracle with
-  nothing to compare declines, by reason, such as a refusal's round trip or a spec writing a key
+  nothing to compare skips, by reason, such as a refusal's round trip or a spec writing a key
   twice for the order oracle, and a panic leaves every later oracle not reached.
 - **Why.** Order-dependent specs hid behind their errors while the sweep stopped at the first one
   (#917, #685), and the order oracle reported `ok` on every spec using an anchor it could not

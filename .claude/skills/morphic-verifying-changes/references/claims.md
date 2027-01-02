@@ -54,7 +54,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Read the dependency at the `go.mod` version, or write a one-off probe calling it with
   the cited input.
 
-## Test the reason a comment gives, not only its outcome
+## Test the reason a comment gives, not only its conclusion
 `verify-the-stated-reason`
 
 - **Rule.** When a comment credits a guard, call, set or value with a reason (this check

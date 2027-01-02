@@ -259,9 +259,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `earlier-tree-names-its-commit`
 
 - **Rule.** A body sentence saying what a named commit's tree does under a named mutant, as a Test
-  plan's before and after does to show a test catches, holds of the head as a fact about that commit
-  and remains true. One naming no commit, as "before X" does, names it or says what the head's tree
-  shows.
+  plan's before and after does to show a test can fail, holds of the head as a fact about that
+  commit and remains true. One naming no commit, as "before X" does, names it or says what the
+  head's tree shows.
 - **Why.** "Before the severity assertion both stayed green" left a review to rank it or pass it,
   and 6 of the last 60 merged bodies held the form (#1514, #1595).
 - **Probe.** For each such sentence, its mutant rerun at the commit it names.

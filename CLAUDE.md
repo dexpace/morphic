@@ -313,7 +313,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `ir-spec-matrix.md` row per format that can express it, asserting lossless capture. This is what
   keeps "lossless by default" honest. The row↔spec mapping is machine-read, not prose: matrix rows
   and format columns carry stable keys, each format's `testdata/conformance/<format>/matrix.md`
-  lists the coverage specs for every row its column marks expressible, or why none exists yet, and
+  names the specs that cover every row its column marks expressible, or why none does yet, and
   `internal/conformance` holds each format `engine.New` registers to its column with no test code of
   its own. What it cannot check is whether a spec that *names* a row exercises that capability —
   that claim is read by a reviewer, so weigh it like any other.
@@ -401,8 +401,8 @@ These all exist already — extend them rather than building a parallel mechanis
   `internal/lintrules/testdata/planted`, and `internal/lintrules`' own test holds the analyzers to
   `testdata/mod`, a tree laid out like the module. Lines there carry the findings they must draw.
   A new rule gets its self-test fixtures alongside the others, and a new linter a place in the script's list.
-  `make vet` also requires the synthetic defect in `testdata/reach`, which shows `go vet` runs
-  the analyzers at all.
+  `make vet` also requires the one finding the defect in `testdata/reach` draws, which shows
+  `go vet` runs the analyzers at all.
 - **Declaration pins**: a test that holds a hand-written list (an enum's members, a sealed sum's
   kinds, the fields of a shape) to what a package declares reads the package through
   `internal/decls`, which type-checks it with `go/packages`. It does not parse the sources: parsed
@@ -441,11 +441,11 @@ assertion shapes:
   members, and the diagnostics without their message text or line and column. It permutes mappings
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
-  and what `canonicalForm` in `canon.go` lists, and a conflict tie the compiler states: a member
+  and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member
   that a report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each
   order, the two places swapped and the two reports otherwise identical (`detectSwappedConflicts` in
   `ties.go`), each member derived from one, a model's own member overriding a tied declaration among
-  them, as one composing a tied member's model does (the conflict cascade through composition,
+  them, as one composing a tied member's model does (the tie's cascade through composition,
   `expandConflictClosure` in `sequenceorder.go`), each node a tied member's fold mints by its
   composed key, at the member's pointer or at the fold's key, or at a position beneath either the
   fold builds a member at (`minted` in `canon.go`), each anonymous node present in only one order
@@ -530,7 +530,7 @@ departs from it, with what holds each difference.
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
   names short lowercase nouns; never shadow builtins or imports. Every name and normative term is
-  the one a compiler or SDK-generator engineer recognises on sight: the source format's
+  the one a compiler or SDK-generator engineer recognizes on sight: the source format's
   specification's term first, else the term compilers, type systems, SDK generators or Go already
   use in that sense. Plain English describing what a thing does or how it behaves is no domain
   term, nor is a coined word or a metaphor, however clear it reads, and no document here is evidence

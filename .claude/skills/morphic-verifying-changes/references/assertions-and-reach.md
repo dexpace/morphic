@@ -13,7 +13,7 @@ it.
 - **Why.** Fixtures for the round-trip and order oracles stopped at an unrelated error, and a
   grammar check moved ahead of `ParseFloat` shadowed its `IsInf` arm, all while green (#549, #269).
 - **Probe.** `go run ./cmd/morphic-harness <fixture>` runs `harness.Check` and prints `ok` or each
-  oracle that fired, with its code, then what each oracle declined.
+  oracle that fired, with its code, then what each oracle skipped.
 
 ## Show a corpus fixture for every site a lowering handles
 `corpus-covers-every-site`
@@ -68,7 +68,7 @@ it.
 ## Make guards, self-checks, globs, fixtures and oracles fail on missing or unclassified input
 `test-guards-fail-closed`
 
-- **Rule.** A declaration guard, self-check, glob, fixture path or oracle that can decline fails on
+- **Rule.** A declaration guard, self-check, glob, fixture path or oracle that can skip fails on
   input it cannot classify or find: no unreported skip of unparsed spellings or aliases, no log-only
   self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a gate run, no oracle
   returning ok without comparing, no case expecting failure that does not first assert its
@@ -161,11 +161,11 @@ it.
 
 - **Rule.** A check that a stage leaves its input unchanged compares the value, by `cmp.Diff`
   against a copy built alike, never two encodings: an encoding drops what it does not write, so an
-  empty map or slice the stage writes into a nil one encodes as before under `omitempty`. Plant
-  such a write and see the check redden. #2531 tracks the tree's checks comparing encodings.
+  empty map or slice the stage writes into a nil one encodes as before under `omitempty`. Inject
+  such a write and see the check fail. #2531 tracks the tree's checks comparing encodings.
 - **Why.** `TestBuild_LeavesTheDocumentAsItFoundIt` compared `irtest.Encoded` before and after
-  `plan.Build`, and a plant writing an empty map into a base discriminator's nil `Mapping` passed it
-  until it compared a document built alike (#2322's `b9a90b7fa` and `7ea6bfad2`, #2530).
+  `plan.Build`, and a mutant writing an empty map into a base discriminator's nil `Mapping` passed
+  it until it compared a document built alike (#2322's `b9a90b7fa` and `7ea6bfad2`, #2530).
 - **Probe.** Two documents alike but for a union's `Discriminator.Mapping`, nil in one and empty in
   the other, encode alike by `irtest.MarshalJSON` and differ by `cmp.Diff`.
 

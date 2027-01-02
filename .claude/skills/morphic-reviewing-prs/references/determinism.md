@@ -26,7 +26,7 @@ and machine, with IDs from source pointers and never from names or order (`CLAUD
    it exempts), and time, randomness or the environment reaching a result.
 5. Run `go run ./cmd/morphic-harness <spec>` over each spec the review writes: its oracles compare
    reruns, the JSON round trip, pass idempotence and both orders, and its summary names each oracle
-   that declined the spec, which asked it nothing
+   that skipped the spec, which asked it nothing
    (`.claude/skills/morphic-verifying-changes/references/differentials.md#order-oracle-errors`).
 6. Where the change orders, dedupes or breaks a tie by a pointer, or folds what a `$ref` brings,
    compose two files at the same pointers in both orders
@@ -84,10 +84,10 @@ The matrix is each construct and fact by order and limit, with the diff each pro
 
 - **Rule.** For a change that orders, dedupes or breaks a tie by a pointer, or folds what a `$ref`
   brings, compose two files each holding one schema at the same pointers in both orders, and diff
-  the whole `types` registry and diagnostics. Where a harness summary declines an oracle with
+  the whole `types` registry and diagnostics. Where a harness summary skips an oracle with
   "reads another file", mark that cell unreached rather than clean.
 - **Why.** On #1977 (`138893f76`), two files declaring `/properties/id` gave `x-order` provenance
-  `source` 1 in one order and 2 in the other while `sequence-order-invariance` declined the input
+  `source` 1 in one order and 2 in the other while `sequence-order-invariance` skipped the input
   (fixed at `148e7c720`, #1982).
 - **Probe.** Compile both file orders with `morphic compile --verify` and diff the JSON `types` and
   `diagnostics`.

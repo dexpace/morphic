@@ -45,8 +45,8 @@ own verifier and codecs are in
 - **Why.** A fixture injected `delete`, `clear`, `copy` and `append` directly and only `delete`
   through an alias, so a mutant stopping the other three through an alias passed it, as did one
   dropping arrays from the ranged types (#1447, #1586).
-- **Probe.** In a scratch package each cell's mutant draws a finding, and removing the check's
-  handling of one route misses that route's forms.
+- **Probe.** In a scratch package each cell's mutant draws a finding, and with the check's
+  handling of one route removed, that route's forms draw none.
 
 ## Walk every composite type and every route a value takes, keying a memo on every mode
 `walk-meets-every-composite-and-route`
@@ -59,7 +59,7 @@ own verifier and codecs are in
   cycles keys on every parameter changing the answer. Inject each by
   `references/checkers.md#inject-each-form-by-each-route`.
 - **Why.** `internal/archtest/mutableglobals_test.go` took fix after fix (#2354's `341eb088` and
-  `8ff17fa9`) as each class passed the plants then held (#2505).
+  `8ff17fa9`) as each class passed the mutants then held (#2505).
 - **Probe.** Drop `stored` from the `interfaceRead` and `structRead` keys in
   `internal/archtest/mutableglobals_test.go`: `TestExportedMutableGlobals_FindsEachCase` loses
   `func GenericStoredIface`.

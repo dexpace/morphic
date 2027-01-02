@@ -95,7 +95,7 @@ restored and removed, is `references/plant-worktrees.md`.
 `python-mutant-without-bytecode`
 
 - **Rule.** Run the tests of a mutated Python file with `python3.14 -B`, from a copy holding no
-  `__pycache__`, beside the unplanted copy's run (`references/mutation.md#mutation-controls`).
+  `__pycache__`, beside the unmutated copy's run (`references/mutation.md#mutation-controls`).
   CPython keeps a cached `.pyc` while the source's recorded size and modification second match, so
   a mutant the size of the last one, written within that second, is never read, and the run reports
   the last mutant's result.
@@ -338,13 +338,13 @@ restored and removed, is `references/plant-worktrees.md`.
 - **Rule.** Mutants across a check's forms, routes and limits may stop once every form and route
   has a mutant a test holds, each form only one branch reads has its own, and each limit stated in
   its comments or PR has a mutant widening the check past it, one per member the limit names
-  (`references/claims.md#comment-claims-held-by-test`). A cell past that is reported unplanted with
+  (`references/claims.md#comment-claims-held-by-test`). A cell past that is reported unmutated with
   its reason, not ranked.
 - **Why.** A fixture of 109 injected lines left its reviews no rule for enough, so one spent a pass
   on mutants its author called possibly contrived, while a commit titled for what its check cannot
   see held only some of its stated limits (#1447, #1563, #1593).
 - **Probe.** The report lists each form, route and limit beside the mutant holding it, and each
-  unplanted cell beside its reason.
+  unmutated cell beside its reason.
 
 ## A guard moved to N callers needs N tests
 `split-guard-per-site`
