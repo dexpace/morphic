@@ -126,12 +126,11 @@ func TestExternal_PrepareRefusesBytesThatDoNotParse(t *testing.T) {
 	t.Parallel()
 	read := newExternalReads(sourceDocument{}, budget.Unbounded())
 
-	data, err := newExternal(Options{}, read, &aside{}).prepare(t.Context(), "k", "k", []byte("a: [\n"))
+	err := newExternal(Options{}, read, &aside{}).prepare(t.Context(), "k", "k", []byte("a: [\n"))
 
 	var unparsable *reftable.ParseError
 	require.ErrorAs(t, err, &unparsable)
 	assert.Equal(t, "yaml: line 1: did not find expected node content", unparsable.Err.Error())
-	assert.Nil(t, data)
 	_, ok := read.preparedFor("k")
 	assert.False(t, ok, "no tree is recorded")
 }
@@ -153,7 +152,7 @@ func TestExternal_PrepareRefusesADocumentHoldingNothing(t *testing.T) {
 			t.Parallel()
 			read := newExternalReads(sourceDocument{}, budget.Unbounded())
 
-			_, err := newExternal(Options{}, read, &aside{}).prepare(t.Context(), "k", "k", []byte(tc.body))
+			err := newExternal(Options{}, read, &aside{}).prepare(t.Context(), "k", "k", []byte(tc.body))
 
 			_, recorded := read.preparedFor("k")
 			if !tc.empty {

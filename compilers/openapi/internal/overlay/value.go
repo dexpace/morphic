@@ -20,15 +20,13 @@ import (
 // sequence refuses the action for.
 var errPastNodeBudget = errors.New("it would copy past the node budget")
 
-// position is where a target lies in the tree: the node holding it, the
-// index in its holder's Content of its slot, and the node there, an alias
-// followed. The root has no holder.
+// position is where a target lies in the tree: the node holding it, and the
+// node there, an alias followed. The root has no holder.
 type position struct {
 	holder *yaml.Node
 	// raw is the node the slot held when the position was taken.
 	raw  *yaml.Node
 	node *yaml.Node
-	slot int
 }
 
 // ownSlot makes the value at holder.Content[slot] the action's own to write

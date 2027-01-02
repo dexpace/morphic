@@ -357,7 +357,6 @@ type fieldFold struct {
 	rel          [][]relation
 	cone         []bool
 	conjuncts    []conjunct
-	typeAt       []ir.Provenance
 	assembled    []jsontext.Pointer
 	merged       ir.Property
 	pos          position
@@ -425,7 +424,6 @@ func (f *fieldFold) foldType() {
 	if len(f.conjuncts) == 0 {
 		markApart(f.reports, f.pos, func(positionIndex int) bool { return f.cone[positionIndex] }, target, 0)
 	}
-	f.typeAt = typeSites(f.reports.merger.resolve, f.merged, f.reports.declarations)
 }
 
 // intersectionField returns the field's target: the model the conjuncts

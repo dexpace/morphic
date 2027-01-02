@@ -150,17 +150,16 @@ func (s *Schema) find(name string) (place, compared int) {
 
 // Key is one key a schema object writes: its name, its value with its alias
 // followed, the slot the rows it is read with place it in and whether they
-// define it only later (specrules.SchemaRules.Slot), the form its value takes
-// (specrules.SchemaRules.FormOf), and whether the parser's model holds it. The
-// census of unknown keywords reads Schema.Unknown and not this, as a key
-// merged in past yamltree.MergeDepthLimit is no Key.
+// define it only later (specrules.SchemaRules.Slot), and the form its value
+// takes (specrules.SchemaRules.FormOf). The census of unknown keywords reads
+// Schema.Unknown and not this, as a key merged in past
+// yamltree.MergeDepthLimit is no Key.
 type Key struct {
 	Name                    string
 	Node                    *yaml.Node
 	Slot                    specrules.Slot
 	DefinedOnlyInLaterMinor bool
 	Form                    specrules.ValueForm
-	Modeled                 bool
 }
 
 // Defined reports whether the rows the schema is read with define the key, as

@@ -89,7 +89,6 @@ func (b *builder) compose(conjuncts []conjunct, pointer jsontext.Pointer) ir.Typ
 // declaration is written, and whether that writes it as a $ref, which may make
 // it the Base.
 type composedPart struct {
-	node      ir.TypeDef
 	place     ir.Provenance
 	target    ir.TypeID
 	writtenAt jsontext.Pointer
@@ -112,7 +111,7 @@ func (b *builder) composedParts(conjuncts []conjunct) []composedPart {
 				placeName(b.reports.merger.Sources, at, at.Source))
 		}
 		parts = append(parts, composedPart{
-			node: part.node, target: part.ref.Target, writtenAt: decl.assemblyPointer(),
+			target: part.ref.Target, writtenAt: decl.assemblyPointer(),
 			place: fieldPlace(places, decl, fieldGivenTogether), ref: !hoistedAt(part.node, decl.sites()),
 		})
 	}

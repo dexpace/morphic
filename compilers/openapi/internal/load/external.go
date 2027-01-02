@@ -205,11 +205,10 @@ func (e external) fetch(ctx context.Context, id, key, location string, reach com
 	if err != nil {
 		return answer{err: readFailure(e.opts, id, err, reach), refusal: err, reach: reach, read: true}
 	}
-	data, err := e.prepare(ctx, id, key, got.Data)
-	if err != nil {
+	if err := e.prepare(ctx, id, key, got.Data); err != nil {
 		return answer{err: err, space: got.AddressSpace, bound: got.MostPrivate(), reach: reach, read: true}
 	}
-	return answer{body: data, prepared: key, space: got.AddressSpace, bound: got.MostPrivate(), reach: reach, read: true}
+	return answer{prepared: key, space: got.AddressSpace, bound: got.MostPrivate(), reach: reach, read: true}
 }
 
 // request reads the document at location through Options.Reader, confined to
@@ -341,40 +340,36 @@ func directoryNamed(dir string) string {
 }
 
 // prepare records the document the bytes of the document id names read to
-// under key, once the source's refusals pass it, readied as the source's is,
-// and returns the bytes. It runs once per document read (see
-// externalReads.once).
+// under key, once the source's refusals pass it, readied as the source's is. It
+// runs once per document read (see externalReads.once).
 //
 // The byte budget is checked again, though the reader held the read to it:
 // admitting bytes past it would let a reader lift a budget the compile set. The
 // node budget holds the read as it holds the source's. Unparsable or empty
 // bytes are refused as such, the parser's reason kept
 // (reftable.ParseError, reftable.ErrEmptyDocument).
-func (e external) prepare(ctx context.Context, id, key string, data []byte) ([]byte, error) {
+func (e external) prepare(ctx context.Context, id, key string, data []byte) error {
 	if !e.opts.MaxSourceBytes.Allows(len(data)) {
-		return nil, refused(id, fmt.Sprintf("it is past the %d-byte budget", e.opts.MaxSourceBytes.Cap()))
+		return refused(id, fmt.Sprintf("it is past the %d-byte budget", e.opts.MaxSourceBytes.Cap()))
 	}
 
 	doc, err := sourceparse.Read(ctx, data, e.opts.MaxSourceNodes)
 	var past *sourceparse.NodeLimitError
 	switch {
 	case errors.As(err, &past):
-		return nil, refused(id, "it "+pastNodesReason(past))
+		return refused(id, "it "+pastNodesReason(past))
 	case err != nil:
-		return nil, stopped(ctx, &reftable.ParseError{Err: err})
+		return stopped(ctx, &reftable.ParseError{Err: err})
 	case reftable.IsEmpty(doc.Root):
-		return nil, reftable.ErrEmptyDocument
+		return reftable.ErrEmptyDocument
 	}
 	if err := e.admit(ctx, id, doc); err != nil {
-		return nil, err
+		return err
 	}
 	readyForModel(ctx, doc.Root, e.aside)
 	e.read.recordTree(key, doc, data)
 	// A screen or walk above that a cancel cut short has admitted nothing.
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return data, nil
+	return ctx.Err()
 }
 
 // admit holds an external document, as read, to what Load holds the source to:

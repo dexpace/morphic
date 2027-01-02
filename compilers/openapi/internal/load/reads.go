@@ -44,14 +44,13 @@ func newExternalReads(self sourceDocument, documents budget.Limit) *externalRead
 		answers: map[string]*reading{}, documents: budget.New(documents)}
 }
 
-// answer is how a read was answered: the error it failed with, or the body
-// read, the spelling the document was prepared under, the address space it was
-// read from and the most private one it can have dialled
-// (compilers.DocumentRead.MostPrivate), which a judgement at another reach can
-// state where the read stated none (externalReads.judgementAt).
+// answer is how a read was answered: the error it failed with, or the spelling
+// the document was prepared under, the address space it was read from and the
+// most private one it can have dialled (compilers.DocumentRead.MostPrivate),
+// which a judgement at another reach can state where the read stated none
+// (externalReads.judgementAt).
 type answer struct {
-	body []byte
-	err  error
+	err error
 	// refusal is the reader's own failure, which err words for its asker.
 	refusal  error
 	prepared string

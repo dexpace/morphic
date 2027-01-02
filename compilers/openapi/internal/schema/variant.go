@@ -42,7 +42,6 @@ func lowerDistributedUnion(loweringContext schemactx.Context, types *compilerkit
 	var diags []ir.Diagnostic
 	var variantCloses bool
 	var pendingKeeps unmodeled.Collector
-	unionSite.distributed = true
 	unionSite.dead = deadBranches(loweringContext, schema, unionSite.holder)
 	unionSite.deadRoutes = deadRoutesOf(loweringContext, unionSite.schema, unionSite.holder, unionSite.pointer, unionSite.discriminator, unionSite.dead)
 	built := internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {

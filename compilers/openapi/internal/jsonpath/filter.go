@@ -129,7 +129,6 @@ const (
 // operand is what a comparison compares or a function is handed: a literal, a
 // query, a function call, or, as an argument, a logical expression.
 type operand struct {
-	logic logical
 	call  *call
 	query subquery
 	lit   scalar

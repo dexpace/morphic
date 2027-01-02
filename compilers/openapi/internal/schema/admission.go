@@ -18,10 +18,9 @@ import (
 type admission struct {
 	// admitted is what a choice compares.
 	admitted admitted
-	// admits is the kinds of instance the statement's keywords leave, null aside;
-	// besideRefKinds those the keywords beside its $ref leave; and kinds those it
-	// lowers to, which a bound is placed by (settleKinds).
-	admits, besideRefKinds, kinds kindSet
+	// admits is the kinds of instance the statement's keywords leave, null aside,
+	// and kinds those it lowers to, which a bound is placed by (settleKinds).
+	admits, kinds kindSet
 	// firm is the kinds what the statement declares leaves, its `type` and value
 	// sets conjoined with each conjunct's; inferredKinds the kinds the
 	// kind-inference policy reads off its own shape keywords
@@ -127,7 +126,7 @@ func (r *admission) past(own *schemaast.Schema, child *admission) {
 // starts: every kind, which a loop admits there, so the reading is the
 // greatest fixpoint (narrowCycleKinds).
 func cycleSeed() *admission {
-	return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
+	return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, kinds: everyKindButNull,
 		firm: everyKindButNull, reads: 1}
 }
 
@@ -470,7 +469,7 @@ func (walk *admissionWalk) readOne(schemaStatement *schemaast.NormalizedSchema, 
 		if schemaStatement.Form.IsFalseSchema() {
 			return &admission{reads: 1}
 		}
-		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
+		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
 	adm := readOwnAdmission(walk.loweringContext, schemaStatement, logic)
@@ -494,7 +493,6 @@ func (walk *admissionWalk) readOne(schemaStatement *schemaast.NormalizedSchema, 
 			edges = edges[len(branches):]
 		}
 	}
-	adm.besideRefKinds = adm.admits
 	switch {
 	case schemaStatement.Ref != nil && len(edges) == 0:
 		// A $ref landing on no schema admits every kind and cuts nothing
@@ -578,7 +576,6 @@ func readUnexpanded(loweringContext schemactx.Context, store *admissions, entry 
 		own.settleKinds()
 		unexpanded.conjoin(entry.Schema, own)
 	}
-	unexpanded.besideRefKinds = unexpanded.admits
 	unexpanded.settleKinds()
 	unexpanded.admitted.root = unexpanded.admitted.settledRoot(entry.Schema)
 	return unexpanded

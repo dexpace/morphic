@@ -82,9 +82,9 @@ func boundsKept(loweringContext schemactx.Context, held ir.Unmodeled, schema *sc
 ) (*ir.Constraints, ir.Unmodeled, unmodeled.KeptReports) {
 	keepsPerConjunct := make([]conjunctKeeps, 1, 1+len(flattenedEntries))
 	cons, reports := constraintsAt(loweringContext, &keepsPerConjunct[0].kept, schema, pointer, boundsFor(takes))
-	keepsPerConjunct[0].reports, keepsPerConjunct[0].at = reports, pointer
+	keepsPerConjunct[0].reports = reports
 	for _, flattenedAllOfEntry := range flattenedEntries {
-		keeps := conjunctKeeps{at: flattenedAllOfEntry.At, beside: flattenedAllOfEntry.IsOuterPosition}
+		keeps := conjunctKeeps{beside: flattenedAllOfEntry.IsOuterPosition}
 		flattenedConstraints, flattenedReports := constraintsAt(loweringContext, &keeps.kept, flattenedAllOfEntry.Node, flattenedAllOfEntry.At, boundsFor(conjunctTakes(takes, flattenedAllOfEntry.Node)))
 		keeps.reports = flattenedReports
 		keepsPerConjunct = append(keepsPerConjunct, keeps)
@@ -100,13 +100,12 @@ func boundsKept(loweringContext schemactx.Context, held ir.Unmodeled, schema *sc
 	return cons, unmodeled.MergeUnmodeled(kept, counts), append(keptReports, countReports...)
 }
 
-// conjunctKeeps is what one conjunct of a node's bounds keeps of them, written
-// at at, the position's own schema where beside says so, with the reports of
-// its reading, each paired with its key.
+// conjunctKeeps is what one conjunct of a node's bounds keeps of them, the
+// position's own schema where beside says so, with the reports of its reading,
+// each paired with its key.
 type conjunctKeeps struct {
 	kept    ir.Unmodeled
 	reports unmodeled.KeptReports
-	at      jsontext.Pointer
 	beside  bool
 }
 

@@ -107,8 +107,8 @@ func (p *parser) call(name string, start int) (operand, error) {
 }
 
 // argument reads the argument at index i of a call of fn: a literal, a query,
-// a call, or a logical expression, which a parameter of LogicalType alone
-// takes and none RFC 9535 defines has.
+// a call, or a logical expression, read for its syntax alone, as a parameter of
+// LogicalType alone takes one and none RFC 9535 defines has.
 func (p *parser) argument(fn function, i int) (operand, error) {
 	start := p.pos
 	if i >= len(fn.params) {
@@ -116,11 +116,10 @@ func (p *parser) argument(fn function, i int) (operand, error) {
 	}
 	var arg operand
 	if c := p.peek(); c == '!' || c == '(' {
-		expr, err := p.logicalOr()
-		if err != nil {
+		if _, err := p.logicalOr(); err != nil {
 			return operand{}, err
 		}
-		arg = operand{kind: operatorLogical, logic: expr}
+		arg = operand{kind: operatorLogical}
 	} else {
 		operator, err := p.operand()
 		if err != nil {
@@ -150,8 +149,8 @@ func (p *parser) argumentFrom(operator operand, start int) (operand, error) {
 	if err != nil {
 		return operand{}, err
 	}
-	expr, err := p.continueLogical(first)
-	return operand{kind: operatorLogical, logic: expr}, err
+	_, err = p.continueLogical(first)
+	return operand{kind: operatorLogical}, err
 }
 
 // fits reports whether arg is of type want: a ValueType parameter takes a

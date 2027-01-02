@@ -575,7 +575,7 @@ func refinedDisjointNames(loweringContext schemactx.Context, schema *schemaast.S
 	}
 	names := disjointAtoms(loweringContext, schema, refinedAtoms(loweringContext, schema, refined))
 	if len(names) == 0 {
-		names = pairReadingOf(loweringContext, schema).apart
+		names = pairReadingOf(loweringContext, schema)
 	}
 	if len(names) == 0 && refined.contradicts {
 		names = conjunctsApart(loweringContext, schema)

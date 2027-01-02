@@ -162,7 +162,7 @@ func (l *locator) positions(ctx context.Context, ids []int) ([]position, error) 
 		if err != nil {
 			return nil, err
 		}
-		out[i] = position{holder: holder, slot: slot, raw: holder.Content[slot], node: yamltree.Deref(holder.Content[slot])}
+		out[i] = position{holder: holder, raw: holder.Content[slot], node: yamltree.Deref(holder.Content[slot])}
 	}
 	return out, nil
 }

@@ -322,7 +322,7 @@ func TestBindingDiags_ReportsAChainBackIntoTheSourceWhereItFails(t *testing.T) {
 func TestExternal_DocumentReportsAReadWithNoTreeAsAFault(t *testing.T) {
 	t.Parallel()
 	ext := newExternal(Options{Reader: &fakeReader{}}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{})
-	ext.read.once("doc.yaml", compilers.AddressSpaceUnset, func() answer { return answer{body: []byte("a: 1\n")} })
+	ext.read.once("doc.yaml", compilers.AddressSpaceUnset, func() answer { return answer{prepared: "doc.yaml"} })
 
 	tree, err := ext.document(t.Context(), "doc.yaml", "spec.yaml")
 

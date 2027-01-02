@@ -19,11 +19,6 @@ import (
 // one.
 type Registry struct {
 	byID map[ir.AuthID]ir.AuthScheme
-	// entries holds the name of every securitySchemes entry of the source,
-	// whatever it lowered to, which a requirement's key is read as first
-	// (named). It is filled once, so no requirement a walk meets first reaches
-	// what another's key names.
-	entries map[string]bool
 	// near indexes the names of the entries that reach a mechanism, which an
 	// unresolved name's report may name (nearIndex.nearest), and missed holds
 	// the one each minted name is a near miss of, read once, as it is minted.
@@ -40,16 +35,14 @@ type Registry struct {
 // serviceContext's source.
 func NewRegistry(serviceContext servicectx.Context, declared map[ir.AuthID]ir.AuthScheme) *Registry {
 	byID := make(map[ir.AuthID]ir.AuthScheme, len(declared))
-	entries := make(map[string]bool, len(declared))
 	var reaching []string
 	for id, scheme := range declared {
 		byID[id] = scheme
-		entries[scheme.Name.Source] = true
 		if scheme.Kind != ir.AuthKindUnresolved {
 			reaching = append(reaching, scheme.Name.Source)
 		}
 	}
-	return &Registry{byID: byID, entries: entries, near: nearIndexOf(reaching), missed: map[string]string{},
+	return &Registry{byID: byID, near: nearIndexOf(reaching), missed: map[string]string{},
 		root: serviceContext.Place().At("")}
 }
 

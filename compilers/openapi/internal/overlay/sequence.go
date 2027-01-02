@@ -43,7 +43,6 @@ const MaxSteps = 1 << 28
 // application refuses at the end, having reported every such action, and lax
 // application reports as a warning.
 type sequence struct {
-	plan plan
 	root *yaml.Node
 	lax  bool
 
@@ -71,7 +70,7 @@ type sequence struct {
 // past maxNodes or select past steps.
 func runSequence(ctx context.Context, overlayPlan plan, root *yaml.Node, lax bool, maxNodes, steps budget.Limit,
 ) (*grafter, []ir.Diagnostic, bool) {
-	runner := &sequence{plan: overlayPlan, root: root, lax: lax, steps: budget.New(steps), grafts: newGrafter(overlayPlan.version, root)}
+	runner := &sequence{root: root, lax: lax, steps: budget.New(steps), grafts: newGrafter(overlayPlan.version, root)}
 	runner.size = budget.New(maxNodes)
 	if _, bounded := maxNodes.Max(); bounded {
 		runner.grafts.size = &runner.size

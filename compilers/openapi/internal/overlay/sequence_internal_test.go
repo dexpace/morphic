@@ -326,7 +326,7 @@ func TestSequence_NeverChargesLessThanItBuilds(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(sequenceSpec), &root))
 			plan := planOf(t, head+action)
 
-			sequenceValue := &sequence{plan: plan, root: &root, size: budget.New(budget.AtMost(1 << 20)), grafts: newGrafter(plan.version, &root)}
+			sequenceValue := &sequence{root: &root, size: budget.New(budget.AtMost(1 << 20)), grafts: newGrafter(plan.version, &root)}
 			sel, err := sequenceValue.selected(t.Context(), plan.actions[0])
 			require.NoError(t, err)
 			charged := sequenceValue.cost(plan.actions[0], nodesOf(sel.targets), nodesOf(sel.sources))
@@ -385,7 +385,7 @@ func TestSequence_RefusesACopyItCannotTakeATemplateOf(t *testing.T) {
 func TestSequence_ChargesNoCopyOfManyOrNoNodes(t *testing.T) {
 	t.Parallel()
 	plan := planOf(t, "overlay: 1.1.0\ninfo: {title: o, version: \"1\"}\nactions:\n  - target: $.a\n    copy: $.b\n")
-	sequenceValue := &sequence{plan: plan, size: budget.New(budget.AtMost(10))}
+	sequenceValue := &sequence{size: budget.New(budget.AtMost(10))}
 	targets := []*yaml.Node{ynode.Map()}
 
 	assert.Zero(t, sequenceValue.cost(plan.actions[0], targets, nil))

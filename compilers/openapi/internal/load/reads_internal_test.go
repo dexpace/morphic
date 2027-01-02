@@ -36,7 +36,7 @@ func TestExternalReads_OnceReadsEachDocumentOnce(t *testing.T) {
 		}
 	}
 	gone := answer{err: errors.New("GET k: 404 Not Found")}
-	found := answer{body: []byte("document")}
+	found := answer{prepared: "document"}
 
 	first := externalReads.once("k", compilers.AddressSpaceUnset, readAs("k", gone))
 	again := externalReads.once("k", compilers.AddressSpaceUnset, readAs("k", found))
@@ -61,7 +61,7 @@ func TestExternalReads_OnceReadsOnceUnderConcurrentAsks(t *testing.T) {
 	for i := range got {
 		wg.Go(func() {
 			got[i] = externalReads.once("k", compilers.AddressSpaceUnset, func() answer {
-				return answer{body: fmt.Appendf(nil, "read %d", reads.Add(1))}
+				return answer{prepared: fmt.Sprintf("read %d", reads.Add(1))}
 			})
 		})
 	}
@@ -69,7 +69,7 @@ func TestExternalReads_OnceReadsOnceUnderConcurrentAsks(t *testing.T) {
 
 	assert.Equal(t, int32(1), reads.Load())
 	for _, a := range got {
-		assert.Equal(t, "read 1", string(a.body))
+		assert.Equal(t, "read 1", a.prepared)
 	}
 	assert.Equal(t, 1, externalReads.documents.Spent())
 }
@@ -160,8 +160,8 @@ func TestExternalReads_IsSafeForConcurrentUse(t *testing.T) {
 				got, ok := externalReads.preparedFor(key)
 				assert.True(t, ok)
 				assert.Same(t, tree, got)
-				a := externalReads.once(key, compilers.AddressSpaceUnset, func() answer { return answer{body: []byte(key)} })
-				assert.Equal(t, key, string(a.body))
+				a := externalReads.once(key, compilers.AddressSpaceUnset, func() answer { return answer{prepared: key} })
+				assert.Equal(t, key, a.prepared)
 				externalReads.adopt(key+"#again", key)
 			}
 		})

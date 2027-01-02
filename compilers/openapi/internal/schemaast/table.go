@@ -177,11 +177,10 @@ func (t *SchemaCache) Read(schema *Schema) *NormalizedSchema {
 }
 
 // readKeys places each key schema's node writes, in the order the parser holds
-// them (yamltree.View.MappingPairs), in the slot rules give it, marks those
-// schema.Unknown lists, the keys the parser's model holds no field for, and
-// marks schema Truncated where its merges run past yamltree.MergeDepthLimit.
-// Past indexAbove keys it indexes them first, so that marking, and every later
-// Key, finds a key without scanning.
+// them (yamltree.View.MappingPairs), in the slot rules give it, and marks
+// schema Truncated where its merges run past yamltree.MergeDepthLimit. Past
+// indexAbove keys it indexes them, so that every later Key finds a key without
+// scanning.
 func readKeys(schema *Schema, rules specrules.SchemaRules) {
 	view := yamltree.New()
 	pairs := view.MappingPairs(schema.Node)
@@ -193,14 +192,9 @@ func readKeys(schema *Schema, rules specrules.SchemaRules) {
 	for i, pair := range pairs {
 		slot, later := rules.Slot(pair.Key)
 		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later,
-			Form: rules.FormOf(pair.Key, pair.Val), Modeled: true}
+			Form: rules.FormOf(pair.Key, pair.Val)}
 	}
 	index(schema)
-	for _, name := range schema.Unknown {
-		if i, _ := schema.find(name); i >= 0 {
-			schema.Keys[i].Modeled = false
-		}
-	}
 }
 
 // index maps each key of schema to its place, past indexAbove keys, and leaves

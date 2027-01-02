@@ -214,7 +214,7 @@ func (r *reader) overlay(root *yaml.Node) plan {
 	if info := fields["info"]; info != nil {
 		r.object(info, "/info", objInfo, "the info object")
 	}
-	overlayPlan := plan{at: r.at, declared: declared.Value, version: version, selfURI: r.uri(fields, "$self", v12)}
+	overlayPlan := plan{declared: declared.Value, version: version, selfURI: r.uri(fields, "$self", v12)}
 	r.uri(fields, "extends", v12)
 	reusable := r.components(fields["components"])
 	// An actions field of the wrong form is refused where it is read (field),

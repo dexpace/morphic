@@ -29,7 +29,6 @@ type sourceDocument struct {
 	path   string
 	places *docpath.FileResolver
 	handed string
-	data   []byte
 	root   *yaml.Node
 	judged judgment
 	tree   provenance.NodeLocator
@@ -62,7 +61,7 @@ func treeHolds(tree provenance.NodeLocator, node *yaml.Node) bool {
 func newSourceDocument(src compilers.Source, places *docpath.FileResolver, root *yaml.Node, judged judgment,
 	tree provenance.NodeLocator,
 ) sourceDocument {
-	return sourceDocument{path: Location(src), places: places, handed: src.Path, data: src.Data, root: root,
+	return sourceDocument{path: Location(src), places: places, handed: src.Path, root: root,
 		judged: judged, tree: tree}
 }
 

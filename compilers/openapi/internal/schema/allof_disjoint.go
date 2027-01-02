@@ -504,7 +504,7 @@ func unionShape(loweringContext schemactx.Context, schema *schemaast.Schema) str
 // keyword, and the position lowered as shape.
 func diagUnionsShareNothing(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	comp := allOfComposition{pointer: pointer}
-	comp.disjoint = pairReadingOf(loweringContext, schema).apart
+	comp.disjoint = pairReadingOf(loweringContext, schema)
 	return diagDisjointConjuncts(loweringContext, schema, comp.disjoint, comp.pointer, shape)
 }
 
@@ -545,26 +545,19 @@ func splitConjunctName(name string) (string, string) {
 // pairApartKey keys what pairReadingOf read of a position.
 type pairApartKey struct{ schema *schemaast.Schema }
 
-// unionPairReading is what a position's oneOf and anyOf admit together: named
-// apart where nothing, and whether null alone.
-type unionPairReading struct {
-	apart     []string
-	nullAlone bool
-}
-
 // pairReadingOf reads the oneOf and the anyOf written for the position schema,
 // beside its allOf or on its inline entries at any depth, once a run, so every
 // spelling reads one answer (docs/compilers/openapi.md#competing-keywords).
-// apart names them where they share no value as an admissionReader reads them,
+// It names them where they share no value as an admissionReader reads them,
 // value sets included and a null only where both admit it: each by where it is
 // written and what it admits, nothing being noValue, in the order every report
 // names them (compareConjunctNames). It is nil where they share one, the read
 // is cut short, or no pair is written.
-func pairReadingOf(loweringContext schemactx.Context, schema *schemaast.Schema) unionPairReading {
-	return schemactx.Memoize(loweringContext, pairApartKey{schema}, func() unionPairReading {
+func pairReadingOf(loweringContext schemactx.Context, schema *schemaast.Schema) []string {
+	return schemactx.Memoize(loweringContext, pairApartKey{schema}, func() []string {
 		comp := allOfEntries(loweringContext, schema, "")
 		if !writesUnionPair(schema, comp.entries) {
-			return unionPairReading{}
+			return nil
 		}
 		admissionReader := newAdmissionReaderFor(loweringContext, schema)
 		tally := unionPairTally{admittedTogether: admitted{kinds: kindAny}}
@@ -574,24 +567,19 @@ func pairReadingOf(loweringContext schemactx.Context, schema *schemaast.Schema) 
 				tally.read(&admissionReader, comp.entryPath(entry.pointer), entry.schema.Schema)
 			}
 		}
-		if admissionReader.incomplete() {
-			return unionPairReading{}
-		}
-		if tally.admittedTogether.reachable() || len(tally.names) < 2 {
-			return unionPairReading{nullAlone: tally.admittedTogether.reachable() && tally.admittedTogether.kinds == kindNull && !tally.nullUnion}
+		if admissionReader.incomplete() || tally.admittedTogether.reachable() || len(tally.names) < 2 {
+			return nil
 		}
 		slices.SortFunc(tally.names, compareConjunctNames)
-		return unionPairReading{apart: tally.names}
+		return tally.names
 	})
 }
 
 // unionPairTally is what pairReadingOf has read of a position's unions: what they
-// admit together, each named by what it admits, and whether one admits null
-// alone.
+// admit together, and each named by what it admits.
 type unionPairTally struct {
 	admittedTogether admitted
 	names            []string
-	nullUnion        bool
 }
 
 // read adds the oneOf and the anyOf schema writes, at the path at from the
@@ -604,7 +592,6 @@ func (tally *unionPairTally) read(reader *admissionReader, at string, schema *sc
 		}
 		read := reader.union(branches)
 		tally.admittedTogether = tally.admittedTogether.and(read)
-		tally.nullUnion = tally.nullUnion || read.reachable() && read.kinds == kindNull
 		// A union admitting no value leaves every branch of the other dead,
 		// so no union read here is one (readLoweredUnion).
 		if word := unionWords(reader.loweringContext, branches, read.fixed, read.size(), read.kinds, read.forms); word != "" {

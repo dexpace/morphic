@@ -868,9 +868,6 @@ type loweredUnionSite struct {
 	// a null the rest of the position keeps out (deadAdmitNullAlone), beside any
 	// rest.
 	deadBranchesAdmitOnlyNull bool
-	// distributed marks a union a rest is distributed across, each of whose
-	// variants keeps the combinator it does not choose (buildComposedVariant).
-	distributed bool
 	// dead marks, by branch index, each branch of a distributed union no
 	// instance of its rest satisfies (deadBranches), which is no variant; nil
 	// for a union distributing nothing.

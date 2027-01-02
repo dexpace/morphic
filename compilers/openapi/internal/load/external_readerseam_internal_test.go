@@ -185,7 +185,7 @@ func TestExternal_FetchRefusesBytesPastTheBudgetAReaderReturned(t *testing.T) {
 				return
 			}
 			require.NoError(t, got.err)
-			assert.Equal(t, body, got.body)
+			assert.Equal(t, body, ext.read.data["k"])
 			assert.True(t, cached, "bytes within the budget are prepared")
 		})
 	}
@@ -285,7 +285,7 @@ func TestExternal_AReadRefusesByHowItIsNamed(t *testing.T) {
 			a := ext.readAs(t.Context(), tc.key, tc.key, tc.key, "spec.yaml")
 
 			require.NoError(t, a.err)
-			assert.Equal(t, "X: {}\n", string(a.body))
+			assert.Equal(t, "X: {}\n", string(ext.read.data[a.prepared]))
 		})
 	}
 }

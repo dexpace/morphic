@@ -102,7 +102,7 @@ func TestExternal_AJSONDocumentPastTheNodeBudgetIsRefusedAsItIsRead(t *testing.T
 	t.Parallel()
 	external := newExternal(Options{MaxSourceNodes: budget.AtMost(2)}, newExternalReads(sourceDocument{}, budget.Unbounded()), &aside{})
 
-	_, err := external.prepare(t.Context(), "doc.json", "doc.json", []byte(`{"a":[1,2,3]}`))
+	err := external.prepare(t.Context(), "doc.json", "doc.json", []byte(`{"a":[1,2,3]}`))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "it holds more than 2 nodes, the node budget")

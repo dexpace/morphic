@@ -65,9 +65,6 @@ func (k kind) String() string {
 // plan is an overlay document read for applying: the rules of the version it
 // declares, its own URI, and its actions in order, each selector read.
 type plan struct {
-	// at is the overlay's place in Document.Sources, which a finding about it
-	// as a whole names.
-	at ir.Provenance
 	// declared is the version the document writes, as written, and selfURI
 	// its $self, as written.
 	declared, selfURI string

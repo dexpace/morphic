@@ -149,7 +149,7 @@ func TestRemove_TakesTheTargetsOfEachHolderTogether(t *testing.T) {
 	holder := ynode.Map(ynode.Scalar("a"), ynode.Scalar("1"), ynode.Scalar("b"), inner, ynode.Scalar("c"), ynode.Scalar("3"))
 	root := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{holder}}
 	at := func(node *yaml.Node, slot int) position {
-		return position{holder: node, slot: slot, raw: node.Content[slot]}
+		return position{holder: node, raw: node.Content[slot]}
 	}
 	grafter := newGrafter(v11, root)
 
