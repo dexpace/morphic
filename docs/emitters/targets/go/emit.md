@@ -38,21 +38,23 @@ type MapType struct { Key, Value Expr }
 type AnyType struct{}                        // any
 ```
 
-## The bodies Go writes
+## Go's body records
 
 A method or function holds its body as a record ([a record for each
 body](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)). The first
-slice needs four kinds, and each later construct adds its own:
+slice needs all of these but `ReturnPager`, which comes with pagination, and each later construct
+adds its own:
 
 | Body | Decisions it holds | What the printer writes |
 |---|---|---|
 | `SendRequest` | HTTP method, URL template, each input's position and style, the content, the return and the errors | a call of the runtime's send with the operation's settings |
 | `ReturnPager` | the inputs a page changes, each path and stop rule | a call of the runtime's pager constructor |
-| `RedactedLog` | none | `return runtime.RedactedLog(x)` |
-| `BoundedFormat` | none | `runtime.BoundedFormat(state, x)` |
+| `RedactedLog` | none | a call of the `internal/runtime` function that writes the value's JSON with its secrets marked |
+| `BoundedFormat` | none | a call of the one that prints the value to the nesting limits |
 
-A union adds the pair that reads and writes its tag, and a model with a keyed catch-all the pair
-that fills it.
+An enum adds the pair that reads and writes its members where its type's own coding does not, a
+union the pair that reads and writes its tag, and a model the pair each [condition for
+one](models.md#the-methods-a-model-has) asks.
 
 ## Why a domain AST → text → `go/format`, not `go/ast` directly
 

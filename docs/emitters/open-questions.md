@@ -14,9 +14,9 @@
    choice](plan/responses.md#one-choice) settles how it breaks a tie, but a target that wants a
    different primary needs a clean override path that does not fork the plan. Leaning: an override
    on `plan.Policy`, since the choice is document-neutral.
-4. **Protocol-view neutrality.** The `BindingView` and target-AST `MethodKind` must be designed
-   against the full binding matrix (HTTP/RPC/message/GraphQL/OTP) from day one, or they ossify
-   around HTTP the way Kiota's model did. The first targets' traces are HTTP-heavy; the
+4. **Protocol-view neutrality.** The `BindingView` and the kinds of body a target's AST holds must
+   be designed against the full binding matrix (HTTP/RPC/message/GraphQL/OTP) from day one, or they
+   ossify around HTTP the way Kiota's model did. The first targets' traces are HTTP-heavy; the
    RPC/messaging targets are the real test. Revisit when the second-protocol emitter lands (tracks
    [open question 6](../ir/open-questions.md)).
 5. **Manifest granularity for merge.** Whether the entity→symbol map keys at property level (not just
@@ -33,12 +33,13 @@
    How an SDK's owner would run it outside this repository, as a released binary or a container
    image, is still open.
 8. **Kotlin Multiplatform's unit size.** The [size check](refine/output-units.md#the-size-check)
-   needs a default limit on a Gradle module's declarations for each target. Go's and Kotlin/JVM's
-   are set from measured builds ([scale](targets/kotlin/scale.md#a-modules-declarations)).
-   Multiplatform's is set by the Kotlin/Native framework build when that target is built, and moves
-   only with an options version, as every default does ([target options](contract/options.md)).
+   needs a default limit on a unit's declarations for each target. Go's, TypeScript's and
+   Kotlin/JVM's are set from measured builds
+   ([scale](targets/kotlin/scale.md#a-modules-declarations)). Multiplatform's is set by the
+   Kotlin/Native framework build when that target is built, and moves only with an options version,
+   as every default does ([target options](contract/options.md)).
 9. **What checks a constraint in Go.** When a check runs is settled ([when a check
-   runs](refine/constraints.md#when-a-check-runs)), and Go ships none until its form is. One form is
+   runs](refine/constraints.md#check-timing)), and Go ships none until its form is. One form is
    a `Validate` method on every model, ordinary code a caller can read, which no longer has a method
    on every model to carry its walk's limits through. The other is one function of the runtime that
    reads bounds each type carries, and adds no method. Three measurements over the golden spec

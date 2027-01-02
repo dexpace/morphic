@@ -4,7 +4,10 @@ Go has no sum type, so the Go refiner pairs a struct with a sealed interface, th
 the IR itself mandates, with a generated switch-completeness test over the variant set:
 
 ```go
-type Payment struct{ Value PaymentVariant }           // what a reference names; declares the codec
+type Payment struct {                                 // what a reference names; declares the codec
+	_     [0]func()                               // refuses ==, as every struct a caller holds does
+	Value PaymentVariant
+}
 
 type PaymentVariant interface{ isPaymentVariant() }   // the closed set
 type PaymentCard struct{ Value Card }                 // one wrapper per variant
@@ -53,6 +56,7 @@ every variant a value admits, so it is a struct with a pointer per variant and n
 
 ```go
 type Target struct {        // anyOf: [Zone, Account], which one value can fit
+	_       [0]func()
     Zone    *Zone           // set when Zone admits the value
     Account *Account        // set when Account admits it, beside Zone or alone
     Unknown jsontext.Value  // an open union's fallback, never set beside a variant
@@ -77,11 +81,13 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   helper, and each variant still reads the bytes beneath it. `MarshalJSONTo` writes the merge and
   runs each set field's admission check over it.
 - **A check passes when one set field's does** ([when a check
-  runs](../../refine/constraints.md#when-a-check-runs)), reports every set field's failures when
+  runs](../../refine/constraints.md#check-timing)), reports every set field's failures when
   none does, and reports a struct with no field set. With no sum to close, the struct has no marker,
   no wrapper and no switch-completeness test.
-- **A member any set field redacts** ([redaction](../../refine/redaction.md#a-redacted-value)) is a
-  `runtime.Secret[T]` in every set field, and `LogValue` writes it as the marker in each.
+- **A member any set field redacts** ([redaction](../../refine/redaction.md#a-redacted-value)) is
+  the marker in every set field `LogValue` writes. Each field keeps its variant's own type, so a
+  member one variant declares plainly stays plain there, and `fmt`, which prints a pointer below the
+  struct it is handed as an address, shows no variant's members.
 
 ## Discriminators
 

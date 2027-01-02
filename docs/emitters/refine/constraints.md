@@ -33,10 +33,11 @@ check per choice, failing where the fields set belong to no single variant, or t
 choice is `Required`, and naming the choice and its variants
 ([choices among parameters](../../ir/operations.md#choices-among-parameters)).
 
-## When a check runs
+## Check timing
 
 The checks are the caller's to run. Each target gives a caller a way to check a value it built, a
-request's type and each type it holds, and the SDK runs none of them itself:
+request's type and each type it holds, and the SDK runs none of them itself but where a union's
+decoder chooses by them (below):
 
 - **A response is never checked.** It is what the server sent, and refusing it leaves the caller
   with nothing: a bound the document states wrongly would turn a call that worked into a failure.
@@ -49,5 +50,12 @@ its operation's request, under the parameter's own name.
 
 A target ships its checks whole or not at all. Were they only on the types whose schemas state a
 bound, an API relaxing its last one would take away a declaration callers use. A first slice leaves
-them out and says so with a coded diagnostic (M3a, [milestones](../milestones.md)), since adding
-them later breaks no caller. T-80 holds this section.
+them out and says so once, as `emitters/<target>/unsupported-constraints` (M3a,
+[milestones](../milestones.md)), since adding them later breaks no caller.
+
+**A union's decoder is the one place the SDK runs a check.** Where several variants of a `oneOf`
+admit a value, their constraints say which one holds it
+([recognition](unions.md#variant-identity-and-recognition)), so the decoder asks them of each such
+variant, whether or not the target has checks a caller can run yet. The golden spec's
+`zones_setting_value` lists two string variants only their bounds tell apart (spec @490dda2e). T-80
+holds this section, and T-29 and T-36 the decoder's checks.

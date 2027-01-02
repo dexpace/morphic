@@ -42,10 +42,12 @@ func Body[B any](err error) (B, bool) { // err's failure's body, where it is a B
 `runtime.ErrServer` and a sentinel per error class (`runtime.ErrNotFound`), each declared in the
 [runtime's unit](../../refine/output-units.md#the-runtimes-unit).
 
-Printer emits the decoder, registering each entry: `429 → RateLimited`, with its headers struct,
-fault and retry facts. The decoder hands the entry's `Retryable` and `Throttling` to the send loop
-beside the value, not inside it: `APIError` has exported fields alone, so a decoder in another
-package builds it by a literal ([the runtime](overview.md#what-a-caller-reaches-of-the-runtime)).
+The `SendRequest` record ([emit](emit.md#gos-body-records)) holds each entry of the operation's
+errors, and the printer writes one registration for each: `429 → RateLimited`, with its headers
+struct, fault and retry facts. The decoder hands the entry's `Retryable` and `Throttling` to the
+send loop beside the value, not inside it: `APIError` has exported fields alone, so a decoder in
+another package builds it by a literal ([the
+runtime](overview.md#what-a-caller-reaches-of-the-runtime)).
 
 A caller branches on what happened, and reads the body when it needs it:
 

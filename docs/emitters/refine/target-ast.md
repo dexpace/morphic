@@ -49,7 +49,7 @@ and catch no wrong key, route or tag, at the price of modelling each language's 
 for each body, over the same decisions, is the least code to start with, and a misspelled field on a
 branch no fixture takes is found by nothing.
 
-## What holds an AST right
+## AST verification
 
 Go's compiler does not hold a node complete: a struct literal that leaves out a variant's tag
 compiles, and so does one that writes an identifier where a wire name belongs. Three checks do what

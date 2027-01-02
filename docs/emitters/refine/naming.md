@@ -775,8 +775,8 @@ million names rendering alike in one scope pass. So two names at the cap, joined
 `Payment$Card$$serializer.class` takes all 12, and a class kotlinc writes for a method's body has
 them after the method's name, as in `<client>$<method>$1.class`. Measured with kotlinc 2.4.0 and the
 kotlinx.coroutines it ships, each name 110 bytes and `_1234567`: the serializer wrote at 255 bytes;
-a plain and a paged method, each with and without `WithResponse`, and a streamed one, each handing
-its lambdas to the runtime, wrote `$1`, `$2` and, for a lambda inside another, `$1$1`, 247 bytes at
+a plain method with and without its `WithResponse`, a paged and a streamed one, each handing its
+lambdas to the runtime, wrote `$1`, `$2` and, for a lambda inside another, `$1$1`, 247 bytes at
 most; and six lambdas nested wrote at 255 where a seventh failed (`error while writing`). Three
 other names kotlinc gives a class failed to write there: one for a local of ten bytes holding a
 lambda (`$requestAnd$1`), one for a `when` over another file's enum inside a lambda

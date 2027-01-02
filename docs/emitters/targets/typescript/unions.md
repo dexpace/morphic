@@ -35,13 +35,19 @@ nothing here, and neither does `StrictOneOf`: no variant is chosen, so none is c
 An open union ends in `UnlistedVariant`, a type of the runtime's, for a value of no variant the
 document lists:
 
-- **Tagged**, it has the tag, typed as an object no literal equals, and every other member as
-  `unknown`. An object, since narrowing drops a variant whose tag cannot be the literal, and keeps
-  one whose tag is a string with a brand, `Unlisted<string>` among them (5.0.4 to 7.1.2). So each
-  `case` narrows to its variant alone, and `default` still holds a type. `String(value.type)` reads
-  the tag, whether text or a number.
+- **Tagged**, it has the tag, typed as the runtime's `Unlisted`, and every other member as
+  `unknown`. `String(value.type)` reads the tag, whether text or a number.
 - **Untagged**, it declares no member, so `in` narrows past it. What is left once each variant is
   excluded is `UnlistedVariant`, which a caller logs or passes on.
+
+**`Unlisted` is an enum the runtime declares and never defines**, `declare enum`, one of text and
+one of numbers, which emits no code. No literal equals a member of another enum, so an intersection
+of the two is `never`, and narrowing rests on that: each `case` leaves its variant alone, in an
+intersection with a tag ([below](#the-tag)) and in a [model narrowing a
+union](#a-model-narrowing-a-union) too. Two other spellings were compiled and lost (5.0.4 to 7.1.2).
+A string with a brand meets a literal without becoming `never`, so a variant whose own tag is an
+open enum stayed in every `case`. An object is `never` beside a model that declares the tag
+`string`, so the unlisted variant was gone from its `default`.
 
 It makes the compiler ask for the `default` a new variant needs. A `switch` over the listed tags
 alone leaves its function without a return on every path (`TS2366`). The value may be sent back as
@@ -57,10 +63,9 @@ variants, and a value that is none arrives all the same.
 
 ## The tag
 
-A variant states its tag as a literal type, so TypeScript narrows by it. An enum of one member is
-its literal ([enums](types.md#enums)), which serves 759 of the golden spec's tagged variants as they
-stand, counted in every shape. Any other variant is intersected with the tags `Discrim.Mapping`
-routes to it:
+A variant states its tag as a literal type, so TypeScript narrows by it. A required enum of one
+member is its literal ([enums](types.md#enums)), which serves as it stands. Any other variant is
+intersected with the tags `Discriminator.Mapping` routes to it:
 
 ```ts
 export type Service =
@@ -69,9 +74,13 @@ export type Service =
   | runtime.UnlistedVariant<"type">;
 ```
 
-63 variants there need it: one that leaves its tag a plain string, one whose tag lists several
-values, and one declaring no such member. So does one whose tag is a boolean. Each tag is written in
-its member's kind, `true` or `10016`, and the intersection makes an optional one required.
+Each tag is written in its member's kind, `true` or `10016`. Of the 646 models the golden spec's
+tags route to, 539 serve as they stand (spec @490dda2e). The others need the intersection: 60 state
+the one tag and leave it optional, where a value with none would compile, 37 list several, and 10
+declare a plain string. One declaring no such member needs it as well, and so does one whose shape
+leaves a `readOnly` tag out, which is the one member a shape leaves out with no `?: never` ([a shape
+per lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a
+caller could send.
 
 **The caller writes the tag.** The [shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
@@ -80,8 +89,8 @@ factory, since a literal is shorter than its call. The two rules differ for a Ja
 for a cast, whose value is sent as given.
 
 A route in `DecodeOnlyRoutes` adds its tag to the variant's literal types, with documentation saying
-not to send it. A variant no tag routes to keeps its own type, and `Discriminator.Default` is
-documented on the union.
+not to send it. A variant no tag routes to keeps its own type, so every `case` keeps it too where
+its tag is a plain string, and `Discriminator.Default` is documented on the union.
 
 A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 

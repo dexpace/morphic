@@ -24,13 +24,13 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin.
   ([failures](errors.md)), `Fault`, `OtherResponse`, `OtherResponseException`, `Response`,
   `EnvelopedResponse`, `BinaryResponse`, `BodySource`, `Pager`, `Optional`, `Bytes`, `Duration`,
   `Backoff`, `Authenticator`, `Transport`, `TransportRequest`, `TransportResponse`,
-  `TransportException`, `DecodeException`, `LibraryCause`, `ValidationFailure`, `InboundRequest`,
-  `InboundCheck`, `OutboundResponse`, and the opt-in annotations `AlphaApi`, `BetaApi` and
-  `InternalSdkApi` among them. No generated file needs these reserved, since one naming both imports
-  one under a name of its own ([imports](#imports)). A caller's file does: importing a unit and the
-  runtime's with `*`, it found a class both declared ambiguous where it named it ("overload
-  resolution ambiguity between candidates"), so a spec class named `Response` would cost each such
-  caller an explicit import.
+  `TransportException`, `TimeoutException`, `DecodeException`, `InboundException`, `LibraryCause`,
+  `ValidationFailure`, `InboundRequest`, `InboundCheck`, `OutboundResponse`, and the opt-in
+  annotations `AlphaApi`, `BetaApi` and `InternalSdkApi` among them. No generated file needs these
+  reserved, since one naming both imports one under a name of its own ([imports](#imports)). A
+  caller's file does: importing a unit and the runtime's with `*`, it found a class both declared
+  ambiguous where it named it ("overload resolution ambiguity between candidates"), so a spec class
+  named `Response` would cost each such caller an explicit import.
 - Each class Kotlin's default imports give a file on the JVM, `List`, `Result`, `Error` and `System`
   among them, a table of the options version read from the Kotlin release and the JDK it is measured
   on. A top-level declaration shadows a default import for its whole package: with a model `List`
@@ -60,9 +60,13 @@ name 'p/Pet$DefaultImpls'"), and built once escaped.
 **A model**: `jsonDepth` and `jsonValues`, the depth and the count a value records
 ([nesting](models.md#nesting)). A property meets no function, so one named `equals`, `hashCode`,
 `copy`, `validate` or `class` keeps its name: a model holding each compiled, decoded and compared. A
-builder's property whose name begins with `is` and a capital carries `@set:JvmName("setIsOn")`:
-Kotlin names the setter of `isOn` `setOn`, as it does that of `on`, and a builder holding both of
-one type failed ("platform declaration clash").
+builder's property whose name begins with `is` and then no letter of `a` to `z` carries
+`@set:JvmName("setIsOn")`: Kotlin names the setter of `isOn` `setOn`, as it does that of `on`, and a
+builder holding both of one type failed ("platform declaration clash").
+
+**A function's parameters**: what the template writing the function binds beside them, `build` in a
+model's factory, and `request` and `onHeaders` in an operation's method, which a parameter yields
+to.
 
 ### Names that meet as a path
 

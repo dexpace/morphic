@@ -92,13 +92,15 @@ stack: openapi-python-client's `UNSET` sentinel (four states: `int`, `int|None`,
 `int|None|Unset`); datamodel-code-generator conflated the two and had to bolt on `strict_nullable`
 years later (a documented one-way door); fastapi exposes `--strict-nullable` for the same reason.
 
-**Recommendation:** `Opt`/`Nil`/`OptNil` generics are the **reference Go lowering** — implement in the
-Go refiner, not the IR. Also absorb ogen's `NilSemantic` optimization (`gen/ir/nil_semantic.go`): for
-slices/maps/pointers, encode one of the four states in the type's *native nil* (`NilInvalid`/
-`NilOptional`/`NilNull`) instead of adding a wrapper — a real ergonomic win, and precisely the kind of
-target-specific decision that belongs in refine. Keep `Property.Required` ⊥ `TypeRef.Nullable`
-orthogonal in the IR; never let one imply the other (openapi-generator attaches `isNullable` to the
-type object not the usage-site — Morphic's placement on `TypeRef` is strictly better and must hold).
+**Recommendation:** the lowering belongs in the Go refiner, not the IR. Go keeps a box for what
+`nil` cannot tell apart and no other state
+([optionality](emitters/targets/go/models.md#optionality)). That absorbs ogen's `NilSemantic`
+optimization (`gen/ir/nil_semantic.go`): for slices/maps/pointers, encode one of the four states in
+the type's *native nil* (`NilInvalid`/ `NilOptional`/`NilNull`) instead of adding a wrapper — a real
+ergonomic win, and precisely the kind of target-specific decision that belongs in refine. Keep
+`Property.Required` ⊥ `TypeRef.Nullable` orthogonal in the IR; never let one imply the other
+(openapi-generator attaches `isNullable` to the type object not the usage-site — Morphic's placement
+on `TypeRef` is strictly better and must hold).
 
 ## A4. Discriminators: keep typed, generate tag-dispatch, synthesize the implicit tag property — HIGH
 

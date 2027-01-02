@@ -30,10 +30,11 @@ func (p *Pager[Item, Page]) Pages(ctx context.Context) iter.Seq2[*Page, error]
 
 - **refine.** `BuildRequests` builds the request from the query bindings, one for both methods. By
   the default parameter shape ([request shaping](../../refine/requests.md)), marked `Inferred`,
-  `limit` and `cursor` are fields of `ListUsersParams`. The pager holds a copy of them, so a caller
-  reusing its struct changes no walk already made. Each sequence starts the walk again, yields one
-  non-nil error when a fetch fails and then ends, and fetches no further page once the caller's loop
-  breaks. An item is yielded by value, and a page through a pointer.
+  `limit` and `cursor` are fields of `ListUsersParams`. The pager holds a copy of the struct and of
+  each list, map and pointer it holds, so a caller reusing its struct changes no walk already made.
+  Each sequence starts the walk again, yields one non-nil error when a fetch fails and then ends,
+  and fetches no further page once the caller's loop breaks. An item is yielded by value, and a page
+  through a pointer.
 - **emit.** Printer emits the two methods and `ListUsersParams`. `Pager` is the runtime's, declared
   over functions as `Stream` is ([what a caller reaches of the
   runtime](overview.md#what-a-caller-reaches-of-the-runtime)), so the output holds no iterator type.
@@ -157,9 +158,10 @@ each top-level group. A group's client is `<Group>Client` in the root package, `
 type of its own over the runtime's state ([what a caller reaches of the
 runtime](overview.md#what-a-caller-reaches-of-the-runtime)), and `Client` in the group's own package
 under `SplitByGroup`, `accounts.Client`, where the package says the rest. A group holding groups has
-a field for each, `client.Accounts.Members`, whose client in the root package is named by both,
-`AccountsMembersClient`. Clients rank after the document's
-types, so one named as a type is takes the suffix
+a method for each, `client.Accounts.Members()`, returning its client, which in the root package is
+named by both, `AccountsMembersClient`. A field would need a struct of its own, where a type over
+the runtime's state has that state's fields alone. Clients rank after the document's types, so one
+named as a type is takes the suffix
 ([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)). Each scheme a
 document declares has an option named by the scheme's words, `WithAPIToken(token string)`,
 `WithAPIEmail` and `WithAPIKey` for the golden spec's first three under the acronym `api`, and an

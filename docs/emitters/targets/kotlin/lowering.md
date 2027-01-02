@@ -2,7 +2,7 @@
 
 Kotlin/JVM's normative lowering of each construct of the [lowering
 table](../../refine/lowering-table.md). Where Multiplatform lowers one otherwise is in
-[Multiplatform](multiplatform.md#what-it-lowers-otherwise).
+[Multiplatform](multiplatform.md#constructs-lowered-otherwise).
 
 | IR construct | Kotlin/JVM |
 |---|---|
@@ -13,10 +13,10 @@ table](../../refine/lowering-table.md). Where Multiplatform lowers one otherwise
 | `uuid` | `java.util.UUID` ([type-table rows](types.md#type-table-rows)) |
 | `date`, `time`, `datetime`, `datetime_offset`, `duration` | `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime`; the runtime's ISO 8601 `Duration` |
 | a primitive under an encoding with a row ([a row keyed by an encoding](../../contract/type-table.md#a-row-keyed-by-an-encoding)) | the primitive's own type, under the runtime's serializer for that encoding as the row's `Codec`: `Bytes` for `base64url`, `OffsetDateTime` for `http-date` |
-| `any`, `Any` | `JsonElement` |
+| `any`, `Any` | `JsonElement`, through a codec writing each number as the text it holds ([a JSON value](types.md#a-json-value)) |
 | nil `*TypeRef` | `Unit` |
 | `Scalar{Base}` chain | no declaration: each use typed by the row of the chain's root and encoding, its constraints checked there ([a scalar](types.md#a-scalar)); nil base → a final class over the wire form |
-| `Model` (Base/Implements/Mixins) | a final class with `Base` and `Mixins` flattened in, built through a `Builder` that copies the collections it is given ([models](models.md#a-model-is-a-final-class-with-a-builder)), recording how deep it nests and how many values it holds ([nesting](models.md#nesting)); `Implements` → interface; discriminated or abstract base → sealed interface; a union along its composition, in `plan.Type.Unflattened`, lowered as [inheritance](../../refine/models.md#inheritance) lowers a model composing one |
+| `Model` (Base/Implements/Mixins) | a final class with `Base` and `Mixins` flattened in, built through a `Builder` that copies the collections it is given ([models](models.md#the-model-class-and-its-builder)), recording how deep it nests and how many values it holds ([nesting](models.md#nesting)); `Implements` → interface; discriminated or abstract base → sealed interface; `Positional` → the class with a serializer writing its properties by index; an open model declaring nothing → `Map<String, JsonElement>` ([unknown members](../../refine/models.md#unknown-members)); a union along its composition, in `plan.Type.Unflattened`, lowered as [inheritance](../../refine/models.md#inheritance) lowers a model composing one |
 | anonymous decorator: a `Model` with only a `Base`, or a `Scalar` with neither `Constraints` nor `Encoding`, beside annotations ([decorators](../../refine/decorators.md)) | no declaration: each reference lowered as one to the first type along its `Base` that is not a decorator, its docs, deprecation and examples folded onto the carrier |
 | `Model` whose `Base` is no model, not a decorator | a union base beside a property, mixin, required name, catch-all or discriminator of its own lowered as [inheritance](../../refine/models.md#inheritance) lowers a model composing one; any other base with none of its own typed at each use as that base is, as a scalar over it would be, its constraints, docs and examples binding the position; anything else a diagnosed degrade |
 | `AdditionalProperties` / `AdditionalPropertiesMode` | a catch-all `Map` filled by a serializer that reads the whole object, each name read and written through the key's text serializer where `Key` is set; `@JsonIgnoreUnknownKeys` on every other model but one `plan.Type.Closed` marks ([unknown members](models.md#unknown-members)) |

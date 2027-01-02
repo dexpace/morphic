@@ -19,9 +19,9 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
   `OtherResponseError`.
 
 A body that is JSON of another shape than its type is returned as it came, since nothing checks it
-([a value is its JSON](overview.md#a-value-is-its-json)). `OtherResponse` is an error class here,
-`OtherResponseError`, outside the [tree of failures](errors.md), with a failure's members but
-`fault`.
+([a value is its JSON](overview.md#values-as-json)). `OtherResponse` is an error class here,
+`OtherResponseError`, beside `APIError` in the [tree of failures](errors.md) and no kind of it, with
+a failure's members but `fault` and `errorClass`.
 
 `APIResponse`, `EnvelopedResponse` and `OtherResponseError` hold what arrived as [a failure
 does](errors.md#what-a-failure-prints).

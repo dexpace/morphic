@@ -20,9 +20,10 @@ type Policy struct {
                                        // does not know (below)
     OpenEnums       bool               // default on: a closed enum keeps a value it does
                                        // not list (below)
-    OpenModels bool // default on: a decoder drops a member a closed model does // not list rather
-    than refusing the value (below) StrictExclusive bool // default off: sets plan.Type.StrictOneOf
-    on every // one_of union (../refine/unions.md)
+    OpenModels      bool               // default on: a decoder drops a member a closed model does
+                                       // not list rather than refusing the value (below)
+    StrictExclusive bool               // default off: sets plan.Type.StrictOneOf on every
+                                       // one_of union (../refine/unions.md)
     ProtocolEffects bool               // default on: an operation stating no effects takes
                                        // what its binding's protocol defines (below)
     MergePatch      bool               // default on: a PATCH body sent as a merge patch relaxes
@@ -166,7 +167,7 @@ morphic @fa253fe19) all 7,687 enums are closed, since an OpenAPI `enum` is a clo
 without the policy each one a response carries would fail to decode the first time the API added a
 member. T-36 and T-58 hold this section.
 
-## A closed model reads past a member it does not list
+## Undeclared members of a closed model
 
 The reason unions and enums are open holds for a model written `additionalProperties: false`: it
 says what this version of the API sends, and a later one that adds a field would fail every response
@@ -185,8 +186,8 @@ union types:
 
 1. **Where any variant admits the value as declared**, the union reads it as it would with no
    policy. An inclusive union sets beside those each variant kept out only by members no variant
-   names at their position, in a closed model at any depth of it. So an API adding a member
-   unsets none, but where a catch-all or a map names it.
+   names at their position, in a closed model at any depth of it. So an API adding a member unsets
+   none, but where a catch-all, a map or an `any` names it.
 2. **Where none does**, each variant is asked with its closed models reading past what they do not
    list, and counts each member so passed over, at any depth, that another variant names at that
    position. Where some count none, an inclusive union takes every one. Any other takes those of
@@ -207,10 +208,10 @@ So no variant loses a value the document gives it, but to one an exclusive union
 and no two variants the plan tells apart by a required member are both taken: neither failed over
 89,000 such values and 83,000 such pairs drawn at random, nested models, unions of unions and maps
 among them. A name the API adds, at any depth, unsets a variant of an inclusive union only where a
-catch-all or a map in the union names it. An exclusive one moves the value then too, and where
-another variant now admits it as declared, as an open one listed after a closed one does. It moves
-it as well where a variant listed before passes over as few members, nothing telling which of them
-is the addition, which happened in 2 of 360,000 random trials. On the golden spec's 40 untagged
+catch-all, a map or an `any` in the union names it. An exclusive one moves the value then too, and
+where another variant now admits it as declared, as an open one listed after a closed one does. It
+moves it as well where a variant listed before passes over as few members, nothing telling which of
+them is the addition, which happened in 2 of 360,000 random trials. On the golden spec's 40 untagged
 unions holding a closed variant, a new name left the value where it was in all 252 cases. A name
 another variant has left it in place in 330 of 470, moved it to a variant that then admits it in 41,
 and left it unrecognized in 99 (members at the top level alone, spec @5b7e5e40, morphic @dafb5a08).
@@ -219,23 +220,23 @@ A tagged union reads none of this, its tag picking the variant.
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).
 
-## Neither policy reads which way a type travels
+## Type direction is no policy input
 
-None of the three policies above reads `Facts.Usage`. Whether a type is read is a fact about the
-operations reaching it, not about the type, and a declaration shaped by it moves when an operation
-elsewhere changes. A rule opening only what a response carries was weighed and refused on that
-count. On the golden spec (spec @bc6fad24, morphic @fa253fe19) 2,885 of 7,687 enums and 327 of 1,003
-unions are only written. One response newly returning a type only written, a model or a list as well
-as an enum or a union, would move at least one of those declarations to its open form for 5,178 of
-the 10,157 such types, and 76 of them for the largest, a request body. The API makes that change: of
-the enums and unions both the spec @149d53ea of 2026-04-30 and @bc6fad24 declare under one ID, 32
-enums and 4 unions went from only written to read, and 5 and 4 from read to only written, which
-closes them again. Each move breaks callers where a target's two forms are different declarations.
-Measured with Kotlin 2.4.0, a caller compiled against a closed enum's `enum class` and run against
-its open form fails with `NoSuchFieldError` where it names `Status.ACTIVE`, though it only sends the
-member, and an exhaustive `when` over the enum, or over a sealed interface that gained `Unknown`, no
-longer compiles. Go's two forms of an enum are one named type and an open union adds a wrapper to
-those a closed one declares, so there opening a type takes nothing a caller names away
+No policy above reads `Facts.Usage`. Whether a type is read is a fact about the operations reaching
+it, not about the type, and a declaration shaped by it moves when an operation elsewhere changes. A
+rule opening only what a response carries was weighed and refused on that count. On the golden spec
+(spec @bc6fad24, morphic @fa253fe19) 2,885 of 7,687 enums and 327 of 1,003 unions are only written.
+One response newly returning a type only written, a model or a list as well as an enum or a union,
+would move at least one of those declarations to its open form for 5,178 of the 10,157 such types,
+and 76 of them for the largest, a request body. The API makes that change: of the enums and unions
+both the spec @149d53ea of 2026-04-30 and @bc6fad24 declare under one ID, 32 enums and 4 unions went
+from only written to read, and 5 and 4 from read to only written, which closes them again. Each move
+breaks callers where a target's two forms are different declarations. Measured with Kotlin 2.4.0, a
+caller compiled against a closed enum's `enum class` and run against its open form fails with
+`NoSuchFieldError` where it names `Status.ACTIVE`, though it only sends the member, and an
+exhaustive `when` over the enum, or over a sealed interface that gained `Unknown`, no longer
+compiles. Go's two forms of an enum are one named type and an open union adds a wrapper to those a
+closed one declares, so there opening a type takes nothing a caller names away
 ([Go](../targets/go/types.md#enums)).
 
 Opening a type nothing reads costs what the closed form gave its callers. A caller no longer gets an
@@ -253,7 +254,7 @@ weighed against:
 - **The open declaration with a strict decoder for a type only written.** A client decodes no type
   it only writes, so this differs from opening it in nothing a caller can observe.
 
-T-22 and T-36 hold what each policy opens, and T-58 that no operation moves a declaration.
+T-22, T-36 and T-81 hold what each policy opens, and T-58 that no operation moves a declaration.
 
 ## A merge patch relaxes what its schema requires
 

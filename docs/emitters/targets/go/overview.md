@@ -60,7 +60,8 @@ it writes, and a file written whole each time would be one its owner had edited.
 requires nothing.
 
 The toolchain is `go` from 1.27, and the checks are `go build ./...` and `go vet ./...`. Where a row
-in use names a dependency, more is asked, and each case below was run with a mapped module:
+in use names a dependency, the generation adds to them ([what a generation
+adds](../../verification.md#the-output-builds)), and each case below was run with a mapped module:
 
 - **The module is probed as a toolchain is**, by `go list -m -f {{.Version}} <module>`, its minimum
   the row's `MinVersion` and its guidance `go get <module>@<version>`. So a row added or raised
@@ -75,6 +76,7 @@ in use names a dependency, more is asked, and each case below was run with a map
   case a build then reports as its own failure.
 
 ## What a caller reaches of the runtime
+
 A Go package reaches no other's unexported names, so what generated code calls in another package is
 exported, and what keeps an exported name from a caller is where its package sits: Go refuses an
 import of a package under `internal/` from outside the tree rooted at that directory's parent. The
@@ -92,8 +94,8 @@ runtime is three packages:
 three, and a caller's program only the first: measured with Go 1.27.3, a program in another module
 importing `<root>/internal/runtime` failed to build (`use of internal package … not allowed`).
 
-A type a caller names takes one of two shapes, so that `internal/runtime`, a package other than its
-own, can build it:
+A type a caller names that `internal/runtime`, a package other than its own, has to build takes one
+of two shapes:
 
 - **A struct of exported fields alone**, built by a literal: `APIError`, `OtherResponse`
   ([failures](errors.md), [return shapes](returns.md)).
@@ -134,6 +136,10 @@ two groups' methods would read one row, a caller's program wrote it
 (`shared.GetZoneSettings.MaxAttempts = 100`, and the next call made 100 attempts), `go doc` listed
 it, and `apidiff` would report its removal when the second mount goes.
 
+`Secret`, `Opt` and `OptNil` are neither: a caller builds one as generated code does, through an
+exported function that takes its value, and reads it through its methods, so each holds the value
+itself in an unexported field.
+
 So the SDK's API is what `go doc` prints of its packages outside `internal/`: each caller-facing
 type with its fields and methods, and no helper. `apidiff` compares the same. Measured with
 `golang.org/x/exp/cmd/apidiff` (x/exp at `a52e3aef5920`) over the module: a helper gaining a
@@ -164,8 +170,8 @@ A caller can still write the zero value of any exported type, `users.Client{}` a
 allows of every struct. A sub-client or a stream built so holds no client, and each of its methods
 returns an error saying so rather than dereference one. T-64 holds the three rules by reading the
 packages' types: the method set of each exported type holds no method an `internal/` package
-declares, no two exported struct types convert to each other, and no exported signature names an
-internal type.
+declares, no two exported types declared over a state struct convert to each other, and no exported
+signature names an internal type.
 
 ## Merging and surface extraction
 

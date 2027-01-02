@@ -19,7 +19,7 @@ built-in row writes](../../contract/type-table.md#what-a-built-in-row-writes) is
 to write.
 
 `Date` was weighed for a timestamp and lost ([a value is its
-JSON](overview.md#a-value-is-its-json)), and so was `Temporal`, which Node.js has from 26.
+JSON](overview.md#values-as-json)), and so was `Temporal`, which Node.js has from 26.
 
 ## Integers
 
@@ -56,7 +56,7 @@ of `any`, holds the snapshot ID `3055729675574597000`, which is how JavaScript p
   the 289 types needs a codec, and every caller writes `5n`.
 - **`string`.** `usage.bytes + 1` compiles and gives `"12341"`.
 
-### How the runtime reads and writes them
+### The runtime's integer reader and writer
 
 The runtime scans a body's text once, before `JSON.parse`. The scan finds each integer a `number`
 rounds or would write back as another, and counts what [nesting](models.md#nesting) bounds. A text
@@ -104,13 +104,13 @@ export type AccountType = "enterprise" | "standard" | runtime.Unlisted<string>;
 ```
 
 - **An open enum** ends in `Unlisted<string>` or `Unlisted<number>`, a type of the runtime's no
-  literal satisfies. An unlisted value arrives as it was sent, reads as a string, and may be sent
-  back.
+  literal satisfies ([the unlisted variant](unions.md#the-unlisted-variant)). An unlisted value
+  arrives as it was sent, reads as a string or a number, and may be sent back.
 - **An enum the document itself declares open**, `Enum.Closed` false, ends in `(string & {})`
   instead, since there a caller may send any value.
-- **One member**, over any kind but `bool`, is its literal alone, whatever `plan.Type.AllowsUnknown` says. It
-  is a constant, as 1,948 of the 8,911 are. An anonymous one is written in place. A second member
-  added later brings `Unlisted` with it.
+- **One member**, of an enum the document does not declare open and over any kind but `bool`, is its
+  literal alone, whatever `plan.Type.AllowsUnknown` says. It is a constant, as 1,948 of the 8,911
+  are. An anonymous one is written in place. A second member added later brings `Unlisted` with it.
 - **Over `bool`**, an open enum takes [the shared rule](../../refine/enums.md), and one a
   configuration closes is its literals. The rule costs TypeScript one thing. In 40 of the golden
   spec's untagged unions a flag pinned to `true` in one variant and `false` in another would have
@@ -123,16 +123,19 @@ export type AccountType = "enterprise" | "standard" | runtime.Unlisted<string>;
 5.0.4 to 7.1.2, a caller writing `"actve"` for `"active"` is refused by the first and passes the
 second. In a `switch` both leave the `default` branch reachable. An editor completes the listed
 members under each, as strings and as numbers, where a plain `"active" | string` completes none
-(6.0.3). The cost is a cast: a caller holding a `string` writes `text as AccountType`, as it would
-for a closed union.
+(6.0.3). The costs are two. A caller holding a `string` writes `text as AccountType`, as it would
+for a closed union, while one holding a `number` needs no cast, since TypeScript lets any into an
+enum of numbers. And a comparison with text the document does not list is refused (`TS2367`), so a
+caller that knows a newer value asks `String(status) === "paused"`.
 
 A declared `enum` lost. A caller could no longer write `"active"`, and each would run code.
 
 ## Containers
 
-A list is `T[]`, a map `{ [key: string]: V }` and a tuple a labelled tuple. Generated code writes no
-`Array` or `Record`, so a type of the document's may take either name
-([globals](naming.md#globals)).
+A list is `T[]`, a map `{ [key: string]: V }` and a tuple `[A, B?, ...C[]]`, its positions past
+`MinItems` optional. A tuple states no names, and a positional model's are documented, since
+TypeScript refuses a keyword as a label and quotes none. Generated code writes no `Array` or
+`Record`, so a type of the document's may take either name ([globals](naming.md#globals)).
 
 A map's keys are the names as sent, whatever `Map.Key` types them. So `"1"` and `"1.0"` are two
 entries under an integer key, where Go and Kotlin refuse the second. The golden spec types no key.

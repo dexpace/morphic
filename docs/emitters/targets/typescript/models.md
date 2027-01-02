@@ -1,6 +1,6 @@
 # Models in TypeScript
 
-## A model is a type alias
+## The model's type alias
 
 ```ts
 export type User = {
@@ -21,7 +21,7 @@ caller declaration merging, and no time: the golden spec's types compiled in 2.7
 ([inheritance](../../refine/models.md#inheritance)). A member's documentation is its own, followed
 by its format, its default and its bounds.
 
-## A member's name is its wire name
+## Member names
 
 **A member is spelled as the API spells it**, quoted where that is no identifier: `created_on`,
 `"og:title"`. The same holds of a request's field for a parameter ([the request
@@ -30,13 +30,14 @@ the caller's code all say one name. No two members of a model can collide, no me
 reserved word, and none is renamed by an acronym table.
 
 A cased name was the alternative. It needs a codec ([a value is its
-JSON](overview.md#a-value-is-its-json)) and would respell 13,430 of the golden spec's 57,419
+JSON](overview.md#values-as-json)) and would respell 13,430 of the golden spec's 57,419
 members. Its merit is the language's convention.
 
 A name JavaScript gives every object needs care, and the golden spec has none:
 
 - **An optional member named `constructor`, `toString` or another member of `Object.prototype`**
-  reads as that function where it is absent. The target reports it as a warning
+  reads as that function where it is absent, and a literal leaving it out does not compile, its
+  inherited type being no fit (`TS2322`). The target reports it as a warning
   `emitters/typescript/inherited-member-name`, and the member's documentation says to ask
   `Object.hasOwn` first. The runtime reads every path so.
 - **`__proto__`** arrives as an ordinary member, but `{ "__proto__": v }` written as a literal sets
@@ -98,12 +99,14 @@ Three things still pass. An undeclared member travels, a JavaScript caller or a 
 types, and a value typed `unknown` holds anything. **What is sent is always the value given.**
 Removing undeclared members at run time would need a table per type.
 
-On the golden spec the rule writes 871 such members, and every type compiled.
+One member a shape leaves out has no such line, a tag its union routes by ([the
+tag](unions.md#the-tag)). On the golden spec the rule writes 871 such members, and every type
+compiled.
 
 ## Catch-alls
 
 A catch-all is an index signature. TypeScript requires each declared member to fit it (`TS2411`), so
-its type is the catch-all's and each declared member's together:
+its type is the catch-all's, each of its `Patterns`' and each declared member's together:
 
 ```ts
 export type Labels = {
@@ -127,7 +130,12 @@ refusing it is [a setting that cannot
 apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), which the target reports as
 `emitters/typescript/setting-not-applied`.
 
-## What a redacted member shows
+An open model declaring nothing is a map, `{ [member: string]: unknown }` ([the shared
+rule](../../refine/models.md#unknown-members)). A closed one with no member is written the same, its
+documentation saying it has none, since `{}` admits a number and a string, and would make an
+untagged union holding it admit any literal.
+
+## Redacted members
 
 A redacted member has its ordinary type, and a value holding it is a plain object, which
 `console.log` and `JSON.stringify` show whole. So its documentation says:
@@ -146,7 +154,7 @@ that reach one of its 259 secret members.
 ## Nesting
 
 The scan that finds long integers also counts depth and values ([how the runtime reads and writes
-them](types.md#how-the-runtime-reads-and-writes-them)), so a body past `Nesting.MaxDepth` or
+them](types.md#the-runtimes-integer-reader-and-writer)), so a body past `Nesting.MaxDepth` or
 `MaxValues` is one that does not decode. A body nested 65 levels, and one holding 20 million values,
 were refused, the second in 0.2 s (Node.js 22.24.0). Writing walks the value to the same limits. A
 value holding itself was refused at the 65th level, and one sharing each child at 60 levels after
@@ -162,6 +170,7 @@ The SDK prints, hashes and compares nothing. A `validate` function stops at the 
 ## Recursive references
 
 An alias may name itself through an object, a list or a map, so the cycles Go must break need
-nothing here. One made of unions and scalars alone is refused (`TS2456`): `A = B | string` beside
-`B = A | number`. The target leaves out the reference that closes such a cycle, which adds no value
-to either union.
+nothing here. One made of unions and scalars alone is refused (`TS2456`): `A = B | string` beside `B
+= A | number`. The target writes the other variants of the union the closing reference names in that
+reference's place, so each of the two is `string | number`, as the document says: leaving the
+reference out would make `B` a `number` alone and refuse the text it admits.

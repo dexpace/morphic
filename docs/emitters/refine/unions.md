@@ -118,7 +118,7 @@ admitting what its own decode order [below](#a-value-no-variant-recognizes) hold
 one the position's type admits, or, where text carries it, the position's type reads that text;
 `null` only where the position admits `null`; each closed model, literal and closed enum holds it, a
 closed model reading past what it does not list only as the union's rule for one says ([plan
-policy](../plan/policy.md#a-closed-model-reads-past-a-member-it-does-not-list)), an enum's values
+policy](../plan/policy.md#undeclared-members-of-a-closed-model)), an enum's values
 counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value) counts them, and a tuple
 with no `Rest` holds no element past its `ElementTypes`; each scalar's codec reads its text; every
 model it reaches reads its members as the shape it travels in declares them, a member that shape

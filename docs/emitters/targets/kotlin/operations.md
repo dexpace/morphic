@@ -2,7 +2,7 @@
 
 Each operation is a `suspend` function of its group's sub-client, `client.accounts.…`. A stream and
 a pager's walk are `Flow`s. A coroutine that waits for a response holds no thread, and cancelling it
-closes the connection.
+closes the connection, on Java 17 and later ([the transport](#the-transport)).
 
 ## The first slice
 
@@ -57,7 +57,7 @@ unknown members in the annotation's place.
 ## The request type
 
 Kotlin's request type ([request shaping](../../refine/requests.md)) is a class built like a
-[model](models.md#a-model-is-a-final-class-with-a-builder), without a codec, named
+[model](models.md#the-model-class-and-its-builder), without a codec, named
 `<Operation>Request`. A method takes it after its path parameters, with a default where no property
 of it is required. An input no style arranges ([values as
 text](../../refine/text.md#a-value-no-style-arranges)) is a `String` property, or a
@@ -113,13 +113,14 @@ fun interface Authenticator { suspend fun authenticate(request: TransportRequest
 interface BodySource : AutoCloseable { suspend fun read(): ByteArray? }  // null at the body's end
 
 class TransportRequest(val method: String, …)    // url(), setUrl(u), header(name),
-                                                 // setHeader(name, value), headers(), body()
+                                                 // setHeader(name, value), headers(),
+                                                 // body(): BodySource, read once per attempt
 class TransportResponse(val statusCode: Int, …)  // headers(), body(): BodySource
 ```
 
 It adds no dependency, speaks HTTP/2 over TLS, and needs no closing. The runtime reads a body
 through the client's publisher, asking for the next bytes only when `read` is called, so neither a
-slow server nor a slow caller holds a thread. Five things of it the template settles, each seen on
+slow server nor a slow caller holds a thread. Seven things of it the template settles, each seen on
 Java 21:
 
 - **Redirects are the runtime's** ([runtime
@@ -128,11 +129,23 @@ Java 21:
 - **Plain `http` is sent as HTTP/1.1.** By default the client adds `Connection: Upgrade`,
   `Upgrade: h2c` and `HTTP2-Settings` to a request over plain `http`.
 - **A `GET` with no body is built by `GET()`.** Built by `method("GET", noBody())` it carries
-  `Content-Length: 0`.
+  `Content-Length: 0`, as either does on Java 11.
 - **A cancelled wait cancels the exchange with `cancel(true)`.** `CompletableFuture.await()` of
   `kotlinx.coroutines` cancels with `false`, which left the connection open 3 s later, where `true`
-  closed it in 4 ms. So the transport waits with a function of its own, which a timed-out attempt
-  ends as a cancelled one does, and which closes a response that arrives after the cancelling.
+  closed it in 4 ms. On Java 11 neither closes it: with a server that never answers, four cancelled
+  calls left four connections open there and none on Java 17 or 21 (11.0.33, 17.0.21, 21.0.13). So
+  the transport waits with a function of its own, which a timed-out attempt ends as a cancelled one
+  does, and which closes a response that arrives after the cancelling.
+- **Five headers are the client's own**, `Connection`, `Content-Length`, `Expect`, `Host` and
+  `Upgrade` ("restricted header name"). A `Content-Length` parameter is the length the body's
+  publisher states, so one that disagrees with a body the runtime holds is refused unsent. The
+  golden spec declares one, on the upload of an object (spec @490dda2e). An operation declaring
+  another of the five is reported as `emitters/kotlin-jvm/unsupported-header`, and its method takes
+  no such input.
+- **A host `java.net.URI` does not read as one is refused**, such as `api_v1.example.com`, whose `_`
+  it takes for a registry's name ("unsupported URI"). So on this target a base URL or a redirect
+  naming such a host is a `TransportException`, and a caller who has one gives the client a
+  `Transport`.
 - **Its failures quote what they were given**, a URL or a header's value, so none reaches a caller
   ([a transport's failure](errors.md#a-transports-failure)).
 
@@ -188,7 +201,7 @@ replaced, sending through its `Transport`, or the one a `transport(t)` in the bl
 counting its calls in the client's `Event.Call`. Its name is reserved among the client's members
 ([naming](naming.md#reserved-names)).
 
-## What a Java caller gets
+## Java callers
 
 The surface is Kotlin's, and Java reaches all of it but the operations directly. A `suspend`
 function is one with a `Continuation` parameter to Java, which `kotlinx.coroutines` bridges in one

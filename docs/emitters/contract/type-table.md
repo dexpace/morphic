@@ -114,11 +114,12 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
   which would merge a row member by member ([target
   options](options.md#three-kinds-of-versioned-data)): the configuration holds them alone, and
   `Merge` lays them over the stated version's built-in table. `Decode` refuses, by the rules every
-  target shares, an unknown or repeated member; every `null`, a row's `dependency` among them,
-  since a row leaves out what it lacks; a row under a `PrimitiveKind` that `ir` does not declare;
-  an empty `Type`; and a `Dependency` without both fields. A target then checks the table it gets
-  back for its own: a spelling it cannot parse, a name `Type` or `Codec` imports that `Imports`
-  does not bind, a key of `Imports` neither spells, and on Go a `Codec`. Each is an options error.
+  target shares, an unknown or repeated member; every `null`, a row's `dependency` among them, since
+  a row leaves out what it lacks; a row under a `PrimitiveKind` that `ir` does not declare; an empty
+  `Type`; and a `Dependency` without both fields. A target then checks the table it gets back for
+  its own: a spelling it cannot parse, a name `Type` or `Codec` imports that `Imports` does not
+  bind, a key of `Imports` neither spells, and on Go and TypeScript a `Codec`. Each is an options
+  error.
 - **The rows a version moved.** A configuration behind the current options version keeps the
   built-in table of the version it states. `Diff` lists the built-in rows that differ between
   that table and the current one, a row changed, added or removed, and that the user's table does
@@ -134,22 +135,21 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
 - **What a mapped type must do.** A type some built-in row names is one the target knows: it writes
   that type's literals, checks its constraints and knows whether it has methods. Any other type is
   known only through its row, and how it codes is the target's ([Go](../targets/go/types.md),
-  [TypeScript](../targets/typescript/types.md),
-  [Kotlin](../targets/kotlin/types.md)). A literal of a mapped type (a default, a constant, an enum
-  value) is built by decoding the value's wire form through its codec, an enum's only when the
-  value is read, since an enum the target's constants cannot hold is declared over its members'
-  wire forms ([enums](../refine/enums.md#a-member-on-the-wire)). A constraint on a mapped type is
-  not checked by the SDK, which the server still checks, reported once per key as an info
-  `emitters/<target>/unchecked-constraint`. A row's codec goes with its type, so a declaration over
-  the type keeps it by naming that type again rather than defining a new one
-  ([scalars](../refine/scalars.md)), and a type only a user's row names is taken to have methods and
-  no constants.
+  [TypeScript](../targets/typescript/types.md), [Kotlin](../targets/kotlin/types.md)). A literal of
+  a mapped type (a default, a constant, an enum value) is built by decoding the value's wire form
+  through its codec, an enum's only when the value is read, since an enum the target's constants
+  cannot hold is declared over its members' wire forms
+  ([enums](../refine/enums.md#a-member-on-the-wire)). A constraint on a mapped type is not checked
+  by the SDK, which the server still checks, reported once per key as an info
+  `emitters/<target>/unchecked-constraint`. A row's codec goes with its type, and a type only a
+  user's row names is taken to have methods and no constants.
 - **Imports and dependencies.** `ComputeImports` adds a row's `Imports` to every file that spells
   its type, and the dependency-manifest artifact requires each `Dependency.Module` a row in use
   names, at the highest `MinVersion` those rows name, compared as the target's build tool compares
   versions. Where that file is its owner's once written, as Go's `go.mod` and npm's `package.json`
-  are, the target's build check probes each such module as it does a toolchain, that version its
-  minimum ([the output builds](../verification.md#the-output-builds)).
+  are, the generation returns each such module in `Output.BuildChecks`, and the build check probes
+  it as it does a toolchain, that version its minimum ([the output
+  builds](../verification.md#the-output-builds)).
 
 `Type`, `Codec` and `Imports` are written as the target writes them in a file
 ([Go](../targets/go/types.md), [TypeScript](../targets/typescript/types.md),

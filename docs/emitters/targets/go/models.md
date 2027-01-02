@@ -24,9 +24,11 @@ read it, since a zero one is absent and Go has no third `nil`.
 through the pointer, so a `*time.Time` a caller set to the zero time, and a pointer to a mapped
 decimal set to 0, were each left out of the request with nothing said. `runtime.Opt[T]`, built by
 `runtime.OptOf(v)`, answers `IsZero` for whether it was set, and wrote both and read them back equal
-(Go 1.27.5). It holds a `datetime_offset`, whose row is `time.Time`, and every type only a user's
-row names, since a target cannot read what that type declares. No type of the runtime's own
-declares `IsZero` but the wrappers. On the golden spec 598 of the members so typed are timestamps.
+(Go 1.27.5). Both wrappers declare `Equal`, since go-cmp refuses a struct with an unexported field
+and no such method (`cannot handle unexported field`). `Opt` holds a `datetime_offset`, whose row is
+`time.Time`, and every type only a user's row names, since a target cannot read what that type
+declares. No type of the runtime's own declares `IsZero` but the wrappers. On the golden spec 598 of
+the members so typed are timestamps.
 
 **An `any` holds its own null.** A reference to the top type admits null whatever its bit ([the
 shared rule](../../refine/models.md#optionality--nullability--presence-inv8)), and a
@@ -39,6 +41,8 @@ morphic @dafb5a08). What the pointers give up, which the SDK's documentation say
 
 - a server sending `null` for an optional member whose schema admits none decodes as absent;
 - a required nullable member left unset is sent as `null`, with no sign the caller forgot it;
+- a required member a server leaves out, or sends as `null` where its schema admits none, reads as
+  its type's zero, but for an integer, whose reader refuses the `null`;
 - copying a struct shares what its pointers hold.
 
 `omitempty` never keeps a presence state. json/v2 defines it by the encoded JSON, dropping a member
@@ -54,20 +58,21 @@ The IR and the plan are in [plan.Type](../../plan/types.md#a-model-with-lifecycl
 
 ```go
 type User struct {
-	_        [0]func()               // keeps the struct from being compared by == (nesting, below)
+	_        [0]func()               `json:"-"` // refuses == (nesting, below)
 	ID       *string                 `json:"id,omitzero"`
 	Name     string                  `json:"name"`
 	Email    *string                 `json:"email,omitzero"`
 }
 
 type UserCreate struct {
-	_        [0]func()
+	_        [0]func()               `json:"-"`
 	Name     string                  `json:"name"`
 	Email    *string                 `json:"email,omitzero"`
 	Password runtime.Secret[*string] `json:"password,omitzero"`
 }
 
-func (u UserCreate) LogValue() slog.Value { return runtime.RedactedLog(u) }
+// internalruntime is the import of <root>/internal/runtime.
+func (u UserCreate) LogValue() slog.Value { return internalruntime.RedactedLog(u) }
 ```
 
 - **refine.** `ProjectVisibilityShapes` gives the read shape and the create shape a struct each,
@@ -83,13 +88,13 @@ func (u UserCreate) LogValue() slog.Value { return runtime.RedactedLog(u) }
 ## The methods a model has
 
 Most models have none: the struct's tags say all json/v2 needs. A method is there only where the
-plain struct is wrong, and each has one condition:
+plain struct is wrong, and the codec pair has three conditions:
 
 | Method | On a model |
 |---|---|
 | `LogValue` | holding a redacted position, itself or below it ([a redacted member](#a-redacted-member)) |
 | `Format` | that can hold itself through a list or a map ([nesting](#nesting)) |
-| `MarshalJSONTo`, `UnmarshalJSONFrom` | whose catch-all has a `Key` |
+| `MarshalJSONTo`, `UnmarshalJSONFrom` | whose catch-all has a `Key`, that is `Positional`, or with a member whose wire name no tag can state |
 | `UnmarshalJSONFrom` | any, where `plan.Policy.OpenModels` is off |
 
 **A codec on every model loses a caller's data.** Go promotes an embedded type's methods, so a
@@ -106,6 +111,15 @@ cost, and its documentation says so.
   refusing two names that read as one key, and writes each key's text back. Holding the names as
   sent, in a `map[string]T`, was the alternative, and keeps `"1"` and `"1.0"` apart where Kotlin
   reads one key. T-61 holds it.
+- **A positional model** is an array on the wire ([T-4](../../testing/mandatory-tests.md)), and
+  json/v2 writes a struct as an object whatever its tags say, so the pair writes the members in
+  their order and reads them by index. A tuple's positional struct declares the pair for the same
+  reason.
+- **A wire name no tag can state** is one that is empty or holds a comma, a backslash, a quote of
+  either kind or a backtick. json/v2 1.27.5 wrote a member tagged `json:"a,b"` under `a`, and
+  refused the whole struct over `json:"a'b"`. The pair writes and reads that model's members by
+  their names. A member named `-` needs no pair: alone in a tag the name drops its field, and beside
+  an option, `json:"-,case:strict"`, it is the name.
 - **With `OpenModels` off**, a model `plan.Type.Closed` marks decodes its members under
   `json.RejectUnknownMembers(true)`. A json/v2 option reaches every value below the call that sets
   it, so an open model a closed one holds has to turn it off again, and every model pins the option
@@ -130,7 +144,7 @@ func (s Secret[T]) Value() T               // the value; T's zero for a zero Sec
 **No `fmt` verb shows it.** `fmt` asks a value's methods under some verbs and never below an
 unexported field, where it prints the fields by reflection. It follows a pointer to a list, a struct
 or a map once, and prints a pointer to a pointer as an address. Rendered under every letter as a
-verb, with each flag and with none, the value showed in none of 3,744 renderings: of a model held
+verb, with each flag and with none, the value showed in none of 2,184 renderings: of a model held
 directly, by pointer, in a list, in a map, in an unexported field of a caller's struct and embedded
 in one, and of a `Secret` alone (Go 1.27.5). A plain field with the methods on its holder shows it
 wherever `fmt` asks none, and one pointer shows it too.
@@ -209,22 +223,25 @@ that holds an encode to its limits, and `...` where either was met. Measured so,
 itself through a list and one through a map each printed 64 levels and stopped under six verbs, and
 one holding a child twice at each of 60 levels ended as soon. With no `Format`, the first two ended
 the process (Go 1.27.5). `fmt` asks no method under a verb it reports as bad, `%w` outside `Errorf`
-among them, nor of a value in an unexported field, as a caller's own struct may hold it, and there
-follows such a value until the process ends, under `%v` too; a decoded value is a tree, so only a
-value its caller built to hold itself meets it.
+among them, nor of a value in an unexported field, and there follows such a value until the process
+ends, under `%v` too. `Opt` and `OptNil` hold their value in one, so each declares `Format` as such
+a model does, and a caller's own struct may still hold such a value so; a decoded value is a tree,
+so only a value its caller built to hold itself meets it.
 
 Go's `==` compares a pointer by identity, and is not defined over a list or a map. So no struct a
-caller holds is comparable, from its first generation: a model's, a tuple's
-positional struct, an operation's `<Operation>Params`, a response's headers type and a union's each
-open with the field `_ [0]func()`, which holds nothing and which `==` and a map's key refuse. A
-struct that was comparable stops being so when it gains a list or a map, the commonest
-change an API makes, and a caller's `==` then fails to build, a break for a member added.
-Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one string gaining a `[]string`
-member was reported incompatible by `apidiff` (`old is comparable, new is not`), and compatible with
-the field in place, as a `Params` struct gaining a list parameter was; the field left that struct's
-size as it was, raising only the alignment of one narrower than a pointer, and `reflect.DeepEqual`
-as it answers; and it refuses a literal written without field names, whose callers a member added
-would break as well.
+caller holds is comparable, from its first generation: a model's, a tuple's positional struct, an
+operation's `<Operation>Params`, a response's headers type and a union's each open with a blank
+field `[0]func()` tagged `json:"-"`, which holds nothing and which `==` and a map's key refuse.
+Untagged, it would be the one field of a model with no member, as a closed one or a create shape can
+be, and json/v2 refuses such a struct both ways, and with it each value holding one (`Go struct has
+no exported fields`, Go 1.27.5). A struct that was comparable stops being so when it gains a list or
+a map, the commonest change an API makes, and a caller's `==` then fails to build, a break for a
+member added. Measured with Go 1.27.3 and x/exp `a52e3aef5920`: a struct of one string gaining a
+`[]string` member was reported incompatible by `apidiff` (`old is comparable, new is not`), and
+compatible with the field in place, as a `Params` struct gaining a list parameter was; the field
+left that struct's size as it was, raising only the alignment of one narrower than a pointer, and
+`reflect.DeepEqual` as it answers; and it refuses a literal written without field names, whose
+callers a member added would break as well.
 
 T-63 holds these.
 

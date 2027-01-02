@@ -21,8 +21,9 @@ list](../../contract/runtime-policy.md#what-a-layer-writes). A duration is a num
 
 - **`transport`** is `(url: string, init: RequestInit, context: unknown) => Promise<Response>`,
   `fetch` by default, so a wrapper is a function calling the one it replaces.
-- **`hook`** is `(event: runtime.Event, context: unknown) => unknown`. What it returns is the
-  `context` the next event and `transport` are handed. This was not measured.
+- **`hook`** is `(event: runtime.Event, context: unknown) => unknown`. Its `context` is the one the
+  call was given, until a hook returns another for the next event and `transport`. This was not
+  measured.
 
 ## The request type
 
@@ -41,8 +42,9 @@ accountsUpdateAccount(
   Two inputs of one wire name in two locations take a collision's suffix, and an input named `body`
   is `body_`; the golden spec has neither. The method takes `params` as optional where nothing in it
   is required, and not at all where it would be empty.
-- `CallOptions` holds what is set for one call: `signal`. It is there on every method from the first
-  generation, so a member added to it breaks no caller.
+- `CallOptions` holds what is set for one call: `signal`, and `context`, which the hook and
+  `transport` are handed. It is there on every method from the first generation, so a member added
+  to it breaks no caller.
 - A form or multipart body gives its fields to `params` in `body`'s place, a file being a
   `runtime.File`, the web's `Blob`.
 
@@ -84,7 +86,7 @@ which says nothing of where it leads. The runtime rejects such a call with a `Tr
 `causes` is `["Redirect"]`. Letting the browser follow it was weighed: the browser then chooses
 which headers go to the next origin, and a key in a header of the API's own could be one.
 
-## What a platform refuses
+## Platform restrictions
 
 - **`User-Agent` and `Cookie`.** Chromium 159 dropped both without an error, and Node.js 22.24.0
   sent both. So in a browser a cookie parameter, and an `api_key` in a cookie, are the browser's to
@@ -95,7 +97,10 @@ which headers go to the next origin, and a key in a header of the API's own coul
 - **Environment variables.** A browser has none, so there `Timeout.RequestEnvVar` and
   `UserAgent.AgentEnvVars` read as unset.
 
-One generation serves every platform, so the target reports none of these.
+One generation serves every platform, and Node.js honors each of these, so the target reports none
+of them as [a setting that cannot
+apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and the client's documentation
+says what a browser does.
 
 ## Pagination
 
@@ -157,7 +162,9 @@ An `alpha` or `beta` operation's documentation gives its tier a paragraph after 
 A service's receiver ([operations the API sends](../../operations/inbound.md)) is a class
 `Receiver`, built from `{ auth, verify, unauthenticated }`, with `parseZoneCreated(request:
 runtime.InboundRequest): Promise<ZoneCreatedRequest>` for each. It takes the web's `Request`, which
-Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body as text once, for
-the check and then for `JSON.parse`. A response type has `toResponse(): runtime.OutboundResponse`,
-the web's `Response`. A caller on Node.js's own `http` server builds the `Request` first. The golden
-spec sends no operation, and none of this was measured. T-71 holds it.
+Deno, Bun, Workers and the frameworks over them hand a handler, and reads its body once, as bytes,
+through `getReader()` and no further than a byte past the bound. The check is handed those bytes,
+since a signature covers them and decoding first drops a byte-order mark and replaces what is not
+UTF-8, and they are decoded for `JSON.parse` after it. A response type has `toResponse():
+runtime.OutboundResponse`, the web's `Response`. A caller on Node.js's own `http` server builds the
+`Request` first. The golden spec sends no operation, and none of this was measured. T-71 holds it.

@@ -26,7 +26,9 @@ options](../../contract/options.md)).
 - **No signature names an API that needs an opt-in at 2.2**, since each caller would have to opt in
   too. `kotlin.uuid.Uuid` is one ("this declaration needs opt-in").
 - **Java 11 is where `java.net.http` begins** ([operations](operations.md#the-transport)). The slice
-  compiled with `-Xjdk-release=11`, which refuses any newer API. It was run on Java 21 alone.
+  compiled with `-Xjdk-release=11`, which refuses any newer API. It was run on Java 21 alone, and a
+  cancelled call holds its connection on Java 11 ([the transport](operations.md#the-transport)),
+  which the package's documentation says.
 
 The cost is that no template and no generated code uses a language feature newer than 2.2, and that
 the releases of `kotlinx.serialization` and `kotlinx.coroutines` the SDK requires must be ones a 2.1
@@ -113,7 +115,7 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 |---|---|---|
 | `package` | the root package, `com.example.sdk` | required |
 | `group` | the Maven group its artifacts are published under | the root package |
-| `artifact` | the root artifact's name, which a split's modules begin with | the root package's last segment |
+| `artifact` | the root artifact's name; a split's modules are published under their units' names ([naming](naming.md#a-units-name)) | the root package's last segment |
 | `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## The files and the build check
@@ -123,18 +125,22 @@ since they name the modules, the language version and the libraries the output n
 `gradle.properties`, which holds the version, the compiler's heap and what else an owner sets, is
 written once. No Gradle wrapper is written, since it is a binary the owner's own Gradle makes.
 Sources sit under `src/main/kotlin`. Two toolchains, `gradle` from 9 and a `java` it runs on, from
-17, and two checks: `gradle resolveBuild`, marked `Setup`, and `gradle build`, which compiles
-each module in explicit API mode. The first is a task the build files declare, resolving in every
-module each class path the build uses, the tests', the compiler's and its plugins' among them. With
-the compiler unreachable it failed and named what it could not fetch. A task resolving the compile
-and runtime class paths alone passed there, `gradle build` failing after it, and `gradle
-dependencies` exited 0 beside a library it marked `FAILED` (Gradle 8.14.9, the Kotlin plugin
-2.2.21).
+17, and two checks: `gradle resolveBuild`, marked `Setup`, and `gradle build -x checkKotlinAbi`,
+which compiles each module in explicit API mode. The task left out compares a module with the ABI
+dump its owner keeps, so it fails the first generation, which has none, and each one that changes
+the API, both of them correct output (Gradle 9.8.2). Comparing two surfaces is [surface
+verification](#merging-and-surface-extraction)'s. The first is a task the build files declare,
+resolving in every module each class path the build uses, the tests', the compiler's and its
+plugins' among them. With the compiler unreachable it failed and named what it could not fetch. A
+task resolving the compile and runtime class paths alone passed there, `gradle build` failing after
+it, and `gradle dependencies` exited 0 beside a library it marked `FAILED` (Gradle 8.14.9, the
+Kotlin plugin 2.2.21).
 
 A sub-client's constructor is `internal`, and the function that builds one is a marked one of its
 own module, which the root's client calls, so a split changes neither.
 
 ## What a caller reaches of the runtime
+
 What generated code alone calls ([the runtime's
 unit](../../refine/output-units.md#the-runtimes-unit)) is public, since under a split its callers
 sit in other modules, where `internal` does not reach ("it is internal"). Each such declaration, the
@@ -161,7 +167,8 @@ nothing a caller can name hands on a marked declaration. In a file that opts in,
 compiled into its caller, which then failed against the next generation's runtime
 (`NoSuchMethodError`): a public `inline` function calling a marked helper, a public type alias of a
 marked class, and a public class extending one. So a file that opts in declares no `inline` function
-or property and no alias a caller can name, no caller-facing class has a marked supertype, and no
+or property a caller can name and no alias of a marked declaration, where an alias of a model's own
+class puts nothing marked in its caller, no caller-facing class has a marked supertype, and no
 caller-facing signature names a marked declaration. A caller-facing `inline` function sits in a file
 that does not opt in, where the compiler refuses the call itself, and none has a `reified`
 parameter, which [the ABI dump](#merging-and-surface-extraction) does not list. T-64 holds this.
@@ -193,10 +200,10 @@ every module to 1.1 and ran.
 
 `emitters/kotlin/ktast` holds [one node per
 declaration](../../refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body): a
-class, with its kind (final, sealed interface, enum or object); a property; a function; and a type
-alias. A model's `Builder` and its companion are classes the model holds, and a file holds the
-declarations of one top-level class and its aliases. A property holds its wire name and its codec
-beside its identifier.
+class, with its kind (final, interface, sealed interface, enum or object); a property; a function;
+and a type alias. A model's `Builder` and its companion are classes the model holds, and a file
+holds the declarations of one top-level class and its aliases. A property holds its wire name and
+its codec beside its identifier.
 
 A function's body is a record. The kinds, and what each decides:
 
@@ -238,10 +245,12 @@ integrate](../../write-integrate.md#a-file-is-reconciled-by-its-digest)), and no
 is touched.
 
 The extractor ([surface verification](../../surface-verification.md)) reads the ABI dump the Kotlin
-Gradle plugin's ABI validation writes for each module, the JVM's class-file signatures. Each
-module's build file excludes the marker, so a helper's change fails no `checkKotlinAbi`:
+Gradle plugin's ABI validation writes for each module, the JVM's class-file signatures, when its
+`internalDumpKotlinAbi` task runs. Each module's build file excludes the marker, so a helper's
+change fails no `checkKotlinAbi`:
 
 ```kotlin
+@OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
 kotlin {
     abiValidation {
         filters { exclude { annotatedWith.add("<root>.runtime.InternalSdkApi") } }

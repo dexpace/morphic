@@ -150,7 +150,9 @@ policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). So under
 it decodes one, a closed model's among them, and reads the rest. A closed model still sends only
 what it declares, which its declaration gives it with no check, and a mock still refuses a request
 holding anything else ([docs and mocks](../docs-and-mock.md)). A member a catch-all types is
-declared by it, and is kept there.
+declared by it, and is kept there. Where the catch-all has `Patterns`, which pattern's type a member
+takes turns on its name, so Go and Kotlin type every value of it as the top type, and TypeScript as
+any of the types together.
 
 With the policy off, `plan.Type.Closed` marks each closed model, and a target refuses a member it
 does not list. `Closed` then decides for its own model alone, whatever decodes around it: a closed
@@ -158,6 +160,15 @@ model nested in an open one stays strict, and an open one nested in a closed one
 strict caller too. Each target says how ([Go](../targets/go/models.md#the-methods-a-model-has),
 [TypeScript](../targets/typescript/models.md#unknown-members),
 [Kotlin](../targets/kotlin/models.md#unknown-members)).
+
+**An open model declaring nothing is a map.** `type: object` alone says its value is an object and
+no more, so dropping what it does not declare would leave a caller nothing to read and no way to
+send one. So a model the IR leaves open, with no member once flattened, no catch-all, no union along
+its composition and no subtype, declares no type: each use is a map of strings to the top type, as
+it is with `additionalProperties: true` beside it, and keeps every member. On the golden spec 1,171
+models are such, the `filter` of a vector query among them (spec @490dda2e). A document that gives
+one its first member changes the type of each use, which the surface reports as the break it is.
+T-81 holds this section.
 
 ## How deep a value nests
 

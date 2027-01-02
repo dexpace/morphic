@@ -177,8 +177,8 @@ case, the pass also reports names whose words join alike (below).
   are. In a group's operations, an operation's parameters, a model's properties and an enum's
   members, each first target marks a break by letter case or a separator wherever its casing can
   (below): properties `set_up` and `setup` are Go's `SetUp` and `Setup` and Kotlin's `setUp` and
-  `setup`. No first target's design says yet what it names from a service, nor what Kotlin names
-  from an auth scheme, so those compare as they are until one does.
+  `setup`. Go and Kotlin name a client's setting for an auth scheme the same way, and no first
+  target's design says yet what it names from a service, so both compare as they are.
 - **A response's and an error case's headers** are read as a scope of their own, and a finding names
   the response or error case by the first of its source, canonical and hint spellings, and is placed
   at the operation, or at the service for a common error: neither case has an ID to report at, and a

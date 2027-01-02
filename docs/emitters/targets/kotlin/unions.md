@@ -7,7 +7,7 @@ A union is a sealed interface with one wrapper class nested in it for each varia
 one is exhaustive:
 
 ```kotlin
-@Serializable(with = Payment.Codec::class)
+@Serializable(with = Payment.Companion.Codec::class)
 sealed interface Payment {
     class Card(val value: Card2) : Payment          // import com.example.Card as Card2
     class Bank(val value: BankTransfer) : Payment
@@ -16,8 +16,8 @@ sealed interface Payment {
     companion object {
         fun card(value: Card2): Payment = Card(value)
         fun bank(value: BankTransfer): Payment = Bank(value)
+        internal object Codec : KSerializer<Payment> { … }
     }
-    internal object Codec : KSerializer<Payment> { … }
 }
 ```
 
@@ -28,12 +28,19 @@ sealed interface Payment {
   `[REDACTED]` ([redaction](../../refine/redaction.md#a-redacted-value)).
 - **A wrapper takes its variant's name**, most often the name of the type it wraps, so the union's
   file imports that type under a name of its own ([imports](naming.md#imports)).
+- **A wrapper copies a list, a map or a `JsonElement` it is given**, as a model's `build` does
+  ([models](models.md#the-model-class-and-its-builder)), into one that refuses a change, so
+  the hash and the depth it records hold.
 - **The codec is named on the interface**, so any `Json` decodes a union, a caller's own included.
+  It is an object of the companion's, since an interface nests none that is `internal` ("modifier
+  'internal' is not applicable inside 'interface'"), and there it meets no variant: one named
+  `Codec` compiled beside it (Kotlin 2.4.0).
 
 ## The fallback
 
 The fallback ([the shared rule](../../refine/unions.md#a-value-no-variant-recognizes)) is
-`Payment.Unknown`, holding a `JsonElement`. It has no factory.
+`Payment.Unknown`, holding a `JsonElement`, which it writes as [every JSON
+value](types.md#a-json-value) is. It has no factory.
 
 ## Discriminators
 
@@ -49,7 +56,7 @@ this section.
 An inclusive union ([the shared rule](../../refine/unions.md#a-value-several-variants-admit)) is a
 final class with a nullable property per variant, named by the variant as its wrapper class is, and
 `unknown: JsonElement?` on an open one. It is built through a `Builder` and compares as a
-[model](models.md#a-model-is-a-final-class-with-a-builder) does, so a variant the spec adds is a new
+[model](models.md#the-model-class-and-its-builder) does, so a variant the spec adds is a new
 `var`.
 
 The serializer reads the value once as a `JsonElement`, decides which variants admit it by a check

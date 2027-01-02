@@ -10,7 +10,7 @@ reach it through a framework's Objective-C header, and Kotlin/Native cannot catc
 Those facts are behind every difference below. None of them binds Kotlin/JVM, which decides each for
 a JVM caller.
 
-## How one pipeline holds both
+## The shared pipeline
 
 What differs is data in the target's `Platform` value ([the target
 AST](overview.md#the-target-ast)), which refine and emit read, and never the target key:
@@ -27,7 +27,7 @@ present. The two are two targets rather than one with an option because their ar
 and toolchains differ. An SDK's owner who moves from Kotlin/JVM to Multiplatform changes the types
 in their JVM callers' signatures, and publishes it as a new artifact.
 
-## What it lowers otherwise
+## Constructs lowered otherwise
 
 | Construct | Kotlin/JVM | Multiplatform | What Kotlin/JVM's choice costs here |
 |---|---|---|---|
@@ -38,6 +38,7 @@ in their JVM callers' signatures, and publishes it as a new artifact.
 | `External` | the row for its `Identity` | each platform's own row, or none | — |
 | a duration setting, an event's times | `java.time.Duration` | the runtime's `Duration` ([below](#durations)) | a type `Platform` holds, and what it refuses |
 | what sends a request | `java.net.http` | Ktor ([below](#the-transport)) | a template |
+| `BinaryResponse.writeTo` | `OutputStream` | none, `java.io` reaching no other platform; a caller reads with `read()` | a template |
 | an operation's exceptions | none declared | `@Throws` ([Swift](swift.md)) | an annotation |
 | `InboundRequest.peerCertificates` | `List<X509Certificate>` | `List<ByteArray>`, each its DER bytes, since a JVM type reaches no other platform | a template |
 | a value nested past a stack | the overflow is caught | the runtime measures the stack first ([nesting](#nesting)) | a template, and a cost for each type |

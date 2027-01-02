@@ -11,13 +11,14 @@ of `errorStyle` and the only style M3 builds. A result type,
 
 ```
 SDKError
-├── APIError             status, fault, body, bodyError, headers, rawHeaders(), rawBody()
+├── APIError             status, fault, errorClass, body, bodyError, headers, rawHeaders(), rawBody()
 │   ├── ClientError      BadRequestError, ForbiddenError, NotFoundError, … one per error class
 │   └── ServerError      InternalServerError, ServiceUnavailableError, …
 ├── OtherResponseError   a response the method cannot return
 ├── TransportError       method, url as shown, causes: no response came
 │   └── TimeoutError
-├── DecodeError          a body that is no JSON, or one past the nesting limits
+├── DecodeError          what a body past the nesting limits, or no JSON, gives parse, a stream
+│                        and a receiver, and a failure's bodyError
 └── RefusedError         input: what was refused before anything was sent
 ```
 
@@ -40,8 +41,9 @@ A call its own `signal` ends rejects with the signal's reason and none of these.
 ## A failure's place
 
 A failure's class is its error class's where that nests under its `Fault`, else its fault's, else
-`APIError`. A name of `Policy.Errors` that the runtime declares already, `Transport` say, is
-reported as a setting that cannot apply.
+`APIError`. `errorClass` names the error class either way, so a class whose fault disagrees with its
+status is still stated. A name of `Policy.Errors` that the runtime declares already, `Transport`
+say, is reported as a setting that cannot apply.
 
 ## `instanceof` and two copies of the package
 
@@ -62,11 +64,11 @@ client is refused when compiling, and when run by a `TypeError`.
 
 Node.js prints an uncaught error with each property it holds, and a reporter copies the same ones.
 So what a failure holds of the response sits in a `#private` field, and `body`, `headers`,
-`rawHeaders()` and `rawBody()` read it from the prototype. `status` and `fault` are its only
-properties beside the standard ones, and its message is `status 404`.
+`rawHeaders()` and `rawBody()` read it from the prototype. `status`, `fault` and `errorClass` are
+its only properties beside the standard ones, and its message is `status 404`.
 
 The decoded `body` is kept from view too. A type has no redacting form here ([what a redacted member
-shows](models.md#what-a-redacted-member-shows)), so printing the body would print what it redacts.
+shows](models.md#redacted-members)), so printing the body would print what it redacts.
 The cost is that a log says `NotFoundError: status 404` and not why, until a caller logs
 `error.body` itself.
 

@@ -1,12 +1,12 @@
 # Naming in TypeScript
 
-## What takes a name
+## Named declarations
 
 Types, client classes, methods, a client's member for each group, positional arguments, entries and
 files are named by [the shared rules](../../refine/naming.md). Everything a value holds is not: a
 member, a request's field, an enum's value, a tag and a scheme's name are each the text the document
 writes, quoted where that is no identifier ([a member's
-name](models.md#a-members-name-is-its-wire-name)).
+name](models.md#member-names)).
 
 | Role | Convention | Leading word |
 |---|---|---|
@@ -43,9 +43,12 @@ Each scope compares names exactly, but the entries' and the files', which are pa
 [the path fold](../../emit/rules.md). A name that meets a reserved one takes a trailing underscore.
 
 - **The entries**: `runtime`, `shared` and `index`, and each Windows device name.
-- **The files** beneath `src`: `index`, `client`, `models`, `units` and `internal`.
-- **A unit's types and functions**: `Client`, `ClientOptions` and `connect` in the root, and
-  `Promise` in every unit ([globals](#globals)).
+- **The files** beneath `src`: `index`, `client`, `models`, `units` and `internal`, and each Windows
+  device name.
+- **A unit's types and functions**: `Client`, `ClientOptions` and `connect` in the root, `Receiver`
+  in the unit holding a service's receiver ([operations the API
+  sends](operations.md#operations-the-api-sends)), and `Promise` in every unit
+  ([globals](#globals)).
 - **A client class's members**: `constructor`, which a class may declare once and never as an
   accessor; `then`; and `withOptions` on `Client`. A keyword is free here, so an operation `delete`
   is `client.zones.delete(id)`.

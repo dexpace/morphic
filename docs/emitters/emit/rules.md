@@ -24,7 +24,9 @@ written the tree the rule exists to prevent.
 - **No re-rendering.** Rendered output is never parsed as a template again, so a value from the
   document that looks like template syntax comes out verbatim. The printer escapes a value for what
   it writes into, since a target's own syntax re-reads text as a template does: a Kotlin `$` in a
-  string would interpolate, and a `*/` in a description would end a KDoc comment.
+  string would interpolate, a `*/` in a description would end a KDoc comment, and a `/*`, as a
+  description of paths may hold, would open one inside it that nothing closes, since Kotlin's
+  comments nest.
 - **Hermetic functions.** A template function reads its arguments and nothing else: no environment,
   clock, network or filesystem. The function map is a literal list, and the lint refuses `call`,
   which would run any function a value held.

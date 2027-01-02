@@ -6,13 +6,13 @@ the **only** place names get cased (INV4). It reads the immutable IR and the sha
 shared cross-language tree.
 
 **A target whose values are the JSON itself decodes and encodes nothing**, as TypeScript's are ([a
-value is its JSON](../targets/typescript/overview.md#a-value-is-its-json)). Where a shared document
+value is its JSON](../targets/typescript/overview.md#values-as-json)). Where a shared document
 has a decoder refuse, drop or substitute a value, such a target hands the value on as it came, and
 where one has an encoder write something, a union's tag, its types require the caller to. Its
 documentation says each to a caller. How a request is built from its values, its path, its query,
 its headers and its credentials, and which response, page or failure a call gives, stay the same on
 every target. What each mandatory test then asks of such a target is
-[stated](../testing/mandatory-tests.md#what-typescript-is-held-to).
+[stated](../testing/mandatory-tests.md#typescripts-form-of-these-tests).
 
 ## The refiner contract — an ordered pipeline of pure lowerings
 

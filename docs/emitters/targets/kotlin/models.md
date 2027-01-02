@@ -1,6 +1,6 @@
 # Models in Kotlin
 
-## A model is a final class with a builder
+## The model class and its builder
 
 A model's properties are public `val`s, its constructor is private, and a nested `Builder` builds
 it. `IamAccount` of [the first slice](operations.md#the-first-slice), its KDoc left out:
@@ -43,7 +43,8 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   revision lists the other way round swap at every call: built from `U("a1", "Ada")`, a compiled
   caller got the ID `Ada` from the reordered SDK, a recompiled one did too, and nothing was
   reported. In a year of month-end revisions of the golden spec one schema's required members
-  changed order, and all but 8 of its 5,524 schemas list their members by name already.
+  changed order, and of the 5,876 schemas under its `components.schemas` that declare `properties`,
+  all but 3 list them by name already (spec @490dda2e).
 - **No model is a `data class`.** The constructor and `copy` of one change signature with every
   property it gains, and a program compiled against the last generation then fails. Measured with
   Kotlin 2.4.0, one property added to a data class failed its compiled caller at the constructor and
@@ -56,12 +57,17 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   by neither, since kotlinc warns of a condition that is always true.
 - **`build` copies each list and map it is given**, at every level, into one that refuses a change,
   and an `any` member's `JsonElement`, by a walk that keeps its own stack. So a built model holds no
-  collection its caller can change: its hash is fixed, and it cannot hold itself. A model keeping
-  the caller's list changed its hash when the list grew, and was no longer found in the set that
-  held it (Kotlin 2.4.0). A decoded value's collections are the decoder's own, which nothing else
-  holds, and are not copied again. T-63 holds it.
+  collection its caller can change: its hash is fixed, and it cannot hold itself. Every class
+  generated or of the runtime's that takes a list, a map or a `JsonElement` copies it so, a union's
+  wrapper, `Optional.Of`, a positional type and a nil-base scalar among them. A model keeping the
+  caller's list changed its hash when the list grew, and was no longer found in the set that held it
+  (Kotlin 2.4.0). A decoded value's collections are the decoder's own, which nothing else holds, and
+  are not copied again. Kotlin's types give no way to change one, while a cast does, and so does
+  Java, where a list is an `ArrayList` a caller can add to, whose hash then moves and whose value
+  can hold itself. T-63 holds it.
 
-An operation's [request type](operations.md#the-request-type) is built the same way.
+An operation's [request type](operations.md#the-request-type) is built the same way, its body placed
+as an input named `body` and two inputs of one wire name by their locations' names.
 
 ## Optionality
 
@@ -180,11 +186,11 @@ value within it the `StackOverflowError` any deep structure meets there, which i
 
 ## Validation
 
-`validate()` is for a caller to run, and the SDK never does ([when a check
-runs](../../refine/constraints.md#when-a-check-runs)): `account.validate()` before a call that a
-bound would fail, or a request's. It returns a `List<ValidationFailure>`, empty for a value that
-passes, the first 1,000 and then one naming the check `maxFailures` where it found more: keeping all
-of a value whose 8,388,606 checks failed held 1.2 GB. Each names the member and the check, and its
+`validate()` is for a caller to run, and the SDK never calls it ([when a check
+runs](../../refine/constraints.md#check-timing)): `account.validate()` before a call that a bound
+would fail, or a request's. It returns a `List<ValidationFailure>`, empty for a value that passes,
+the first 1,000 and then one naming the check `maxFailures` where it found more: keeping all of a
+value whose 8,388,606 checks failed held 1.2 GB. Each names the member and the check, and its
 `nesting` is true for a value past either limit of [nesting](#nesting) and false for any other, so a
 caller tells the two apart by no message. It returns them and throws nothing, so checking a value
 costs no exception and a caller reads every failure at once. T-63 and T-80 hold it.

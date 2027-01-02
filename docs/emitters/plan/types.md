@@ -471,7 +471,7 @@ content it arrives as, and accepts either.
 
 A patch shape sends a member or leaves it out, and leaves its nullability the schema's. A merge
 patch removes a member by sending `null` (RFC 7396 §2), which a caller can write only where the
-reference admits null: a member's through the presence box, and a map's or a catch-all's value as
+reference admits null: a member's through its optional form, and a map's or a catch-all's value as
 that value's own null, an entry being in the map or not
 ([optionality](../refine/models.md#optionality--nullability--presence-inv8)). Removing any other is
 outside what the shape offers: the schema typing the body admits no `null` there, and a document

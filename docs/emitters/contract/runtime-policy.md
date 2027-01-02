@@ -620,11 +620,11 @@ for the run, as the plan's are reported.
 
 `Nesting.MaxDepth` is the depth to which every target reads a JSON text, a response's body, an
 error's and a stream's frame, and writes a request's
-([models](../refine/models.md#how-deep-a-value-nests)). Its default is what each first target was
-shown to decode, encode, print, hash and compare on a small stack of its platform: a goroutine's,
-which grows, 256 KB on the JVM, on Kotlin/Native the 512 KB an Apple platform gives a thread, the
-runtime moving to a stack it sizes where a value needs more than the thread has left, and on JS and
-Wasm node's own ([Go](../targets/go/models.md#nesting),
+([models](../refine/models.md#how-deep-a-value-nests)). Its default is what each target was shown to
+decode and encode on a small stack of its platform, and to print, hash and compare where it does: a
+goroutine's, which grows, 256 KB on the JVM, on Kotlin/Native the 512 KB an Apple platform gives a
+thread, the runtime moving to a stack it sizes where a value needs more than the thread has left,
+and on JS and Wasm node's own ([Go](../targets/go/models.md#nesting),
 [TypeScript](../targets/typescript/models.md#nesting),
 [Kotlin](../targets/kotlin/models.md#nesting),
 [Multiplatform](../targets/kotlin/multiplatform.md#nesting)). The range ends at 10,000, which
@@ -656,8 +656,9 @@ that status as retryable, at a document-wide setting and at an operation's
 
 A setting the plan or a target cannot honor is reported, never dropped and never quietly replaced by
 a stricter behavior: a `Redirects.Max` a target's transport cannot bound, a per-operation `Timeout`
-on a runtime that keeps one per client, a `Timeout.RequestEnvVar` or a `UserAgent.AgentEnvVars` on a platform with
-no environment, as a browser is, a `UserAgent.Template` where the platform fixes the header, a
-`RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request types, or an error class whose name the
-target's runtime declares already. The report is a coded diagnostic of the target's, naming the
-setting and the operation, and the engine decides whether it is fatal (INV5).
+on a runtime that keeps one per client, a `Timeout.RequestEnvVar` or a `UserAgent.AgentEnvVars` on a
+target no platform of which has an environment, a `UserAgent.Template` where the platform fixes the
+header, a `RequestGuard.ForbiddenOptionKeys` naming a key where the target declares its request
+types, or an error class whose name the target's runtime declares already. The report is a coded
+diagnostic of the target's, naming the setting and the operation, and the engine decides whether it
+is fatal (INV5).

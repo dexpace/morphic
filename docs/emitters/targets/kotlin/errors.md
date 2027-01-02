@@ -30,17 +30,17 @@ fun <H : Any> ApiException.headers(type: KClass<H>): H? = type.safeCast(failure.
 
 Every exception the runtime throws at a caller is an `SdkException`: the tree of failures,
 `OtherResponseException` ([return shapes](returns.md#otherresponse)), `TransportException` and
-`DecodeException` ([below](#a-transports-failure)), a timeout's, a receiver's `InboundException`
-([operations](operations.md#operations-the-api-sends)), and `RefusedException` for what the runtime
-refuses unsent, a client when it is built among it, which names the setting, the member or the input
-refused and never a value. So one `catch` holds them, and one the runtime gains later. A caller's
-own cancelling is no failure of the runtime's, and passes through as the `CancellationException` it
-is. T-65 holds it.
+`DecodeException` ([below](#a-transports-failure)), a timeout's `TimeoutException`, a receiver's
+`InboundException` ([operations](operations.md#operations-the-api-sends)), and `RefusedException`
+for what the runtime refuses unsent, a client when it is built among it, which names the setting,
+the member or the input refused and never a value. So one `catch` holds them, and one the runtime
+gains later. A caller's own cancelling is no failure of the runtime's, and passes through as the
+`CancellationException` it is. T-65 holds it.
 
 `SdkException` is a `RuntimeException` and no operation declares `@Throws`, for Java's sake. javac
 refuses to catch a checked exception that nothing in the block declares ("exception Checked is never
 thrown in body of corresponding try statement"), which an `Exception` would be, and with `@Throws`
-it refused the lambda [the coroutine bridge](operations.md#what-a-java-caller-gets) takes
+it refused the lambda [the coroutine bridge](operations.md#java-callers) takes
 ("unreported exception"). Kotlin checks neither.
 
 `e.body(Problem::class)` checks a class, which holds no type arguments, so `e.body(List::class)`

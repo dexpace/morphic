@@ -5,7 +5,7 @@ TypeScript decides, and link the shared rules those decisions answer. A measurem
 compiler or runtime, and one of the golden spec is of spec @5b7e5e40, morphic @dafb5a08. What was
 compiled of the golden spec is a throwaway emitter's output in the forms these documents state.
 
-## A value is its JSON
+## Values as JSON
 
 TypeScript's types are erased when it compiles, so a value holds only what the program put in it.
 **An SDK hands its caller the JSON the API sent, under the names the API uses.** No codec is
@@ -125,6 +125,7 @@ has](../../contract/options.md#the-options-every-sdk-target-has):
 | `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## Output units
+
 A TypeScript [unit](../../refine/output-units.md) is an entry of the package: the root is
 `<package>`, the [runtime's](../../refine/output-units.md#the-runtimes-unit) `<package>/runtime`, a
 group's `<package>/<group>`. Units may import each other in a cycle, which ES modules admit.
@@ -150,10 +151,10 @@ The larger two hold copies of the first. A caller of one group's own entry took 
 ## What a caller reaches of the runtime
 
 `exports` names no file under `src/internal`, so a caller's import of one fails to compile
-(`TS2307`) and to load (`MODULE_NOT_FOUND`, Node.js 22.24.0). A type a caller names keeps its state
-in a `#private` field, and `src/internal` reads it through a function the class's `static` block
-hands out. The declaration file then shows `#private;` and a `private constructor()`, and nothing
-else.
+(`TS2307`) and to load (`ERR_MODULE_NOT_FOUND`, and `MODULE_NOT_FOUND` from `require`, Node.js
+22.24.0). A type a caller names keeps its state in a `#private` field, and `src/internal` reads it
+through a function the class's `static` block hands out. The declaration file then shows `#private;`
+and a `private constructor()`, and nothing else.
 
 - **What it opens.** A caller builds a group's client itself: `connect(options)` returns a
   `Connection`, which holds the transport, the server and the credentials and shows none of them,
@@ -221,4 +222,6 @@ places. Each was compiled against a caller's program with 7.1.2:
   type over the class. It is additive, as it is on Go.
 
 A response member turned optional, a request member removed and an argument newly required each
-broke the caller, as on Go. An optional member or argument added broke none.
+broke the caller, as on Go. An optional member added broke none. An operation with no input but its
+path's gaining one takes a `params` argument ahead of `options`, which broke a caller passing
+`options`, and is reported so.

@@ -8,21 +8,22 @@ each of M3a to M3c is met by all three.
 1. **M3a — the shared layer and each target's first slice.** `emitters/plan` with its
    language-independent golden corpus; `emitters/golang`, `emitters/typescript` and
    `emitters/kotlin` each emitting models, enums, scalars, primitives, `any`, lists and maps, and a
-   client for one operation group end-to-end, from the golden spec and not from fixtures alone. Values
-   are redacted, and declarations carry their deprecation and stability, from the start, since a
-   member redacted later changes its type on Go. That client needs the four optionality states and the
-   visibility projections, which the group's bodies use, the credentials its operations declare, one
-   failure value holding a response's status and body, and the runtime templates that send a request
-   and read its response. Proves the plan/refine/emit boundary and that the IR retains what a refiner
-   needs (architecture.md §6 M3). Three targets at once make the plan's neutrality a test from the
-   first model: a plan field only one of them can use fails the [plan-or-refine
-   test](plan/plan-or-refine.md) at M3a, not when a later language lands. The [build
+   client for one operation group end-to-end, from the golden spec and not from fixtures alone.
+   Values are redacted, and declarations carry their deprecation and stability, from the start,
+   since a member redacted later changes its type on Go. That client needs the four optionality
+   states and the visibility projections, which the group's bodies use, its envelope
+   (`UnwrapEnvelopes`), the values its enums' constants hold (`MaterializeValues`), the credentials
+   its operations declare, one failure value holding a response's status and body, and the runtime
+   templates that send a request and read its response. Proves the plan/refine/emit boundary and
+   that the IR retains what a refiner needs (architecture.md §6 M3). Three targets at once make the
+   plan's neutrality a test from the first model: a plan field only one of them can use fails the
+   [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a later language lands. The [build
    check](verification.md#the-output-builds) lands here too, so every golden builds from the first
    one, and so do the first workflows of the [behavior server](testing/behavior-server.md), since
    code that builds can still send the wrong request.
 2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, literals, constraints,
-   tuples, external types, values. Each is a refine step tied to a specific un-lowered IR fact — the
-   acceptance test cashed.
+   tuples, external types, the interfaces `Implements` names (`ExtractInterfaces`), and every other
+   value. Each is a refine step tied to a specific un-lowered IR fact — the acceptance test cashed.
 3. **M3c — operations & runtime.** The client over every operation group, and the contents that are
    not JSON; pagination, streaming, LRO, the headers a response declares, the error taxonomy, every
    other kind of credential, and the receiver of the operations an API sends; the runtime policy's
@@ -198,9 +199,12 @@ enumerations, a `TypeKind` among them. `go test ./cmd/morphic-census` holds the 
   degrade until a compiler produces them.
 - **A kind a milestone leaves out has a type all the same.** Every target types a position of one, a
   union's in M3a first, as the JSON it holds: Go's `jsontext.Value`, TypeScript's `unknown` and
-  Kotlin's `JsonElement`, reported once for each type as `emitters/<target>/unsupported-union`. So
-  the golden spec's whole SDK builds and carries every value from the first milestone on. The slice
-  that lowers the kind changes those types, so an SDK released before it breaks its callers then.
+  Kotlin's `JsonElement`, reported once for each type as `emitters/<target>/unsupported-union`. A
+  model whose composition holds a union, and a polymorphic base, is typed so as well, since its
+  declared members alone would drop what the variants hold. So the golden spec's whole SDK builds
+  and carries every value from the first milestone on. Such a position holding a value the document
+  marks secret is redacted whole. The slice that lowers the kind changes those types, so an SDK
+  released before it breaks its callers then.
 - **A fact enters when a compiler first produces it.** The change that makes a compiler produce one
   adds the conformance case that witnesses it, which takes its line out of the file in that change,
   and its lowering lands tested against that compiler's output. A fact only a non-default compiler

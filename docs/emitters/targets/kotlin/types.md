@@ -16,9 +16,10 @@ a JDK type.
 - **`uuid`** is `java.util.UUID`, which JDBC drivers, persistence libraries and web frameworks take.
   `kotlin.uuid.Uuid` needs an opt-in from every caller below language version 2.4 ([the language
   floor](overview.md#the-language-floor)). `UUID.fromString` reads `1-1-1-1-1` as a UUID, so the
-  codec refuses a text that is not 36 characters long. It writes lower case.
+  codec refuses a text that is not the one the value it read writes, letter case aside. It writes
+  lower case.
 - **`decimal`** is `BigDecimal`, whose `equals` counts the scale, so `0.1` and `0.10` are two
-  values. It writes the digits it holds.
+  values. It writes the digits it holds, as [a JSON value](#a-json-value) does.
 - **`datetime_offset`** is `OffsetDateTime`, which keeps the offset and nine fraction digits. The
   codec writes the seconds always, where `toString()` leaves them out at zero ([what a built-in row
   writes](../../contract/type-table.md#what-a-built-in-row-writes)).
@@ -43,6 +44,15 @@ value's text and reads one](../../contract/type-table.md#a-maps-key-is-text), an
 `Codec`, which cannot tell a name from a string value. The map itself codes through the runtime's
 serializer for a typed key, which refuses a second name reading as a key it holds, where kotlinx's
 own kept the last of `{"1": …, "1.0": …, "1e0": …}`. T-61 holds this section.
+
+## A JSON value
+
+An `any` is a `JsonElement`, and so is what a union's `Unknown`, a nil-base scalar and a catch-all
+of `any` hold. kotlinx writes a number of one it parsed through a `Long` or a `Double`:
+`1234567890.123456789` came back as `1.2345678901234567E9`, `12345678901234567890123` as
+`1.2345678901234568E22`, and `1e400` threw (kotlinx-serialization-json 1.9.0). So each such position
+names a serializer of the runtime's, which writes a number as the text it holds
+(`JsonUnquotedLiteral`), and wrote all three as they came. T-22 holds it.
 
 ## Numbers as text
 
@@ -133,10 +143,9 @@ rule](../../refine/enums.md)). The other forms:
 A member's wire form is never its entry's name, nor a class's `toString()`: a body, a parameter and
 a header each write it from `value` or `wire` ([a member on the
 wire](../../refine/enums.md#a-member-on-the-wire)). `kotlinx.serialization` writes an `enum class`
-entry as its `@SerialName`, a string, decodes the last of two entries sharing one, where the first
-is canonical, and throws on a name no entry has. So a closed enum keeps `@SerialName` only where it
-is a `string` one holding each surviving value once and having no effective `FallbackMember` ([a
-member the enum's bounds refuse](../../refine/enums.md#a-member-the-enums-bounds-refuse)). Every
-other enum codes through a generated `KSerializer`, which writes each member's wire form as the
-value type's JSON kind and decodes by comparing as JSON does, members holding one value taking the
-first's form.
+entry as its `@SerialName`, a string, refuses to compile two entries sharing one, and throws on a
+name no entry has. So a closed enum keeps `@SerialName` only where it is a `string` one holding each
+surviving value once and having no effective `FallbackMember` ([a member the enum's bounds
+refuse](../../refine/enums.md#a-member-the-enums-bounds-refuse)). Every other enum codes through a
+generated `KSerializer`, which writes each member's wire form as the value type's JSON kind and
+decodes by comparing as JSON does, members holding one value taking the first's form.

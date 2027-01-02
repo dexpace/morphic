@@ -99,8 +99,8 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
   table](targets/kotlin/lowering.md), [types](targets/kotlin/types.md),
   [models](targets/kotlin/models.md), [unions](targets/kotlin/unions.md),
   [naming](targets/kotlin/naming.md), [operations](targets/kotlin/operations.md), [return
-  shapes](targets/kotlin/returns.md), [failures](targets/kotlin/errors.md), [Multiplatform common
-  code](targets/kotlin/multiplatform.md), [Swift](targets/kotlin/swift.md),
+  shapes](targets/kotlin/returns.md), [failures](targets/kotlin/errors.md),
+  [Multiplatform](targets/kotlin/multiplatform.md), [Swift](targets/kotlin/swift.md),
   [scale](targets/kotlin/scale.md).
 
 **Other artifacts, and how the work is held**
@@ -123,6 +123,7 @@ new term adds it here, as compilers, SDK generators, OpenAPI or Go already use i
 | refine | Per-language lowering from `Doc + Plan` into a target's typed AST (`emitters/refine` and each target's refine steps) ([the refine layer](refine/pipeline.md)). |
 | emit | Printing a target's AST and its runtime templates into `Artifact`s ([the emit layer](emit/printing.md)). The engine's *emit stage* (`engine/generation`) is wider: it configures every target and runs each one's generation. |
 | target AST | The typed, data-only tree of the code a target emits, each node carrying the IR ID it came from ([the target AST](refine/target-ast.md)). |
+| body record | What a function's node holds in the place of its text: the decisions the printer writes out, of a kind for each sort of body ([the target AST](refine/target-ast.md#one-node-per-declaration-and-a-record-for-each-body)). |
 | artifact | One generated file (`emitters.Artifact`) returned by `Generate`, with its root-relative path, bytes, header placement, and optional integration directives ([the contract](contract/emitter.md)). |
 | output unit | What a target divides its declarations across: a package, and in Kotlin also a Gradle module of its own once a rule splits the SDK ([output units](refine/output-units.md)). `emitters/layout` says which one a declaration lands in. |
 | projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([plan.Type](plan/types.md#projectedshape--visibility-projection)). |
@@ -254,7 +255,7 @@ targets](milestones.md#parallel-targets)): Go (`"go"`), TypeScript (`"typescript
 Kotlin/JVM's package.
 
 A TypeScript value is the JSON the API sent, and no code decodes it ([a value is its
-JSON](targets/typescript/overview.md#a-value-is-its-json)). So where a shared document has a decoder
+JSON](targets/typescript/overview.md#values-as-json)). So where a shared document has a decoder
 refuse, drop or substitute a value, or an encoder write one, TypeScript's documents say what its
 caller gets.
 

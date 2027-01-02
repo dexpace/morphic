@@ -322,7 +322,7 @@ read the body through would not serve Swift either: a suspending one exports as
 
 ## No value class
 
-No type a Multiplatform SDK exposes is a value class. An open enum and a flags enum
+No type a Multiplatform SDK declares is a value class. An open enum and a flags enum
 ([enums](types.md#enums)) and the runtime's `Decimal` ([exact
 numbers](multiplatform.md#exact-numbers-and-times)) are each a final class holding one value, with a
 generated `equals`, `hashCode` and `toString` over it and a serializer that writes the value as its

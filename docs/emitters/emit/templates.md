@@ -4,7 +4,7 @@
 
 | Content | Representation | Why |
 |---|---|---|
-| Models, enums, unions, discriminators, operations, clients, serializers | **Typed AST nodes** | Spec-derived *structure*; correctness must be compiler-checked; must be uniform across languages |
+| Models, enums, unions, discriminators, operations, clients, serializers | **Typed AST nodes** | Spec-derived *structure*; correctness is held by types, a verifier and the compiled output ([the target AST](../refine/target-ast.md)); must be uniform across languages |
 | Runtime core: HTTP transport, retry loop, backoff+jitter, pagination iterator runtime, a stream reader per framing, the error and response types, auth injectors, logging hooks | **Templates**, one small file each, parameterised by `Policy` | Policy-driven *boilerplate* whose shape does not vary with the spec |
 | Package docs, README, per-op usage examples | **Docs emitter** (`docast`, [docs and mocks](../docs-and-mock.md)), each usage sample returned by the SDK emitter whose call it spells | Prose with holes; a call is spelled by the target that generates it |
 

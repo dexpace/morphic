@@ -177,10 +177,9 @@ a table changed in place fails a test rather than reaching existing SDKs.
 ## What a target's options hold
 
 Per-target heuristics live here too, beside the target's other choices, rather than in the plan: the
-type-table rows that give an
-unbounded number a width ([type table](type-table.md)), and the naming tables
-([naming](../refine/naming.md)) — the acronyms, the character names that give words to a name with
-none, the leading words an identifier takes that would begin with what its role cannot, and the
+type-table rows that give an unbounded number a width ([type table](type-table.md)), and the naming
+tables ([naming](../refine/naming.md)) — the acronyms, the character names that give words to a name
+with none, the leading words an identifier takes that would begin with what its role cannot, and the
 length cap on a name a path holds. Which characters an identifier cannot hold is a table of the
 options version as well, but one the target's toolchain fixes, so no configuration replaces it, and
 so are the letter case and the character categories casing reads, a named Unicode version's and
