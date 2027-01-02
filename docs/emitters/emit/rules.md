@@ -26,7 +26,8 @@ written the tree the rule exists to prevent.
   it writes into, since a target's own syntax re-reads text as a template does: a Kotlin `$` in a
   string would interpolate, a `*/` in a description would end a KDoc comment, and a `/*`, as a
   description of paths may hold, would open one inside it that nothing closes, since Kotlin's
-  comments nest.
+  comments nest. Kotlin writes the two `&#42;/` and `/&#42;`, which a KDoc renders as the document
+  has them, and TypeScript the first as `*\/`.
 - **Hermetic functions.** A template function reads its arguments and nothing else: no environment,
   clock, network or filesystem. The function map is a literal list, and the lint refuses `call`,
   which would run any function a value held.

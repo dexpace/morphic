@@ -50,10 +50,10 @@ Each scope compares names exactly, but the entries' and the files', which are pa
   sends](operations.md#operations-the-api-sends)), and `Promise` in every unit
   ([globals](#globals)).
 - **`ClientOptions`' members**: what the target declares there, `auth`, `server`, `variables`,
-  `baseURL`, `transport`, `hook` and each policy member a caller sets. A client setting is a member
-  under its wire name, as a request's field is, and one that meets a reserved name or a setting of
-  its name in another location takes what a field of `<Operation>Params` takes ([the request
-  type](operations.md#the-request-type)).
+  `baseURL`, `transport`, `hook`, `application` and each policy member a caller sets. A client
+  setting is a member under its wire name, as a request's field is, and one that meets a reserved
+  name or a setting of its name in another location takes what a field of `<Operation>Params` takes
+  ([the request type](operations.md#the-request-type)).
 - **A client class's members**: `constructor`, which a class may declare once and never as an
   accessor; `then`; and `withOptions` on `Client`. A keyword is free here, so an operation `delete`
   is `client.zones.delete(id)`.

@@ -302,7 +302,7 @@ root it stopped in and, in key order, the targets it did not reach, the first te
 rest counted:
 
 ```
-morphic: stopped: interrupt signal received; "go" may be part-written under "/srv/acme/sdk/go", and the next run that writes it recovers it; not reached: "kotlin", "ts"
+morphic: stopped: interrupt signal received; "go" may be part-written under "/srv/acme/sdk/go", and the next run that writes it recovers it; not reached: "kotlin-jvm", "typescript"
 ```
 
 The root it stopped in recovers on the next run that writes it, since every write records what it is

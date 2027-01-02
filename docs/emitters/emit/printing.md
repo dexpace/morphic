@@ -23,7 +23,7 @@ formatter (`go/format.Source`), which is the canonical authority on formatting. 
 spacing, and import ordering stop being the emitter's problem — an entire class of
 whitespace/import-order bugs is eliminated by delegation. A language whose formatter Go cannot call
 in process, as TypeScript's and Kotlin's, takes the other route: its printer lays out canonical code
-itself, and the formatter runs as one of the target's checks, outside `Generate`
+itself, and the gate holds each golden to the formatter, outside `Generate`
 ([TypeScript](../targets/typescript/overview.md#formatting),
 [Kotlin](../targets/kotlin/overview.md#formatting)).
 

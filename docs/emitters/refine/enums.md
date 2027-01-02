@@ -41,10 +41,11 @@ coded error a closed enum gives a value it does not list ([Go](../targets/go/typ
 [TypeScript](../targets/typescript/types.md#enums), [Kotlin](../targets/kotlin/types.md#enums)), and
 whose encoder refuses every value alike wherever the target's type has a value to hand it, as Go's
 has its zero value and any conversion. So an optional member of that type decodes only where it is
-absent and is sent only unset, a nullable one only as `null`, and a model requiring one decodes and
-encodes no value, which is what the document states. It has no example, and a model requiring it
-none ([one set of examples](../docs-and-mock.md#one-set-of-examples)). The rule reads the surviving
-members (`Enum.Members` after `plan` filters non-flags members refused by `Enum.Constraints`,
+absent, or `null` where the target reads one as absent, and is sent only unset, a nullable one only
+as `null`, and a model requiring one decodes and encodes no value, which is what the document
+states. It has no example, and a model requiring it none ([one set of
+examples](../docs-and-mock.md#one-set-of-examples)). The rule reads the surviving members
+(`Enum.Members` after `plan` filters non-flags members refused by `Enum.Constraints`,
 [below](#a-member-the-enums-bounds-refuse)), which adding a member — or widening bounds so a listed
 member survives — changes: an enum gaining its first surviving member takes the open form, and with
 it a meaning, some value, that it did not have. The golden spec declares none admitting nothing.

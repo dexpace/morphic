@@ -32,10 +32,12 @@ Grafted from the template-first stance, applied only to the narrow boilerplate s
   imports it under a name of its own ([Kotlin naming](../targets/kotlin/naming.md#imports)). No spec
   type shadows a default-imported class in its package, a unit reserving each ([reserved
   names](../targets/kotlin/naming.md#reserved-names)).
-- **A mandatory format pass** (`Formatter.Format(path, src)`), run on *all* emitted files. Any
-  syntactic slip a template produces is caught here as a located, hard `Diagnostic` (file + the
-  formatter's message), never shipped. Because typed-AST structure is already syntactically valid by
-  construction, in practice the format pass only ever catches boilerplate-template mistakes.
+- **A mandatory format pass** (`Formatter.Format(path, src)`), run on *all* emitted files of a
+  target whose formatter Go runs in process, as Go's is; elsewhere the [build
+  check](../verification.md#the-output-builds) catches the slip. Any syntactic slip a template
+  produces is caught here as a located, hard `Diagnostic` (file + the formatter's message), never
+  shipped. Because typed-AST structure is already syntactically valid by construction, in practice
+  the format pass only ever catches boilerplate-template mistakes.
 
 ## Serialization behind a runtime abstraction
 

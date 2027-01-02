@@ -45,8 +45,10 @@ What each [scope](../../refine/reserved-names.md) reserves in Go:
   them ([unions](unions.md)), and no spec name lands in it or in a wrapper. An inclusive union's
   struct declares, when open, `Unknown` beside a field per variant
   ([unions](unions.md#an-inclusive-union)), and each field yields to them.
-
-- **A request type and a headers type**: `LogValue`, whether or not it holds a secret yet, and no other, so a parameter `format` is the field `Format`. A receiver's response type adds `WriteTo` and its `Body`, which a header's field yields to.
+- **A request type and a headers type**: `LogValue`, whether or not it holds a secret yet, and, on a
+  request type with a whole body, the field `Body`, to which a parameter of that name yields, and no
+  other, so a parameter `format` is the field `Format`. A receiver's response type adds `WriteTo`
+  and its own `Body`, to which a header's field yields.
 
 ## File names
 

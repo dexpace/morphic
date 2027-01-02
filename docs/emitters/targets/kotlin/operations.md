@@ -231,8 +231,9 @@ holds this section.
 ## The client
 
 The client's settings ([the client](../../operations/client.md)) are functions of its builder,
-`baseUrl`, `server`, one per server variable, `transport`, `hook`, one per auth scheme and one per
-[client setting](../../operations/client.md#client-settings) among them: `Client { apiToken(token);
+`baseUrl`, `server`, one per server variable, `transport`, `hook`, `application(name, version)` for
+the caller's product in the `User-Agent`, one per auth scheme and one per [client
+setting](../../operations/client.md#client-settings) among them: `Client { apiToken(token);
 maxPages(100) }`. They are functions and no properties, as a model's are, since a property would
 hand back a credential it was set to. A [client setting](../../operations/client.md#client-settings)
 is one more, `accountId("…")`, and the request type's property for it is nullable, null taking the

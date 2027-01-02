@@ -213,8 +213,9 @@ The definitive design is a **strict three-stage pipeline** with these decisions:
    inside Morphic, and not a customer's build, finds a union variant missing its wire tag. String
    templates are permitted **only** for spec-invariant runtime boilerplate (the retry loop, the
    transport core, the pagination iterator runtime), parameterised by runtime policy — and even
-   there they are guarded by a template lint and a mandatory format pass (the one idea worth keeping
-   from the template-first stance).
+   there they are guarded by a template lint and, on a target whose formatter Go runs in process, a
+   mandatory format pass (the one idea worth keeping from the template-first stance), the build
+   check standing for it elsewhere.
 
 4. **Every target-AST node carries its originating IR ID (`Origin`).** The AST therefore does
    triple duty: it is the code model, the source of the ID-keyed generation manifest and import

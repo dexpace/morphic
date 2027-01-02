@@ -15,9 +15,10 @@ gain and is what an editor completes ([what a caller
 reaches](overview.md#what-a-caller-reaches-of-the-runtime)).
 
 The settings ([the client](../../operations/client.md)) are one object, `ClientOptions`: `auth`,
-`server` and its `variables`, `baseURL`, `transport`, `hook`, a member per [client
-setting](../../operations/client.md#client-settings), and one per policy member a caller sets,
-`maxAttempts`, `requestTimeout`, `idleTimeout`, `maxPages` and the rest of [the
+`server` and its `variables`, `baseURL`, `transport`, `hook`, `application`, the caller's `{ name,
+version }` for the [`User-Agent`](../../contract/runtime-policy.md#what-a-layer-writes), a member
+per [client setting](../../operations/client.md#client-settings), and one per policy member a caller
+sets, `maxAttempts`, `requestTimeout`, `idleTimeout`, `maxPages` and the rest of [the
 list](../../contract/runtime-policy.md#what-a-layer-writes). A duration is a number of milliseconds.
 `client.withOptions({ … })` returns a client holding the same settings with those replaced.
 
@@ -112,11 +113,11 @@ which headers go to the next origin, and a key in a header of the API's own coul
 - **Methods and headers `fetch` does not send.** It refuses a `GET` or a `HEAD` holding a body, and
   a `TRACE`, so an operation of one gets no method and is reported as
   `emitters/typescript/unsupported-binding`. Of a header parameter, Node.js's refuses `Expect`,
-  `Transfer-Encoding`, `Upgrade` and `Keep-Alive`, and sends its own `Host` with nothing said, so an
-  operation declaring one is reported as `emitters/typescript/unsupported-header`, and its method
-  takes no such input. A `Content-Length` is held to the length of the body, a stream's too, one
-  that disagrees failing the call. A browser refuses more, `Connection` and `Content-Length` among
-  them, and says nothing.
+  `Transfer-Encoding`, `Upgrade`, `Keep-Alive` and a `Connection` of any value but `close` and
+  `keep-alive`, and sends its own `Host` with nothing said, so an operation declaring one is
+  reported as `emitters/typescript/unsupported-header`, and its method takes no such input. A
+  `Content-Length` is held to the length of the body, a stream's too, one that disagrees failing the
+  call. A browser refuses more, `Content-Length` among them, and says nothing.
 - **An empty `User-Agent`.** Node.js sends `node` where no such header is set, so
   `UserAgent.Template` set to `""` is [a setting that cannot
   apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply).

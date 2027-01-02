@@ -184,10 +184,11 @@ document declares has an option named by the scheme's words, `WithAPIToken(token
 unconfigured one draws nothing until an operation needs it.
 
 The client's settings ([the client](../../operations/client.md)) are functional options —
-`NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, and `WithHook(h)` for the hook
-its events go to ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)). A
-[client setting](../../operations/client.md#client-settings) is one more, `WithAccountID("…")`, and
-the request type's field for it a pointer, `AccountID *string`, nil taking the client's.
+`NewClient(WithRegion(RegionEU))`, `WithServer(…)`, `WithBaseURL(u)`, `WithHook(h)` for the hook its
+events go to ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)), and
+`WithApplication(name, version)` for the caller's product in the `User-Agent`. A [client
+setting](../../operations/client.md#client-settings) is one more, `WithAccountID("…")`, and the
+request type's field for it a pointer, `AccountID *string`, nil taking the client's.
 `WithTransport(t http.RoundTripper)` replaces what sends a request, `net/http`'s by default, so a
 wrapper is a `RoundTripper` over the one it replaces, and a scheme's option that takes the caller's
 code takes an `Authenticator`, `interface{ Authenticate(req *http.Request) error }`

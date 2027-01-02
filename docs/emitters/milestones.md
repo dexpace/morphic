@@ -104,6 +104,8 @@ Each target's M3a runtime sends one request for each call and reads one response
 
 - it expands the URL, writes the headers and the body, and applies the first option of the
   operation's credentials whose schemes are all configured, refusing the call unsent where none is;
+- it writes the `User-Agent` and, on an operation declaring its token as `POST /accounts` does, the
+  idempotency key that the runtime policy's defaults give;
 - it ends an attempt at `Timeout.Request`, and a call when its caller cancels it;
 - it holds a body to `Errors.MaxBody` where the call failed and to `Nesting`'s limits always, each
   at its default, which `emitters/runtimepolicy` holds from here on;
@@ -116,8 +118,10 @@ Each target's M3a runtime sends one request for each call and reads one response
   send its request again.
 
 It does not retry, follow a redirect, raise an event or read a setting of the runtime policy, which
-are M3c's. A redirect is then a status like another. An operation whose chosen content streams, or
-is one the runtime does not read, gets no method and is reported once as
+are M3c's. The `Accounts` group is what the tests hold end to end. An operation of another group
+gets its method wherever this runtime can carry it, a type it names drawing the degrades M3b's
+constructs draw. A redirect is then a status like another. An operation whose chosen content
+streams, or is one the runtime does not read, gets no method and is reported once as
 `emitters/<target>/unsupported-operation`. One offering JSON beside a stream keeps the method that
 returns the JSON.
 

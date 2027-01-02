@@ -72,7 +72,7 @@ to. The methods' bodies reach the class's own members through its labelled recei
 ([imports](#imports)), so a parameter named `core` hides nothing.
 
 **A client's builder**: each setting's function the runtime gives it, `baseUrl`, `server`,
-`transport`, `hook`, `build`, `withOptions` and each policy member's ([the
+`transport`, `hook`, `application`, `build`, `withOptions` and each policy member's ([the
 client](operations.md#the-client)), which a scheme's, a server variable's and a client setting's
 yield to, and two of those of one name take a collision's suffix.
 

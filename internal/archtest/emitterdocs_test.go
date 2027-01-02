@@ -536,18 +536,21 @@ func TestUnmappedDocuments_ReportsADocumentTheRootOmits(t *testing.T) {
 }
 
 // TestGoBlocks_FencedBlocks plants a Go block at the margin, one in a list item,
-// one in tildes under another spelling, one a longer fence closes, two of other
-// languages and one of none, and reads those marked as Go.
+// one in tildes under another spelling, one a longer fence closes, one left open
+// into the next, two of other languages and one of none, and reads those marked
+// as Go.
 func TestGoBlocks_FencedBlocks(t *testing.T) {
 	t.Parallel()
 	text := "Lead.\n\n```go\ntype A struct{}\n```\n\n```kotlin\nclass B\n```\n\n```\nplain\n```\n\n" +
 		"- item:\n  ```go\n  var c int\n  ```\n\n~~~ GoLang title=x\nvar d int\n```\n~~~\n\n" +
-		"```go\nvar e int\n````\n\n```go.mod\nmodule f\n```\n"
+		"```go\nvar e int\n````\n\n```go.mod\nmodule f\n```\n" +
+		"\n```go\nvar g int\n```kotlin\nclass H\n```\n"
 	assert.Equal(t, []goBlock{
 		{3, "```go", "type A struct{}\n"},
 		{16, "```go", "  var c int\n"},
 		{20, "~~~ GoLang title=x", "var d int\n```\n"},
 		{25, "```go", "var e int\n"},
+		{33, "```go", "var g int\n```kotlin\nclass H\n"},
 	}, goBlocks(text))
 }
 

@@ -207,14 +207,14 @@ the golden spec's 620 files, 305,851 lines, and Prettier 3.10.3 changed none.
 
 ## The build check
 
-One toolchain, `node`, and two checks. The compiler is the package's own, `typescript` from 6.0 in
-its `devDependencies`, so it is probed there, by `npm pkg get devDependencies.typescript`, as [a
-row's module](#the-package) is: `npx` finds none before the first `npm install` and can fetch a
-package of another author's named `tsc`. The checks are `npm install`, marked `Setup`, and `tsc
---noEmit`. The generated `tsconfig.json` turns on `strict`, `exactOptionalPropertyTypes`,
-`noUncheckedIndexedAccess`, `verbatimModuleSyntax` and `isolatedDeclarations`. The last makes every
-exported signature state its type, so the compiler an owner builds with decides nothing in the
-declaration files.
+Two toolchains, `node` and the package's own compiler, and two checks. The compiler is `typescript`
+from 6.0 in the package's `devDependencies`, so it is probed there, by `npm pkg get
+devDependencies.typescript`, as [a row's module](#the-package) is: `npx` finds none before the first
+`npm install` and can fetch a package of another author's named `tsc`. The checks are `npm install`,
+marked `Setup`, and `tsc --noEmit`. The generated `tsconfig.json` turns on `strict`,
+`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` and
+`isolatedDeclarations`. The last makes every exported signature state its type, so the compiler an
+owner builds with decides nothing in the declaration files.
 
 The golden spec's types and methods, over a stand-in for the runtime, compiled under those settings
 with no error: in 0.7 s and 0.37 GB with 7.1.2, and 5.0 s and 0.59 GB with 6.0.3, declaration files
@@ -235,8 +235,9 @@ extractor's library is open. The two versions export different interfaces to the
 one it uses is settled when the extractor is built (M4).
 
 Types are structural, so severity follows the side a type is on. Five changes break a caller's
-program, and the verdict departs from Go's for two, a widened member that is only sent and an enum's
-second member. Each was compiled against a caller's program with 7.1.2:
+program, and the verdict departs from Go's for two of them, a widened member that is only sent and
+an enum's second member, and for a sixth below. Each was compiled against a caller's program with
+7.1.2:
 
 - **A member's type widened** breaks where the member is read, and is additive where it is only
   sent.
@@ -258,6 +259,6 @@ second member. Each was compiled against a caller's program with 7.1.2:
 A response member turned optional, a request member removed and an argument newly required each
 broke the caller, as on Go. An optional member added broke none but where another variant of an
 untagged union names the member: `in` then tells the two apart no longer, and the change is reported
-as breaking, as [the shared table](../../surface-verification.md) has it. An operation with no input
-but its path's gaining one takes a `params` argument ahead of `options`, which broke a caller
+as breaking in [both of the shared tables](../../surface-verification.md). An operation with no
+input but its path's gaining one takes a `params` argument ahead of `options`, which broke a caller
 passing `options`, and is reported so.

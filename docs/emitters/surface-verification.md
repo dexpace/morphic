@@ -95,7 +95,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A parameter renamed | the target's: breaking where a caller can name an argument |
 | An operation's stability tier changed | the target's: breaking where a caller has to opt in to the new tier and not to the old, as Kotlin's `alpha` asks; none otherwise |
 | A member added to a sum a caller's match must exhaust | breaking |
-| A declaration added; a member added to a type; a member added to a sum no match need exhaust; a deprecation mark added, where the target's extractor reads one | additive |
+| A declaration added; a member added to a type; a member added to a sum no match need exhaust; a deprecation mark added, where the target's extractor reads one | additive, but in TypeScript a member added to a variant of an untagged union another variant of which names it, which is breaking ([TypeScript](targets/typescript/overview.md#merging-and-surface-extraction)) |
 | Documentation changed | none |
 
 **Behavioral**, by what changed in the API:
