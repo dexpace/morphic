@@ -263,14 +263,14 @@ since a file of `/proc` tells 0 and holds bytes, and is sent as `http.NoBody` wh
 
 **A call waits up to 100 ms for a `Read` under way before it returns.** The goroutine ends with the
 source's own `Read`, and starts none once the call has ended. A source that is an `io.Closer` and
-cannot seek, asked by a `Seek` of nothing, since an `*os.File` has the method over a command's
-`StdoutPipe` too, is closed then, on a goroutine the call does not wait for, since a server
-request's `Body` waits in `Close` for the `Read` under way, which ends its `Read` and its writer's
-`Write`, as `net/http` closes one; a file is its caller's to rewind or close. So a caller can rewind
-a source and send it again: with no wait, 103 of 300 files rewound after a 503 arrived with a part
-missing and were answered 200, 137 over HTTP/2, and with it none. A call whose source gives nothing
-thus returns 100 ms after what ended it. The package's documentation says that a source slower than
-that may still be read once the call has returned.
+cannot seek is closed then, as `net/http` closes one, which ends a pipe's `Read` and its writer's
+`Write`; a file is its caller's to rewind or close. Whether it can is asked by a `Seek` that moves
+nothing, since a command's `StdoutPipe` is an `*os.File` too, and the call does not wait for the
+`Close`, since a server request's `Body` waits in it for the `Read` under way. So a caller can
+rewind a source and send it again: with no wait, 103 of 300 files rewound after a 503 arrived with a
+part missing and were answered 200, 137 over HTTP/2, and with it none. A call whose source gives
+nothing thus returns 100 ms after what ended it. The package's documentation says that a source
+slower than that may still be read once the call has returned.
 
 **The runtime writes `Accept-Encoding` itself**, on each request whose caller gave none, and undoes
 the coding of a body it decodes ([a compressed response](../../operations/returns.md)). Left to ask,
