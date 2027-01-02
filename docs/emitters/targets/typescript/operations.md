@@ -25,9 +25,9 @@ list](../../contract/runtime-policy.md#what-a-layer-writes). A duration is a num
 - **`transport`** is `(url: string, init: RequestInit, context: unknown) => Promise<Response>`,
   `fetch` by default, so a wrapper is a function calling the one it replaces.
 - **`hook`** is `(event: runtime.Event, context: unknown) => unknown`. Its `context` is the one the
-  call was given, until a hook returns another for the next event and `transport`: the runtime
-  awaits what the hook returns, and `undefined`, which a hook that only logs gives, leaves the
-  context as it was.
+  call was given, until a hook returns `{ context }`, another for the next event and `transport`.
+  The runtime awaits what the hook returns, and anything else leaves the context as it was, such as
+  the count an `event => events.push(event)` gives.
 
 ## The request type
 
@@ -56,13 +56,14 @@ accountsUpdateAccount(
   `name` too. The runtime writes a multipart body itself, as one `Blob` of its parts under a
   boundary of its own: `FormData` gives a part either a file name or no `Content-Type`, so the JSON
   `metadata` of a Worker's upload went out as a file named `blob`, which a server reading fields did
-  not find (Node.js 22.24.0). A body that is a map is under `body`, as any whole body is, and the
-  entries of a catch-all beside a form's members are under `entries`, an input of that name taking a
-  trailing underscore. A body that is bytes whole, a file or a stream the caller writes, is a
-  `runtime.File`, a `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`,
-  whichever the caller has. The last is named for itself, since a caller whose `lib` is TypeScript
-  5.9's `dom` has one that is no `AsyncIterable`, a response's `body` among them, and the runtime
-  reads it through `getReader()`.
+  not find, and it writes each line feed of a string part as two characters (Node.js 22.24.0). A
+  body that is a map is under `body`, as any whole body is, and the entries of a catch-all beside a
+  form's members are under `entries`, an input of that name taking a trailing underscore. A body
+  that is bytes whole, a file or a stream the caller writes, is a `runtime.File`, a
+  `runtime.Source<Uint8Array>` or the web's `ReadableStream<Uint8Array>`, whichever the caller has.
+  The last is named for itself, since a caller whose `lib` is TypeScript 5.9's `dom` has one that is
+  no `AsyncIterable`, a response's `body` among them, and the runtime reads it through
+  `getReader()`.
 
 A method's body is one call. It hands the runtime the operation's record, data that says how the
 request is built:
@@ -87,8 +88,9 @@ record names and no other.
 `options.signal` ends a call at any point, a wait between attempts included. The method then rejects
 with the signal's own `reason`, which is the caller's value and no failure of the runtime's. The
 runtime ends a body the caller was writing itself, erroring the request's stream and calling the
-source's `return()`, whenever the call ends: left to `fetch`, an endless source was still being read
-300 ms after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
+source's `return()`, whenever the call ends, or for a method returning a stream, the stream does:
+left to `fetch`, an endless source was still being read 300 ms after its call was aborted, and its
+`finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
 attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has three bounds of its own, which
@@ -126,13 +128,16 @@ which headers go to the next origin, and a key in a header of the API's own coul
   a `TRACE`, so an operation of one gets no method and is reported as
   `emitters/typescript/unsupported-binding`. Of a header parameter, Node.js's refuses `Expect`,
   `Transfer-Encoding`, `Upgrade`, `Keep-Alive` and a `Connection` of any value but `close` and
-  `keep-alive`, and sends its own `Host` with nothing said, so an operation declaring one is
-  reported as `emitters/typescript/unsupported-header`, and its method takes no such input. A
-  `Content-Length` is [held to the length of the body](../../refine/requests.md#the-body), a
-  stream's too. One that disagrees with a body the runtime holds, a string, a `Blob` or bytes, is a
-  `RefusedError`, compared before anything is sent: given one shorter than such a body, Node.js's
-  `fetch` sent nothing and never ended (22.24.0). A browser refuses more, `Content-Length` among
-  them, and says nothing.
+  `keep-alive`, which it drops over HTTP/2, and sends its own `Host` with nothing said, so an
+  operation declaring one is reported as `emitters/typescript/unsupported-header`, and its method
+  takes no such input. A `Content-Length` is [held to the length of the
+  body](../../refine/requests.md#the-body), a stream's too. One that disagrees with a body the
+  runtime holds, a string, a `Blob` or bytes, is a `RefusedError`, compared before anything is sent:
+  given one shorter than such a body, Node.js's `fetch` sent nothing and never ended (22.24.0). A
+  browser refuses more, `Content-Length` among them, and says nothing.
+- **A head it does not read.** One past 16 KB, and a `100 Continue` no request asked for, each reach
+  the runtime as a closed connection does (`UND_ERR_HEADERS_OVERFLOW`, `UND_ERR_SOCKET`, 22.24.0), a
+  transport's failure.
 - **Two statuses and some ports.** `fetch` answers a 407 itself, as a failure with no status, which
   the runtime gives as a `TransportError`, and sends a request answered 421 once more by itself, a
   `POST` among them. It refuses the ports the web blocks, 6000 and 10080 among them, with no reason

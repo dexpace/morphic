@@ -213,10 +213,10 @@ Two toolchains, `node` and the package's own compiler, and two checks. The compi
 from 6.0 in the package's `devDependencies`, so it is probed there, by `npm pkg get
 devDependencies.typescript`, as [a row's module](#the-package) is: `npx` finds none before the first
 `npm install` and can fetch a package of another author's named `tsc`. The checks are `npm install`,
-marked `Setup`, and `tsc --noEmit`. The generated `tsconfig.json` turns on `strict`,
-`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` and
-`isolatedDeclarations`. The last makes every exported signature state its type, so the compiler an
-owner builds with decides nothing in the declaration files.
+marked `Setup`, and `npx tsc --noEmit`, which after it runs the package's own. The generated
+`tsconfig.json` turns on `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
+`verbatimModuleSyntax` and `isolatedDeclarations`. The last makes every exported signature state its
+type, so the compiler an owner builds with decides nothing in the declaration files.
 
 The golden spec's types and methods, over a stand-in for the runtime, compiled under those settings
 with no error: in 0.7 s and 0.37 GB with 7.1.2, and 5.0 s and 0.59 GB with 6.0.3, declaration files
