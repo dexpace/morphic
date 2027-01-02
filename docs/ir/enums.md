@@ -19,7 +19,7 @@ type EnumMember struct {
     ID         EnumMemberID // e/<enum's namespace>/<enum's path>/<key>, keyed by the value held,
                             // and /<n> after it on the n-th holder of one value
     Name       Naming
-    Value      Value        // typed value, matches ValueType
+    Value      Value        // typed value, of a kind ValueType takes
     WireName   string       // serialized form when it differs from Value (rare)
     Docs       Docs
     Deprecation *Deprecation
@@ -58,7 +58,7 @@ set of IDs and may move that one. `passes.Validate` reports an ID repeated withi
 
 ## Member values
 
-A member's `Value` matches `ValueType` when its kind is one the value type's row lists, and
+A member's `Value` is of a kind `ValueType` takes, one the value type's row lists, and
 `irverify` reports any other (`ir/enum-member-kind`). The kind is held, never the spelling of the
 value.
 

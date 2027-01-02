@@ -9,7 +9,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
 
 - **Rule.** A function in a type's package, or another type's method there, taking the type or its
   pointer and reading its fields counts toward its method cap, as it could be a method; another
-  package's, as each lowering over `lowering.Ctx`, counts for none. A promoted field's read counts
+  package's, as each lowering over `schemactx.Context`, counts for none. A promoted field's read counts
   for the outer type, and marks a function that could take the part.
   `references/type-size.md#leave-a-type-by-a-counted-narrower-input` sheds one; #2377 would check
   the count in `internal/archtest`.
@@ -26,9 +26,9 @@ How a type stays under the method cap, a package splits by phase and a struct la
 - **Rule.** A type over the cap sheds a function by giving it the narrower input it reads, not by
   making a method a function over the same type. A narrower input made a type counts too: one
   starting within five of the cap took the problem along. A few-field value many functions take is
-  a parameter object in a package of its own, as `lowering.Ctx` is, or its functions split by phase
+  a parameter object in a package of its own, as `schemactx.Context` is, or its functions split by phase
   (`references/type-size.md#split-a-package-by-phase`).
-- **Why.** #2081 moved `admission`'s methods to `lowering.Ctx`; `binder`'s 20 methods beside 15
+- **Why.** #2081 moved `admission`'s methods to `schemactx.Context`; `binder`'s 20 methods beside 15
   functions read as convention (#2365); #2354's splits bore `placedPosition` and `writtenAllOf`
   at 16, the probe counting the old types alone (#2475).
 - **Probe.** `method-cap` (`references/type-size.md#function-or-method-over-a-type-counts`) at
@@ -53,9 +53,9 @@ How a type stays under the method cap, a package splits by phase and a struct la
 
 - **Rule.** A package past 300 free functions splits by phase: read, build, keep and report
   (#2408 splits `schema`). Probe each grown package, marking phases by a parameter (`schema`'s
-  builds take `*compile.Types`, its reads `*statement.Schema` without it); a listed file mixes
+  builds take `*compilerkit.TypeInterner`, its reads `*schemaast.NormalizedSchema` without it); a listed file mixes
   phases where something besides its build calls a read.
-  `TestRegistryFreeFiles_NameNoRegistry` holds its listed `schema` files free of `compile.Types`;
+  `TestRegistryFreeFiles_NameNoRegistry` holds its listed `schema` files free of `compilerkit.TypeInterner`;
   a cross-package measure waits for a proxy omitting a build's reads of its own source.
 - **Why.** `schema` reached 755 free functions, 21 of its 55 files mixing phases, under the method
   cap (#2398). A probe reading `func` lines missed wrapped signatures (#2496), and its

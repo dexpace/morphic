@@ -32,45 +32,52 @@ gives the reason a code has no rule. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 
 
 ## Words the rules use
 
-The rules use each word below in this one sense. The IR's own words, node, admits, answer, alias
-chain, chain end, Unmodeled entry, holds and home, chosen and decided, and intersection, mean what
-[the IR design's words](../ir/README.md#words) say. A rule that needs a new term adds it here in the
-same change.
+Each row gives a term one fixed sense, and the last column names the word the rules below still
+write for it. Where a sentence uses that word in the term's sense, a change that edits the sentence
+writes the term; the word's other uses are plain English and stay. The IR's own terms (*type node*,
+*matches*, *match result*, *alias chain*, *chain target*, *Unmodeled entry*, *typed field*,
+*prevailing* and *affected node*, and *intersection*), with the words the rules still write for them,
+are in [the IR design's words](../ir/README.md#words). A rule that needs a new term adds it here in
+the same change, using standard OpenAPI, JSON Schema, or compiler terminology.
 
-| Word | Meaning |
-|---|---|
-| position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own place is its *reference site*. `ir.Position`, a line and column in a source, holds its own sense. |
-| allOf entry | One element of an `allOf`. An *entry* alone is always one; the other sense is always an *Unmodeled entry*. |
-| conjunct | One part of what a position says at once: its own keywords, an inline `allOf` entry, a `$ref`, or a union beside them. |
-| conjunction | The conjuncts of one position, together. |
-| principal | The conjunct that decides a refinement, the others read as said of it ([`allof-refinement`](#allof-refinement)). |
-| rest | The conjunction outside the union a position lowers. A *body* is only an HTTP body. |
-| flattened entry | An inline `allOf` entry merged into the node its position lowers to. [`allof-inline-residue`](#allof-inline-residue) is the rule for flattened entries and what they keep. |
-| keep, kept | Write verbatim into an Unmodeled entry, and nothing else. [`verbatim-preservation`](#verbatim-preservation) is the rule for what is kept. |
-| pending keep | One conjunct's keep of one keyword, resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's pending keeps. |
-| chosen, passed over | What a rule takes over the others, and each it does not take. |
-| unread | Read by no lowering. |
-| unhomed | Without a field in the IR, and kept under `unimplemented`. |
-| says nothing | Narrows nothing beyond what the rest of the conjunction already says. |
-| settle | Decide in a step run once the type registry is whole. |
-| reading | How a version or a policy reads a keyword, as the nullable-inference policy reads `nullable: true`. |
-| fold | Take one member's declarations into one ([`allof-redeclared-property`](#allof-redeclared-property)). |
-| alike | Admitting exactly the same values. |
-| reference chain, hop, end, reference cycle | The `$ref`s followed from a position, one hop each, to the schema they lead to, the chain's end. A chain that comes back to where it started is a reference cycle ([`reference-cycles`](#reference-cycles)). |
-| link | A hyperlink, or an OpenAPI Link Object ([`links`](#links)), and nothing else. |
-| reaches | Graph reachability: one node reaches another along the references between them. |
-| keyword scope | The conjuncts a keyword's meaning depends on, as `additionalProperties` depends on the `properties` beside it. |
-| branch, variant | A `oneOf` or `anyOf` element in the source, and the element of the `Union` it lowers to. |
-| carrier | A property, a parameter or a header: a place that holds a reference to a type and the facts of that use. |
-| declaration | One place a schema or a member is written. A member several `allOf` entries write has several declarations, which a fold takes into one. |
-| restates | Writes what another conjunct already says, as a `type` naming the kind its `$ref`'s target declares. |
-| writer | An overlay action that writes into the document ([`overlays`](#overlays)), and nothing else. |
+| Term | Meaning | Still written |
+|---|---|---|
+| position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own location is its *reference site*. `ir.Position` (source line and column) keeps its own sense. | |
+| allOf entry | One element of an `allOf`. An *entry* alone is this one. A change writes the other sense in full, as an *Unmodeled entry*; an entry of a map, such as a component's, is plain English. | |
+| adjacent | Of a keyword, written in the same Schema Object as another. | beside |
+| conjunct | One constituent of a schema position's conjunction: its adjacent keywords, an inline `allOf` entry, a `$ref`, or a union alongside them. | |
+| conjunction | The conjuncts of one schema position together. | |
+| primary conjunct | The conjunct that decides a refinement, with the other conjuncts applied to it ([`allof-refinement`](#allof-refinement)). | principal |
+| outer conjunction | The conjunction outside the union a schema position lowers. A *body* is always an HTTP body. | rest |
+| flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). | |
+| preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). | keep, kept |
+| pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep |
+| prevailing, superseded | What a rule takes over the others, such as a declaration, a union or a value set, and each it does not take. A fold's report of two declarations names the one taken under `ir.RelatedPrevailing`. | chosen, passed over; wins, loses |
+| unconsumed | Read by no lowering. | unread |
+| unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
+| unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under the reason its rule states ([`shape-applicator`](#shape-applicator), [`content-vocabulary`](#content-vocabulary)). | unhomed, no home |
+| no-op | Adds no constraint beyond what the rest of the conjunction already expresses. | says nothing |
+| fixup | A decision taken in a step run once the type registry is whole, most often a `compilerkit.Fixup`, as the fold of a model's members is. | settle, settlement |
+| interpretation | How a spec minor version or compiler policy interprets a keyword (for example, `nullable-inference` interpreting `nullable: true`). | reading |
+| fold | Reconcile multiple declarations of one property into a single property definition ([`allof-redeclared-property`](#allof-redeclared-property)), or several conjuncts' values of one keyword into one. | merge |
+| equivalent | Matching the exact same set of JSON values. | alike |
+| reference chain, hop, end, reference cycle | The `$ref` edges followed from a position, one hop each, to the resolved target schema at the chain's end. A chain returning to an earlier node is a reference cycle ([`reference-cycles`](#reference-cycles)). | loop |
+| link | A hyperlink or an OpenAPI Link Object ([`links`](#links)), and nothing else. | |
+| reachable | Graph reachability: one node reaches another along references between them. | reaches |
+| keyword scope | The conjuncts a keyword's meaning depends on (for example, `additionalProperties` depends on adjacent `properties`). | |
+| branch, variant | A `oneOf` or `anyOf` element in the source schema, and the corresponding `Union` variant in the IR. | |
+| usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata; of a vendor extension, any node that keeps its key, an operation among them. | carrier, use site |
+| declaration | One place a schema or property is written. A property declared in several `allOf` entries has multiple declarations reconciled by a fold. | |
+| redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). | restates |
+| overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | |
 
-Retired from the rules, and renamed where met: *stand*, in every sense, for a literal word;
-*voice*; *claim* and *ledger*, for pending keep; *elect*, *beat*, *winner*, *loser* and *keeper*, for
-chosen and passed over; *meet* and *join*, for intersection; *silent* and *inert*, for says
-nothing; *verdict* outside the harness, for answer; and *reach* in the sense of scope, for keyword
-scope. Diagnostic codes, rule keys and code names retain the words they have.
+Retired in the senses given, so written in no rule: *stand*, in every sense (use a literal verb),
+*voice*, *claim* and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser*
+/ *keeper* (use *prevailing* / *superseded*), *meet* and *join* (for an *intersection*), *silent* and
+*inert* (use *no-op*), *verdict* outside harness results (use *match result*), *reach* for scope
+(use *keyword scope*), *planted* (use *mutant* / *synthetic* / *fixture*), *witness* (use *coverage
+manifest* / *fixture*), and *redden* / *bite* (use *failing*). Existing diagnostic codes, stable
+rule keys and code names retain their identifiers.
 
 ## 1. Reading a document
 
@@ -5832,7 +5839,7 @@ So the rest beside a union that redeclares the tag as a string, which its compos
 leaves each branch's pin in force ([`union-beside-structure`](#union-beside-structure)), and a tag
 written as a `oneOf` of `const`s reads as one written as an `enum`, the set
 [`string-const-union`](#string-const-union) later normalizes it to. A variant pins a property where
-it admits one or more strings and nothing else. The reading is a settlement (`compilerkit.Fixup`):
+it admits one or more strings and nothing else. The reading is a fixup (`compilerkit.Fixup`):
 it waits for every node to be interned, since a variant lowered after its union has no node while
 the union lowers, and for every redeclared field to fold
 ([`allof-redeclared-property`](#allof-redeclared-property)). No settlement after it changes what it

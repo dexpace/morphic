@@ -13,7 +13,7 @@ it.
 - **Why.** The pointer-collision fix left the same collision in the inline-position hoist; grids
   built from an issue's shapes passed while a type-array variant failed; a per-site revert showed
   most call sites untested (#157, #101, #808, #542); a review's fix missed a second file (#1143).
-- **Probe.** For each hit of the mechanism's grep, show the fix or plant the reproducer and watch
+- **Probe.** For each hit of the mechanism's grep, show the fix or inject the reproducer and watch
   it go red.
 
 ## Sweep a mechanism that turns on a type with the types
@@ -24,8 +24,8 @@ it.
   the module root of a scratch clone and removed after. A grep finds a spelling, not a type.
 - **Why.** Of 997 range statements outside tests at 0d09a96d, 63 range over a map, and 3 of those
   lines match `grep -iE 'map|byid|keys'`: `for index := range status` names no map (#1538).
-- **Probe.** The program first reports a site planted for each form the mechanism takes, nested in a
-  container and behind a pointer too, and passes a planted near miss; then the report gives its
+- **Probe.** The program first reports a site injected for each form the mechanism takes, nested in a
+  container and behind a pointer too, and passes an injected near miss; then the report gives its
   sites beside the grep's.
 
 ## Fix the state at the type that owns it, not where the defect surfaced
@@ -35,7 +35,7 @@ it.
   its accessors inherits the fix, rather than guard the call where the crash fired. Say in the PR
   body why each alternative loses, and hold the correctness argument with tests: a two-order case
   and a sweep across every position kind, with a `main` control that fails.
-- **Why.** A nil check where #749's crash fired would have left `compile.Types` claiming every
+- **Why.** A nil check where #749's crash fired would have left `compilerkit.TypeInterner` claiming every
   resolved coordinate has a node, and another reader would have turned the crash into a false
   internal-invariant error; the type gained `Building` beside `NodeAt` instead (#564, #749).
 - **Probe.** `git grep` each reader of the state's accessors and fields; the fix changes what

@@ -84,4 +84,4 @@ results.
   it whole again found that decision serving a redirected read in one order and refusing it in the
   other (#1940).
 - **Probe.** The report names the guard's last design commit, the whole reading after it, and each
-  table row's verdict in both orders.
+  table row's result in both orders.

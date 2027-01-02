@@ -2,7 +2,7 @@
 
 The first angle, as the rest weigh only correct options: whether every input gives the result a
 consumer should get, on the head as it will merge. It loads `morphic-verifying-changes` and the
-changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-changing-the-ir`, or
+changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-evolving-ir`, or
 `morphic-curating-skills` for `.claude/skills`.
 
 1. Read the diff before the PR body (`references/correctness.md#code-before-claims`).
@@ -25,7 +25,7 @@ changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-changi
    (`references/correctness.md#query-differential`), a generated sweep
    (`references/correctness.md#reroot-generated-sweep`), a merge of `main`
    (`references/correctness.md#ported-check-grammar`,
-   `.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-meets-a-changed-type`),
+   `.claude/skills/morphic-shipping-prs/references/merging-main.md#merged-code-using-a-changed-type`),
    a CI or cache change
    (`references/correctness.md#simulate-ci-runs`) or a dependency update
    (`references/correctness.md#dependency-update-differential`).
@@ -91,7 +91,7 @@ both builds' results.
 - **Why.** On #2543, a sweep holding the lint's `path_word` to `main`'s through `names_a_path`
   alone stayed green while the bare-citation check, which `path_word` also feeds, lost 60
   citations over generated spans (#2609).
-- **Probe.** Plant a divergence only a second consumer sees: the sweep reddens.
+- **Probe.** Inject a divergence only a second consumer sees: the sweep fails.
 
 ## Diff the finding order where a moved report meets another
 `moved-report-order`

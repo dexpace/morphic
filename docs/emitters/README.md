@@ -108,7 +108,8 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
 
 ## Words
 
-Each row says what a term names; the document it links says what holds of it.
+Each row says what a term names; the document it links says what holds of it. A change that needs a
+new term adds it here, as compilers, SDK generators, OpenAPI or Go already use it.
 
 | Word | Meaning |
 |---|---|
@@ -127,7 +128,7 @@ Each row says what a term names; the document it links says what holds of it.
 | write journal | The JSON record (`manifest.WriteJournal`, `morphic.manifest.pending.json`) kept beside the manifest while a generation is written, from which the run after an interrupted one recovers ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
 | surface | The language-neutral projection of an SDK's public API (`emitters/surface`), which a generation returns and an extractor reads from source, compared to find breaking changes ([surface verification](surface-verification.md)). |
 | symbol key | What the manifest, a span and a surface record name a declared symbol by: its entity's IR ID and, for a symbol derived from one, the derivation after it (`emitters/symbolkey`) ([write / integrate](write-integrate.md)). |
-| changeset | The writes, prunes and directory removals a generation needs under its output root, computed before the run's verdict and applied after it (`engine/filesync`), which [write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict) also calls *the plan*. |
+| changeset | The writes, prunes and directory removals a generation needs under its output root, computed before the run's verdict and applied after it (`filesync.Changeset`, in `engine/filesync`), which [write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict) also calls *the plan*. |
 
 ## Where the emitter sits
 
