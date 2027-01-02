@@ -125,7 +125,7 @@ func (scope Scope) Reserves(name string) bool
 type Member struct {
     ID       string   // the entity's ID, or the key of a symbol derived from one
     Rendered Rendered // its identifier, bare; its Inferred and Suffixed order it (below)
-    Name     Name     // its Neutral tells a meeting; FromHint orders it (below)
+    Name     Name     // its Neutral tells a meeting; FromHint and Inferred order it (below)
     Rank     int      // members are named by rank, then as rule 2 says (below)
 }
 

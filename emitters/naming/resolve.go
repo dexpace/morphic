@@ -21,7 +21,7 @@ type Member struct {
 	// Suffixed order it.
 	Rendered Rendered
 	// Name is what the member was rendered from: its Neutral tells a meeting,
-	// and FromHint orders it.
+	// and FromHint and Inferred order it.
 	Name Name
 	// Rank orders the members, ascending: the target's to give.
 	Rank int

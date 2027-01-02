@@ -277,36 +277,43 @@ func inferencesAndSuffix() map[string]func(*naming.Member) {
 	}
 }
 
-func TestResolve_InferredOrSuffixedIdentifierCollision(t *testing.T) {
-	t.Parallel()
-	for marking, mark := range inferencesAndSuffix() {
-		for _, fromHint := range []bool{false, true} {
-			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-				marked, unmarked := member(ids[0], "Thing", "thing_marked"), member(ids[1], "Thing", "thing")
-				marked.Name.FromHint, unmarked.Name.FromHint = fromHint, fromHint
-				mark(&marked)
-				symbols, _ := resolved(t, scopeOf(t, naming.Exact), marked, unmarked)
-				assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols,
-					"%s, both from hints: %t, the marked member's ID %s", marking, fromHint, ids[0])
-			}
-		}
-	}
-}
-
-func TestResolve_DeclaredNameAndHintCollision(t *testing.T) {
+func TestResolve_CollisionPairs(t *testing.T) {
 	t.Parallel()
 	markings := inferencesAndSuffix()
 	markings["none"] = func(*naming.Member) {}
-	for declaredMarking, markDeclared := range markings {
-		for hintMarking, markHinted := range markings {
-			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-				declared, hinted := member(ids[0], "URLNorm", "url_norm"), member(ids[1], "URLNorm", "url_norm")
-				hinted.Name.FromHint = true
-				markDeclared(&declared)
-				markHinted(&hinted)
-				symbols, _ := resolved(t, scopeOf(t, naming.Exact), declared, hinted)
-				assert.Equal(t, map[string]string{ids[0]: "URLNorm", ids[1]: "URLNorm2"}, symbols,
-					"marking of the declared name: %s, of the hint: %s, IDs %v", declaredMarking, hintMarking, ids)
+	type class struct {
+		marking  string
+		fromHint bool
+	}
+	classes := make([]class, 0, 2*len(markings))
+	for marking := range markings {
+		classes = append(classes, class{marking: marking}, class{marking: marking, fromHint: true})
+	}
+	// keepsNameFrom reports whether a member of holder keeps the name from one
+	// of other, whose ID sorts first: a declared name before a hint and, of
+	// each, an identifier neither inferred nor suffixed.
+	keepsNameFrom := func(holder, other class) bool {
+		if holder.fromHint != other.fromHint {
+			return other.fromHint
+		}
+		return holder.marking == "none" && other.marking != "none"
+	}
+	for _, first := range classes {
+		for _, second := range classes {
+			want := map[string]string{"a": "Thing", "b": "Thing2"}
+			if keepsNameFrom(second, first) {
+				want = map[string]string{"a": "Thing2", "b": "Thing"}
+			}
+			for _, rank := range []int{0, 1} {
+				for _, neutral := range []string{"thing", "th_ing"} {
+					left, right := member("a", "Thing", "thing"), member("b", "Thing", neutral)
+					left.Rank, right.Rank = rank, rank
+					left.Name.FromHint, right.Name.FromHint = first.fromHint, second.fromHint
+					markings[first.marking](&left)
+					markings[second.marking](&right)
+					symbols, _ := resolved(t, scopeOf(t, naming.Exact), left, right)
+					assert.Equal(t, want, symbols, "a %+v, b %+v of neutral name %s, rank %d", first, second, neutral, rank)
+				}
 			}
 		}
 	}
