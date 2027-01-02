@@ -90,8 +90,8 @@ func newRawLowerer(doc *soa.OpenAPI) *lowerer {
 func lowerServiceSpec(t *testing.T, src string) (ir.Service, []ir.Diagnostic) {
 	t.Helper()
 	lowerer, lowered, reg, loadDiags := lowerBeforeLinks(t, src)
-	compiledDocumentView := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
-	lowerer.diags.AppendAll(lowered.Links.Resolve(lowerer.ctx, compiledDocumentView, servers.CloneRegistry(lowered.Servers)))
+	documentIndex := irindex.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
+	lowerer.diags.AppendAll(lowered.Links.Resolve(lowerer.ctx, documentIndex, servers.CloneRegistry(lowered.Servers)))
 	return lowered.Service, append(loadDiags, lowerer.diags.List()...)
 }
 

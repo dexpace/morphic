@@ -18,7 +18,7 @@ import (
 
 // The classes a finding is reported under, each appended to diag.Validation.
 // The first group names the rules the parser library reports under the same
-// words.
+// words, after its "validation-" prefix.
 const (
 	classRequired  = "required-field"
 	classType      = "type-mismatch"

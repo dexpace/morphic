@@ -169,7 +169,7 @@ func usesAlias(loweringContext schemactx.Context, schema *schemaast.Schema, ref 
 // home would hold, one too wide costs only the dry run.
 func declaresPositionScoped(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) bool {
 	dialect := dialectIn(loweringContext.Rules().RulesAt(loweringContext.DocPointer(pointer)), schema)
-	return annotation.HasAnnotations(schema, dialect) || // attachDeclaredAnnotations
+	return annotation.HasAnnotationsOrUnmodeled(schema, dialect) || // attachDeclaredAnnotations
 		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, useBoundKeywords) || // recordUseBound
 		declaresContentVocabulary(schema) || // recordUnplacedContent

@@ -111,7 +111,7 @@ func (r *Registry) named(serviceContext servicectx.Context, key, name string, po
 // referenced returns the ID of the scheme ref, the reference the key a
 // requirement writes at pointer is read as, lands on: an entry of the source as
 // that entry's, and any other Security Scheme Object lowered once where it is
-// declared (lowerExternalScheme). One landing on none is minted from the key and the
+// declared (lowerSchemeOutsideComponents). One landing on none is minted from the key and the
 // document writing it, so one key in two documents is two schemes.
 func (r *Registry) referenced(serviceContext servicectx.Context, key string, ref reftable.ObjectRef, pointer jsontext.Pointer,
 ) (ir.AuthID, []ir.Diagnostic) {
@@ -126,7 +126,7 @@ func (r *Registry) referenced(serviceContext servicectx.Context, key string, ref
 	if kind, name, ok := ids.ComponentEntry(end.Pointer); ok && end.Doc == reftable.Source && kind == "securitySchemes" {
 		return r.named(serviceContext, key, name, pointer, "")
 	}
-	return r.lowerExternalScheme(serviceContext, end)
+	return r.lowerSchemeOutsideComponents(serviceContext, end)
 }
 
 // sourceEntry returns the name of the entry of the source's securitySchemes key
@@ -150,14 +150,14 @@ func refFailureReason(ref reftable.ObjectRef) string {
 	return "the chain of references it starts ends on no Security Scheme Object"
 }
 
-// lowerExternalScheme returns the ID of the Security Scheme Object at end, a position the
+// lowerSchemeOutsideComponents returns the ID of the Security Scheme Object at end, a position the
 // bindings hold one at outside the source's securitySchemes, lowering it in its
 // own document the first time a requirement reaches it, so which reaches it
 // first decides nothing. One naming no mechanism, or that nothing could be
 // built for, is minted in the space ir reserves for that kind, at its position
 // in its document, as a key naming nothing is
 // (ids.DocNamespace.UnresolvedAuthAt).
-func (r *Registry) lowerExternalScheme(serviceContext servicectx.Context, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
+func (r *Registry) lowerSchemeOutsideComponents(serviceContext servicectx.Context, end reftable.DocumentPointer) (ir.AuthID, []ir.Diagnostic) {
 	dc, read := servicectx.InDocument(serviceContext, end.Doc)
 	id := dc.IDs().AuthAt(end.Pointer)
 	if _, lowered := r.byID[id]; lowered {

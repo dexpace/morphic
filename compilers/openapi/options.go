@@ -508,7 +508,7 @@ type URIMapping struct {
 //
 // The document arrives as bytes, or is read through compilers.Options.Reader,
 // as every document beyond the source is, within the source's byte budget. A
-// programmatic caller sets this through engine.RunOptions.FormatOptions; a
+// programmatic caller sets this through engine.RunOptions.TypedCompilerOptions; a
 // caller with only text names the file with the "overlay" setting.
 //
 // An applied overlay becomes a second entry in Document.Sources, and every

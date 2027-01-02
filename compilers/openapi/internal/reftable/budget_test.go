@@ -20,6 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
@@ -618,6 +619,7 @@ const allocationNoise = 4
 // after its refusal.
 func mostAfterRefusal(t *testing.T, spec string) uint64 {
 	t.Helper()
+	costtest.UseOneProcessor(t)
 	src := openapitest.YAMLDocument(t, spec)
 
 	most, err := ctxtest.MaxHeapAllocsAfterCancel(t.Context(), func(ctx *ctxtest.Countdown) {

@@ -659,7 +659,7 @@ func TestWithCache_AVerifiedRunRunsItsStages(t *testing.T) {
 	assert.Equal(t, stores, store.stores)
 }
 
-func TestWithCache_FormatOptionsTakeNoPart(t *testing.T) {
+func TestWithCache_TypedCompilerOptionsTakeNoPart(t *testing.T) {
 	t.Parallel()
 	store := newMemoryCache()
 	eng, counter := cachedEngine(t, store, "b1")
@@ -871,7 +871,7 @@ func TestWithCache_EveryRunOptionIsAnswered(t *testing.T) {
 		"TextCompilerOptions":  "in the key: TestWithCache_AChangedInputMisses",
 		"DisablePasses":        "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
 		"FailOn":               "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
-		"TypedCompilerOptions": "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
+		"TypedCompilerOptions": "keeps its run out: TestWithCache_TypedCompilerOptionsTakeNoPart",
 		"Project":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"ProjectDiagnostics":   "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"Targets":              "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",

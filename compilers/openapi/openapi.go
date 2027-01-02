@@ -294,17 +294,17 @@ func run(ctx context.Context, serviceContext servicectx.Context, policies infere
 	// a server it names registers then too, so the servers are read after it. A
 	// replacement may be declared after what it replaces, and what a name
 	// implies turns on the type a $ref names, built in any order. Each step
-	// reads the document through compiledDocumentView, which lists and indexes
+	// reads the document through documentIndex, which lists and indexes
 	// it once for all; newIRIndex is irindex.New, which a test counts.
-	compiledDocumentView := newIRIndex(out)
+	documentIndex := newIRIndex(out)
 	srv := servers.CloneRegistry(lowered.Servers)
-	acc.AppendAll(lowered.Links.Resolve(serviceContext, compiledDocumentView, srv))
+	acc.AppendAll(lowered.Links.Resolve(serviceContext, documentIndex, srv))
 	out.Servers = srv.Servers()
 	// The operations whose extensions speak of a pagination are what the
 	// pagination inference passes over, by the precedence
 	// docs/compilers/openapi.md#policies gives: what they say of one, even that
 	// there is none, wins over what the names an operation uses suggest.
-	acc.AppendAll(applyWholeDocumentPolicies(serviceContext, policies, compiledDocumentView, out))
+	acc.AppendAll(applyWholeDocumentPolicies(serviceContext, policies, documentIndex, out))
 
 	out.Name, out.Version = meta.Name, meta.Version
 	out.TermsOfService, out.Docs = meta.TermsOfService, meta.Docs
@@ -326,18 +326,18 @@ func run(ctx context.Context, serviceContext servicectx.Context, policies infere
 }
 
 // applyWholeDocumentPolicies runs every whole-document promotion and inference
-// step in docs/compilers/openapi.md#policies order over compiledDocumentView.
+// step in docs/compilers/openapi.md#policies order over documentIndex.
 func applyWholeDocumentPolicies(serviceContext servicectx.Context, policies inferences,
-	compiledDocumentView *irindex.Index, out *ir.Document,
+	documentIndex *irindex.Index, out *ir.Document,
 ) []ir.Diagnostic {
 	promoter := serviceContext.Promoter()
-	stated, diags := pagination.Promote(promoter, compiledDocumentView, out.Unmodeled)
-	diags = append(diags, streamext.Promote(promoter, compiledDocumentView)...)
-	diags = append(diags, paramchoice.Promote(promoter, compiledDocumentView)...)
-	diags = append(diags, deprecation.Promote(promoter, compiledDocumentView)...)
-	diags = append(diags, deprecation.Infer(policies.replacement, promoter, compiledDocumentView)...)
-	diags = append(diags, httpconventions.Infer(policies.convention, promoter, compiledDocumentView)...)
-	return append(diags, pagination.Infer(policies.pagination, compiledDocumentView, stated)...)
+	stated, diags := pagination.Promote(promoter, documentIndex, out.Unmodeled)
+	diags = append(diags, streamext.Promote(promoter, documentIndex)...)
+	diags = append(diags, paramchoice.Promote(promoter, documentIndex)...)
+	diags = append(diags, deprecation.Promote(promoter, documentIndex)...)
+	diags = append(diags, deprecation.Infer(policies.replacement, promoter, documentIndex)...)
+	diags = append(diags, httpconventions.Infer(policies.convention, promoter, documentIndex)...)
+	return append(diags, pagination.Infer(policies.pagination, documentIndex, stated)...)
 }
 
 // componentStatements yields each component schema of serviceContext's document

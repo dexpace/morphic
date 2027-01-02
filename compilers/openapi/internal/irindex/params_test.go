@@ -60,8 +60,8 @@ func TestParamIndex_NamedReadsALocationQualifiedName(t *testing.T) {
 		{"region", "", 0},
 		{"nope", "", 0},
 	} {
-		compiledDocumentView, operation := wholeOf(*paramsOperation())
-		id, matched := compiledDocumentView.Params(operation).Named(tc.key)
+		documentIndex, operation := wholeOf(*paramsOperation())
+		id, matched := documentIndex.Params(operation).Named(tc.key)
 		assert.Equal(t, tc.want, id, tc.key)
 		assert.Equal(t, tc.matched, matched, tc.key)
 	}
@@ -77,8 +77,8 @@ func TestParamIndex_LeavesTheHostOut(t *testing.T) {
 		{Param: "parameter/x/host", Location: ir.HTTPLocationHost, WireName: "id"},
 		{Param: "parameter/x/id", Location: ir.HTTPLocationQuery, WireName: "id"},
 	}}}}}
-	compiledDocumentView, held := wholeOf(*operation)
-	ix := compiledDocumentView.Params(held)
+	documentIndex, held := wholeOf(*operation)
+	ix := documentIndex.Params(held)
 	assert.Equal(t, []ir.ParameterID{"parameter/x/id"}, ix.Bound("", "id"))
 	assert.Empty(t, ix.Bound(ir.HTTPLocationHost, "id"))
 }
@@ -89,8 +89,8 @@ func TestParamIndex_LeavesTheHostOut(t *testing.T) {
 // a host binding and an unbound parameter place nothing.
 func TestParamIndex_PlacementsReadsWhereEachParameterIsBound(t *testing.T) {
 	t.Parallel()
-	compiledDocumentView, operation := wholeOf(*paramsOperation())
-	ix := compiledDocumentView.Params(operation)
+	documentIndex, operation := wholeOf(*paramsOperation())
+	ix := documentIndex.Params(operation)
 	for _, tc := range []struct {
 		id   ir.ParameterID
 		want []irindex.Placement

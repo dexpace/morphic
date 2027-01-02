@@ -24,7 +24,7 @@ func TestDisallowedAddressError_IsErrDisallowedAddressSpaceNamingTheAddress(t *t
 
 // TestDocumentRead_MostPrivateIsTheMorePrivateOfItsSpaces pins the rank of a
 // read as a target: its MaxDialedSpace, or AddressSpace where a reader states
-// that more private, and unspecified where it states neither.
+// that more private, and AddressSpaceUnset where it states neither.
 func TestDocumentRead_MostPrivateIsTheMorePrivateOfItsSpaces(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ space, bound, want compilers.AddressSpace }{

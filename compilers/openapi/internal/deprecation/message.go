@@ -21,16 +21,16 @@ import (
 // where its own keys name none (message), and reports each message naming one
 // that it cannot settle. It runs after Promote, as an inference reads after
 // every promotion (docs/compilers/openapi.md#policies), and reads nothing while
-// policy is off. promoter is the run's promoter, and compiledDocumentView the
+// policy is off. promoter is the run's promoter, and documentIndex the
 // document, which is whole.
-func Infer(policy Inference, promoter promotion.Promoter, compiledDocumentView *irindex.Index) []ir.Diagnostic {
+func Infer(policy Inference, promoter promotion.Promoter, documentIndex *irindex.Index) []ir.Diagnostic {
 	if !policy.Enabled() {
 		return nil
 	}
-	depResolver := resolver{p: promoter, w: compiledDocumentView}
+	depResolver := resolver{p: promoter, w: documentIndex}
 	diags := depResolver.inferService()
-	for _, id := range slices.Sorted(maps.Keys(compiledDocumentView.Types)) {
-		if model, ok := compiledDocumentView.Types[id].(*ir.Model); ok && model != nil {
+	for _, id := range slices.Sorted(maps.Keys(documentIndex.Types)) {
+		if model, ok := documentIndex.Types[id].(*ir.Model); ok && model != nil {
 			diags = depResolver.inferMembers(diags, model)
 		}
 	}

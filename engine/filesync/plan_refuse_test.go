@@ -24,9 +24,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestReconcile_RefusesARootHoldingNoManifestOfItsTarget holds each manifest a
-// root holds that is not this target's, or not one at all, to its error
-// finding, and to a plan holding nothing.
+// TestReconcile_RefusesARootHoldingNoManifestOfItsTarget holds each manifest
+// and write journal a root holds that is not this target's, or not one at all,
+// to its error finding, and to a plan holding nothing.
 func TestReconcile_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 	t.Parallel()
 	foreign := func(t *testing.T) string {

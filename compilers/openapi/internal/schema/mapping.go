@@ -114,7 +114,7 @@ func follow(loweringContext schemactx.Context, start chainNode) valueChain {
 // for a statement writing no $ref the table read, one landing on no schema and
 // one on a loop of $refs, which lands nowhere a type can be read.
 func landsAt(schemaStatement *schemaast.NormalizedSchema) (reftable.DocumentPointer, bool) {
-	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || !schemaStatement.Ref.Entry.Resolves() {
+	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || !schemaStatement.Ref.Entry.HasReadableTarget() {
 		return reftable.DocumentPointer{}, false
 	}
 	return schemaStatement.Ref.Entry.Hop.Target, true

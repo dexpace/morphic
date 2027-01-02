@@ -32,7 +32,7 @@ func ResolveObject[T, S any, R interface {
 // ResolveObjectAt is ResolveObject with the position declaring what it returns, and use for
 // an inline entry, which declares its own object where it is written, and the
 // chain's hops (Hops), read once for a caller that reads them too: none for an
-// inline entry or one that resolves to nothing. It notes in scope.VisitedPointers each
+// inline entry or one that resolves to nothing. It notes in scope.ReferencedPointers each
 // position of the source the chain passes, its end included: the declarations
 // the IR carries through their uses.
 func ResolveObjectAt[T, S any, R interface {
@@ -45,9 +45,9 @@ func ResolveObjectAt[T, S any, R interface {
 	}
 	hops := Hops[T, S](scope.Bindings, ref)
 	for _, hop := range hops {
-		scope.VisitedPointers.noteSource(hop.At)
+		scope.ReferencedPointers.noteSource(hop.At)
 	}
-	scope.VisitedPointers.noteSource(reference.Chain.End)
+	scope.ReferencedPointers.noteSource(reference.Chain.End)
 	return obj, reference.Chain.End, hops
 }
 

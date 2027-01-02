@@ -692,7 +692,7 @@ func standaloneSchema(schema *oas3.Schema) *schemaast.Schema {
 	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
 }
 
-// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins HasAnnotations to each kind
+// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins HasAnnotationsOrUnmodeled to each kind
 // of thing Read keeps of a schema written at a declaration, and to false for
 // one writing only what Read reads none of.
 func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
@@ -714,7 +714,7 @@ func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, HasAnnotations(standaloneSchema(schemaFromYAML(t, tc.body)), unmodeled.Dialect{}))
+			assert.Equal(t, tc.want, HasAnnotationsOrUnmodeled(standaloneSchema(schemaFromYAML(t, tc.body)), unmodeled.Dialect{}))
 		})
 	}
 }

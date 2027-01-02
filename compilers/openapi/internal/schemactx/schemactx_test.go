@@ -91,8 +91,8 @@ func TestSchemaRules_FollowsTheDeclaredVersion(t *testing.T) {
 func TestReached_IsSharedByTheContextAndItsScope(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicectxtest.Context(t, bindingsSpec, servicectx.Policy{})
-	require.NotNil(t, serviceContext.RefScope().VisitedPointers)
-	assert.Same(t, serviceContext.RefScope().VisitedPointers, atSource(t, serviceContext.Context).RefScope().VisitedPointers, "copies share one record")
+	require.NotNil(t, serviceContext.RefScope().ReferencedPointers)
+	assert.Same(t, serviceContext.RefScope().ReferencedPointers, atSource(t, serviceContext.Context).RefScope().ReferencedPointers, "copies share one record")
 	assert.False(t, serviceContext.Reached("/components/parameters/P"), "nothing has been resolved yet")
 }
 
@@ -114,7 +114,7 @@ func TestRefScope_IsTheContextSeenAsAScope(t *testing.T) {
 // TestRefScope_ReadsTheSourceWhereItLies pins that the scope judges a document
 // part internal against where the source lies, its Location, which the
 // references were read against, and not against the Path the caller handed,
-// which BoundDocument.Sources records.
+// which ir.Document.Sources records.
 func TestRefScope_ReadsTheSourceWhereItLies(t *testing.T) {
 	t.Parallel()
 	located := filepath.Join(t.TempDir(), "spec.yaml")
@@ -161,7 +161,7 @@ func TestRefScope_CarriesTheBindingsItWasGiven(t *testing.T) {
 	assert.Same(t, loaded.Bindings, carrying.RefScope().Bindings)
 	assert.Same(t, loaded.Bindings, atSource(t, carrying.Context).Bindings(), "a copy shares it")
 	referenceSite, ok := carrying.RefScope().Bindings.ReferenceSiteAt(alias)
-	require.True(t, ok && referenceSite.Resolves(), "its $ref lands where the load phase resolved it")
+	require.True(t, ok && referenceSite.HasReadableTarget(), "its $ref lands where the load phase resolved it")
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/schemas/Target"}, referenceSite.Hop.Target)
 }
 

@@ -18,16 +18,16 @@ import (
 )
 
 // Resolve lowers every link l holds onto the response carrying it, now that
-// compiledDocumentView, the document, is whole, and registers the server a link
+// documentIndex, the document, is whole, and registers the server a link
 // names in srv. A link whose target, parameters or values do not all resolve is
 // kept verbatim on that response instead, with the finding that says why: a
 // link is lowered whole or not at all, so no consumer reads one missing a value
 // its source states. serviceContext is the source's context.
-func (l *PendingLinks) Resolve(serviceContext servicectx.Context, compiledDocumentView *irindex.Index, srv *servers.Registry) []ir.Diagnostic {
+func (l *PendingLinks) Resolve(serviceContext servicectx.Context, documentIndex *irindex.Index, srv *servers.Registry) []ir.Diagnostic {
 	if len(l.pending) == 0 {
 		return nil
 	}
-	ix := indexOperations(serviceContext, compiledDocumentView.Operations)
+	ix := indexOperations(serviceContext, documentIndex.Operations)
 	var diags []ir.Diagnostic
 	for i := range l.pending {
 		pendingLink := &l.pending[i]
@@ -37,17 +37,17 @@ func (l *PendingLinks) Resolve(serviceContext servicectx.Context, compiledDocume
 				"link %q sits on a response of operation %q, which the service does not hold", pendingLink.draft.name, pendingLink.from))
 			continue
 		}
-		diags = append(diags, place(ix, compiledDocumentView, srv, from, pendingLink)...)
+		diags = append(diags, place(ix, documentIndex, srv, from, pendingLink)...)
 	}
 	return diags
 }
 
 // place lowers pendingLink onto the response of from it sits on, or keeps
 // it verbatim there.
-func place(ix operationIndex, compiledDocumentView *irindex.Index, srv *servers.Registry, from *ir.Operation, pendingLink *pendingLink) []ir.Diagnostic {
+func place(ix operationIndex, documentIndex *irindex.Index, srv *servers.Registry, from *ir.Operation, pendingLink *pendingLink) []ir.Diagnostic {
 	linkDraft := &pendingLink.draft
 	at := pendingLink.slot.in(from)
-	link, failed := resolveLink(ix, compiledDocumentView, from, at, linkDraft)
+	link, failed := resolveLink(ix, documentIndex, from, at, linkDraft)
 	if failed != nil {
 		kept, keepDiags := linkDraft.keep(at.unmodeled)
 		format := "link %q %s"
@@ -114,7 +114,7 @@ func untyped(format string, args ...any) *linkFailure {
 }
 
 // resolveLink resolves linkDraft, which a response of from carries, at.
-func resolveLink(ix operationIndex, compiledDocumentView *irindex.Index, from *ir.Operation, at responseView, linkDraft *linkDraft) (ir.OperationLink, *linkFailure) {
+func resolveLink(ix operationIndex, documentIndex *irindex.Index, from *ir.Operation, at responseView, linkDraft *linkDraft) (ir.OperationLink, *linkFailure) {
 	target, failed := ix.target(linkDraft)
 	if failed != nil {
 		return ir.OperationLink{}, failed
@@ -123,10 +123,10 @@ func resolveLink(ix operationIndex, compiledDocumentView *irindex.Index, from *i
 		Name: ir.NamingFor(linkDraft.name), Operation: target.ID, Docs: linkDraft.docs,
 		Provenance: linkDraft.c.Place().At(linkDraft.ptr), Unmodeled: linkDraft.extra,
 	}
-	ex := exchange{w: compiledDocumentView, from: from, at: at}
+	ex := exchange{w: documentIndex, from: from, at: at}
 	given := map[ir.ParameterID]string{}
 	for _, dp := range linkDraft.params {
-		id, paramFailed := targetParam(compiledDocumentView, target, dp.key)
+		id, paramFailed := targetParam(documentIndex, target, dp.key)
 		if paramFailed != nil {
 			return ir.OperationLink{}, paramFailed
 		}

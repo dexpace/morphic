@@ -17,10 +17,12 @@ const (
 	// CodeManifestTargetMismatch is an error: the root holds another target's
 	// manifest or write journal.
 	CodeManifestTargetMismatch = "engine/manifest-target-mismatch"
-	// CodeManifestUnsupportedVersion is an error: a manifest of a newer schema
-	// than this build reads.
+	// CodeManifestUnsupportedVersion is an error: a manifest or write journal
+	// of a newer schema than this build reads.
 	CodeManifestUnsupportedVersion = "engine/unsupported-manifest-version"
-	// CodeManifestInvalid is an error: what stands at a manifest's name is no
-	// manifest, a directory or a symlink among them.
+	// CodeManifestInvalid is an error: what stands at the manifest's or the
+	// write journal's name is not one, a directory or a symlink among them, or
+	// what stands at the name of the temporary file both are written through is
+	// no file.
 	CodeManifestInvalid = "engine/invalid-manifest"
 )

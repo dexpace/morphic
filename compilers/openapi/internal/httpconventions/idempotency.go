@@ -25,10 +25,10 @@ const methodQuery = "QUERY"
 // one header parameter under idempotencyKeyHeader, compared without case. A
 // safe method states operation's idempotency itself, so the header is not read
 // there; a method whose safety the compiler does not know, and the header bound
-// twice, are reported as undecided. compiledDocumentView is the document
+// twice, are reported as undecided. documentIndex is the document
 // holding operation. The rule is
 // docs/compilers/openapi.md#idempotency-inference.
-func idempotency(policy IdempotencyInference, compiledDocumentView *irindex.Index, operation *ir.Operation) []ir.Diagnostic {
+func idempotency(policy IdempotencyInference, documentIndex *irindex.Index, operation *ir.Operation) []ir.Diagnostic {
 	if !policy.Enabled() || operation.Idempotency.Kind != ir.IdempotencyUnknown ||
 		len(operation.Bindings.HTTP) != 1 {
 		return nil
@@ -37,7 +37,7 @@ func idempotency(policy IdempotencyInference, compiledDocumentView *irindex.Inde
 	if safeMethod(method) {
 		return nil
 	}
-	keys := compiledDocumentView.Params(operation).Bound(ir.HTTPLocationHeader, idempotencyKeyHeader)
+	keys := documentIndex.Params(operation).Bound(ir.HTTPLocationHeader, idempotencyKeyHeader)
 	switch {
 	case len(keys) == 0:
 		return nil

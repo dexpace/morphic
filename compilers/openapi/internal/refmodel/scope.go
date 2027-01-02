@@ -35,9 +35,9 @@ type Scope struct {
 	IsExternalDocument bool
 	// ExternalDocumentName is the name the bindings read that document by.
 	ExternalDocumentName string
-	// VisitedPointers records each position in the source a reference ResolveObjectAt follows
+	// ReferencedPointers records each position in the source a reference ResolveObjectAt follows
 	// resolves to; nil records nothing.
-	VisitedPointers *VisitedPointers
+	ReferencedPointers *ReferencedPointers
 }
 
 // Names is a set of names, such as the component schemas a document declares,
@@ -61,7 +61,7 @@ func NewNames(names ...string) Names {
 func (n Names) Has(name string) bool { return n.set[name] }
 
 // InSource returns s for reading what the source holds, which is never
-// IsExternalDocument. A reference read as internal names a position in the source, and
+// an external document's. A reference read as internal names a position in the source, and
 // what is written there reads its own references as the source's content
 // does, wherever the reference naming it was written.
 func (s Scope) InSource() Scope {

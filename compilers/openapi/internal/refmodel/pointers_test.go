@@ -75,7 +75,7 @@ func TestInternalPointer_AgreesWithTheResolverOnWhatItIsHanded(t *testing.T) {
 		{name: "second hash ends the pointer", ref: "#/a#b", want: "/a", internal: true},
 		{name: "self-document part still internal", ref: "m.yaml#/components/schemas/A%2DB", want: "/components/schemas/A-B", internal: true},
 		// The document half is read as the file it names, decoded, as the load
-		// phase hands it to the resolver (Locate, refuri.EscapePlusForResolver).
+		// phase hands it to the resolver (docpath.Locate, refuri.EscapePlusForResolver).
 		{name: "document half is decoded", ref: "m%2Eyaml#/components/schemas/A", want: "/components/schemas/A", internal: true},
 		{name: "a plus in the document half is no escape", ref: "m+x.yaml#/components/schemas/A", internal: false},
 		// No document key can spell a byte that is not UTF-8, so the fragment can

@@ -195,10 +195,10 @@ func firstDifference(one, other []storedEntry) (string, bool) {
 // carryOut runs steps 2 to 5 on the opened root: the write journal written
 // (removing any existing temporary file first), the prunes and empty-directory
 // removals, the writes, then the manifest written and the write journal
-// removed. Each manifest is synced before what it records is done, and steps
-// 3 and 4 are synced before the manifest records them, so a power loss cannot
-// roll back a record while its effects persist. So is the write journal's
-// removal, since one a power loss brings back has the next run take a file its
+// removed. The write journal is synced before the steps it records, and steps
+// 3 and 4 before the manifest records them, so a power loss cannot roll back a
+// record while its effects persist. The write journal's removal is synced too,
+// since one a power loss brings back has the next run take a file its
 // owner saved at a temporary path meanwhile for a leftover.
 func (c Changeset) carryOut(ctx context.Context, fsys rootFS) error {
 	for _, directory := range c.syncBeforePending {

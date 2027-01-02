@@ -34,7 +34,7 @@ func TestScope_InDocument_ReadsTheDocumentItNames(t *testing.T) {
 	assert.True(t, foreign.IsExternalDocument, "the scope it was asked from is left as it was")
 
 	referenceSite, ok := bound.doc.Bindings.ReferenceSiteAt(bound.component(t, "Other"))
-	require.True(t, ok && referenceSite.Resolves(), "Other's $ref lands in ext.yaml")
+	require.True(t, ok && referenceSite.HasReadableTarget(), "Other's $ref lands in ext.yaml")
 	there := bound.scope.InDocument(referenceSite.Hop.Target.Doc)
 	assert.True(t, there.IsExternalDocument, "ext.yaml holds E")
 	assert.Equal(t, filepath.Join(filepath.Dir(path), "ext.yaml"), there.ExternalDocumentName)

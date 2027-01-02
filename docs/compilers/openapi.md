@@ -9494,7 +9494,7 @@ A page walk an extension declares fills `Operation.Pagination`
 ([extension-promotion](#extension-promotion)), read once the document is whole, since its values are
 members of response bodies. Each field is a target of the policy: `pagination.cursor`,
 `pagination.offset` and `pagination.page` the input continuing a walk of strategy `cursor`, `offset`
-or `page`, `pagination.carriesPageSize` the page size, and `pagination.items`,
+or `page`, `pagination.limit` the page size, and `pagination.items`,
 `pagination.nextCursor`, `pagination.nextLink`, `pagination.totalCount` and `pagination.totalPages`
 the page values of the same names, and `pagination.hasMore` the flag a page states that another
 follows, which fills `HasMore` and ends the walk by it alone, `Stop: [no_more]`, and which no

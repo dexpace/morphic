@@ -339,7 +339,7 @@ components:
 }
 
 // TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses pins what ResolveObjectAt
-// records in its scope's VisitedPointers: each alias its chain passes and the
+// records in its scope's ReferencedPointers: each alias its chain passes and the
 // declaration it ends at, in the source, and nothing for an inline entry, a
 // chain that fails or a scope recording nothing. The hops it returns are the
 // chain's (Hops), and none where it notes none.
@@ -347,8 +347,8 @@ func TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses(t *testing.T) {
 	t.Parallel()
 	doc := loaded(t, chainedAliasSpec(2)+"    Missing: {$ref: '#/components/parameters/Nope'}\n")
 	params := doc.Doc.Components.GetParameters()
-	reached := refmodel.NewVisitedPointers()
-	scope := refmodel.Scope{SelfPath: doc.Location, Bindings: doc.Bindings, VisitedPointers: reached}
+	reached := refmodel.NewReferencedPointers()
+	scope := refmodel.Scope{SelfPath: doc.Location, Bindings: doc.Bindings, ReferencedPointers: reached}
 	use := reftable.DocumentPointer{Pointer: "/use"}
 
 	obj, at, hops := refmodel.ResolveObjectAt[soa.Parameter](scope, params.GetOrZero("P0"), use)
@@ -369,7 +369,7 @@ func TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses(t *testing.T) {
 	assert.Nil(t, obj)
 	assert.Equal(t, use, at)
 	assert.Empty(t, hops)
-	scope.VisitedPointers = nil
+	scope.ReferencedPointers = nil
 	obj, _, _ = refmodel.ResolveObjectAt[soa.Parameter](scope, params.GetOrZero("P0"), use)
 	assert.NotNil(t, obj, "a scope recording nothing still answers")
 }

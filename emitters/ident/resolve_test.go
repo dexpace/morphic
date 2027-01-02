@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/ident"
+	"github.com/dexpace/morphic/ir"
 )
 
 // member is a member of id rendered identifier from neutral words.
@@ -263,27 +264,118 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	assert.Empty(t, collisions)
 }
 
-func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
+// inferencesAndSuffix returns each way a member's identifier is inferred, and an
+// earlier scope's suffix, as what marks a member so.
+func inferencesAndSuffix() map[string]func(*ident.Member) {
+	return map[string]func(*ident.Member){
+		"leading word":                func(marked *ident.Member) { marked.Rendered.Inferred = ident.InferredLeadingWord },
+		"acronym":                     func(marked *ident.Member) { marked.Rendered.Inferred = ident.InferredAcronyms },
+		"character names in Rendered": func(marked *ident.Member) { marked.Rendered.Inferred = ident.InferredCharacterNames },
+		"character names in Name":     func(marked *ident.Member) { marked.Name.Inferred = ident.InferredCharacterNames },
+		"shortened identifier":        func(marked *ident.Member) { marked.Rendered.Inferred = ident.InferredShortened },
+		"suffix of an earlier scope":  func(marked *ident.Member) { marked.Rendered.Suffixed = true },
+	}
+}
+
+func TestResolve_CollisionPairs(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		shape func(*ident.Member)
-	}{
-		{"a hint", func(shapedMember *ident.Member) { shapedMember.Name.FromHint = true }},
-		{"a leading word", func(shapedMember *ident.Member) { shapedMember.Rendered.Inferred = ident.InferredLeadingWord }},
-		{"an acronym", func(shapedMember *ident.Member) { shapedMember.Rendered.Inferred = ident.InferredAcronyms }},
-		{"characters' names", func(shapedMember *ident.Member) { shapedMember.Rendered.Inferred = ident.InferredCharacterNames }},
-		{"a name its characters name, rendered by other means", func(shapedMember *ident.Member) { shapedMember.Name.Inferred = ident.InferredCharacterNames }},
-		{"a cut", func(shapedMember *ident.Member) { shapedMember.Rendered.Inferred = ident.InferredShortened }},
-		{"an earlier scope's suffix", func(shapedMember *ident.Member) { shapedMember.Rendered.Suffixed = true }},
-	} {
-		for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-			shapedMember := member(ids[0], "Thing", "thing_shaped")
-			tc.shape(&shapedMember)
-			symbols, _ := resolved(t, scopeOf(t, ident.Exact), shapedMember, member(ids[1], "Thing", "thing"))
-			assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols, "%s, the shaped member's ID %s", tc.name, ids[0])
+	markings := inferencesAndSuffix()
+	markings["none"] = func(*ident.Member) {}
+	type class struct {
+		marking  string
+		fromHint bool
+	}
+	classes := make([]class, 0, 2*len(markings))
+	for marking := range markings {
+		classes = append(classes, class{marking: marking}, class{marking: marking, fromHint: true})
+	}
+	// keepsNameFrom reports whether a member of holder keeps the name from one
+	// of other, whose ID sorts first: a declared name before a hint and, of
+	// each, an identifier neither inferred nor suffixed.
+	keepsNameFrom := func(holder, other class) bool {
+		if holder.fromHint != other.fromHint {
+			return other.fromHint
+		}
+		return holder.marking == "none" && other.marking != "none"
+	}
+	for _, first := range classes {
+		for _, second := range classes {
+			want := map[string]string{"a": "Thing", "b": "Thing2"}
+			if keepsNameFrom(second, first) {
+				want = map[string]string{"a": "Thing2", "b": "Thing"}
+			}
+			for _, rank := range []int{0, 1} {
+				for _, neutral := range []string{"thing", "th_ing"} {
+					left, right := member("a", "Thing", "thing"), member("b", "Thing", neutral)
+					left.Rank, right.Rank = rank, rank
+					left.Name.FromHint, right.Name.FromHint = first.fromHint, second.fromHint
+					markings[first.marking](&left)
+					markings[second.marking](&right)
+					symbols, _ := resolved(t, scopeOf(t, ident.Exact), left, right)
+					assert.Equal(t, want, symbols, "a %+v, b %+v of neutral name %s, rank %d", first, second, neutral, rank)
+				}
+			}
 		}
 	}
+}
+
+func TestResolve_HintAtSuffixedName(t *testing.T) {
+	t.Parallel()
+	hinted := member("type/c", "Get2", "get_2")
+	hinted.Name.FromHint = true
+	symbols, collisions := resolved(t, scopeOf(t, ident.Exact), member("type/a", "Get", "get"), member("type/b", "Get", "get"), hinted)
+	assert.Equal(t, map[string]string{"type/a": "Get", "type/b": "Get3", "type/c": "Get2"}, symbols, "a hint nothing else renders keeps its name")
+	assert.Empty(t, collisions)
+}
+
+func TestResolve_RankOfHint(t *testing.T) {
+	t.Parallel()
+	markings := inferencesAndSuffix()
+	markings["none"] = func(*ident.Member) {}
+	for marking, mark := range markings {
+		hinted := member("type/b", "UserCreate", "user_create")
+		hinted.Name.FromHint = true
+		mark(&hinted)
+		declared := member("type/a", "UserCreate", "user_create")
+		declared.Rank = 1
+		symbols, _ := resolved(t, scopeOf(t, ident.Exact), hinted, declared)
+		assert.Equal(t, map[string]string{"type/b": "UserCreate", "type/a": "UserCreate2"}, symbols, marking)
+	}
+}
+
+func TestResolve_AcronymOfDeclaredNameAndHint(t *testing.T) {
+	t.Parallel()
+	// The IDs the OpenAPI compiler gives a component and the body of a response
+	// of its name, whose ID sorts first.
+	const hinted = "type/anonymous/components/responses/UrlNorm/content/application~1json/schema"
+	const declared = "type/openapi/components/schemas/UrlNorm"
+	for _, tc := range []struct {
+		acronyms map[string]string
+		want     map[string]string
+	}{
+		{nil, map[string]string{declared: "UrlNorm", hinted: "UrlNorm2"}},
+		{map[string]string{"url": "URL"}, map[string]string{declared: "URLNorm", hinted: "URLNorm2"}},
+	} {
+		tables := tablesWithAcronyms(t, tc.acronyms)
+		members := []ident.Member{
+			typeMember(t, hinted, ir.Naming{Hint: "url_norm"}, tables),
+			typeMember(t, declared, ir.Naming{Source: "UrlNorm", Canonical: "url_norm"}, tables),
+		}
+		symbols, _, err := ident.Resolve(scopeOf(t, ident.Exact), tables, members)
+		require.NoError(t, err)
+		got := map[string]string{hinted: symbols[hinted].Identifier, declared: symbols[declared].Identifier}
+		assert.Equal(t, tc.want, got, "acronyms %v", tc.acronyms)
+	}
+}
+
+// typeMember is the member of id, its name read and rendered under tables.
+func typeMember(t *testing.T, id string, named ir.Naming, tables ident.Tables) ident.Member {
+	t.Helper()
+	name, err := ident.FromIR(named, tables)
+	require.NoError(t, err)
+	rendered, err := ident.Render("", name, goField(t), tables)
+	require.NoError(t, err)
+	return ident.Member{ID: id, Name: name, Rendered: rendered}
 }
 
 func TestResolve_ASecondScopeOrdersWhatTheFirstSuffixed(t *testing.T) {
