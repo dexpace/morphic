@@ -129,7 +129,8 @@ has no `TypeID`, unlike one the compiler composes, nor has a union nesting the e
 `SelectedVariants` starts alike, so its target keys a variant by the model's and those its entry's
 `SelectedVariants` lists, and such a union by the model's and those the shared start of its entries'
 `SelectedVariants` lists, which name each from one generation to the next
-([naming](naming.md#collisions-and-the-names-a-generation-shipped)), and each goes to the model's
+([naming](naming.md#collisions-and-the-names-a-generation-shipped)), a target that declares one
+giving it the model's words and then each selected variant's in order, and each goes to the model's
 output unit ([output units](output-units.md)).
 
 A model adding nothing to its union is that union, which each target's lowering table aliases

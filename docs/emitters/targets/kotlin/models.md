@@ -66,11 +66,12 @@ A caller writes `IamAccount("a1", "Ada", IamAccountType.STANDARD) { createdOn = 
   while their hashes differ. `toString` appends to one `StringBuilder`, since kotlinc 2.4.0 compiles
   a template of fewer than 200 parts to a call whose frames grow with them: nested, a model of 199
   members so written overflowed Java 11's default stack at 24 levels, and appended printed 64 on 256
-  KB. It shows a member the model redacts as `[REDACTED]`, and the whole value so where the model's
-  own type is sensitive ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type
-  `Nothing?`, as the 258 of the golden spec typed by an enum of no member are (spec @490dda2e), is
-  compared by neither, since kotlinc warns of a condition that is always true, and printed as the
-  text `null`, since `append` of one is ambiguous to it.
+  KB. It shows a member the model redacts as `[REDACTED]`, each element of a list and each value of
+  a map whose type is sensitive so, and the whole value where the model's own type is
+  ([redaction](../../refine/redaction.md#a-redacted-value)). A member of type `Nothing?`, as the 258
+  of the golden spec typed by an enum of no member are (spec @490dda2e), is compared by neither,
+  since kotlinc warns of a condition that is always true, and printed as the text `null`, since
+  `append` of one is ambiguous to it.
 - **`build` copies each list and map it is given**, at every level, into one that refuses a change,
   and an `any` member's `JsonElement`. So a built model holds no collection its caller can change:
   its hash is fixed, and it cannot hold itself. The walk remembers each element it has copied and
@@ -103,12 +104,13 @@ rule](../../refine/models.md#optionality--nullability--presence-inv8)), so an op
 `Optional<JsonElement?>`: as a `JsonElement?` it read `null` as absent and left it out when sent
 back (kotlinx-serialization 1.6.2).
 
-`Optional` is the runtime's sealed interface of two: `Absent`, and `Of(value)`, whose `toString` is
-its class's name alone, since it cannot tell whether the member it was read from is redacted. A
-caller writes `note = Optional.Of(null)` to send `null`, and leaves `note` unset to send nothing.
-Its codec refuses `Absent`, which JSON has no form for, so a caller's own `@Serializable` class
-holding one marks the property `@EncodeDefault(NEVER)`. The other three states need no wrapper,
-since a nullable type tells two values apart ([the shared
+`Optional`'s codec has the nullable form of its element's descriptor, without which a caller's `Json
+{ coerceInputValues = true }` read a `null` as `Absent`. It is the runtime's sealed interface of
+two: `Absent`, and `Of(value)`, whose `toString` is its class's name alone, since it cannot tell
+whether the member it was read from is redacted. A caller writes `note = Optional.Of(null)` to send
+`null`, and leaves `note` unset to send nothing. Its codec refuses `Absent`, which JSON has no form
+for, so a caller's own `@Serializable` class holding one marks the property `@EncodeDefault(NEVER)`.
+The other three states need no wrapper, since a nullable type tells two values apart ([the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8)). The cost is that a `null`
 sent for a member whose schema admits none reads as absent, which the member's documentation says.
 
@@ -152,11 +154,13 @@ kotlinx gives a class no way to refuse what that setting admits.
 
 A model with a catch-all (`AdditionalProperties`) carries no annotation, which would drop the
 undeclared members before its serializer saw them. Its serializer reads the object whole through
-`JsonDecoder.decodeJsonElement` and folds them into the map, the property `additionalProperties`.
-Where the catch-all's `Key` is set, it reads each name through the key's text serializer
-([types](types.md#integers)), refuses two that read as one key, and writes each key's text back:
-with a `Long` key, `{"1": …, "2.0": …}` read as 1 and 2, which were written `{"1": …, "2": …}`, and
-`{"1": …, "1e0": …}` was refused (Kotlin 2.4.0).
+`JsonDecoder.decodeJsonElement` and folds them into the map, the property `additionalProperties`. An
+entry a caller puts there under a declared member's name is a coded encode error, as json/v2 refuses
+it on Go (`duplicate object member name`), and never written over the member. Where the catch-all's
+`Key` is set, it reads each name through the key's text serializer ([types](types.md#integers)),
+refuses two that read as one key, and writes each key's text back: with a `Long` key, `{"1": …,
+"2.0": …}` read as 1 and 2, which were written `{"1": …, "2": …}`, and `{"1": …, "1e0": …}` was
+refused (Kotlin 2.4.0).
 
 ## Recursive references
 

@@ -1590,8 +1590,9 @@ them.
     type or a state struct changes, and changes when a field or a method of a caller-facing type
     does. A Gradle build asking for two modules of one Kotlin SDK at different versions resolves
     every module to the newer and runs, as does a Maven build importing the SDK's platform and
-    naming no version, and of two SDKs in one program each failure matches its own SDK's failure
-    value and not the other's ([the runtime's unit](../refine/output-units.md#the-runtimes-unit),
+    naming no version, and of two SDKs in one program, each split on Kotlin, whose distribution
+    Gradle builds, each failure matches its own SDK's failure value and not the other's ([the
+    runtime's unit](../refine/output-units.md#the-runtimes-unit),
     [Go](../targets/go/overview.md#what-a-caller-reaches-of-the-runtime),
     [Kotlin](../targets/kotlin/overview.md#what-a-caller-reaches-of-the-runtime)).
 65. **T-65 · Credentials** — on every target, against the behavior server (T-14), a client whose

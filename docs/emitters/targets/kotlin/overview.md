@@ -115,7 +115,7 @@ has](../../contract/options.md#common-sdk-target-options):
 |---|---|---|
 | `package` | the root package, `com.example.sdk` | required |
 | `groupId` | the Maven group its modules are published under | the root package |
-| `artifactId` | the root module's Maven artifact name; a split's modules are published under their units' names ([naming](naming.md#a-units-name)) | the root package's last segment |
+| `artifactId` | the root module's Maven artifact name, and the start of each split module's, `<artifactId>-<unit>` ([naming](naming.md#a-units-name)) | the root package's last segment |
 | `errorStyle` | how a failure reaches its caller ([failures](errors.md#how-a-failure-reaches-its-caller)) | `throw`, the one built |
 
 ## The files and the build check
@@ -225,7 +225,7 @@ A function's body is a record. The kinds, and what each decides:
 | `BuildModel` | a `Builder`'s `build` | the members in constructor order, and which are collections to copy |
 | `ChangeModel` | a model's `copy` | the members the builder's constructor takes, and those it sets |
 | `CompareMembers`, `HashMembers` | `equals`, `hashCode` | the members read |
-| `PrintMembers` | `toString` | the members, and which print as the marker |
+| `PrintMembers` | `toString` | the members, and for each whether it prints as the marker, whole or each element or value of a list or a map whose type is sensitive |
 | `ReadEnum`, `WriteEnum` | an enum's codec | the wire kind, and each constant's wire form |
 | `ReadObject`, `WriteObject` | a model's codec, where the plugin has none for it | each member's wire name and codec, and the catch-all |
 | `SendRequest` | an operation's method | the method, the URL template, each binding, the credential options in their order, the body's codec, the return's and each error entry's |
