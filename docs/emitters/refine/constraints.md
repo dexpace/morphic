@@ -12,21 +12,21 @@ which `plan.Type` reads ([the flattening](../../ir/models.md#the-flattening)): a
 `Constraints` hold only what its schema writes, so a check reading them alone misses a mixin's
 bound. An enum's bounds are its `Constraints` ([enums](../../ir/enums.md#bounds)). It *builds the
 structure* of a type's check, which bounds apply to which of its members, as typed AST. Each target
-has one validator, and its form is the target's: a method the type declares, or one function of the
-runtime reading bounds the type carries. Either walks a value within [the nesting
-limits](models.md#how-deep-a-value-nests), which a value holding itself would otherwise pass. No
-field carries another library's metadata, a `validate:"…"` struct tag or a registration: a validator
-following such tags is a second walker no limit bounds, and one ended the process on a Go value
-holding itself (go-playground/validator v10.30.2, Go 1.27.3). Validation is therefore neither pure
-boilerplate (the checks depend on the spec) nor free-form template logic: refine decides the set of
-checks, and the individual check primitives (`checkMinLength`, `checkMultipleOf` on `big.Rat`) are
-runtime helpers, by the line between [structure and boilerplate](../emit/templates.md). Numeric
-bounds flow through `DecimalLiteral`, **never float64**, so any constraint intersection the plan or a
-refiner performs (a scalar chain's bounds, `allOf` bounds) compares them by `ir.Decimal`, never by a
-float or a rational, which cannot build `1e1000001`. A `Pattern` a target's regex engine cannot
-honor is dropped with a `warning` diagnostic, never silently mistranslated, and a constraint on a
-type only a user's type-table row knows is left to the server with an info diagnostic ([type
-table](../contract/type-table.md)).
+has one validator, and its form is the target's: a method the type declares, a function generated
+beside it, or one function of the runtime reading bounds the type carries. Each walks a value within
+[the nesting limits](models.md#how-deep-a-value-nests), which a value holding itself would otherwise
+pass. No field carries another library's metadata, a `validate:"…"` struct tag or a registration: a
+validator following such tags is a second walker no limit bounds, and one ended the process on a Go
+value holding itself (go-playground/validator v10.30.2, Go 1.27.3). Validation is therefore neither
+pure boilerplate (the checks depend on the spec) nor free-form template logic: refine decides the
+set of checks, and the individual check primitives (`checkMinLength`, `checkMultipleOf` on
+`big.Rat`) are runtime helpers, by the line between [structure and
+boilerplate](../emit/templates.md). Numeric bounds flow through `DecimalLiteral`, **never float64**,
+so any constraint intersection the plan or a refiner performs (a scalar chain's bounds, `allOf`
+bounds) compares them by `ir.Decimal`, never by a float or a rational, which cannot build
+`1e1000001`. A `Pattern` a target's regex engine cannot honor is dropped with a `warning`
+diagnostic, never silently mistranslated, and a constraint on a type only a user's type-table row
+knows is left to the server with an info diagnostic ([type table](../contract/type-table.md)).
 
 `LowerConstraints` also reads `Operation.ParamChoices` into the request type's check: one
 check per choice, failing where the fields set belong to no single variant, or to none where the

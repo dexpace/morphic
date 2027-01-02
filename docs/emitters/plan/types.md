@@ -433,7 +433,7 @@ nothing beside it. Names the model requires and declares nowhere (`UndeclaredReq
 less a map, and are documented at each use. On the golden spec 1,171 models state nothing else, the
 `filter` of a vector query among them, and 29 examples declared on one hold members (spec
 @490dda2e). The rules proving two variants apart read one as the model it is
-([below](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
+([above](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
 
 ## ProjectedShape — visibility projection
 

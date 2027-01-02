@@ -33,7 +33,10 @@ a variant declaring the member: the caller reads the member as a union of both t
 
 **An inclusive union is the same type.** A TypeScript union admits a value of several variants, so
 the value stays the one object it is, typed by each `in` in turn. So `plan.Type.Inclusive` decides
-nothing here, and neither does `StrictOneOf`: no variant is chosen, so none is chosen wrongly.
+nothing here, and no variant is chosen wrongly, none being chosen. Nor is a value several variants
+of a `oneOf` admit refused: `plan.Policy.StrictExclusive` on is [a setting that cannot
+apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), reported as
+`emitters/typescript/setting-not-applied`.
 
 ## The unlisted variant
 
