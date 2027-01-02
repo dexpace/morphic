@@ -148,8 +148,8 @@ and [IR design](docs/ir/README.md) give the reasoning.
 | 1 | IR package + OpenAPI 3.x compiler, `validate` pass, golden corpus, JSON round-trip | **Implemented** |
 | 2 | Swagger 2.0 lift into the OpenAPI compiler (format-version-normalization seam) | Planned |
 | 3 | First emitters: Go, TypeScript and Kotlin/JVM in parallel, end to end from one plan (plan / refine / emit boundary) | Planned |
-| 4 | Second family compiler (TypeSpec or Smithy), proving the spec-agnostic claim | Planned |
-| 5 | Event-shaped compiler (AsyncAPI), then GraphQL, Protobuf, Erlang/OTP | Planned |
+| 4 | Second family compiler (Protobuf), proving the spec-agnostic claim | Planned |
+| 5 | Event-shaped compiler (AsyncAPI), then GraphQL, TypeSpec, Smithy, Erlang/OTP | Planned |
 
 The IR is designed against every format above, so a later compiler fills fields rather than adding
 them. Where one meets a construct the IR has no place for yet, it keeps the construct verbatim, and

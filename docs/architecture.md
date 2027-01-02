@@ -920,8 +920,9 @@ SDK built on it is something a caller asks for with `none`, never a default.
    proves the plan/refine/emit boundary, the plan's neutrality across three targets, nominal types
    and structural, and that the IR retains everything a refiner needs ([the milestone
    plan](./emitters/milestones.md)). Kotlin Multiplatform follows on Kotlin/JVM's package.
-4. **Second family compiler (TypeSpec or Smithy)** — proves the spec-agnostic claim: richer-than-
-   OpenAPI concepts (interfaces, custom scalars, lifecycle visibility, declared pagination) flow
-   through untouched IR code.
+4. **Second family compiler (Protobuf)** — proves the spec-agnostic claim: concepts OpenAPI cannot
+   express (numeric field IDs, presence disciplines, extension ranges, bidirectional streaming, RPC
+   bindings) flow through untouched IR code.
 5. **Event-shaped compiler (AsyncAPI)** — proves channels/messages/bindings; then GraphQL,
-   Protobuf, and Erlang/OTP (the actor-protocol compiler: behaviours → operations + channels).
+   TypeSpec, Smithy, and Erlang/OTP (the actor-protocol compiler: behaviours → operations +
+   channels).
