@@ -1,7 +1,7 @@
 # API diff and changelog
 
-**Status: proposal.** Nothing here is built. It was checked against morphic @48a55734, and every
-number below names the revisions it was measured on.
+**Status: proposal.** Nothing here is built, and #2695 tracks building it. It was checked against
+morphic @48a55734, and every number below names the revisions it was measured on.
 
 Morphic is to compare two revisions of one API description, say which changes break a client, and
 render the result as a changelog. OpenAPI comes first and every other source format follows. This
@@ -399,18 +399,11 @@ The effect oracle matters most. It is the one check whose answer comes from outs
 
 ## Slices
 
-Each is reviewed before the next is built on it.
-
-1. **#2444**, or its provenance half: a location for statuses, media types and variants.
-2. **`ir/irdiff` for operations**: pairs, parameters, bindings, credentials, and the identity,
-   inverse, order and member coverage oracles.
-3. **`ir/irdiff` for types**: type pairs, the normal form, effects, and the spelling, presence and
-   effect oracles.
-4. **`compatibility`, `Engine.Diff` and `morphic diff`**, in text and JSON. This is the first
-   release worth using in CI.
-5. **`morphic changelog`**, and accepted breaks.
-6. **Lines and Git revisions**: a pointer resolved to a line in the source, and a revision read from
-   a Git tree with the files it references.
+#2695 holds the order and what the steps share. #2444 comes first, so a changed status, media type
+or variant has a location. Then `ir/irdiff` for operations (#2687) and for types (#2688), the
+verdicts (#2689), and `Engine.Diff` with `morphic diff` (#2690), the first step a CI job can use.
+The changelog (#2691) and accepted breaks (#2692) follow it. Source lines (#2693) and Git revisions
+(#2694) wait for nothing.
 
 The behavioral channel reads `ir/irdiff` when surface verification is built (#2265).
 
