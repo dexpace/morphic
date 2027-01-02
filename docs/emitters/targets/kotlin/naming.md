@@ -7,10 +7,11 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin.
 **The units**, which exist under a split or a partition ([output units](overview.md#output-units)):
 
 - `buildSrc`, which Gradle refuses as a project's name wherever its directory is;
-- the root project's name, since a module of that name has the root's Maven coordinates, and Gradle
-  resolves the root's dependency on it to the root itself ("Circular dependency between the
-  following tasks"). So a root project the options name `shared` or `runtime`, a module the target
-  names and never renames, is an options error;
+- `bom`, whose module would publish over the platform ([one version](overview.md#one-version));
+- the root project's name, since Gradle tells two projects apart by group and name alone and
+  resolves the root's dependency on such a module to the root itself ("Circular dependency between
+  the following tasks"). So a root project the options name `shared` or `runtime`, a module the
+  target names and never renames, is an options error;
 - the names Windows keeps for its devices, `con`, `prn`, `aux`, `nul`, and `com` or `lpt` with a
   digit, in any letter case, which cannot name a directory there.
 

@@ -33,8 +33,8 @@ written the tree the rule exists to prevent.
   distinct texts, lost what followed one, `(e.g., @cf/google/…` among them (spec @490dda2e).
   Markdown undoes neither escape in a code span or block, so the printer writes one holding such a
   character as HTML, `<code>` or `<pre>`, each character Markdown or HTML would read there an
-  entity: the golden spec has a `/*` in 9 spans, among them the URIs an application allows, and an
-  `@` in one.
+  entity: the golden spec has a `/*` in such a span where it gives the URIs an application allows,
+  and an `@` in another.
 - **Hermetic functions.** A template function reads its arguments and nothing else: no environment,
   clock, network or filesystem. The function map is a literal list, and the lint refuses `call`,
   which would run any function a value held.

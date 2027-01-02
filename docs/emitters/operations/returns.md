@@ -44,8 +44,8 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   response and of each entry of `OtherResponses` that reaches no `OtherResponse` ([other
   responses](../plan/responses.md#other-responses)), the primary's declaration first, named for the
   method and declared even with no field. An `OtherResponse` holds its own headers, and they add no
-  method. A spec's first header adds a method, or a field where the operation has the method for
-  another reason [below](#return-shapes), and its next a field, each additive, as [request
+  method. A spec's first header adds a method, or a field where the operation has the method for an
+  envelope or another declared response (below), and its next a field, each additive, as [request
   shaping](../refine/requests.md) asks of an input. A field is found by its wire name, ignoring case
   as HTTP does, read by its type, `Style` and `Explode`, and optional whatever `Required` says. A
   value that does not parse leaves it unset: a response that delivered its body succeeded, and

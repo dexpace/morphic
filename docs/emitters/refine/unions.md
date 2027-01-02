@@ -147,8 +147,10 @@ being undeclared, and carries each member its `plan.Type.RequiredProperties` and
 `UndeclaredRequired` list that the shape holds and keeps required
 ([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape
 making them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the
-positions its `MinItems` requires ([tuples](../../ir/containers.md#tuples)). Bar what each scalar's
-codec reads, that is a fact of the value and the IR, so targets set the same variants wherever their
+positions its `MinItems` requires ([tuples](../../ir/containers.md#tuples)). And it holds no member
+the variant would drop for another that reads it, in an open variant as in a closed one ([plan
+policy](../plan/policy.md#undeclared-members-of-a-closed-model)). Bar what each scalar's codec
+reads, that is a fact of the value and the IR, so targets set the same variants wherever their
 codecs read the same texts, and a target's check decides it from the IR rather than from what its
 JSON library accepts: json/v2 decodes `null` into a Go `string` as `""` without an error.
 `Constraints` take no part, since they are a caller's check to run ([when a check
@@ -305,14 +307,15 @@ A decode-only route is no tag a variant owns, since no encoder writes it.
   it, and a value built with the member unset does not go out with a tag nothing routes. A variant
   with several, as an alias in the mapping gives one, writes the tag its value holds where it is one
   of them, a value holding no tag as it is where the variant's shape leaves the member optional, and
-  refuses any other with a coded encode error, never picking among them; in an envelope, where no
-  member says which, it writes the first in the byte order of their texts, as the compiler chooses a
-  subtype's `DiscriminatorValue`. A variant with none, one `Default` names among them, writes its
-  value as held, and a value whose tag routes to another variant is a coded encode error, since
-  decoding would hand it to that one, as is a value of `Default`'s that another variant owning no
-  tag admits. So a value encoded with its variant's own tag decodes back to the variant that wrote
-  it, where the target writes that tag as the mapping spells it, as it may not `1.0` beside `1`. A
-  factory takes the variant's value and sets nothing.
+  refuses any other with a coded encode error, never picking among them, so a document that gives
+  such a variant its second tag changes what an unset member sends, which no record of the surface
+  shows; in an envelope, where no member says which, it writes the first in the byte order of their
+  texts, as the compiler chooses a subtype's `DiscriminatorValue`. A variant with none, one
+  `Default` names among them, writes its value as held, and a value whose tag routes to another
+  variant is a coded encode error, since decoding would hand it to that one, as is a value of
+  `Default`'s that another variant owning no tag admits. So a value encoded with its variant's own
+  tag decodes back to the variant that wrote it, where the target writes that tag as the mapping
+  spells it, as it may not `1.0` beside `1`. A factory takes the variant's value and sets nothing.
 - **Examples.** A value the plan synthesizes for a variant, and a member `plan.ProjectExample` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.

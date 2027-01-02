@@ -84,7 +84,8 @@ them.
 11. **T-11 · Architecture import-graph** — the layering in [package layout](../packages.md).
 12. **T-12 · Wire-conformance (milestone 3)** — expected request shapes derived from `Doc + Plan`
     alone, the chosen media type among them, diffed against the generated SDK under HTTP
-    interception; request-side mismatches block, response-side inform.
+    interception, a header the HTTP library adds by itself left out where the target's document
+    names it; request-side mismatches block, response-side inform.
 13. **T-13 · Runtime determinism** — the retry, backoff and timeout templates run inside a
     `testing/synctest` bubble against `httptest.NewTestServer`, whose in-memory network works within
     the bubble: a backoff schedule is asserted exactly under the fake clock and completes instantly,
@@ -362,7 +363,9 @@ them.
     name arrives in; a header that is absent, or whose value does not parse, leaves its field unset
     and the body returned, with `RawHeader` holding what arrived, the `Content-Encoding` and
     `Content-Length` of a response sent gzipped among them, whose body decodes all the same but on
-    Multiplatform; and a paginated operation's own method has one, as its pager has not
+    Multiplatform; a request asks for `gzip` where its body is decoded whole and for `identity`
+    beside a `Range`, for a `HEAD`, a stream and a file, but in TypeScript where `fetch` asks
+    itself; and a paginated operation's own method has one, as its pager has not
     ([headers](../plan/responses.md#headers), [return shapes](../operations/returns.md)).
 27. **T-27 · Other responses** — on every target, an operation declaring a second response of the
     primary's type returns it as the primary, in the nullable form where only that response's type
@@ -374,14 +377,14 @@ them.
     there, and neither fault, error class nor retry answers it. An exact `200` is primary over a
     `2XX` written first; an exact `202` takes precedence over a `default` catch-all; a `4XX` beside
     a primary `Default` is a failure; a `201` the document does not list reads as `Return`, beside a
-    `default` catch-all too; a `200` whose body does not decode, an unlisted `204` under a `value`
-    and a frame that does not decode reach the caller as `OtherResponse` with `BodyErr`, and nothing
-    retries them, while a `200` cut short within its body is a transport's failure, sent again where
-    the operation is idempotent, and a `500` so cut is its failure; a `HEAD` reads no body; a
-    poller's start reads each response by its `LongRunningPlan`; an RPC operation's one response is
-    its primary, leaving `OtherResponses` empty; and no golden operation's declared status is left
-    to no entry ([which entry answers](../plan/responses.md#which-entry-answers), [return
-    shapes](../operations/returns.md)).
+    `default` catch-all too; a `200` whose body does not decode, an unlisted `204` under a JSON
+    `value` and a frame that does not decode reach the caller as `OtherResponse` with `BodyErr`, and
+    nothing retries them, while a `200` cut short within its body is a transport's failure, sent
+    again where the operation is idempotent, and a `500` so cut is its failure; a `HEAD` reads no
+    body; a poller's start reads each response by its `LongRunningPlan`; an RPC operation's one
+    response is its primary, leaving `OtherResponses` empty; and no golden operation's declared
+    status is left to no entry ([which entry answers](../plan/responses.md#which-entry-answers),
+    [return shapes](../operations/returns.md)).
 28. **T-28 · Unresolved schemes** — on every target, an operation whose only option names a scheme of
     kind `unresolved` sends what the caller's `Authenticator` writes, and with none configured is
     refused unsent, the error naming the scheme, from a call, a pager's first page and a stream's
@@ -1387,31 +1390,31 @@ them.
     variant two tags route to writes the one its value holds, writes a value holding no tag as it is
     where its shape does not require the member, and refuses with a coded error one holding another
     tag, or none where the shape requires it; a payload holding no tag decodes as the variant that
-    alone takes it among those whose shape does not require one, and where several do as a base's
-    own shape or, on a union, as none; a tag no route names decodes as no base's own shape a
-    decode-only route names; a variant pinning its tag as a number is routed by that number's value,
-    a payload spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one
-    carrying it as the string `"10016"` failing in that variant; of two routes spelling one number,
-    `1` and `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
-    payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a
-    union carries the outer union's tag in the object its value is, added where that object has no
-    such member; and a variant that owns no tag, one whose member pins another value than the name
-    routing to it among them, decodes by recognition, before `Default`, in a union declaring a
-    `Default` too, where a value no such variant admits decodes as `Default`, and refuses to encode
-    a value carrying another variant's tag, as `Default`'s variant refuses one another variant
-    owning no tag admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds decodes as the
-    variant it routes to, after `Mapping` and before recognition, and no encoder writes that tag,
-    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
-    `DiscriminatorValue`; and a payload under the tag a base, or a union, routes to a base that
-    reads the same member and does not route it decodes as that base's own shape and goes back out
-    as it came, one of that base's subtypes held there refusing to encode, while under a tag routed
-    to a base that reads another member it decodes as the subtype that member's tag names; and a
-    `null` for a union tagged in its own object, one of whose variants admits null, is read at the
-    reference and sent back. Every example the plan synthesizes for a variant, and every member
-    `plan.ProjectExample` fills, carries one of that variant's own tags and decodes as the variant
-    it was made from, one whose member's set lists another variant's tag first among them, and a
-    declared example that the variant its tag routes to does not admit is
-    `emitters/plan/example-refused`
+    alone takes it among those whose shape does not require one, and where several do as the first
+    that owns no tag, a base's own shape among them, or else as none; a tag no route names decodes
+    as no base's own shape a decode-only route names; a variant pinning its tag as a number is
+    routed by that number's value, a payload spelling it `10016.0` or `1.0016e4` decoding at a
+    closed union as `10016` does and one carrying it as the string `"10016"` failing in that
+    variant; of two routes spelling one number, `1` and `1.0`, a payload's `1.0` takes the second
+    and its `1e0` the first, of `1.00` and `1e0` a payload's `10e-1` takes `1.00`, and of `-0` and
+    `0` its `0.0` takes `-0`; a variant that is a union carries the outer union's tag in the object
+    its value is, added where that object has no such member; and a variant that owns no tag, one
+    whose member pins another value than the name routing to it among them, decodes by recognition,
+    before `Default`, in a union declaring a `Default` too, where a value no such variant admits
+    decodes as `Default`, and refuses to encode a value carrying another variant's tag, as
+    `Default`'s variant refuses one another variant owning no tag admits; a payload carrying a tag
+    `DecodeOnlyRoutes` alone holds decodes as the variant it routes to, after `Mapping` and before
+    recognition, and no encoder writes that tag, nor, through a base whose `Mapping` keys a subtype
+    under another tag, the subtype's `DiscriminatorValue`; and a payload under the tag a base, or a
+    union, routes to a base that reads the same member and does not route it decodes as that base's
+    own shape and goes back out as it came, one of that base's subtypes held there refusing to
+    encode, while under a tag routed to a base that reads another member it decodes as the subtype
+    that member's tag names; and a `null` for a union tagged in its own object, one of whose
+    variants admits null, is read at the reference and sent back. Every example the plan synthesizes
+    for a variant, and every member `plan.ProjectExample` fills, carries one of that variant's own
+    tags and decodes as the variant it was made from, one whose member's set lists another variant's
+    tag first among them, and a declared example that the variant its tag routes to does not admit
+    is `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1863,28 +1866,28 @@ them.
 75. **T-75 · Severity and levels** — each row of both seeded tables, on every target; an enum
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
     only where the enum is closed and declares no fallback member, or is held by a recognized
-    variant at any depth, one of a tagged union whose tag its shape leaves optional among them; a
-    response member added is behaviorally breaking for a model whose typed catch-all its value does
-    not fit, for one `plan.Type.Closed` marks, and for a recognized variant, or a model one holds at
-    any depth, where another such variant of the union names the member at that position, or where
-    the union is exclusive, the model declared closed and another such variant can share a value
-    with the one holding it, as a `Team` listed open beside a closed `User` takes a `User` gaining a
-    member, and for no other; a run naming no prior revision of the spec, and one whose prior
-    revision does not compile, each report no behavioral record under `engine/no-prior-revision`;
-    for each fixture pair of generated Go packages differing by one change, Go's structural verdict
-    is breaking exactly where apidiff reports an incompatible change, a model and a `Params` struct
-    gaining a list member each additive among them, the one divergence Go's overview lists aside, a
-    method added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go;
-    on Kotlin an operation's return of another type or made nullable, a member made nullable and a
-    list's element changed are each breaking, and a shape's alias is in what the extractor reads, an
-    operation turned `alpha` is breaking, and so is a model whose codec moves from the plugin's to a
-    generated one; and a regeneration's level follows the rule: major, minor, a deprecation on Go
-    and on Kotlin among the minors, a patch where a file was written, pruned or its digest moved
-    with no record, none where no file changed, `level-unknown` for a target with no extractor, a
-    behavioral record raising none of them, and none on a first generation; and no generated file
-    but one written once states an SDK's version, a Kotlin build whose `version` is set publishing
-    every module and its platform at it ([surface
-    verification](../surface-verification.md#the-level-a-regeneration-reports)).
+    variant at any depth, one of a tagged union whose tag its shape leaves optional among them, as a
+    union so held gaining a variant is; a response member added is behaviorally breaking for a model
+    whose typed catch-all its value does not fit, for one `plan.Type.Closed` marks, and for a
+    recognized variant, or a model one holds at any depth, where another such variant of the union
+    names the member at that position, or where the union is exclusive, the model declared closed
+    and another such variant can share a value with the one holding it, as a `Team` listed open
+    beside a closed `User` takes a `User` gaining a member, and for no other; a run naming no prior
+    revision of the spec, and one whose prior revision does not compile, each report no behavioral
+    record under `engine/no-prior-revision`; for each fixture pair of generated Go packages
+    differing by one change, Go's structural verdict is breaking exactly where apidiff reports an
+    incompatible change, a model and a `Params` struct gaining a list member each additive among
+    them, the one divergence Go's overview lists aside, a method added to a client's interface; a
+    parameter renamed is breaking on Kotlin and none on Go; on Kotlin an operation's return of
+    another type or made nullable, a member made nullable and a list's element changed are each
+    breaking, and a shape's alias is in what the extractor reads, an operation turned `alpha` is
+    breaking, and so is a model whose codec moves from the plugin's to a generated one; and a
+    regeneration's level follows the rule: major, minor, a deprecation on Go and on Kotlin among the
+    minors, a patch where a file was written, pruned or its digest moved with no record, none where
+    no file changed, `level-unknown` for a target with no extractor, a behavioral record raising
+    none of them, and none on a first generation; and no generated file but one written once states
+    an SDK's version, a Kotlin build whose `version` is set publishing every module and its platform
+    at it ([surface verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required, each where the target checks a constraint ([choices

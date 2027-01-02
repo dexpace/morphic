@@ -63,7 +63,8 @@ type Redirects struct {
 }
 
 type Timeout struct {
-    Request       Duration   // one attempt, the redirects it follows included, from its first
+    Request       Duration   // one attempt, a source it uploads aside (below) and the
+                             // redirects it follows included, from its first
                              // send to the end of the last response's headers and of a body the
                              // runtime buffers; default 60s; 1ms to 60m
     Idle          Duration   // the wait for the next bytes of a body the runtime does not buffer,
@@ -628,7 +629,7 @@ for the run, as the plan's are reported.
 
 ## What a target's document says of its HTTP library
 
-The rules here and in the documents under `operations/` bind every target, and [T-37, T-47 and
+The rules here and in the documents under `operations/` bind every target, and [T-26, T-37, T-47 and
 T-65](../testing/mandatory-tests.md) hold them against the library each target sends through. A
 target's document says where that library, left alone, breaks one, and a form that kept it when it
 was tried, at the version named. **The rule binds a builder, and the form does not**: another that

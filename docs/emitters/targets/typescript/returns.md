@@ -4,9 +4,9 @@ How each [return shape](../../operations/returns.md) lowers. Every method return
 
 - **A scalar, a list, a map or a union.** `Promise<number>`, `Promise<Pet>`.
 - **A file.** `Promise<runtime.BinaryResponse>`, its bytes those `fetch` gives, which undoes a
-  `Content-Encoding` and leaves it and `Content-Length` in the headers as they arrived, holding
-  `contentType`, `body`, a `ReadableStream<Uint8Array>`, and `bytes()`, which reads it whole as the
-  runtime's `Bytes`.
+  `Content-Encoding`, Deno's aside, and leaves it and `Content-Length` in the headers as they
+  arrived, holding `contentType`, `body`, a `ReadableStream<Uint8Array>`, and `bytes()`, which reads
+  it whole as the runtime's `Bytes`.
 - **No body.** `Promise<void>`. A body that arrives all the same is read and dropped.
 - **Declared headers.** `getZoneWithResponse()` returns `Promise<runtime.APIResponse<Zone,
   GetZoneHeaders>>`, with `status`, `body`, `headers` and `rawHeaders()`. The runtime's type is

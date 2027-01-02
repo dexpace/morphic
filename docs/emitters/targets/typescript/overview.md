@@ -238,13 +238,15 @@ extractor's library is open. The two versions export different interfaces to the
 one it uses is settled when the extractor is built (M4).
 
 Types are structural, so severity follows the side a type is on, and a caller's `in`, `typeof` or
-spread can fail on a change that leaves every name in place. So **a change this list does not name
-is breaking on TypeScript**, a wrong *breaking* costing a version number and a wrong *additive* a
-caller's build. Each was compiled against a caller's program with 5.0.4 and 7.1.2. Additive are:
+spread can fail on a change that leaves every name in place. So **a change this list does not name,
+and no row of the shared table calls none, is breaking on TypeScript**, a wrong *breaking* costing a
+version number and a wrong *additive* a caller's build. Each was compiled against a caller's program
+with 5.0.4 and 7.1.2. Additive are:
 
-- **A declaration, a method or an optional argument added**, a member of `CallOptions` or
-  `ClientOptions` among them. A caller's object that must hold each method of a client, through a
-  mapped type over the class, then fails to compile, as on Go.
+- **A declaration, a method, an optional argument or a deprecation mark added**, a member of
+  `CallOptions` or `ClientOptions` and a client's member for a new group among them. A caller's
+  object that must hold each method of a client, through a mapped type over the class, then fails to
+  compile, as on Go.
 - **A member's type widened where it is only sent**, a value added to an enum a request alone holds
   among them.
 - **An optional member added**, to a type only sent or to one read, unless it widens the index

@@ -144,9 +144,9 @@ binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http
   runtime holds, a string, a `Blob` or bytes, is a `RefusedError`, compared before anything is sent:
   given one shorter than such a body, Node.js's `fetch` sent nothing and never ended (22.24.0). A
   browser refuses more, `Content-Length` among them, and says nothing, and Deno sends a stream
-  chunked whatever length it states (2.9.10). Node.js's also adds `accept-language: *`,
-  `sec-fetch-mode: cors` and, beside a conditional header, `cache-control: no-cache`, which T-12
-  allows for, and a `Sec-Fetch-Mode` parameter is reported with the others.
+  chunked whatever length it states (2.9.10). Node.js's also adds `accept: */*`, `accept-language:
+  *`, `sec-fetch-mode: cors` and, beside a conditional header, `cache-control: no-cache` and
+  `pragma: no-cache`, and a `Sec-Fetch-Mode` parameter is reported with the others.
 - **A head it does not read.** One past 16 KB, and a `100 Continue` no request asked for, each reach
   the runtime as a closed connection does (`UND_ERR_HEADERS_OVERFLOW`, `UND_ERR_SOCKET`, 22.24.0), a
   transport's failure.

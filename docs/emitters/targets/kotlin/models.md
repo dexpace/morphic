@@ -104,11 +104,11 @@ rule](../../refine/models.md#optionality--nullability--presence-inv8)), so an op
 `Optional<JsonElement?>`: as a `JsonElement?` it read `null` as absent and left it out when sent
 back (kotlinx-serialization 1.6.2).
 
-`Optional`'s codec has the nullable form of its element's descriptor, without which a caller's `Json
-{ coerceInputValues = true }` read a `null` as `Absent`. It is the runtime's sealed interface of
-two: `Absent`, and `Of(value)`, whose `toString` is its class's name alone, since it cannot tell
-whether the member it was read from is redacted. A caller writes `note = Optional.Of(null)` to send
-`null`, and leaves `note` unset to send nothing. Its codec refuses `Absent`, which JSON has no form
+`Optional` is the runtime's sealed interface of two: `Absent`, and `Of(value)`, whose `toString` is
+its class's name alone, since it cannot tell whether the member it was read from is redacted. A
+caller writes `note = Optional.Of(null)` to send `null`, and leaves `note` unset to send nothing.
+Its codec has the nullable form of its element's descriptor, without which a caller's `Json {
+coerceInputValues = true }` read a `null` as `Absent`, and refuses `Absent`, which JSON has no form
 for, so a caller's own `@Serializable` class holding one marks the property `@EncodeDefault(NEVER)`.
 The other three states need no wrapper, since a nullable type tells two values apart ([the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8)). The cost is that a `null`

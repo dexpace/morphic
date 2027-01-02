@@ -556,7 +556,8 @@ func TestGoBlocks_FencedBlocks(t *testing.T) {
 
 // TestCheckGoBlock_BlockForms plants each form a block takes, and a struct whose
 // second field a rewrap folded into the first one's comment: one leaving no Go,
-// and one leaving Go without the field.
+// and one leaving Go without the field, and a variable folded into a comment
+// below its first line.
 func TestCheckGoBlock_BlockForms(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -571,7 +572,7 @@ func TestCheckGoBlock_BlockForms(t *testing.T) {
 		{"another spelling of the fence", "```golang", "var a int\n", "not on ```go"},
 		{"a comment wrapped into code", "```go", "type A struct {\n\tB bool // on: a\n\tdecoder C bool // off\n}\n", "does not parse"},
 		{"a field in a comment", "```go", "type A struct {\n\tB bool // on C bool // off\n}\n", "a comment in a comment"},
-		{"a field in a comment's second line", "```go", "var a int\n\n// A is\n// one var b int // off\ntype A struct{}\n", "a comment in a comment"},
+		{"a declaration in a comment's second line", "```go", "var a int\n\n// A is\n// one var b int // off\ntype A struct{}\n", "a comment in a comment"},
 	}
 	for _, tc := range tests {
 		err := checkGoBlock(goBlock{line: 1, fence: tc.fence, source: tc.source})
