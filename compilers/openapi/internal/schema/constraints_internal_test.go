@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -28,7 +28,7 @@ import (
 func TestConstraintsOf_NonSchemaInputs(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	for _, schema := range []*statement.Schema{
+	for _, schema := range []*schemaast.Schema{
 		nil,
 		Standalone(oas3.NewJSONSchemaFromBool(true)).Schema,
 		Standalone(oas3.NewJSONSchemaFromReference("#/components/schemas/Other")).Schema,
@@ -86,7 +86,7 @@ func TestStampConstraintDiags_RelocatesEveryDiagnosticToTheReadingPointer(t *tes
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	in := []ir.Diagnostic{
 		{Code: diag.DegradedConstruct, Provenance: ir.Provenance{Pointer: "/elsewhere"}},
-		{Code: diag.NumericPrecision, Provenance: ir.Provenance{Source: 9, Pointer: "/other"}},
+		{Code: diag.InvalidNumericLiteral, Provenance: ir.Provenance{Source: 9, Pointer: "/other"}},
 	}
 
 	got := stampConstraintDiags(lowerer.Ctx, in, "/components/schemas/S")
@@ -96,7 +96,7 @@ func TestStampConstraintDiags_RelocatesEveryDiagnosticToTheReadingPointer(t *tes
 		assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/components/schemas/S"}, diagnostic.Provenance,
 			"every diagnostic is relocated, not just the first")
 	}
-	assert.Equal(t, diag.NumericPrecision, got[1].Code, "only the provenance changes")
+	assert.Equal(t, diag.InvalidNumericLiteral, got[1].Code, "only the provenance changes")
 }
 
 // TestCompareCounts_OrdersLiteralsExactly pins compareCounts on spellings of

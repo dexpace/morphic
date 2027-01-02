@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -24,7 +24,7 @@ func refEntryBesideExtension(pointer jsontext.Pointer, value string) keptRefEntr
 		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "$ref"}, {Kind: yaml.ScalarNode, Tag: "!!str", Value: text},
 		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "x-a"}, {Kind: yaml.ScalarNode, Tag: "!!str", Value: value},
 	}}
-	schemaStatement := &statement.Statement{Schema: &statement.Schema{Node: node, Ref: &statement.Reference{Keyword: "$ref", Text: text}}}
+	schemaStatement := &schemaast.NormalizedSchema{Schema: &schemaast.Schema{Node: node, Ref: &schemaast.Reference{Keyword: "$ref", Text: text}}}
 	return keptRefEntry{entry: allOfEntry{schema: schemaStatement, pointer: pointer}}
 }
 
@@ -33,7 +33,7 @@ func refEntryBesideExtension(pointer jsontext.Pointer, value string) keptRefEntr
 func renderedTexts(entries []keptRefEntry) []ir.RawValue {
 	out := make([]ir.RawValue, len(entries))
 	for i, refEntry := range entries {
-		if raw, err := annotation.RawFromNode(refEntry.entry.schema.Node); err == nil {
+		if raw, err := unmodeled.RawFromNode(refEntry.entry.schema.Node); err == nil {
 			out[i] = raw
 		}
 	}
@@ -48,7 +48,7 @@ func renderedTexts(entries []keptRefEntry) []ir.RawValue {
 func TestKeptRefKeys_AnEntryThatCannotRenderIsAlikeToNoOther(t *testing.T) {
 	t.Parallel()
 	const bad = "\xff"
-	_, err := annotation.RawFromNode(refEntryBesideExtension("", bad).entry.schema.Node)
+	_, err := unmodeled.RawFromNode(refEntryBesideExtension("", bad).entry.schema.Node)
 	require.Error(t, err, "the entry must be one that does not render")
 
 	entries := []keptRefEntry{refEntryBesideExtension("/S/allOf/0", bad), refEntryBesideExtension("/S/allOf/1", bad)}

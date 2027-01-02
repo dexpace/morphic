@@ -107,7 +107,7 @@ func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 		require.True(t, kept, name)
 		assert.Equal(t, "6", string(entry.Value), name)
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, name)
-		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(entry.Provenance.Pointer))
+		message := openapitest.DiagMessageAt(t, diags, diag.UnmodeledConstruct, ir.SeverityInfo, string(entry.Provenance.Pointer))
 		assert.Contains(t, message, "intersect in 6", name)
 	}
 }

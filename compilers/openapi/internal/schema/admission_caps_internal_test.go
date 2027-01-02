@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 )
 
 // TestAdmission_ACapStopsTheChoicesSummaryAlone pins what each kind of read
@@ -25,7 +25,7 @@ import (
 // is no longer within the caps.
 func TestAdmission_ACapStopsTheChoicesSummaryAlone(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), servicectx.Policy{})
 	for name, want := range map[string]struct {
 		cut, within, admitsEvery bool
 		kinds                    kindSet
@@ -35,7 +35,7 @@ func TestAdmission_ACapStopsTheChoicesSummaryAlone(t *testing.T) {
 		"AtMembers": {within: true, kinds: kindString}, "PastMembers": {kinds: kindString},
 		"AtMembersSummed": {within: true, kinds: kindString}, "PastMembersSummed": {kinds: kindString},
 	} {
-		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
+		admission := admissionOf(serviceContext.Context, heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name)))
 		assert.Equal(t, want.within, admission.within(), "%s: within the caps", name)
 		assert.Equal(t, want.kinds, admission.kinds, "%s: the kinds it lowers to", name)
 		assert.Equal(t, want.within && !want.admitsEvery, admission.admitted.kinds != kindAny, "%s: the summary a choice compares", name)
@@ -48,12 +48,12 @@ func TestAdmission_ACapStopsTheChoicesSummaryAlone(t *testing.T) {
 // null one past them lives, since its null is not read.
 func TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), servicectx.Policy{})
 	for name, dead := range map[string]bool{
 		"ObjectWithin": true, "ObjectPast": true, "NullableWithin": true, "NullablePast": false, "NullableMembersPast": false,
 	} {
-		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, []bool{dead}, deadBranches(serviceContext.Ctx, schemaStatement.Schema, schemaStatement.Schema), name)
+		schemaStatement := heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, []bool{dead}, deadBranches(serviceContext.Context, schemaStatement.Schema, schemaStatement.Schema), name)
 	}
 }
 

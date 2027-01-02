@@ -15,8 +15,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -107,7 +107,7 @@ func TestKeyPlace_NamesNoPointerItCannotDerive(t *testing.T) {
 	}, unknownKeyPlaces(t, doc, lineOnly), "each at its alias, and a pointer only for the root's key")
 
 	var info *yaml.Node
-	for _, pair := range nodeview.New().MappingPairs(nodeview.DocumentRoot(doc)) {
+	for _, pair := range yamltree.New().MappingPairs(yamltree.DocumentRoot(doc)) {
 		if pair.Key == "info" {
 			info = pair.Val
 		}
@@ -168,7 +168,7 @@ components:
 	merged := openapitest.YAMLDocument(t, "{<<: {version: v}, title: t, license: {}}")
 	diags := NewChecker().Check(t.Context(), merged, "3.1.0", Options{Start: Info})
 	require.Len(t, diags, 1, "the merged version is read, the license is not named")
-	assert.Equal(t, diag.Validation+"/validation-required-field", diags[0].Code)
+	assert.Equal(t, diag.Validation+"/required-field", diags[0].Code)
 }
 
 // TestCheck_IsDeterministic pins that one document draws one report.

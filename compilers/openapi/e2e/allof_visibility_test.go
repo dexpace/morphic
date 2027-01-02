@@ -113,7 +113,7 @@ func TestAllOfVisibilityMerge_ReadOnlyOnRedeclarationSurvives(t *testing.T) {
 
 	assertNoErrorDiags(t, diags)
 	assert.Equal(t, wantReadOnlyVisibility, got)
-	assert.False(t, openapitest.HasDiag(diags, diag.ConflictingRedecl),
+	assert.False(t, openapitest.HasDiag(diags, diag.ConflictingRedeclaration),
 		"a redeclaration adding readOnly to an unrestricted property is not a disagreement")
 }
 
@@ -151,6 +151,6 @@ func TestAllOfVisibilityMerge_DisjointRestrictionsAreInvisibleNotAConflict(t *te
 	assert.Equal(t, ir.Visibility{None: true}, got)
 	assert.True(t, openapitest.HasDiag(diags, diag.DisjointVisibility),
 		"an allOf that leaves a field visible nowhere is reported, not merged in silence")
-	assert.False(t, openapitest.HasDiag(diags, diag.ConflictingRedecl),
+	assert.False(t, openapitest.HasDiag(diags, diag.ConflictingRedeclaration),
 		"disjoint readOnly/writeOnly entries intersect to an exact empty set, not an unrepresentable conflict")
 }

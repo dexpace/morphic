@@ -9,7 +9,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // dialectRuleKey is a document and a dialect its schemas name.
@@ -144,8 +144,8 @@ func dialectStep(docs *documentSet, id DocID, node *yaml.Node, current grammarSt
 
 // listsItems reports whether the schema mapping node writes `items` as a list,
 // a tuple, as view reads it.
-func listsItems(view *nodeview.View, node *yaml.Node) bool {
-	items := nodeview.Deref(view.ChildByToken(nodeview.Deref(node), "items"))
+func listsItems(view *yamltree.View, node *yaml.Node) bool {
+	items := yamltree.Deref(view.ChildByToken(yamltree.Deref(node), "items"))
 	return items != nil && items.Kind == yaml.SequenceNode
 }
 
@@ -168,7 +168,7 @@ type schemaEntry struct {
 // `$schema` naming no dialect (DialectRule.NamesNone) chooses none.
 func (r resources) enterIn(in schemaResource, at DocumentPointer, node *yaml.Node, enclosing string, schemaHeld func() bool) schemaEntry {
 	doc := at.Doc
-	uri, written := scalarOf(r.docs.at(doc).view.ChildByToken(nodeview.Deref(node), "$schema"))
+	uri, written := scalarOf(r.docs.at(doc).view.ChildByToken(yamltree.Deref(node), "$schema"))
 	hasDialect := written && !r.docs.dialectRule(doc, uri).NamesNone
 	held := hasDialect && schemaHeld()
 	own := r.docs.dialectRule(doc, enclosing)
@@ -255,7 +255,7 @@ func landingRoot(docs *documentSet, landings map[DocumentPointer]bool, documentP
 			return DialectRoot{}, false
 		}
 	}
-	node = nodeview.Deref(node)
+	node = yamltree.Deref(node)
 	uri, written := scalarOf(docs.at(documentPointer.Doc).view.ChildByToken(node, "$schema"))
 	if !written || docs.dialectRule(documentPointer.Doc, uri).NamesNone {
 		return DialectRoot{}, false

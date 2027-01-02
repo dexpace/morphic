@@ -219,7 +219,7 @@ paths:
 				require.NoError(t, err)
 				want := []compilers.DocumentRequest{{
 					Location: filepath.Join(filepath.Dir(path), "other.yaml"),
-					Within:   wantWithin,
+					RootDir:  wantWithin,
 					Limit:    openapi.DefaultMaxSourceBytes,
 				}}
 				assert.Empty(t, cmp.Diff(want, recorded.requests()))

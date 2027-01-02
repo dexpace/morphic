@@ -12,9 +12,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/unmodeled"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -62,17 +63,17 @@ func oauthFlows(flows *soa.OAuthFlows) []ir.OAuthFlow {
 }
 
 // oauthFlow lowers one OAuth2 flow, reading only the fields of flowFields its
-// kind defines; keepUndefinedFlowFields keeps the rest. The device flow's
+// kind defines; preserveInapplicableFlowFields keeps the rest. The device flow's
 // deviceAuthorizationUrl rides OAuthFlow.AuthorizationURL (docs/ir/auth.md).
-func oauthFlow(sourceFlowValue sourceFlow) ir.OAuthFlow {
+func oauthFlow(flow sourceFlow) ir.OAuthFlow {
 	fl := ir.OAuthFlow{
-		Kind:       sourceFlowValue.kind,
-		RefreshURL: sourceFlowValue.src.GetRefreshURL(),
-		Scopes:     scopes(sourceFlowValue.src),
+		Kind:       flow.kind,
+		RefreshURL: flow.src.GetRefreshURL(),
+		Scopes:     scopes(flow.src),
 	}
 	for _, field := range flowFields() {
-		if slices.Contains(flowFieldsDefinedBy(sourceFlowValue.keyword), field.name) {
-			*field.slot(&fl) = field.read(sourceFlowValue.src)
+		if slices.Contains(flowFieldsDefinedBy(flow.keyword), field.name) {
+			*field.slot(&fl) = field.read(flow.src)
 		}
 	}
 	return fl
@@ -156,7 +157,7 @@ func flowsMissing(ss *soa.SecurityScheme) bool {
 // decl, and a $ref entry holds no flows either way. The message names no entry,
 // so the copies every alias of one declaration draws dedup to one report, placed
 // in whichever document holds the declaration (GitHub #874).
-func oauthNoFlowDiag(serviceContext service.Ctx, decl jsontext.Pointer) ir.Diagnostic {
+func oauthNoFlowDiag(serviceContext servicectx.Context, decl jsontext.Pointer) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityWarning, diag.OAuth2NoFlow, decl,
 		"oauth2 security scheme declares no flow and no oauth2MetadataUrl, "+
 			"so it states no way to obtain a token")
@@ -168,15 +169,15 @@ func oauthNoFlowDiag(serviceContext service.Ctx, decl jsontext.Pointer) ir.Diagn
 // lists are one ordered reading of the same object — scheme.Flows came from
 // oauthFlows, which walks presentFlows — so the i-th lowered flow is the i-th
 // declared one and the two cannot differ in length.
-func applyFlowAnnotations(serviceContext service.Ctx, lowered []ir.OAuthFlow, flows *soa.OAuthFlows, flowsPtr jsontext.Pointer) []ir.Diagnostic {
+func applyFlowAnnotations(serviceContext servicectx.Context, lowered []ir.OAuthFlow, flows *soa.OAuthFlows, flowsPtr jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, sourceFlow := range presentFlows(flows) {
 		fptr := jsonpointer.Append(flowsPtr, sourceFlow.keyword)
 		ext, extDiags := annotation.ExtensionsFrom(sourceFlow.src.GetExtensions(), serviceContext.Place(), fptr)
-		lowered[i].Unmodeled = annotation.MergeUnmodeled(lowered[i].Unmodeled, ext)
+		lowered[i].Unmodeled = unmodeled.MergeUnmodeled(lowered[i].Unmodeled, ext)
 		diags = append(diags, extDiags...)
-		diags = append(diags, keepUndefinedFlowFields(serviceContext, &lowered[i], sourceFlow, fptr)...)
-		diags = append(diags, annotation.UnknownKeysIn(&lowered[i].Unmodeled, sourceFlow.src, serviceContext.Place(), fptr)...)
+		diags = append(diags, preserveInapplicableFlowFields(serviceContext, &lowered[i], sourceFlow, fptr)...)
+		diags = append(diags, unmodeled.UnknownKeysIn(&lowered[i].Unmodeled, sourceFlow.src, serviceContext.Place(), fptr)...)
 		methods, promoted := promotion.TokenEndpointAuthMethods(serviceContext.Promoter(), lowered[i].Unmodeled, &lowered[i].Inferred)
 		lowered[i].TokenEndpointAuthMethods = methods
 		diags = append(diags, promoted...)
@@ -184,31 +185,31 @@ func applyFlowAnnotations(serviceContext service.Ctx, lowered []ir.OAuthFlow, fl
 	return diags
 }
 
-// keepUndefinedFlowFields keeps each field of flowFields the flow wrote but
+// preserveInapplicableFlowFields keeps each field of flowFields the flow wrote but
 // its kind does not define verbatim under the flow's Unmodeled (GitHub #865),
-// as keepUnreadFields does for a scheme. oauthFlow lowered none of them, so
+// as preserveInapplicableFields does for a scheme. oauthFlow lowered none of them, so
 // without this they would be lost: the parser models every field on every flow,
 // and the unknown-key census never sees one.
 //
 // It reads the flow's mapping as the parser does, as every preservation site
 // does, so a field merged in through a `<<` key is kept as a written one is
 // (GitHub #384).
-func keepUndefinedFlowFields(serviceContext service.Ctx, fl *ir.OAuthFlow, sourceFlowValue sourceFlow, fptr jsontext.Pointer) []ir.Diagnostic {
-	defined := flowFieldsDefinedBy(sourceFlowValue.keyword)
+func preserveInapplicableFlowFields(serviceContext servicectx.Context, fl *ir.OAuthFlow, flow sourceFlow, fptr jsontext.Pointer) []ir.Diagnostic {
+	defined := flowFieldsDefinedBy(flow.keyword)
 	var diags []ir.Diagnostic
 	for _, field := range flowFields() {
 		if slices.Contains(defined, field.name) {
 			continue
 		}
 		at := jsonpointer.Append(fptr, field.name)
-		kept, keptDiags := annotation.KeepNodeInto(&fl.Unmodeled, "openapi:"+field.name,
-			nodeview.Child(sourceFlowValue.src.GetRootNode(), field.name), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
+		kept, keptDiags := unmodeled.KeepNodeInto(&fl.Unmodeled, "openapi:"+field.name,
+			yamltree.Child(flow.src.GetRootNode(), field.name), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {
 			continue
 		}
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
-			"oauth flow %s does not define %s; kept verbatim under Unmodeled", sourceFlowValue.keyword, field.name))
+			"oauth flow %s does not define %s; kept verbatim under Unmodeled", flow.keyword, field.name))
 	}
 	return diags
 }

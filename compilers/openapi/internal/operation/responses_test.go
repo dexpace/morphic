@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -694,7 +694,7 @@ func TestResponses_SummaryIsReadAtEveryVersion(t *testing.T) {
 // census was told the key is the dialect's: one that is not a string is read
 // as left out, the load phase's type error its one report, and one merged in
 // from past
-// nodeview.MergeDepthLimit keeps the census's report that it reached the IR in
+// yamltree.MergeDepthLimit keeps the census's report that it reached the IR in
 // no form. One merged in through `<<` is read as a written one is.
 func TestResponses_SummaryNoReaderTakesIsStillReported(t *testing.T) {
 	t.Parallel()
@@ -706,7 +706,7 @@ func TestResponses_SummaryNoReaderTakesIsStillReported(t *testing.T) {
         "201":
           <<: {summary: Merged}
           description: ok
-        "202": `+openapitest.NestedMerges(nodeview.MergeDepthLimit+1, "{summary: Deep, description: ok}")+`
+        "202": `+openapitest.NestedMerges(yamltree.MergeDepthLimit+1, "{summary: Deep, description: ok}")+`
 `))
 	responses := openapitest.FindOperation(t, doc, "a").Responses
 	require.Len(t, responses, 3)

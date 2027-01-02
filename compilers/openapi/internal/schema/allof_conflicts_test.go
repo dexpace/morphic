@@ -1514,8 +1514,8 @@ func TestAllOf_AStructureStatingNoTypeAdmitsEveryOtherKind(t *testing.T) {
 	for _, testCase := range []struct {
 		other, code string
 	}{
-		{ref("Obj"), diag.ConflictingRedecl},
-		{ref("ObjByAllOf"), diag.ConflictingRedecl},
+		{ref("Obj"), diag.ConflictingRedeclaration},
+		{ref("ObjByAllOf"), diag.ConflictingRedeclaration},
 		{ref("Sampled"), diag.DegradedConstruct},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(spec, testCase.other, ref("Int"))))
@@ -1564,7 +1564,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 		"{$recursiveRef: '#'}", "false", ref("Refuses"),
 	} {
 		property, diags := compile(entry)
-		code := diag.ConflictingRedecl
+		code := diag.ConflictingRedeclaration
 		if strings.Contains(entry, "Ref: '#") {
 			code = diag.DegradedConstruct
 		}
@@ -1609,7 +1609,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 	// a use of the union, which the merge does not compare with a string.
 	irProperty, diags := compile(ref("ObjAnyOf"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, withCode(diags, diag.ConflictingRedecl), "a union is not compared")
+	assert.Empty(t, withCode(diags, diag.ConflictingRedeclaration), "a union is not compared")
 	assert.Equal(t, ir.TypeID("type/primitive/string"), irProperty.Type.Target)
 	assert.Len(t, irProperty.Unmodeled, 1, "the union the merge did not compare is kept")
 	assert.NotContains(t, irProperty.Unmodeled, "openapi:properties",
@@ -1623,7 +1623,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 	} {
 		property, diags := compile(entry)
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.Empty(t, withCode(diags, diag.ConflictingRedecl), "a union is not compared: %s", entry)
+		assert.Empty(t, withCode(diags, diag.ConflictingRedeclaration), "a union is not compared: %s", entry)
 		var uncompared []ir.Diagnostic
 		for _, diagnostic := range withCode(diags, diag.DegradedConstruct) {
 			if strings.Contains(diagnostic.Message, "that the merge does not compare") {
@@ -1639,7 +1639,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 	// the allOf: a union of literals, which the merge does not compare either.
 	irProperty, diags = compile("{enum: [{a: x}]}")
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, withCode(diags, diag.ConflictingRedecl), "a union of literals is not compared")
+	assert.Empty(t, withCode(diags, diag.ConflictingRedeclaration), "a union of literals is not compared")
 	assert.Equal(t, ir.TypeID("type/primitive/string"), irProperty.Type.Target)
 	assert.Len(t, irProperty.Unmodeled, 1, "the structure is kept")
 }
@@ -1711,7 +1711,7 @@ components:
         - {properties: {f: {type: integer}}}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Len(t, withCode(diags, diag.ConflictingRedecl), 1, "the other document's object conflicts with an integer")
+	assert.Len(t, withCode(diags, diag.ConflictingRedeclaration), 1, "the other document's object conflicts with an integer")
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), propertyOf(t, doc, "T", "f").Type.Target, "the later declaration wins")
 }
 
@@ -1889,7 +1889,7 @@ func TestAllOf_ANullNotOrIfIsTheKeywordLeftOut(t *testing.T) {
     M: {allOf: [{$ref: '#/components/schemas/`+order[0]+`'}, {$ref: '#/components/schemas/`+order[1]+`'}]}
     N: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/Plain'}]}
 `))
-			assert.Empty(t, findingsOf(diags, diag.ConflictingRedecl), "%s, %s first", testCase.name, order[0])
+			assert.Empty(t, findingsOf(diags, diag.ConflictingRedeclaration), "%s, %s first", testCase.name, order[0])
 			for _, name := range []string{"M", "N"} {
 				model, ok := typeByName(doc, name).(*ir.Model)
 				require.True(t, ok, name)
@@ -1919,7 +1919,7 @@ func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 		require.True(t, ok)
 		require.Len(t, model.Properties, 1)
 		assert.True(t, model.Properties[0].Type.Nullable, "the list's null remains")
-		assert.Empty(t, findingsOf(diags, diag.ConflictingRedecl))
+		assert.Empty(t, findingsOf(diags, diag.ConflictingRedeclaration))
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 			"/components/schemas/Common/properties/r"), "that the merge does not compare")
 	}

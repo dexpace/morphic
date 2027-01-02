@@ -15,7 +15,7 @@ import (
 
 // unhomedConstruct is the code of an info reporting a keyword kept verbatim
 // because its position has no field for it.
-const unhomedConstruct = "openapi/unhomed-construct"
+const unhomedConstruct = "openapi/unmodeled-construct"
 
 // formatsBesideAnEncoding are the string formats a contentEncoding of another
 // name passes over: those read from the text, each selecting a primitive of
@@ -30,7 +30,7 @@ var formatsBesideAnEncoding = []string{
 // GitHub #1908's reproduction to one reading for every format read from the
 // text: beside a contentEncoding the base is string with no WireType, as
 // contentEncoding alone lowers, the format kept verbatim under unimplemented with
-// one openapi/unhomed-construct info at it, at a component and at a property
+// one openapi/unmodeled-construct info at it, at a component and at a property
 // alike, a format naming an encoding alone as one read from the text.
 func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *testing.T) {
 	t.Parallel()

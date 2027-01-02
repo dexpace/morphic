@@ -41,8 +41,8 @@ paths:
 
 // The codes twoErrorSpec draws, and where the first is.
 const (
-	formatCode   = "openapi/validation/validation-invalid-format"
-	valuesCode   = "openapi/validation/validation-allowed-values"
+	formatCode   = "openapi/validation/invalid-format"
+	valuesCode   = "openapi/validation/allowed-values"
 	emailPointer = "/info/contact/email"
 )
 

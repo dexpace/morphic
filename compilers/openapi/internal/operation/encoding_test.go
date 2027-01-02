@@ -193,7 +193,7 @@ func TestEncoding_ItemEncodingKeepsItsOwnUnderItsOwnKey(t *testing.T) {
 // and the part takes its default content type.
 func TestEncoding_ArrangingFieldsLowerWhereTheyTakeEffect(t *testing.T) {
 	t.Parallel()
-	const noEffect = "openapi/validation/validation-no-effect"
+	const noEffect = "openapi/validation/no-effect"
 	no := false
 	cases := []struct {
 		name, version, mt, entry string

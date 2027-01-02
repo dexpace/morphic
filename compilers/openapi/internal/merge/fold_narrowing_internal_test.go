@@ -130,7 +130,7 @@ func TestFold_ADroppedTargetKeepsTheChosenDeclarationsNullAdmission(t *testing.T
 			assert.Equal(t, primitiveRef(ir.PrimitiveInteger).Target, dst.Type.Target, "the later declaration keeps the shape")
 			assert.Equal(t, !firstNull, dst.Type.Nullable, "a dropped type takes its null admission with it")
 			require.Len(t, *recorded, 1)
-			assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
+			assert.Equal(t, diag.ConflictingRedeclaration, (*recorded)[0].Code)
 		})
 	}
 }

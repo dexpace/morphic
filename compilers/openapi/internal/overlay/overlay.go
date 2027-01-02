@@ -49,11 +49,11 @@ type Options struct {
 	MaxNodes budget.Limit
 }
 
-// Origin answers which input document supplied a lowered position.
+// ApplyResult answers which input document supplied a lowered position.
 //
 // The zero value is the answer for a compile with no overlay: nothing was
 // applied, and every position belongs to whichever source the caller names.
-type Origin struct {
+type ApplyResult struct {
 	// source is the overlay's identity as an input document.
 	source ir.SourceInfo
 	// attribution holds the positions the overlay introduced or rewrote. It
@@ -70,17 +70,17 @@ type Origin struct {
 // bound the overlay still applies and every position keeps the source as its
 // origin, but the overlay remains an input the document was built from, and
 // the warning that says so names it.
-func (o Origin) Applied() bool { return o.applied }
+func (o ApplyResult) Applied() bool { return o.applied }
 
 // Source is the overlay's identity as an input document, for Document.Sources.
 // It is meaningful only when Applied reports true.
-func (o Origin) Source() ir.SourceInfo { return o.source }
+func (o ApplyResult) Source() ir.SourceInfo { return o.source }
 
 // Attribution returns the positions the overlay supplied, which name the
 // overlay as the writer of a pointer or a node of the patched document, placed
-// in that document's own entry of Document.Sources (provenance.Doc,
-// provenance.Tree).
-func (o Origin) Attribution() provenance.Attribution { return o.attribution }
+// in that document's own entry of Document.Sources (provenance.DocLocator,
+// provenance.NodeLocator).
+func (o ApplyResult) Attribution() provenance.Attribution { return o.attribution }
 
 // Apply applies the overlay document doc, read from opts.Data, to root in place
 // and returns the attribution of what it changed, with index as the overlay's
@@ -91,7 +91,7 @@ func (o Origin) Attribution() provenance.Attribution { return o.attribution }
 // caller must refuse to lower: actions apply in order and the ones that landed
 // are not undone, so a tree left behind by a failed application is neither the
 // source nor what the overlay asked for.
-func Apply(ctx context.Context, index int, root, doc *yaml.Node, opts Options) (Origin, []ir.Diagnostic) {
+func Apply(ctx context.Context, index int, root, doc *yaml.Node, opts Options) (ApplyResult, []ir.Diagnostic) {
 	return applyWithLimits(ctx, index, root, doc, opts, budget.AtMost(maxNodes), budget.AtMost(MaxSteps))
 }
 
@@ -103,50 +103,50 @@ func Apply(ctx context.Context, index int, root, doc *yaml.Node, opts Options) (
 // outside this package can weaken them. They are parameters so what happens
 // at each is reachable from a test with a small tree.
 func applyWithLimits(ctx context.Context, index int, root, doc *yaml.Node, opts Options, walks, steps budget.Limit,
-) (Origin, []ir.Diagnostic) {
+) (ApplyResult, []ir.Diagnostic) {
 	at := ir.Provenance{Source: index}
 	plan, diags := read(at, doc)
 	if diag.HasError(diags) {
-		return Origin{}, diags
+		return ApplyResult{}, diags
 	}
 
-	var grafterValue *grafter
+	var treeGrafter *grafter
 	reported, applied := applyRecovered(at, func() ([]ir.Diagnostic, bool) {
 		var (
 			out []ir.Diagnostic
 			ok  bool
 		)
-		grafterValue, out, ok = runSequence(ctx, plan, root, opts.Lax, opts.MaxNodes, steps)
+		treeGrafter, out, ok = runSequence(ctx, plan, root, opts.Lax, opts.MaxNodes, steps)
 		return out, ok
 	})
 	diags = append(diags, reported...)
 	if !applied {
-		return Origin{}, diags
+		return ApplyResult{}, diags
 	}
 
 	// A repair a cancel cut short refuses as a cancelled sequence does, with
 	// nothing reported, since the caller reads its context next.
-	switch done, safe, budgeted := repairAliases(ctx, root, grafterValue, walks, opts.MaxNodes); {
+	switch done, safe, budgeted := repairAliases(ctx, root, treeGrafter, walks, opts.MaxNodes); {
 	case !done:
-		return Origin{}, diags
+		return ApplyResult{}, diags
 	case budgeted:
-		return Origin{}, append(diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, at,
+		return ApplyResult{}, append(diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, at,
 			"overlay applied, but copying what a remove left YAML aliases naming would grow the document past the %d-node budget",
 			opts.MaxNodes.Cap()))
 	case !safe:
-		return Origin{}, append(diags, diag.Newf(ir.SeverityError, diag.OverlayFailed, at,
+		return ApplyResult{}, append(diags, diag.Newf(ir.SeverityError, diag.OverlayFailed, at,
 			"overlay applied, but the aliases a remove left naming what it removed expand past %d nodes", walks.Cap()))
 	}
 	source := ir.SourceInfo{Format: ir.OverlayFormat + "@" + plan.declared, Path: opts.Path, Hash: ir.SourceHash(opts.Data),
 		SelfURI: plan.selfURI}
-	positions, attributed := attribute(ctx, root, grafterValue.written, walks)
+	positions, attributed := attribute(ctx, root, treeGrafter.written, walks)
 	if !attributed {
 		// Applied without attribution: the source keeps every position, but the
 		// overlay stays in Document.Sources, since the warning below names it.
-		return Origin{source: source, applied: true}, append(diags, diag.Newf(ir.SeverityWarning, diag.OverlayOriginIncomplete, at,
+		return ApplyResult{source: source, applied: true}, append(diags, diag.Newf(ir.SeverityWarning, diag.OverlayOriginIncomplete, at,
 			"overlay applied, but the document exceeds %d nodes; every position keeps the source as its origin", walks.Cap()))
 	}
-	return Origin{source: source, attribution: provenance.Attributed(index, positions), applied: true}, diags
+	return ApplyResult{source: source, attribution: provenance.Attributed(index, positions), applied: true}, diags
 }
 
 // applyRecovered runs apply, the overlay's application, behind diag.Catch and

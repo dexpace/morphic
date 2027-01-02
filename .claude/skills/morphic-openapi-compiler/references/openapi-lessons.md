@@ -93,8 +93,8 @@ canary. A behaviour found that the page lacks is added there.
 
 - **Rule.** Where the library's reading contradicts the standard it implements, put the override in
   one function every reader calls and respell the library's input to that answer: `Locate` in
-  `compilers/openapi/internal/componentlookup/documents.go` and `ForResolver` in
-  `compilers/openapi/internal/fragment/fragment.go`.
+  `compilers/openapi/internal/docpath/docpath.go` and `EscapePlusForResolver` in
+  `compilers/openapi/internal/refuri/refuri.go`.
 - **Why.** `references.ResolveAbsoluteReference` on `"/schemas/pet.yaml"` and
   `"https://api.example.com/v1/openapi.yaml"` returns `/schemas/pet.yaml` as a file path against
   RFC 3986 §5.2 (#1849, #1850).
@@ -120,7 +120,7 @@ canary. A behaviour found that the page lacks is added there.
 ## Trust a comparison of text only as far as text decides
 `text-decides-under-one-base`
 
-- **Rule.** Text alike writing a relative `$ref` or `$dynamicRef` (`annotation.WritesReference`)
+- **Rule.** Text alike writing a relative `$ref` or `$dynamicRef` (`unmodeled.WritesReference`)
   names one schema only under one base URI; text writing none, or only absolute ones, says the same
   under any. Text apart can name one schema, as a `$ref` and its target do. So trust an "equal" of
   text writing a relative one only under one base, and an "unequal" only where a false one errs

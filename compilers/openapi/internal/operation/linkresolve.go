@@ -7,27 +7,27 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
-	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
 // Resolve lowers every link l holds onto the response carrying it, now that
-// compiledDocumentView, the document, is whole, and registers the server a link
+// documentIndex, the document, is whole, and registers the server a link
 // names in srv. A link whose target, parameters or values do not all resolve is
 // kept verbatim on that response instead, with the finding that says why: a
 // link is lowered whole or not at all, so no consumer reads one missing a value
 // its source states. serviceContext is the source's context.
-func (l *Links) Resolve(serviceContext service.Ctx, compiledDocumentView *compileddoc.CompiledDocumentView, srv *servers.Registry) []ir.Diagnostic {
+func (l *PendingLinks) Resolve(serviceContext servicectx.Context, documentIndex *irindex.Index, srv *servers.Registry) []ir.Diagnostic {
 	if len(l.pending) == 0 {
 		return nil
 	}
-	ix := indexOperations(serviceContext, compiledDocumentView.Operations)
+	ix := indexOperations(serviceContext, documentIndex.Operations)
 	var diags []ir.Diagnostic
 	for i := range l.pending {
 		pendingLink := &l.pending[i]
@@ -37,17 +37,17 @@ func (l *Links) Resolve(serviceContext service.Ctx, compiledDocumentView *compil
 				"link %q sits on a response of operation %q, which the service does not hold", pendingLink.draft.name, pendingLink.from))
 			continue
 		}
-		diags = append(diags, place(ix, compiledDocumentView, srv, from, pendingLink)...)
+		diags = append(diags, place(ix, documentIndex, srv, from, pendingLink)...)
 	}
 	return diags
 }
 
 // place lowers pendingLink onto the response of from it sits on, or keeps
 // it verbatim there.
-func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, srv *servers.Registry, from *ir.Operation, pendingLink *pendingLink) []ir.Diagnostic {
+func place(ix operationIndex, documentIndex *irindex.Index, srv *servers.Registry, from *ir.Operation, pendingLink *pendingLink) []ir.Diagnostic {
 	linkDraft := &pendingLink.draft
 	at := pendingLink.slot.in(from)
-	link, failed := resolveLink(ix, compiledDocumentView, from, at, linkDraft)
+	link, failed := resolveLink(ix, documentIndex, from, at, linkDraft)
 	if failed != nil {
 		kept, keepDiags := linkDraft.keep(at.unmodeled)
 		format := "link %q %s"
@@ -58,7 +58,7 @@ func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocument
 	}
 	var diags []ir.Diagnostic
 	if linkDraft.server != nil {
-		id, serverDiags := srv.At(linkDraft.c, linkDraft.server, jsonpointer.Append(linkDraft.ptr, "server"))
+		id, serverDiags := srv.LowerServer(linkDraft.c, linkDraft.server, jsonpointer.Append(linkDraft.ptr, "server"))
 		link.Server = &id
 		diags = serverDiags
 	}
@@ -68,9 +68,9 @@ func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocument
 
 // responseView is what resolving a link reads of the response carrying it, and
 // where the link is written. key names the response, which
-// compileddoc.CompiledDocumentView indexes its headers under.
+// irindex.Index indexes its headers under.
 type responseView struct {
-	key       compileddoc.ResponseKey
+	key       irindex.ResponseKey
 	links     *[]ir.OperationLink
 	unmodeled *ir.Unmodeled
 	payload   *ir.Payload
@@ -80,12 +80,12 @@ type responseView struct {
 // in returns the response s names on operation. add took s as the response was
 // appended, so the response is there.
 func (s responseSlot) in(operation *ir.Operation) responseView {
-	key := compileddoc.ResponseKey{Operation: operation.ID, List: s.list, Index: s.index}
+	key := irindex.ResponseKey{Operation: operation.ID, List: s.list, Index: s.index}
 	switch s.list {
-	case compileddoc.ListErrors:
+	case irindex.ListErrors:
 		errorCase := &operation.Errors[s.index]
 		return responseView{key: key, links: &errorCase.Links, unmodeled: &errorCase.Unmodeled, payload: errorCase.Payload, headers: errorCase.Headers}
-	case compileddoc.ListDefault:
+	case irindex.ListDefault:
 		response := operation.Default
 		return responseView{key: key, links: &response.Links, unmodeled: &response.Unmodeled, payload: response.Payload, headers: response.Headers}
 	default:
@@ -110,11 +110,11 @@ func invalid(format string, args ...any) *linkFailure {
 
 // untyped is a sound link reading what no ir.LinkValue spells.
 func untyped(format string, args ...any) *linkFailure {
-	return &linkFailure{code: diag.UntypedLink, severity: ir.SeverityInfo, reason: fmt.Sprintf(format, args...)}
+	return &linkFailure{code: diag.UnmodeledLink, severity: ir.SeverityInfo, reason: fmt.Sprintf(format, args...)}
 }
 
 // resolveLink resolves linkDraft, which a response of from carries, at.
-func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, from *ir.Operation, at responseView, linkDraft *linkDraft) (ir.OperationLink, *linkFailure) {
+func resolveLink(ix operationIndex, documentIndex *irindex.Index, from *ir.Operation, at responseView, linkDraft *linkDraft) (ir.OperationLink, *linkFailure) {
 	target, failed := ix.target(linkDraft)
 	if failed != nil {
 		return ir.OperationLink{}, failed
@@ -123,10 +123,10 @@ func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDo
 		Name: ir.NamingFor(linkDraft.name), Operation: target.ID, Docs: linkDraft.docs,
 		Provenance: linkDraft.c.Place().At(linkDraft.ptr), Unmodeled: linkDraft.extra,
 	}
-	ex := exchange{w: compiledDocumentView, from: from, at: at}
+	ex := exchange{w: documentIndex, from: from, at: at}
 	given := map[ir.ParameterID]string{}
 	for _, dp := range linkDraft.params {
-		id, paramFailed := targetParam(compiledDocumentView, target, dp.key)
+		id, paramFailed := targetParam(documentIndex, target, dp.key)
 		if paramFailed != nil {
 			return ir.OperationLink{}, paramFailed
 		}
@@ -159,9 +159,9 @@ type operationIndex struct {
 }
 
 // indexOperations indexes operations, the document's operations
-// (compileddoc.CompiledDocumentView.Ops). byDecl holds those the source
+// (irindex.Index.Operations). byDecl holds those the source
 // declares, whose provenance names serviceContext's source.
-func indexOperations(serviceContext service.Ctx, operations []*ir.Operation) operationIndex {
+func indexOperations(serviceContext servicectx.Context, operations []*ir.Operation) operationIndex {
 	ix := operationIndex{byID: map[ir.OperationID]*ir.Operation{}, byName: map[string][]*ir.Operation{}, byDecl: map[jsontext.Pointer][]*ir.Operation{}}
 	source := serviceContext.Place().Source
 	for _, operation := range operations {
@@ -204,7 +204,7 @@ func (ix operationIndex) target(linkDraft *linkDraft) (*ir.Operation, *linkFailu
 // lower; and a declaration mounted more than once names several.
 func (ix operationIndex) byReference(linkDraft *linkDraft) (*ir.Operation, *linkFailure) {
 	ref := *linkDraft.operationRef
-	if _, ok := componentlookup.FragmentPointer(ref); !ok {
+	if _, ok := refmodel.FragmentPointer(ref); !ok {
 		return nil, invalid("names operationRef %q, which is no JSON pointer to an operation", ref)
 	}
 	pointer, internal := linkDraft.c.RefScope().InternalPointer(ref)

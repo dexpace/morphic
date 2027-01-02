@@ -73,7 +73,7 @@ func TestCompile_DefsPointerRelativeToItsOwnSchema(t *testing.T) {
 // resolves directly to a Model interned at that SAME schema's own "$defs/<def>"
 // position, carrying wantProperty — proof the reference landed on the schema's
 // own definition rather than a sibling's (GitHub #557). A model property is a
-// CarriedRef position, so a bare $ref (no siblings, as every property here is)
+// LowerUseSiteRef position, so a bare $ref (no siblings, as every property here is)
 // resolves directly to the target with no alias in between.
 func assertOwnDefsProperty(t *testing.T, doc *ir.Document, owner ir.TypeID, ownerPointer jsontext.Pointer, wireName, def, wantProperty string) {
 	t.Helper()
@@ -82,7 +82,7 @@ func assertOwnDefsProperty(t *testing.T, doc *ir.Document, owner ir.TypeID, owne
 	property, ok := propertyByWire(model, wireName)
 	require.True(t, ok, "%s declares property %q", owner, wireName)
 
-	wantID := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append(ownerPointer, "$defs", def))
+	wantID := ids.DocNamespace{}.ForPointer(jsonpointer.Append(ownerPointer, "$defs", def))
 	require.Equal(t, wantID, property.Type.Target,
 		"%s.%s must resolve to its own $defs/%s, not a sibling's", owner, wireName, def)
 
@@ -119,7 +119,7 @@ func TestCompile_DefsPointerInOperationsRelativeToItsOwnSchema(t *testing.T) {
 	for _, tc := range tests {
 		owner := tc.owner
 		if owner == "" {
-			owner = ids.DocumentIDNamespace{}.ForPointer(tc.at)
+			owner = ids.DocNamespace{}.ForPointer(tc.at)
 		}
 		t.Run(tc.name, func(t *testing.T) {
 			assertOwnDefsProperty(t, doc, owner, tc.at, tc.property, tc.def, tc.want)
@@ -237,8 +237,8 @@ func TestCompile_DefsDiscriminatorMappingNamesItsOwnSiblingDefinition(t *testing
 	require.True(t, ok, "a discriminated oneOf lowers to a Union")
 	require.NotNil(t, union.Discriminator)
 
-	wantCat := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Pet", "$defs", "cat"))
-	wantDog := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Pet", "$defs", "dog"))
+	wantCat := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Pet", "$defs", "cat"))
+	wantDog := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Pet", "$defs", "dog"))
 
 	catID, ok := union.Discriminator.Mapping["cat"]
 	require.True(t, ok)
@@ -298,12 +298,12 @@ func TestCompile_DefsPointerReachedThroughAnotherResolvesAgainstThatSchema(t *te
 			doc, diags := parseFull(t, tc.spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			wantM := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "A", "$defs", "m"))
-			wantN := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "A", "$defs", "n"))
+			wantM := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "A", "$defs", "m"))
+			wantN := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "A", "$defs", "n"))
 
 			// C is a bare $ref with nothing beside it, so lowering it hoists the
-			// node a component owns over whatever it names (annotation.HomeOwnNode,
-			// since a top-level component is not a CarriedRef position).
+			// node a component owns over whatever it names (annotation.OwnerTypeNode,
+			// since a top-level component is not a LowerUseSiteRef position).
 			assert.Equal(t, wantM, useTarget(t, doc, "C"), "C names A.$defs.m")
 
 			// m is likewise a bare $ref reached only because C's reference landed on
@@ -384,7 +384,7 @@ func TestCompile_DefsPointerWithNoSiblingDefsIsUnresolvedNotBorrowed(t *testing.
 			require.True(t, ok)
 			irProperty, ok := propertyByWire(b, "q")
 			require.True(t, ok)
-			wantN := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "B", "$defs", "n"))
+			wantN := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "B", "$defs", "n"))
 			assert.Equal(t, wantN, irProperty.Type.Target, "B's own reference still resolves to its own definition")
 		})
 	}
@@ -435,7 +435,7 @@ func TestCompile_DefsPointerUnderANestedIDReadsTheBaseItNames(t *testing.T) {
 				"          properties:\n            c:\n              $defs: {K: {type: number}}\n"+
 				"              properties:\n                q: {$ref: '#/$defs/K', $defs: {K: {type: integer}}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(pointer)].(*ir.Model)
+			model, ok := doc.Types[ids.DocNamespace{}.ForPointer(pointer)].(*ir.Model)
 			require.True(t, ok, "c is a Model")
 			property, ok := propertyByWire(model, "q")
 			require.True(t, ok, "c declares q")
@@ -443,7 +443,7 @@ func TestCompile_DefsPointerUnderANestedIDReadsTheBaseItNames(t *testing.T) {
 			if resource {
 				want = jsonpointer.Append(b, "$defs", "K")
 			}
-			assert.Equal(t, ids.DocumentIDNamespace{}.ForPointer(want), property.Type.Target)
+			assert.Equal(t, ids.DocNamespace{}.ForPointer(want), property.Type.Target)
 		})
 	}
 }

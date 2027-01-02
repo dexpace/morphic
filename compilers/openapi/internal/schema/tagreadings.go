@@ -6,7 +6,7 @@ package schema
 import (
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -19,13 +19,13 @@ type readKey struct {
 }
 
 // tagSetMemo remembers what the policy reads of a settled registry
-// (lowering.Settled), so a type many settlements ask about is read once a run.
+// (schemactx.FixupStore), so a type many settlements ask about is read once a run.
 // It reads a type's values, an alias's base, a union's variants and closure,
 // and a model's members and composition. Of the settlements, only a fold
 // changes any of that, a member's type, and a fold is a completion: it runs
 // before every reading, and reports one stored before it as a compiler bug
-// (modelFields.Settle). A model swapped for its map
-// (modelRouteSettlement.Settle) holds no member and composes nothing,
+// (settleMembers.Apply). A model swapped for its map
+// (modelRouteSettlement.Apply) holds no member and composes nothing,
 // admitting any value either way.
 type tagSetMemo struct {
 	read  map[readKey]tagSet
@@ -35,14 +35,14 @@ type tagSetMemo struct {
 
 // tagSetMemoOf returns the run's tagSetMemo, which every copy of
 // loweringContext shares.
-func tagSetMemoOf(loweringContext lowering.Ctx) *tagSetMemo {
-	return lowering.Settled(loweringContext, func() *tagSetMemo {
+func tagSetMemoOf(loweringContext schemactx.Context) *tagSetMemo {
+	return schemactx.FixupStore(loweringContext, func() *tagSetMemo {
 		return &tagSetMemo{read: map[readKey]tagSet{}}
 	})
 }
 
 // aliasedTypes is the registry a reading reads, and the index of its alias
-// chains the settlements are handed (compile.Settlement), through which it
+// chains the settlements are handed (compilerkit.Fixup), through which it
 // reads each chain once a run.
 type aliasedTypes struct {
 	registry ir.TypeRegistry
@@ -50,7 +50,7 @@ type aliasedTypes struct {
 }
 
 // stored reports whether r holds a reading, which no settlement rewriting
-// what one reads may follow (modelFields.Settle).
+// what one reads may follow (settleMembers.Apply).
 func (r *tagSetMemo) stored() bool { return len(r.read) > 0 }
 
 // object returns what an instance of the object flat flattens holds at the

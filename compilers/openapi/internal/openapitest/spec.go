@@ -72,7 +72,7 @@ func PathsSpecVer(version, paths string) string {
 
 // NestedMerges writes body, a flow mapping, merged in through levels `<<` keys
 // each naming the next in place: `{<<: {<<: body}}` for two. One level past
-// nodeview.MergeDepthLimit is a mapping the parser reads whole and the
+// yamltree.MergeDepthLimit is a mapping the parser reads whole and the
 // compiler's view reads short of body.
 func NestedMerges(levels int, body string) string {
 	return strings.Repeat("{<<: ", levels) + body + strings.Repeat("}", levels)

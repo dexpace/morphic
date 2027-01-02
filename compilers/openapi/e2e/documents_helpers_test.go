@@ -132,7 +132,7 @@ func sourcePaths(doc *ir.Document) []string {
 // labelled is the ID of the type declared at pointer in the document labelled
 // label.
 func labelled(label, pointer string) ir.TypeID {
-	return ids.In(label).ForPointer(jsontext.Pointer(pointer))
+	return ids.ForDocument(label).ForPointer(jsontext.Pointer(pointer))
 }
 
 // failingReader fails every read it is asked for, so a compile that reads
@@ -155,7 +155,7 @@ type loopbackDisk struct{}
 func (loopbackDisk) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 	lower := strings.ToLower(req.Location)
 	isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
-	if isURL && req.Within == "" && !strings.HasPrefix(strings.SplitN(lower, "://", 2)[1], "127.0.0.1:") {
+	if isURL && req.RootDir == "" && !strings.HasPrefix(strings.SplitN(lower, "://", 2)[1], "127.0.0.1:") {
 		return compilers.DocumentRead{}, errors.New("a test reaches no host but the loopback, got " + req.Location)
 	}
 	return docloader.Default{}.ReadDocument(ctx, req)

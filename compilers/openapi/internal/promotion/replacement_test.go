@@ -91,16 +91,16 @@ func TestPromoter_WritesSeesAKeyWhateverItSays(t *testing.T) {
 		{"an unmapped key", ir.Unmodeled{"openapi:x-d": vendorExtension(`true`)}, false},
 		{"none", nil, false},
 	} {
-		assert.Equal(t, tc.wants, promoter.Writes(tc.own, promotion.TargetRedaction), tc.name)
+		assert.Equal(t, tc.wants, promoter.HasExtension(tc.own, promotion.TargetRedaction), tc.name)
 	}
-	assert.False(t, promotion.New(promotion.ExtensionPromotions{Disabled: true}).Writes(
+	assert.False(t, promotion.New(promotion.ExtensionPromotions{Disabled: true}).HasExtension(
 		ir.Unmodeled{"openapi:x-sensitive": vendorExtension(`true`)}, promotion.TargetRedaction),
 		"a disabled policy reads no key")
 }
 
-// TestPromoter_WritesKnowsEveryTarget pins Writes to the vocabulary: a key a
+// TestPromoter_WritesKnowsEveryTarget pins HasExtension to the vocabulary: a key a
 // mapping names for any target, whatever it says, is the document speaking to
-// that target and to no other. An inference asking of a target Writes did not
+// that target and to no other. An inference asking of a target HasExtension did not
 // know would fill over what a promotion fills.
 func TestPromoter_WritesKnowsEveryTarget(t *testing.T) {
 	t.Parallel()
@@ -110,7 +110,7 @@ func TestPromoter_WritesKnowsEveryTarget(t *testing.T) {
 			t.Parallel()
 			promoter := promotion.New(mapping(target, promotion.ExtensionSource{Key: "x-k", Member: "m"}))
 			for _, other := range promotion.Targets() {
-				assert.Equal(t, other == target, promoter.Writes(own, other), "asked of %s", other)
+				assert.Equal(t, other == target, promoter.HasExtension(own, other), "asked of %s", other)
 			}
 		})
 	}
@@ -125,7 +125,7 @@ func TestPromoter_WritesSeesEveryDefaultKey(t *testing.T) {
 	for target, sources := range promotion.DefaultExtensionPromotions() {
 		for _, src := range sources {
 			own := ir.Unmodeled{"openapi:" + src.Key: vendorExtension(`{}`)}
-			assert.True(t, promoter.Writes(own, target), "%s read for %s", src.Key, target)
+			assert.True(t, promoter.HasExtension(own, target), "%s read for %s", src.Key, target)
 		}
 	}
 }

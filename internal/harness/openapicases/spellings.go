@@ -489,7 +489,7 @@ func besideRef(at string, members object, theirs string, unit object) (stated, r
 		stated = append(stated, laterVersion(jsontext.Pointer(at).AppendToken(member.name)))
 		if member.name == "nullable" && member.value == raw("true") && !typed(unit) {
 			replaced = append(replaced, harness.Stated{Severity: ir.SeverityWarning,
-				Code: "openapi/validation/validation-no-effect", Pointer: jsontext.Pointer(theirs).AppendToken(member.name)})
+				Code: "openapi/validation/no-effect", Pointer: jsontext.Pointer(theirs).AppendToken(member.name)})
 		}
 	}
 	return stated, replaced

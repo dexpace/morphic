@@ -66,7 +66,7 @@ func TestBind_ReadsADynamicRefAsTheRefItSpellsUnlessItNamesADynamicAnchor(t *tes
 	assert.Equal(t, documentPointer, entryAt(t, table, "/components/schemas/ByAnchor").Hop.Target)
 	assert.Equal(t, reftable.DuplicateAnchor, entryAt(t, table, "/components/schemas/Twinned").Hop.Reason)
 	for _, name := range []string{"Dynamic", "Duplicated", "Mixed", "Null", "Listed"} {
-		_, ok := table.ReferenceSiteAt(documentPointerAt(jsontext.Pointer("/components/schemas/" + name)))
+		_, ok := table.SchemaRefAt(documentPointerAt(jsontext.Pointer("/components/schemas/" + name)))
 		assert.False(t, ok, "%s is no $ref site", name)
 	}
 	for _, name := range []string{"Beside", "BesidePointer"} {
@@ -74,7 +74,7 @@ func TestBind_ReadsADynamicRefAsTheRefItSpellsUnlessItNamesADynamicAnchor(t *tes
 		assert.Equal(t, "$ref", referenceSite.Keyword, "%s: the $ref beside it is the entry", name)
 		assert.Equal(t, documentPointer, referenceSite.Hop.Target, name)
 	}
-	_, ok := (*reftable.ReferenceTargetTable)(nil).ReferenceSiteAt(documentPointer)
+	_, ok := (*reftable.ReferenceTargetTable)(nil).SchemaRefAt(documentPointer)
 	assert.False(t, ok, "a nil table read none")
 
 	toDynamic := entryAt(t, table, "/components/schemas/ToDynamic")
@@ -94,7 +94,7 @@ func TestBind_ReadsADynamicRefIntoAnotherDocumentOnceItIsRead(t *testing.T) {
 	documentPointer := documentPointerAt("/components/schemas/A")
 
 	dynamic := bound(t, src, withDocuments(map[string]string{"o.yaml": "T: {$dynamicAnchor: n}\n"}))
-	_, ok := dynamic.ReferenceSiteAt(documentPointer)
+	_, ok := dynamic.SchemaRefAt(documentPointer)
 	assert.False(t, ok, "it lands on a $dynamicAnchor of its name")
 	assert.Equal(t, reftable.Chain{End: documentPointer, Hops: 1, Status: reftable.Resolved}, entryAt(t, dynamic, "/components/schemas/S").Chain)
 
@@ -114,7 +114,7 @@ func TestBind_ReadsADynamicRefIntoAnotherDocumentOnceItIsRead(t *testing.T) {
 func TestBind_ReadsADynamicRefAMergeMayHideTheAnchorOfAsDynamic(t *testing.T) {
 	t.Parallel()
 	const ref = "    D: {$dynamicRef: '#n'}\n"
-	_, ok := bound(t, deepMerge()+ref, self).ReferenceSiteAt(documentPointerAt("/components/schemas/D"))
+	_, ok := bound(t, deepMerge()+ref, self).SchemaRefAt(documentPointerAt("/components/schemas/D"))
 	assert.False(t, ok)
 	assert.Equal(t, "$dynamicRef", entryAt(t, bound(t, head+"components:\n  schemas:\n"+ref, self),
 		"/components/schemas/D").Keyword)
@@ -128,14 +128,14 @@ func TestBind_ADynamicRefTheBudgetCutsIsNoOtherEntry(t *testing.T) {
 	t.Parallel()
 	full := bound(t, dynamicSpec, self)
 	require.False(t, full.Exhausted())
-	want := map[reftable.DocumentPointer]reftable.ReferenceSite{}
-	for _, referenceSite := range full.ReferenceSites() {
+	want := map[reftable.DocumentPointer]reftable.SchemaRef{}
+	for _, referenceSite := range full.SchemaRefs() {
 		want[referenceSite.Site] = referenceSite
 	}
 	for limit := 1; limit < full.Steps(); limit++ {
 		cfg := self
 		cfg.Limit = budget.AtMost(limit)
-		for _, referenceSite := range bound(t, dynamicSpec, cfg).ReferenceSites() {
+		for _, referenceSite := range bound(t, dynamicSpec, cfg).SchemaRefs() {
 			whole, ok := want[referenceSite.Site]
 			require.True(t, ok, "limit %d: %s holds no entry read whole", limit, referenceSite.Site.Pointer)
 			if referenceSite.Hop.Status != reftable.OverBudget && referenceSite.Chain.Status != reftable.OverBudget {
@@ -154,10 +154,10 @@ func TestBind_ADynamicRefIsReadNoFurtherOnceRefused(t *testing.T) {
 	t.Parallel()
 	full := bound(t, dynamicSpec, self)
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-	reftable.Bind(whole, openapitest.YAMLDocument(t, dynamicSpec), self)
+	reftable.Build(whole, openapitest.YAMLDocument(t, dynamicSpec), self)
 	for left := range whole.Calls {
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		table := reftable.Bind(ctx, openapitest.YAMLDocument(t, dynamicSpec), self)
+		table := reftable.Build(ctx, openapitest.YAMLDocument(t, dynamicSpec), self)
 		assert.LessOrEqual(t, table.Steps(), full.Steps(), "ask %d", left+1)
 		assert.False(t, table.Exhausted(), "ask %d", left+1)
 	}

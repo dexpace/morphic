@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -379,7 +379,7 @@ func TestCheck_AnAliasedUnknownKeyIsPlacedAtItsKey(t *testing.T) {
 	var doc yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("openapi: 3.1.0\nx-m: &m {k: 1}\ninfo: {title: t, version: v, bogus: *m}\n"+
 		"paths: {}\n"), &doc))
-	root, view := nodeview.DocumentRoot(&doc), nodeview.New()
+	root, view := yamltree.DocumentRoot(&doc), yamltree.New()
 	diags := specrules.NewChecker().Check(t.Context(), &doc, "3.1.0", specrules.Options{
 		Locate: func(pointer jsontext.Pointer) ir.Provenance {
 			path, _ := view.DocumentPath(root, pointer)

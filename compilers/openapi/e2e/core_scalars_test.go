@@ -75,7 +75,7 @@ func TestCompile_NoScalarTextOrKeyIsRewrittenByTheCoreSchema(t *testing.T) {
 	assert.Equal(t, true, findByID(tree, "property/openapi/components/schemas/S/properties/007")["required"])
 	require.Len(t, diags, 2, "%+v", diags)
 	for i, pointer := range []string{"/info/version", "/components/schemas/S/required/0"} {
-		assert.Equal(t, "openapi/validation/validation-type-mismatch", diags[i].Code)
+		assert.Equal(t, "openapi/validation/type-mismatch", diags[i].Code)
 		assert.Equal(t, pointer, string(diags[i].Provenance.Pointer))
 		assert.True(t, strings.HasSuffix(diags[i].Message, "it is the number 007"), diags[i].Message)
 	}
@@ -145,7 +145,7 @@ func TestCompile_ACountIsTakenFromItsLiteral(t *testing.T) {
 	assert.InDelta(t, 8, c["minLength"], 0)
 	assert.NotContains(t, c, "maxItems")
 	assert.NotContains(t, c, "minItems")
-	mismatch := byCode(diags, "openapi/validation/validation-type-mismatch")
+	mismatch := byCode(diags, "openapi/validation/type-mismatch")
 	require.Len(t, mismatch, 1, "%+v", diags)
 	assert.Equal(t, "/components/schemas/S/maxItems", string(mismatch[0].Provenance.Pointer))
 }

@@ -28,13 +28,13 @@ type builder struct {
 }
 
 // mint registers node at pointer, its parts carried where partPointers says and
-// placed as the field is (builder.assembled; FieldDeclarationContext.Mint), or
+// placed as the field is (builder.assembled; FieldDeclarationContext.SynthesizeType), or
 // in a dry run names nothing.
 func (b *builder) mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers []jsontext.Pointer) ir.TypeID {
 	if b.dry {
 		return ""
 	}
-	return b.reports.merger.Walk.Mint(pointer, node, partPointers, b.assembled)
+	return b.reports.merger.Context.SynthesizeType(pointer, node, partPointers, b.assembled)
 }
 
 // intersectionNode returns the node base and partners, members that intersect it, rest on:
@@ -207,7 +207,7 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 
 // tuple is build for a tuple: each position, and what may follow the last,
 // built from all the tuples' (settle), which intersect only at one length and one
-// presence of what follows (typeJudge.tuples).
+// presence of what follows (typeComparator.tuples).
 func (b *builder) tuple(tuple *ir.Tuple, all []member, nodes []ir.TypeDef, pointer jsontext.Pointer, depth int) (ir.TypeDef, bool) {
 	if !shapedAs(tuple, nodes) {
 		return nil, false

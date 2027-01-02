@@ -12,12 +12,12 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// settlement is what the Settle methods of the package's compile.Settlements
-// may write: each one's registry parameter, while Settle leaves it bound to
+// settlement is what the Apply methods of the package's compilerkit.Fixups
+// may write: each one's registry parameter, while Apply leaves it bound to
 // the registry it was handed, outside the function literals in its body, which
-// can run after Settle returns and so past the node count compile.Types checks.
+// can run after Apply returns and so past the node count compilerkit.TypeInterner checks.
 type settlement struct {
-	// params maps each registry parameter to whether Settle leaves it bound.
+	// params maps each registry parameter to whether Apply leaves it bound.
 	params   map[types.Object]bool
 	closures []*ast.FuncLit
 }
@@ -29,11 +29,11 @@ func (s settlement) inClosure(pos token.Pos) bool {
 	})
 }
 
-// settlements returns what the Settle methods the package declares, on types
-// that are compile.Settlements, may write.
+// settlements returns what the Apply methods the package declares, on types
+// that are compilerkit.Fixups, may write.
 func settlements(pass *analysis.Pass) settlement {
 	settlementValue := settlement{params: map[types.Object]bool{}}
-	tn := typeNamed(pass.Pkg, compilePath, "Settlement")
+	tn := typeNamed(pass.Pkg, compilerkitPath, "Fixup")
 	if tn == nil {
 		return settlementValue
 	}
@@ -41,7 +41,7 @@ func settlements(pass *analysis.Pass) settlement {
 	for _, f := range productionFiles(pass) {
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Recv == nil || fd.Name.Name != "Settle" {
+			if !ok || fd.Recv == nil || fd.Name.Name != "Apply" {
 				continue
 			}
 			fn, isFunc := pass.TypesInfo.Defs[fd.Name].(*types.Func)

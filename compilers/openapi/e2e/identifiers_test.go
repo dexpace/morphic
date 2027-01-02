@@ -51,7 +51,7 @@ func TestCompile_WhatAnotherDocumentDeclaresAnswersAReference(t *testing.T) {
 		doc, diags := compileOnDisk(t, filepath.Join(dir, "spec.yaml"), specNaming(schemas...), false)
 		assertNoErrorDiags(t, diags)
 
-		other := ids.In("other.yaml")
+		other := ids.ForDocument("other.yaml")
 		assert.Equal(t, other.ForPointer("/Pet"), useTarget(t, doc, "ById"))
 		model, ok := doc.Types[other.ForPointer("/Pet")].(*ir.Model)
 		require.True(t, ok)
@@ -146,7 +146,7 @@ components:
 		assertNoErrorDiags(t, diags)
 		docs = append(docs, doc)
 
-		in := ids.In("other.yaml")
+		in := ids.ForDocument("other.yaml")
 		target := in.ForPointer("/components/schemas/Tree")
 		children, ok := doc.Types[in.ForPointer("/components/schemas/Tree/properties/children")].(*ir.List)
 		require.True(t, ok, "%+v", diags)

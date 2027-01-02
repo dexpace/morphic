@@ -12,5 +12,5 @@
 // A rule another package reports names it as owner, and the engine skips it.
 // The engine reports an unknown key wherever it is written.
 //
-// Check is pure: it reads the tree through nodeview and keeps no state.
+// Check is pure: it reads the tree through yamltree and keeps no state.
 package specrules

@@ -55,7 +55,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `read-the-source-not-the-registry`
 
 - **Rule.** A lowering deciding one node's fields from another reads that node's source schema
-  through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
+  through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compilerkit/types.go`),
   except a node the position's build registered beforehand, its own or one at an ID only it mints,
   such as an inline variant `buildsVariants` in `compilers/openapi/internal/schema/variant.go` says
   the schema builds itself. A `$ref`'d variant is another declaration's node.
@@ -98,7 +98,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `name-what-it-holds`
 
 - **Rule.** A name is the domain's term, written out, for what it declares: the specification's
-  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`Measurements`, not an `Index`
+  (`allOfEntryFoldingOf`, not `voicesAmong`), true of the thing (`TreeSummary`, not an `Index`
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
@@ -215,7 +215,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `second-user`
 
 - **Rule.** Before code enters a layer every format or emitter shares (`engine`, `compilers`,
-  `compilers/compile`, `ir`, `passes`), name how a second format that is not YAML, or a second
+  `compilers/compilerkit`, `ir`, `passes`), name how a second format that is not YAML, or a second
   emitter, would call it. What fits only the first stays in its compiler. A duty every compiler
   owes is stated on `compilers.Compiler` and checked where its data is, and an identity every
   compiler must reach is derived in `ir`.
@@ -359,7 +359,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** When a new caller reuses a reader, name the decision its fallback (its answer for what
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
-  the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
+  the reader reports that it fell back, as `Counter.Exhausted` reports a cut, and the caller takes
   its own safe answer.
 - **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, leaving
   `allof-disjoint-conjuncts` unreported. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,

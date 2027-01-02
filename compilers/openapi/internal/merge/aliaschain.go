@@ -16,7 +16,7 @@ import (
 type AliasChainMemos struct {
 	lookup ir.TypeLookup
 	index  *ir.AliasChainIndex
-	// walk is the first asker's, whose Admits reads a site in the site's own
+	// walk is the first asker's, whose InstanceTypeAcceptance reads a site in the site's own
 	// document, so its answer is a function of the site and the kind alone.
 	walk FieldDeclarationContext
 	// endsOnTopType answers whether a chain ends on the top type with every
@@ -75,7 +75,7 @@ func (step kindWalkEndStep) FromNext(scalar *ir.Scalar, next kindWalkEnd) kindWa
 // instanceAdmissionStep implements ir.AliasChainStep for instanceAdmission.
 type instanceAdmissionStep struct {
 	walk FieldDeclarationContext
-	kind JSONInstanceKind
+	kind JSONInstanceType
 }
 
 // AtEnd returns admitting and saying nothing for the end, whose own answer is
@@ -137,7 +137,7 @@ type instanceAdmission struct {
 // end answers as admitting and saying nothing here: its own answer is read when
 // asked (admissionThrough), since a settlement may rewrite what a model end
 // holds.
-func (memos *AliasChainMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainValues[instanceAdmission] {
+func (memos *AliasChainMemos) admissionOf(kind JSONInstanceType) *ir.AliasChainValues[instanceAdmission] {
 	if values := memos.admissionsByKind[kind]; values != nil {
 		return values
 	}
@@ -150,7 +150,7 @@ func (memos *AliasChainMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainV
 // kind: what its aliases say, read once a run, and what the node it ends on
 // says, read as it is now. It is false where the chain repeats a type or names
 // one the registry lacks.
-func (memos *AliasChainMemos) admissionThrough(id ir.TypeID, kind JSONInstanceKind) (instanceAdmission, bool) {
+func (memos *AliasChainMemos) admissionThrough(id ir.TypeID, kind JSONInstanceType) (instanceAdmission, bool) {
 	aliases, read := memos.admissionOf(kind).ValueFor(id)
 	if !read || !aliases.admits {
 		return instanceAdmission{none: aliases.none}, read
@@ -218,10 +218,10 @@ func kindWalkEndAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
 
 // kindWalkEndFrom is where the kind walk from the alias scalar ends, next where
 // it ends from scalar's Base: next, or the type scalar's values travel as
-// (travelsAs).
+// (instanceTypeOf).
 func kindWalkEndFrom(lookup ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
-	if travels := travelsAs(lookup, scalar); travels != scalar.Base.Target {
-		next = kindWalkEnd{end: travels}
+	if instanceType := instanceTypeOf(lookup, scalar); instanceType != scalar.Base.Target {
+		next = kindWalkEnd{end: instanceType}
 	}
 	if next.end != "" && scalar.Encoding.Encodes() {
 		next.encoding = scalar.Encoding
@@ -256,12 +256,12 @@ type endKind struct {
 	read      bool
 }
 
-// travelsAs returns the type the values of scalar are instances of: its Base,
-// but for a Base its Encoding's WireType does not spell, whose values then
-// travel as that type, as an instant written as its seconds is a number. A Base
+// instanceTypeOf returns the type the values of scalar are instances of: its Base,
+// but for a Base its Encoding's WireType does not spell, whose values are then
+// of that type, as an instant written as its seconds is a number. A Base
 // the WireType spells keeps its own kind, as bytes written as a base64 string
 // do.
-func travelsAs(lookup ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
+func instanceTypeOf(lookup ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
 	if scalar.Encoding == nil || scalar.Encoding.WireType == nil {
 		return scalar.Base.Target
 	}

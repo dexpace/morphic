@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -28,27 +28,27 @@ func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 
 	carried := &ir.Model{ID: target.Target}
 	carriedBuilt := &builtPosition{node: carried, id: target.Target}
-	assert.Empty(t, declarationOn(lowerer.Ctx, schema, target, at, annotation.HomeCarrier, carriedBuilt))
+	assert.Empty(t, declarationOn(lowerer.Ctx, schema, target, at, annotation.OwnerUseSite, carriedBuilt))
 	assert.Empty(t, settleNode(lowerer.Ctx, schema, target, at, carriedBuilt))
 	assert.Equal(t, "kept", carried.Docs.Description, "a carrier's node takes the annotations")
 	assert.NotContains(t, carried.Unmodeled, "openapi:readOnly", "and no use-bound keyword, which the carrier holds")
 
 	owned := &ir.Model{ID: target.Target}
 	ownedBuilt := &builtPosition{node: owned, id: target.Target}
-	assert.NotEmpty(t, append(declarationOn(lowerer.Ctx, schema, target, at, annotation.HomeOwnNode, ownedBuilt),
+	assert.NotEmpty(t, append(declarationOn(lowerer.Ctx, schema, target, at, annotation.OwnerTypeNode, ownedBuilt),
 		settleNode(lowerer.Ctx, schema, target, at, ownedBuilt)...), "what it keeps is reported")
 	assert.Equal(t, "kept", owned.Docs.Description)
 	assert.Contains(t, owned.Unmodeled, "openapi:readOnly", "the node it is home to keeps the use-bound keyword")
 
 	none := &ir.Model{ID: target.Target}
-	assert.Empty(t, declarationOn(lowerer.Ctx, &statement.Schema{Truth: statement.Anything}, target, at,
-		annotation.HomeOwnNode, &builtPosition{node: none, id: target.Target}))
+	assert.Empty(t, declarationOn(lowerer.Ctx, &schemaast.Schema{Form: schemaast.FormTrue}, target, at,
+		annotation.OwnerTypeNode, &builtPosition{node: none, id: target.Target}))
 	assert.Equal(t, &ir.Model{ID: target.Target}, none, "a schema that is no object writes nothing")
 
 	sensitive := ir.Unmodeled{"openapi:x-sensitive": {Value: ir.RawValue("true"), Reason: ir.ReasonVendorExtension}}
 	unstated := &ir.Model{ID: target.Target}
 	unstated.Unmodeled = sensitive
-	assert.Empty(t, settleNode(lowerer.Ctx, &statement.Schema{Truth: statement.Anything}, target, at,
+	assert.Empty(t, settleNode(lowerer.Ctx, &schemaast.Schema{Form: schemaast.FormTrue}, target, at,
 		&builtPosition{node: unstated, id: target.Target}))
 	assert.False(t, unstated.Sensitive, "a schema that is no object promotes nothing")
 }
@@ -61,7 +61,7 @@ func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	built, ref, diags := homeDeclaration(lowerer.Ctx, lowerer.Types, schema, lowerer.Types.PrimitiveRef(ir.PrimitiveString), at, annotation.HomeOwnNode, false)
+	built, ref, diags := homeDeclaration(lowerer.Ctx, lowerer.Types, schema, lowerer.Types.PrimitiveRef(ir.PrimitiveString), at, annotation.OwnerTypeNode, false)
 
 	assert.Equal(t, lowerer.Ctx.IDs().ForPointer(at), ref.Target, "the position resolves to its own alias")
 	assert.NotEmpty(t, diags, "what the alias keeps is reported")
@@ -79,13 +79,13 @@ func TestLowerSchemaNode_ALaterVisitWritesNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
 	schemaStatement := lowerer.Ctx.Statements().Read(schema)
-	first, firstDiags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, schemaStatement, at)
+	first, firstDiags := LowerTypeRef(lowerer.Ctx, lowerer.Types, TopLevelDepth, schemaStatement, at)
 	require.NotEmpty(t, firstDiags, "the first visit keeps readOnly and reports it")
 	typeDef, ok := lowerer.Types.Node(first.Target)
 	require.True(t, ok, "the first visit built S")
 	before := maps.Clone(typeDef.Common().Unmodeled)
 
-	ref, diags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, schemaStatement, at)
+	ref, diags := LowerTypeRef(lowerer.Ctx, lowerer.Types, TopLevelDepth, schemaStatement, at)
 
 	assert.Equal(t, first.Target, ref.Target, "the position resolves to the node the first visit built")
 	assert.Empty(t, diags, "and reports nothing again")
@@ -96,7 +96,7 @@ func TestLowerSchemaNode_ALaterVisitWritesNothing(t *testing.T) {
 // description and readOnly, with S's schema as the run reads it and its
 // pointer, for driving a reader
 // at S while its node is still being built and again once the build returns.
-func lowererDeclaringS(t *testing.T) (*Lowerer, *statement.Schema, jsontext.Pointer) {
+func lowererDeclaringS(t *testing.T) (*Lowerer, *schemaast.Schema, jsontext.Pointer) {
 	t.Helper()
 	lowerer, diags := LoweredFor(t, openapitest.ComponentSpec(
 		"    S: {type: object, description: kept, readOnly: true}\n"))

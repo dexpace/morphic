@@ -20,8 +20,8 @@ type JSONInstanceKinds uint8
 const (
 	// InstanceInteger is a number with no fraction.
 	InstanceInteger JSONInstanceKinds = 1 << iota
-	// InstanceNumber is a number with a fraction.
-	InstanceNumber
+	// InstanceFraction is a number with a fraction.
+	InstanceFraction
 	// InstanceString is a string.
 	InstanceString
 	// InstanceArray is an array.
@@ -34,7 +34,7 @@ const (
 	InstanceNull
 
 	// EveryInstanceKind holds every kind.
-	EveryInstanceKind = InstanceInteger | InstanceNumber | InstanceString | InstanceArray | InstanceObject |
+	EveryInstanceKind = InstanceInteger | InstanceFraction | InstanceString | InstanceArray | InstanceObject |
 		InstanceBoolean | InstanceNull
 )
 
@@ -45,7 +45,7 @@ const (
 func InstanceKindsKeywordAppliesTo(keyword string, value jsontext.Value) JSONInstanceKinds {
 	switch specrules.SlotOf(keyword) {
 	case specrules.SlotNumber:
-		return InstanceInteger | InstanceNumber
+		return InstanceInteger | InstanceFraction
 	case specrules.SlotText:
 		return InstanceString
 	case specrules.SlotArray:
@@ -78,7 +78,7 @@ func formatAppliesTo(value jsontext.Value) JSONInstanceKinds {
 	if kinds == 0 {
 		return EveryInstanceKind
 	}
-	if kinds&(InstanceInteger|InstanceNumber) != 0 {
+	if kinds&(InstanceInteger|InstanceFraction) != 0 {
 		kinds |= InstanceString
 	}
 	return kinds
@@ -87,7 +87,7 @@ func formatAppliesTo(value jsontext.Value) JSONInstanceKinds {
 // rowTypeKinds maps the JSON type a table row is written on to its kind.
 var rowTypeKinds = map[string]JSONInstanceKinds{
 	"integer": InstanceInteger,
-	"number":  InstanceNumber,
+	"number":  InstanceFraction,
 	"string":  InstanceString,
 }
 

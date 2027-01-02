@@ -20,7 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -38,9 +38,9 @@ func TestLowerSecuritySchemes_ANilEntryLowersAndReportsNothing(t *testing.T) {
 			sequencedmap.NewElem("ghost", (*soa.ReferencedSecurityScheme)(nil))),
 	}}
 
-	got, diags := auth.LowerSecuritySchemes(service.New(0, &load.LoadedOpenAPIDocument{Doc: doc}, service.Policy{}))
+	got, diags := auth.LowerSecuritySchemes(servicectx.New(0, &load.Document{Doc: doc}, servicectx.Policy{}))
 
-	assert.Contains(t, got, ids.UnresolvedAuth("ghost"))
+	assert.Contains(t, got, ids.UnresolvedAuthByName("ghost"))
 	assert.Empty(t, diags, "a nil entry names no reference that could have failed")
 }
 
@@ -88,9 +88,9 @@ components:
     ghost: `+tc.entry+`
     key: {type: apiKey, in: header, name: X-Key}
 `)
-			assert.NotContains(t, doc.Auth, ids.Auth("ghost"), "it takes no ID a reference can spell")
-			assert.Contains(t, doc.Auth, ids.Auth("key"), "its resolvable sibling keeps its own")
-			scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
+			assert.NotContains(t, doc.Auth, ids.DeclaredAuth("ghost"), "it takes no ID a reference can spell")
+			assert.Contains(t, doc.Auth, ids.DeclaredAuth("key"), "its resolvable sibling keeps its own")
+			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 			require.True(t, ok, "the entry's name is held: %+v", doc.Auth)
 			assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 			assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost"), scheme.Provenance.Pointer,
@@ -98,7 +98,7 @@ components:
 
 			got := messagesAtPointer(diags, "/components/securitySchemes/ghost")
 			if tc.wantRef == "" {
-				assert.Equal(t, []string{"openapi/validation/validation-type-mismatch"},
+				assert.Equal(t, []string{"openapi/validation/type-mismatch"},
 					codesAtPointer(diags, "/components/securitySchemes/ghost"),
 					"a non-$ref shape is left to the loader's own type-mismatch: %+v", diags)
 				return
@@ -128,11 +128,11 @@ components:
     ghost: {$ref: '#/components/securitySchemes/Missing'}
 B: {$ref}
 `)
-	require.Equal(t, []string{"openapi/validation/validation-type-mismatch"}, codesAtPointer(diags, "/B/$ref"),
+	require.Equal(t, []string{"openapi/validation/type-mismatch"}, codesAtPointer(diags, "/B/$ref"),
 		"the fixture reaches the shape the parser faults on: %+v", diags)
 	assert.Empty(t, messagesAtPointer(diags, "/components/responses/000"), "no build fails: %+v", diags)
 
-	assert.NotContains(t, doc.Auth, ids.Auth("ghost"))
+	assert.NotContains(t, doc.Auth, ids.DeclaredAuth("ghost"))
 	got := messagesAtPointer(diags, "/components/securitySchemes/ghost")
 	require.Len(t, got, 1, "%+v", diags)
 	assert.Equal(t, `unresolved $ref "#/components/securitySchemes/Missing": it names nothing in the document it `+
@@ -151,11 +151,11 @@ func TestLowerSecuritySchemes_NoComponentsAtAll(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			serviceContext := service.New(0, &load.LoadedOpenAPIDocument{Doc: doc}, service.Policy{})
+			serviceContext := servicectx.New(0, &load.Document{Doc: doc}, servicectx.Policy{})
 			got, diags := auth.LowerSecuritySchemes(serviceContext)
 			assert.Empty(t, got)
 			assert.Empty(t, diags)
-			assert.Nil(t, auth.RegistryOf(serviceContext, got).Schemes(), "an empty Auth map would be a field the source never wrote")
+			assert.Nil(t, auth.NewRegistry(serviceContext, got).Schemes(), "an empty Auth map would be a field the source never wrote")
 		})
 	}
 }
@@ -190,9 +190,9 @@ components:
     ghost: `+tc.entry+`
     key: {type: apiKey, in: header, name: X-Key}
 `)
-			assert.NotContains(t, doc.Auth, ids.Auth("ghost"), "it takes no ID a reference can spell")
-			assert.Contains(t, doc.Auth, ids.Auth("key"), "its complete sibling keeps its own")
-			scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
+			assert.NotContains(t, doc.Auth, ids.DeclaredAuth("ghost"), "it takes no ID a reference can spell")
+			assert.Contains(t, doc.Auth, ids.DeclaredAuth("key"), "its complete sibling keeps its own")
+			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 			require.True(t, ok, "the entry's name is held: %+v", doc.Auth)
 			assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 			assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost"), scheme.Provenance.Pointer)
@@ -225,10 +225,10 @@ components:
     ghost: {in: header, name: X-Key}
 `)
 	require.Len(t, svc.Auth, 1)
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(svc.Auth[0]))
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("ghost")}, schemeUses(svc.Auth[0]))
 	assert.Equal(t, []string{"/security/0"}, sortedPointersAt(diags, diag.UnresolvedSecurityScheme))
 	assert.Equal(t, []string{"openapi:in", "openapi:name"},
-		unmodeledKeys(doc.Auth[ids.UnresolvedAuth("ghost")].Unmodeled), "what the entry wrote is still there")
+		unmodeledKeys(doc.Auth[ids.UnresolvedAuthByName("ghost")].Unmodeled), "what the entry wrote is still there")
 }
 
 // TestLowerSecuritySchemes_AnEntryNamingNoMechanismKeepsWhatItWrote pins what
@@ -266,7 +266,7 @@ components:
   securitySchemes:
     ghost: `+tc.entry+`
 `)
-			scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
+			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 			require.True(t, ok, "%+v", doc.Auth)
 			assert.Equal(t, tc.want, unmodeledKeys(scheme.Unmodeled))
 			assert.Empty(t, scheme.BearerFormat+scheme.Location+scheme.KeyName, "no mechanism field fills")
@@ -288,7 +288,7 @@ components:
     ghost: {type: http}
 `)
 	for _, name := range []string{"alias", "ghost"} {
-		scheme, ok := doc.Auth[ids.UnresolvedAuth(name)]
+		scheme, ok := doc.Auth[ids.UnresolvedAuthByName(name)]
 		require.True(t, ok, "%+v", doc.Auth)
 		kept := scheme.Unmodeled["openapi:type"]
 		assert.JSONEq(t, `"http"`, string(kept.Value), name)
@@ -309,7 +309,7 @@ components:
   securitySchemes:
     ghost: {description: Issued by the upload endpoint., deprecated: true}
 `)
-	scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
+	scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 	require.True(t, ok, "%+v", doc.Auth)
 	assert.Equal(t, "Issued by the upload endpoint.", scheme.Docs.Description)
 	assert.NotNil(t, scheme.Deprecation)
@@ -330,13 +330,13 @@ components:
     ghost: {description: Issued by the upload endpoint., in: header}
 `)
 	assert.Empty(t, irverify.Verify(doc))
-	alias, ok := doc.Auth[ids.UnresolvedAuth("alias")]
+	alias, ok := doc.Auth[ids.UnresolvedAuthByName("alias")]
 	require.True(t, ok, "%+v", doc.Auth)
 	assert.Equal(t, jsontext.Pointer("/components/securitySchemes/alias"), alias.Provenance.Pointer)
 	assert.Equal(t, "Issued by the upload endpoint.", alias.Docs.Description)
 	assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost/in"),
 		alias.Unmodeled["openapi:in"].Provenance.Pointer)
-	assert.Contains(t, doc.Auth, ids.UnresolvedAuth("ghost"))
+	assert.Contains(t, doc.Auth, ids.UnresolvedAuthByName("ghost"))
 	assert.Equal(t, []string{"/components/securitySchemes/alias", "/components/securitySchemes/ghost"},
 		sortedPointersAt(diags, diag.IncompleteSecurityScheme), "each is reported at its own entry")
 }
@@ -378,7 +378,7 @@ components:
   securitySchemes:
     ghost: {$ref: `+ref+`, summary: Upload token, description: Issued by the upload endpoint.}
 `)
-			scheme, ok := doc.Auth[ids.UnresolvedAuth("ghost")]
+			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 			require.Equal(t, kept, ok, "%+v", doc.Auth)
 			if !kept {
 				return
@@ -403,14 +403,14 @@ components:
     ghost: {$ref: './auth.yaml#/components/securitySchemes/Missing'}
     scalar: 5
 `)
-	ghost := doc.Auth[ids.UnresolvedAuth("ghost")].Unmodeled["openapi:$ref"]
+	ghost := doc.Auth[ids.UnresolvedAuthByName("ghost")].Unmodeled["openapi:$ref"]
 	assert.JSONEq(t, `"./auth.yaml#/components/securitySchemes/Missing"`, string(ghost.Value))
 	assert.Equal(t, ir.ReasonDegradedLowering, ghost.Reason)
 	const at = "/components/securitySchemes/ghost/$ref"
 	assert.Equal(t, jsontext.Pointer(at), ghost.Provenance.Pointer)
 	assert.Empty(t, messagesAtPointer(diags, at))
 
-	scalar, ok := doc.Auth[ids.UnresolvedAuth("scalar")]
+	scalar, ok := doc.Auth[ids.UnresolvedAuthByName("scalar")]
 	require.True(t, ok, "%+v", doc.Auth)
 	assert.Empty(t, scalar.Unmodeled)
 }
@@ -427,7 +427,7 @@ components:
   securitySchemes:
     ghost: {$ref: .nan}
 `)
-	assert.Empty(t, doc.Auth[ids.UnresolvedAuth("ghost")].Unmodeled, "nothing was kept, so nothing claims to have been")
+	assert.Empty(t, doc.Auth[ids.UnresolvedAuthByName("ghost")].Unmodeled, "nothing was kept, so nothing claims to have been")
 
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
 	require.True(t, ok, "the loss is reported: %+v", diags)
@@ -451,9 +451,9 @@ components:
   securitySchemes:
     ghost: {$ref: `+written+`}
 `)
-			assert.NotContains(t, doc.Auth, ids.UnresolvedAuth("ghost"), "%+v", doc.Auth)
+			assert.NotContains(t, doc.Auth, ids.UnresolvedAuthByName("ghost"), "%+v", doc.Auth)
 			require.Len(t, diags, 1, "%+v", diags)
-			assert.Equal(t, "openapi/validation/validation-type-mismatch", diags[0].Code)
+			assert.Equal(t, "openapi/validation/type-mismatch", diags[0].Code)
 			assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost/$ref"), diags[0].Provenance.Pointer)
 			assert.Contains(t, diags[0].Message, "outside YAML 1.2's JSON schema ruleset")
 		})
@@ -470,8 +470,8 @@ func TestLowerSecuritySchemes_ARefHoldingNoTextDrawsOneReport(t *testing.T) {
 		code    string
 		lowered bool
 	}{
-		"{a: b}": {"openapi/validation/validation-type-mismatch", false},
-		"[a]":    {"openapi/validation/validation-type-mismatch", false},
+		"{a: b}": {"openapi/validation/type-mismatch", false},
+		"[a]":    {"openapi/validation/type-mismatch", false},
 		`""`:     {diag.UnresolvedRef, true},
 	} {
 		t.Run(written, func(t *testing.T) {
@@ -483,7 +483,7 @@ components:
   securitySchemes:
     ghost: {$ref: `+written+`}
 `)
-			_, lowered := doc.Auth[ids.UnresolvedAuth("ghost")]
+			_, lowered := doc.Auth[ids.UnresolvedAuthByName("ghost")]
 			assert.Equal(t, want.lowered, lowered)
 			require.Len(t, diags, 1, "%+v", diags)
 			assert.Equal(t, want.code, diags[0].Code)
@@ -580,7 +580,7 @@ components:
       flows:
         implicit: {authorizationUrl: 'https://a', scopes: {}}
 `)
-			authScheme, ok := doc.Auth[ids.Auth("s")]
+			authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
 			require.True(t, ok)
 			tc.check(t, authScheme)
 
@@ -617,7 +617,7 @@ components:
   securitySchemes:
     s: {type: mutualTLS, bearerFormat: JWT, x-note: n}
 `)
-	authScheme, ok := doc.Auth[ids.Auth("s")]
+	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
 	require.True(t, ok)
 	assert.Equal(t, []string{"openapi:bearerFormat", "openapi:x-note"}, unmodeledKeys(authScheme.Unmodeled))
 	assert.Equal(t, ir.ReasonVendorExtension, authScheme.Unmodeled["openapi:x-note"].Reason)
@@ -670,7 +670,7 @@ components:
 `)
 	const declared = "/components/securitySchemes/target"
 	for _, name := range []string{"alias", "target"} {
-		authScheme, ok := doc.Auth[ids.Auth(name)]
+		authScheme, ok := doc.Auth[ids.DeclaredAuth(name)]
 		require.True(t, ok, "%s interns", name)
 		assert.Equal(t, jsontext.Pointer("/components/securitySchemes/"+name), authScheme.Provenance.Pointer,
 			"the scheme is named where this document names it")
@@ -701,14 +701,14 @@ components:
   securitySchemes:
     s: {type: mutualTLS, name: .nan}
 `)
-	authScheme, ok := doc.Auth[ids.Auth("s")]
+	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
 	require.True(t, ok, "the scheme still lowers; only the one field could not be kept")
 	assert.Empty(t, authScheme.Unmodeled, "nothing was kept, so nothing claims to have been")
 
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
 	require.True(t, ok, "the loss is reported: %+v", diags)
 	assert.Equal(t, ir.SeverityError, diagnostic.Severity)
-	require.Equal(t, []string{diag.UnpreservableConstruct, "openapi/validation/validation-type-mismatch"},
+	require.Equal(t, []string{diag.UnpreservableConstruct, "openapi/validation/type-mismatch"},
 		codesAtPointer(diags, "/components/securitySchemes/s/name"),
 		"the loss reported at the field exactly once, beside the loader's typing warning, and not also "+
 			"announced as kept: %+v", diags)
@@ -762,7 +762,7 @@ components:
 	doc, _, diags := serviceSpec(t, spec)
 	assert.Positive(t, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
 		"an entirely unserializable extension still warns even though the scheme's own Unmodeled ends up empty")
-	scheme, ok := doc.Auth[ids.Auth("s")]
+	scheme, ok := doc.Auth[ids.DeclaredAuth("s")]
 	require.True(t, ok)
 	assert.Empty(t, scheme.Unmodeled, "the unserializable extension is dropped, not stored")
 }

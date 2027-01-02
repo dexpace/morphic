@@ -983,7 +983,7 @@
     },
     {
       "severity": "info",
-      "code": "openapi/unhomed-construct",
+      "code": "openapi/unmodeled-construct",
       "message": "the mapping routes \"cat\" to \"#/components/schemas/Cat\", which is neither the model holding the discriminator nor a subtype of it; the entry is kept verbatim under Unmodeled, the other routes typed",
       "provenance": {
         "source": 0,
@@ -992,7 +992,7 @@
     },
     {
       "severity": "info",
-      "code": "openapi/unhomed-construct",
+      "code": "openapi/unmodeled-construct",
       "message": "the discriminator beside this union routes this branch by its component name, \"Cat\", which names a type that is neither the model holding the discriminator nor a subtype of it; no route is written for it",
       "provenance": {
         "source": 0,

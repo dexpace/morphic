@@ -80,9 +80,9 @@ func TestBind_AMappedLocationIsJudgedWhereAFetchedDocumentReadsIt(t *testing.T) 
 			}})
 
 	var why string
-	for _, referenceSite := range table.ReferenceSites() {
+	for _, referenceSite := range table.SchemaRefs() {
 		if referenceSite.Hop.Status == reftable.Unresolved {
-			why = referenceSite.Hop.Why()
+			why = referenceSite.Hop.FailureReason()
 		}
 	}
 	assert.Contains(t, why, reftable.OffNetwork)

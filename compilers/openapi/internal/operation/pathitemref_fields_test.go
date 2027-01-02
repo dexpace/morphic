@@ -220,7 +220,7 @@ paths:
 `)
 	var lines []int
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.Validation+"/validation-type-mismatch" {
+		if diagnostic.Code == diag.Validation+"/type-mismatch" {
 			lines = append(lines, diagnostic.Provenance.Position.Line)
 		}
 	}

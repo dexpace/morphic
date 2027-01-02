@@ -22,7 +22,7 @@ import (
 func conflicts(diags []ir.Diagnostic) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedecl {
+		if diagnostic.Code == diag.ConflictingRedeclaration {
 			out = append(out, diagnostic)
 		}
 	}

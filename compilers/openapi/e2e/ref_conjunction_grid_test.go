@@ -773,7 +773,7 @@ var entryNumbers = regexp.MustCompile(`openapi:allOf/\d+|/allOf/\d+`)
 // that writes it beside has no other name for the entry.
 // later-version-construct, the warning a 3.0 document draws for a keyword
 // beside a $ref, is left out of the findings, and so is the
-// validation-no-effect it takes the place of at a `nullable`
+// no-effect it takes the place of at a `nullable`
 // (docs/compilers/openapi.md#nullable).
 func spellingView(t *testing.T, doc *ir.Document) map[string]any {
 	t.Helper()
@@ -808,7 +808,7 @@ func statedBesideARef(d any) bool {
 	code := valueAtPath(d, "code")
 	pointer := fmt.Sprint(valueAtPath(d, "provenance", "pointer"))
 	return code == "openapi/later-version-construct" ||
-		code == "openapi/validation/validation-no-effect" && strings.HasSuffix(pointer, "/nullable")
+		code == "openapi/validation/no-effect" && strings.HasSuffix(pointer, "/nullable")
 }
 
 // withoutProvenancePointers returns tree with no provenance naming a pointer:

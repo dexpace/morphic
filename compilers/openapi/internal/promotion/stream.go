@@ -16,8 +16,8 @@ const (
 	TargetStreamCondition ExtensionTarget = "stream.condition"
 )
 
-// TextStatement is what the sources of one target state on one node, as text.
-type TextStatement struct {
+// StringExtension is what the sources of one target state on one node, as text.
+type StringExtension struct {
 	// Text is what the first source stating a text states; empty where none
 	// does.
 	Text string
@@ -31,13 +31,13 @@ type TextStatement struct {
 // unmodeled: the text of the first to state one, by the policy's order
 // (firstValue). A value that is no text or an empty text states nothing, and
 // is reported at its own key.
-func (p Promoter) TextOf(target ExtensionTarget, unmodeled ir.Unmodeled) (TextStatement, []ir.Diagnostic) {
+func (p Promoter) TextOf(target ExtensionTarget, unmodeled ir.Unmodeled) (StringExtension, []ir.Diagnostic) {
 	st, written, diags := p.firstValue(target, unmodeled, refuseText)
 	if !written {
-		return TextStatement{}, diags
+		return StringExtension{}, diags
 	}
 	text, _ := extensionText(st.Value)
-	return TextStatement{Text: text, Source: st.Source, At: st.At}, diags
+	return StringExtension{Text: text, Source: st.Source, At: st.At}, diags
 }
 
 // refuseText says why raw states no text, or "" where it does.

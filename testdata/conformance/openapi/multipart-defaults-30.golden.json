@@ -712,7 +712,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/validation/validation-no-effect",
+      "code": "openapi/validation/no-effect",
       "message": "Encoding Object field \"style\" has no effect under \"multipart/form-data\", where the specification ignores it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
 )
@@ -29,7 +29,7 @@ func responseTargets() []promotion.ExtensionTarget {
 	}
 }
 
-// Promote fills the pagination each operation of compiledDocumentView, the
+// Promote fills the pagination each operation of documentIndex, the
 // document, declares through the extensions the promotion policy maps to it,
 // where the operation holds none
 // (docs/compilers/openapi.md#extension-pagination), whole or not at all: one
@@ -39,17 +39,17 @@ func responseTargets() []promotion.ExtensionTarget {
 // stated holds each operation it reads whose extensions speak of a pagination,
 // filled or not: those an inference leaves alone, by that rule's precedence.
 // root is the document root's Unmodeled, which an operation's key written
-// true reads (promotion.PageStatementOf).
-func Promote(promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView, root ir.Unmodeled) (stated map[ir.OperationID]bool, diags []ir.Diagnostic) {
+// true reads (promotion.PaginationExtensionOf).
+func Promote(promoter promotion.Promoter, documentIndex *irindex.Index, root ir.Unmodeled) (stated map[ir.OperationID]bool, diags []ir.Diagnostic) {
 	if root == nil {
 		root = ir.Unmodeled{} // the nodes read are operations, whose root states nothing
 	}
-	pg := pager{p: promoter, w: compiledDocumentView, root: root}
+	pg := pager{p: promoter, w: documentIndex, root: root}
 	if !pg.maps() {
 		return nil, nil
 	}
 	stated = map[ir.OperationID]bool{}
-	for _, operation := range compiledDocumentView.Operations {
+	for _, operation := range documentIndex.Operations {
 		if operation.Pagination != nil {
 			continue
 		}
@@ -67,7 +67,7 @@ func Promote(promoter promotion.Promoter, compiledDocumentView *compileddoc.Comp
 // each marking key (pager.reaching).
 type pager struct {
 	p     promotion.Promoter
-	w     *compileddoc.CompiledDocumentView
+	w     *irindex.Index
 	root  ir.Unmodeled
 	reach map[string]map[ir.TypeID]bool
 }

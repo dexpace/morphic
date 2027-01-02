@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
@@ -47,7 +47,7 @@ func TestCompile_AThreeModelCycleIntersectsItsEnumsInEveryOrder(t *testing.T) {
 
 		doc, diags := parseFull(t, spec)
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.NotContains(t, codesOf(diags), compile.RegistryRefused, "%v", order)
+		assert.NotContains(t, codesOf(diags), compilerkit.RegistryRefused, "%v", order)
 		for _, name := range []string{"A", "B", "C"} {
 			model, isModel := typeByName(doc, name).(*ir.Model)
 			require.True(t, isModel, "%v: %s", order, name)

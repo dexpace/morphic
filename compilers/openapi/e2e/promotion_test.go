@@ -730,7 +730,7 @@ components:
 		"/tags/0/x-acme-tag", "/paths/~1x/get/x-acme-op", "/components/x-acme-components",
 		"/components/schemas/S/x-acme-schema",
 	} {
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/unread-extension", pointer), pointer)
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/unknown-extension", pointer), pointer)
 	}
 }
 
@@ -762,7 +762,7 @@ paths:
 		require.NoError(t, err)
 		var pointers []string
 		for _, diagnostic := range diags {
-			if diagnostic.Code == "openapi/unread-extension" {
+			if diagnostic.Code == "openapi/unknown-extension" {
 				pointers = append(pointers, string(diagnostic.Provenance.Pointer))
 			}
 		}

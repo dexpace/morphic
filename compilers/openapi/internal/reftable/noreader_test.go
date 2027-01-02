@@ -52,5 +52,5 @@ func TestBind_ASourceAtAURLWithNoReaderReadsNoOtherDocument(t *testing.T) {
 			assert.Equal(t, want, mapping.Chain.Status, value)
 		}
 	}
-	assert.Equal(t, 1, table.Documents(), "no other document is read")
+	assert.Equal(t, 1, table.DocumentCount(), "no other document is read")
 }

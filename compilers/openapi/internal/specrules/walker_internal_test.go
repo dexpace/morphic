@@ -73,7 +73,7 @@ func TestTaggedOutside_FindsTheItemOfAListTaggedOutsideTheRuleset(t *testing.T) 
 }
 
 // TestCheck_ASharedRootTellsEveryAcceptance holds Options.Shared: with it, the
-// check tells Judged of every value it accepts, though nothing aliases,
+// check tells OnValueValidated of every value it accepts, though nothing aliases,
 // anchors or merges it, as a node other places may read as other kinds needs;
 // without it, only of the refusals.
 func TestCheck_ASharedRootTellsEveryAcceptance(t *testing.T) {
@@ -86,7 +86,7 @@ func TestCheck_ASharedRootTellsEveryAcceptance(t *testing.T) {
 	} {
 		var got []string
 		NewChecker().Check(t.Context(), &doc, "3.1.0", Options{Start: Parameter, Shared: shared,
-			Judged: func(node *yaml.Node, refused bool) {
+			OnValueValidated: func(node *yaml.Node, refused bool) {
 				answer, text := "accepted", node.Value
 				if refused {
 					answer = "refused"

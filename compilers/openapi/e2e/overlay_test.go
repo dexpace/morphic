@@ -308,7 +308,7 @@ actions:
 
 	var got []ir.Provenance
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedecl {
+		if diagnostic.Code == diag.ConflictingRedeclaration {
 			got = append(got, diagnostic.Provenance)
 		}
 	}
@@ -744,7 +744,7 @@ actions:
 }
 
 // provenanceSpec and provenancePatch exercise GitHub #522's fix on every
-// annotation-package call path a clean 3.1 document reaches, including a path
+// annotation- and unmodeled-package call path a clean 3.1 document reaches, including a path
 // item the overlay mounts that no operation reaches. The paths only a 3.0
 // document or a failing read reaches are
 // TestCompile_OverlayIsCreditedWithAKeptModifierAndAnUnkeptBranchSet's.
@@ -1000,7 +1000,7 @@ func diagnosticsByCodeAndPointer(diags []ir.Diagnostic) map[diagKey][]ir.Diagnos
 
 // TestCompile_OverlayIsCreditedWithTheKeysItAdds pins GitHub #522: what an
 // overlay adds, and the diagnostics announcing it, name the overlay as their
-// source. The annotation readers sit below lowering.Ctx, so they take a Locator
+// source. The annotation readers sit below schemactx.Context, so they take a Locator
 // over its attribution rather than the base document's raw source index.
 //
 // Each row names its call path, so reverting the fix at any one reddens it. The
@@ -1058,7 +1058,7 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		{"parameter schema extension (params.go fillParamSchemaAnnotations)", "openapi:schema/x-ps", 1},
 		{"security scheme extension (schemes.go applySchemeAnnotations)", "openapi:x-scheme", 1},
 		{"security scheme unknown key (schemes.go lowerSecurityScheme)", "openapi:schemeBogus", 1},
-		{"field the scheme's type leaves unread (schemes.go keepUnreadFields)", "openapi:bearerFormat", 1},
+		{"field the scheme's type leaves unread (schemes.go preserveInapplicableFields)", "openapi:bearerFormat", 1},
 		{"OAuth flows extension (schemes.go applySchemeAnnotations)", "openapi:flows/x-flows", 1},
 		{"OAuth flows unknown key (schemes.go applySchemeAnnotations)", "openapi:flows/flowsBogus", 1},
 		{"OAuth flow extension (flows.go applyFlowAnnotations)", "openapi:x-flow", 1},
@@ -1140,7 +1140,7 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		require.Len(t, unmounted, 1)
 		assert.Equal(t, 1, unmounted[0].Provenance.WrittenBy, "%s", unmounted[0].Message)
 		server, ok := doc.Servers["server/openapi/paths/~1empty/servers/0"]
-		require.True(t, ok, "the item's servers are registered (servers.go Declared)")
+		require.True(t, ok, "the item's servers are registered (servers.go LowerServers)")
 		assert.Equal(t, 1, server.Provenance.WrittenBy, "and credited to the overlay that wrote them")
 	})
 }

@@ -120,7 +120,7 @@ func TestKindInference_ANullableWithNoTypeStillInfersTheKind(t *testing.T) {
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileKindInference(t, "nullable", admissionSpec("3.0.3", "", schemas...), false)
 		requireErrorsAndWarnings(t, diags, []wantFinding{
-			{code: diag.Validation + "/validation-no-effect", pointer: "/components/schemas/NullableProps/nullable"},
+			{code: diag.Validation + "/no-effect", pointer: "/components/schemas/NullableProps/nullable"},
 		})
 		inferred := kindNode(t, doc, componentID("NullableProps"))
 		assert.Equal(t, ir.KindModel, inferred.Kind())

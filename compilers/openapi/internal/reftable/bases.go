@@ -6,7 +6,7 @@ package reftable
 import (
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // baseCache answers the resource a position read as a schema is in
@@ -51,7 +51,7 @@ func (b *baseCache) holding(documentPointer DocumentPointer) (schemaResource, bo
 		path, _ := b.res.docs.path(documentPointer)
 		return b.res.holding(documentPointer, path, true /* schema */, b.ids.readsDialects(documentPointer.Doc))
 	}
-	at := prefixes(documentPointer, nodeview.MaxPointerSegments)
+	at := prefixes(documentPointer, yamltree.MaxPointerSegments)
 	reached, ok := b.walk(at)
 	if !ok {
 		return b.res.document(documentPointer.Doc), true
@@ -80,7 +80,7 @@ func (b *baseCache) walk(at []DocumentPointer) (int, bool) {
 	doc := b.res.docs.at(at[0].Doc)
 	k := b.deepest(at)
 	if k < 0 {
-		docRoot := nodeview.Deref(doc.root)
+		docRoot := yamltree.Deref(doc.root)
 		if docRoot == nil {
 			return 0, false
 		}
@@ -90,7 +90,7 @@ func (b *baseCache) walk(at []DocumentPointer) (int, bool) {
 	}
 	for ; k+1 < len(at); k++ {
 		from, token := b.walks[at[k]], at[k+1].Pointer.LastToken()
-		child := nodeview.Deref(doc.view.ChildByToken(from.node, token))
+		child := yamltree.Deref(doc.view.ChildByToken(from.node, token))
 		if child == nil {
 			break
 		}
@@ -129,7 +129,7 @@ func (b *baseCache) deepest(at []DocumentPointer) int {
 
 // prefixes is the positions on the way to documentPointer from its document's
 // root, documentPointer's among them, of at most most tokens, as
-// nodeview.View.DocumentPath follows at most that many. documentPointer's
+// yamltree.View.DocumentPath follows at most that many. documentPointer's
 // pointer is valid, so each '/' past the first character begins a token.
 func prefixes(documentPointer DocumentPointer, most int) []DocumentPointer {
 	at := []DocumentPointer{{Doc: documentPointer.Doc}}

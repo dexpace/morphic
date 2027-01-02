@@ -739,7 +739,7 @@
   "diagnostics": [
     {
       "severity": "info",
-      "code": "openapi/undecided-pagination",
+      "code": "openapi/ambiguous-pagination",
       "message": "no pagination is inferred: the operation is a POST, and query parameters \"cursor\" and \"page\" each name where its walk continues: a POST is read as a walk only where its request body does, as one taking its path item's parameters may be a create",
       "provenance": {
         "source": 0,

@@ -166,7 +166,7 @@ func notCarriedDocs(i int) CaseDocument {
 // keyword announced and dropped is found, and a case whose source text differs
 // from its neighbour's does not read as different.
 func TestPresent_ComparesTheDocumentAlone(t *testing.T) {
-	announced := []ir.Diagnostic{{Severity: ir.SeverityWarning, Code: "openapi/validation-no-effect", Message: "noticed"}}
+	announced := []ir.Diagnostic{{Severity: ir.SeverityWarning, Code: "openapi/no-effect", Message: "noticed"}}
 	docs := map[string]*ir.Document{"none": named("a"), "kw": named("a"), "kw~": named("c")}
 	docs["kw"].Sources = []ir.SourceInfo{{Format: "openapi@3.1", Path: "api.yaml", Hash: "deadbeef"}}
 	docs["kw"].Diagnostics = announced

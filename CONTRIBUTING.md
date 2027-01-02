@@ -77,8 +77,8 @@ Read the documents for your layer, and skip the rest until you need them.
 - **A helper is written once.** One that several test files of a package share sits in one of
   them or, when it is new, in the package's `helpers_test.go`, or `helpers_internal_test.go` inside
   the package. One that several packages share is in `compilers/openapi/internal/openapitest`,
-  `compilers/openapi/internal/service/servicetest` or `ir/irtest`, as
-  `openapitest.SchemaFromYAML`, `servicetest.Context` and `irtest.RepoRoot` are, when it builds or
+  `compilers/openapi/internal/servicectx/servicectxtest` or `ir/irtest`, as
+  `openapitest.SchemaFromYAML`, `servicectxtest.Context` and `irtest.RepoRoot` are, when it builds or
   reads what those packages serve, a spec and its diagnostics, a lowering context or the IR. One
   that belongs there but cannot live there, as `parseFull`, which compiles through `openapi.New`,
   is written in each package that needs it, and each copy says why. A helper outside what any of
@@ -88,8 +88,8 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A copy compiles beside the original.
 - **Code only tests call is test code.** A production function no binary reaches, itself or
   through what calls it, is deleted or moved into the tests it serves: into the test file that
-  calls it, or into the package's `export_test.go` when an external test does, as `compile`'s
-  `Types.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
+  calls it, or into the package's `export_test.go` when an external test does, as
+  `compilerkit`'s `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
   `internal/archtest`'s `apiRoots`, and a package whose production files exist for tests, such as
   `openapitest`, in its `testSupport`.
@@ -315,7 +315,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    responsibility it serves, as a visibility rule's joins `merge`'s `visibility.go`. A construct or
    responsibility no file holds yet starts a file named for it, however small, and a helper goes
    with what it serves, not with its caller. A rule reads a schema from its statement
-   (`compilers/openapi/internal/statement`), not from the parser library's model, and a keyword the
+   (`compilers/openapi/internal/schemaast`), not from the parser library's model, and a keyword the
    statement lacks is added to `specrules`'s rows and filled in the statement's `model.go`, the one
    file that reads the model. Two places outside it still read the model's fields: the load phase,
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
@@ -339,19 +339,19 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    reading for itself:
 
    - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
-     `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
+     `unmodeled.Collector`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
      once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
      conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullanswermemo.go`, which
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `null_memo.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
      `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
      that differs at a case the core writes.
-   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `union_beside_structure.go` lists the
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideRest_EverySpellingLowersAlike` and
@@ -538,7 +538,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    build, once step 4 registers the compiler, for a missing method.
 2. **Rule its imports.** Add `compilers/<format>` to the `rules` map in
    `internal/archtest/arch_test.go`, allowing what it imports and nothing more: `ir`, `compilers`
-   and `compilers/compile` by exact path, its own internal tree once it has one, and its format
+   and `compilers/compilerkit` by exact path, its own internal tree once it has one, and its format
    libraries, with `panicguard` for a package that runs one of them behind `panicguard.Catch`, the one
    way to recover a panic outside a test. Give each package under its `internal/` an entry of its
    own. Run `gofmt -w` on the file afterwards: a longer key realigns its neighbours. A package of
@@ -551,15 +551,15 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    production file the rule audits imports. For a package of the OpenAPI compiler,
    `TestLayers_EveryCompilerPackageHasOne` fails for one with no row in `layers`, and
    `TestLayers_NoPackageImportsAboveItsLayer` for an import of a layer above its own.
-3. **Mint IDs and names through the framework.** Intern types through `compile.Types`, derive IDs
-   and canonical names with `compilers/compile`, declare in `Document.IDSpaces` every namespace an
+3. **Mint IDs and names through the framework.** Intern types through `compilerkit.TypeInterner`, derive IDs
+   and canonical names with `compilers/compilerkit`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
-   `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
+   `ir.IRVersion`. Once the last lowering returns, take the registry from `compilerkit.TypeInterner.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
    `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
    `Base` names, in what a reader of the alias chain takes from it, and a
    `compile/registry-refused` error for each entry the registry refused. Take
-   the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
+   the `*compilerkit.TypeInterner` as a parameter, as `run` does, so a test can drive the refusal no source
    provokes. Name each source in `Document.Sources` with the format it was recognized as and
    `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
    read through `compilers.Options.Reader`.

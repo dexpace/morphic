@@ -17,7 +17,7 @@ import (
 )
 
 // meaningFixture lowers schemas, one document's components, settles them, and
-// returns the walk asking DeclarationsAdmitAlike of them, with its registry, and where each
+// returns the walk asking DeclarationsEquivalent of them, with its registry, and where each
 // named component is written.
 func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry, func(string) ir.Provenance) {
 	t.Helper()
@@ -100,7 +100,7 @@ func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testi
 		"kept text apart under a member id":    {at("I1"), at("I2"), false},
 		"kept text apart under a member docs":  {at("D1"), at("D2"), false},
 	} {
-		assert.Equal(t, testCase.want, fields.DeclarationsAdmitAlike(testCase.a, testCase.b), name)
+		assert.Equal(t, testCase.want, fields.DeclarationsEquivalent(testCase.a, testCase.b), name)
 	}
 }
 

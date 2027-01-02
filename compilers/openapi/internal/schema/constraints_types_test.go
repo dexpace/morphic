@@ -175,7 +175,7 @@ func TestConstraints_ABoundIsReadWhereItsTypeTakesIt(t *testing.T) {
 						assert.False(t, site.holds(keyword), site.pointer)
 						assert.Equal(t, 1, site.keeps(keyword), site.pointer)
 						assert.Empty(t, infos, site.pointer)
-						assert.Len(t, diagsAtPointer(diags, diag.UnhomedConstruct, site.pointer+"/"+keyword), 1, site.pointer)
+						assert.Len(t, diagsAtPointer(diags, diag.UnmodeledConstruct, site.pointer+"/"+keyword), 1, site.pointer)
 						continue
 					}
 					assert.Equal(t, taken, site.holds(keyword), site.pointer)

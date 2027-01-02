@@ -14,16 +14,16 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
 // refKey is the key that makes a Path Item Object a reference.
 const refKey = "$ref"
 
-// Siblings holds what the source writes beside its path items' $refs, each use
+// PathItemSiblings holds what the source writes beside its path items' $refs, each use
 // site's fields modelled as a Path Item of their own. The library's reference
 // wrapper keeps none of them: its Object is nil on the $ref branch, so the
 // operations, parameters, servers, x-* and undeclared keys beside a $ref reach
@@ -31,18 +31,18 @@ const refKey = "$ref"
 // source, so their references are indexed where the binder reads them, and
 // their findings are reported, as the document's own are. The zero value holds
 // none.
-type Siblings struct {
+type PathItemSiblings struct {
 	// byNode is each modelled use site's index in list, by the mapping it is
 	// written as, and faulted each use site the parser faulted on, whose fault
 	// is reported once.
 	byNode  map[*yaml.Node]int
 	faulted map[*yaml.Node]bool
-	list    []Sibling
+	list    []PathItemSibling
 }
 
-// Sibling is the fields one use site writes beside its $ref: the Path Item they
+// PathItemSibling is the fields one use site writes beside its $ref: the Path Item they
 // model, and the pointer of the first position the walk met them at.
-type Sibling struct {
+type PathItemSibling struct {
 	Item    *soa.PathItem
 	Pointer jsontext.Pointer
 }
@@ -53,13 +53,13 @@ type Sibling struct {
 // It answers by the mapping the use site is written as, not by rp, so a
 // reference a chain passes finds the fields its own wrapper was built from,
 // and an alias reaching one mapping twice finds one model.
-func (s Siblings) Of(rp *soa.ReferencedPathItem) (Sibling, bool) {
+func (s PathItemSiblings) Of(rp *soa.ReferencedPathItem) (PathItemSibling, bool) {
 	if !isReference(useSite(rp)) {
-		return Sibling{}, false
+		return PathItemSibling{}, false
 	}
 	i, ok := s.byNode[useSite(rp)]
 	if !ok {
-		return Sibling{}, false
+		return PathItemSibling{}, false
 	}
 	return s.list[i], true
 }
@@ -70,7 +70,7 @@ func useSite(rp *soa.ReferencedPathItem) *yaml.Node {
 	if rp == nil {
 		return nil
 	}
-	return nodeview.Deref(rp.GetCore().GetRootNode())
+	return yamltree.Deref(rp.GetCore().GetRootNode())
 }
 
 // siblingBuild models the fields of one use site, or reports why it could not.
@@ -83,9 +83,9 @@ type siblingBuild func(ctx context.Context, node *yaml.Node) (*soa.PathItem, err
 // A tree in which no mapping keys $ref beside another key holds no use site and
 // is not walked: that is nearly every document, and the walk is a pass over the
 // whole model.
-func modelSiblings(ctx context.Context, doc *soa.OpenAPI, tree provenance.Tree) (Siblings, []ir.Diagnostic) {
+func modelSiblings(ctx context.Context, doc *soa.OpenAPI, tree provenance.NodeLocator) (PathItemSiblings, []ir.Diagnostic) {
 	if !anyNode(ctx, doc.GetRootNode(), refBeside) {
-		return Siblings{}, nil
+		return PathItemSiblings{}, nil
 	}
 	return siblingsFrom(ctx, walk(ctx, doc), tree, buildSibling)
 }
@@ -114,9 +114,9 @@ func isReference(node *yaml.Node) bool {
 // so there are no more models than mappings the source holds, which its node
 // bound caps. A walk that panics stops the search where it is; the
 // resolution walk meets the same fault at the same model, and reports it.
-func siblingsFrom(ctx context.Context, items iter.Seq[soa.WalkItem], tree provenance.Tree, build siblingBuild,
-) (Siblings, []ir.Diagnostic) {
-	siblings := Siblings{byNode: map[*yaml.Node]int{}, faulted: map[*yaml.Node]bool{}}
+func siblingsFrom(ctx context.Context, items iter.Seq[soa.WalkItem], tree provenance.NodeLocator, build siblingBuild,
+) (PathItemSiblings, []ir.Diagnostic) {
+	siblings := PathItemSiblings{byNode: map[*yaml.Node]int{}, faulted: map[*yaml.Node]bool{}}
 	var faults []ir.Diagnostic
 	met := func(site jsontext.Pointer, rp *soa.ReferencedPathItem) error {
 		faults = append(faults, siblings.add(ctx, site, rp, build, tree)...)
@@ -125,7 +125,7 @@ func siblingsFrom(ctx context.Context, items iter.Seq[soa.WalkItem], tree proven
 	_, err := eachModel(items, "sibling search", met)
 	// The document's walk, then each model's in turn, until one panics or ctx
 	// is done.
-	for i := 0; err == nil && i < len(siblings.list) && i < sourcetreestats.MaxIndexedNodes && ctx.Err() == nil; i++ {
+	for i := 0; err == nil && i < len(siblings.list) && i < treescan.MaxIndexedNodes && ctx.Err() == nil; i++ {
 		_, err = eachModel(siblings.modelWalk(ctx, i), "sibling search", met)
 	}
 	return siblings, faults
@@ -135,11 +135,11 @@ func siblingsFrom(ctx context.Context, items iter.Seq[soa.WalkItem], tree proven
 // nothing for an rp that is no reference, nor for a mapping holding nothing
 // beside the $ref, nor for a mapping already met. A mapping the parser faulted
 // on holds no model, and its fault is returned as an error diagnostic instead.
-func (s *Siblings) add(ctx context.Context, site jsontext.Pointer, rp *soa.ReferencedPathItem, build siblingBuild,
-	tree provenance.Tree,
+func (s *PathItemSiblings) add(ctx context.Context, site jsontext.Pointer, rp *soa.ReferencedPathItem, build siblingBuild,
+	tree provenance.NodeLocator,
 ) []ir.Diagnostic {
 	if err := s.model(ctx, site, rp, build); err != nil {
-		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.Validation, tree.Node(useSite(rp)),
+		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.Validation+"/unreadable-object", tree.Node(useSite(rp)),
 			"the fields written beside this path item's $ref could not be read: %s", err.Error())}
 	}
 	return nil
@@ -147,7 +147,7 @@ func (s *Siblings) add(ctx context.Context, site jsontext.Pointer, rp *soa.Refer
 
 // model is add's modelling, returning the parser's fault rather than reporting
 // it: the first time it meets a mapping it cannot model.
-func (s *Siblings) model(ctx context.Context, site jsontext.Pointer, rp *soa.ReferencedPathItem,
+func (s *PathItemSiblings) model(ctx context.Context, site jsontext.Pointer, rp *soa.ReferencedPathItem,
 	build siblingBuild,
 ) error {
 	node := useSite(rp)
@@ -170,7 +170,7 @@ func (s *Siblings) model(ctx context.Context, site jsontext.Pointer, rp *soa.Ref
 		return err
 	}
 	s.byNode[node] = len(s.list)
-	s.list = append(s.list, Sibling{Item: item, Pointer: site})
+	s.list = append(s.list, PathItemSibling{Item: item, Pointer: site})
 	return nil
 }
 
@@ -180,14 +180,14 @@ func (s *Siblings) model(ctx context.Context, site jsontext.Pointer, rp *soa.Ref
 // pointer there. It returns the index of the first model it added, those after
 // it being the rest, and the parser's fault on the first mapping it could not
 // model, where it stops.
-func (s *Siblings) addLanding(ctx context.Context, items iter.Seq[soa.WalkItem], pointer jsontext.Pointer,
+func (s *PathItemSiblings) addLanding(ctx context.Context, items iter.Seq[soa.WalkItem], pointer jsontext.Pointer,
 ) (int, error) {
 	first := len(s.list)
 	met := func(at jsontext.Pointer, rp *soa.ReferencedPathItem) error {
 		return s.model(ctx, at, rp, buildSibling)
 	}
 	_, err := eachModel(locatedWalk(items, pointer), "sibling search", met)
-	for i := first; err == nil && i < len(s.list) && i < sourcetreestats.MaxIndexedNodes && ctx.Err() == nil; i++ {
+	for i := first; err == nil && i < len(s.list) && i < treescan.MaxIndexedNodes && ctx.Err() == nil; i++ {
 		_, err = eachModel(s.modelWalk(ctx, i), "sibling search", met)
 	}
 	return first, err
@@ -216,7 +216,7 @@ func withoutRefIn(node *yaml.Node, depth int) *yaml.Node {
 		switch {
 		case isRefKey(key):
 			continue
-		case nodeview.IsMergeKey(key) && depth < nodeview.MergeDepthLimit:
+		case yamltree.IsMergeKey(key) && depth < yamltree.MergeDepthLimit:
 			val = mergedWithoutRef(val, depth+1)
 		}
 		fields.Content = append(fields.Content, key, val)
@@ -228,7 +228,7 @@ func withoutRefIn(node *yaml.Node, depth int) *yaml.Node {
 // copied less its $ref (withoutRefIn), and val itself for anything else, which
 // merges nothing.
 func mergedWithoutRef(val *yaml.Node, depth int) *yaml.Node {
-	node := nodeview.Deref(val)
+	node := yamltree.Deref(val)
 	if node.Kind == yaml.MappingNode {
 		return withoutRefIn(node, depth)
 	}
@@ -238,7 +238,7 @@ func mergedWithoutRef(val *yaml.Node, depth int) *yaml.Node {
 	list := *node
 	list.Content = make([]*yaml.Node, 0, len(node.Content))
 	for _, item := range node.Content {
-		if dereferenced := nodeview.Deref(item); dereferenced != nil && dereferenced.Kind == yaml.MappingNode {
+		if dereferenced := yamltree.Deref(item); dereferenced != nil && dereferenced.Kind == yaml.MappingNode {
 			item = withoutRefIn(dereferenced, depth)
 		}
 		list.Content = append(list.Content, item)
@@ -256,19 +256,19 @@ func writesBeside(node *yaml.Node) bool {
 	merges := false
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		switch {
-		case nodeview.IsMergeKey(node.Content[i]):
+		case yamltree.IsMergeKey(node.Content[i]):
 			merges = true
 		case !isRefKey(node.Content[i]):
 			return true
 		}
 	}
-	return merges && slices.ContainsFunc(nodeview.Pairs(node), func(pair nodeview.Pair) bool { return pair.Key != refKey })
+	return merges && slices.ContainsFunc(yamltree.Pairs(node), func(pair yamltree.Pair) bool { return pair.Key != refKey })
 }
 
 // isRefKey reports whether key spells $ref, directly or through an alias, as
-// the parser reads a mapping's key (nodeview.KeyOf).
+// the parser reads a mapping's key (yamltree.KeyOf).
 func isRefKey(key *yaml.Node) bool {
-	k, own := nodeview.KeyOf(key)
+	k, own := yamltree.KeyOf(key)
 	return own && k == refKey
 }
 

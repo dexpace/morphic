@@ -10,7 +10,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // Discriminator is a discriminator object a schema the walks read writes. The
@@ -46,8 +46,8 @@ func (d Discriminators) Within(pointer jsontext.Pointer) Discriminators {
 
 // noteDiscriminator notes the discriminator mapping the schema node at
 // schemaPointer writes, keeping the first node a walk found it at.
-func (w *finder) noteDiscriminator(view *nodeview.View, node *yaml.Node, schemaPointer DocumentPointer) {
-	discriminatorNode := nodeview.Deref(view.ChildByToken(node, "discriminator"))
+func (w *finder) noteDiscriminator(view *yamltree.View, node *yaml.Node, schemaPointer DocumentPointer) {
+	discriminatorNode := yamltree.Deref(view.ChildByToken(node, "discriminator"))
 	if discriminatorNode == nil || discriminatorNode.Kind != yaml.MappingNode {
 		return
 	}

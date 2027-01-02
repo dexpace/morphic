@@ -6,7 +6,7 @@ package load
 import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
+	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -19,7 +19,7 @@ import (
 // first limit+1 bytes of a source past it (compilers.Compiler.SourceLimit), and
 // the size of that is not the document's.
 func OverByteBudget(prov ir.Provenance, data []byte, limit budget.Limit) (ir.Diagnostic, bool) {
-	if limit.Admits(len(data)) {
+	if limit.Allows(len(data)) {
 		return ir.Diagnostic{}, false
 	}
 	return pastByteBudget(prov, "source", limit), true
@@ -45,7 +45,7 @@ func ReadLimit(limit budget.Limit) int {
 }
 
 // maxTreeNodes bounds every walk of a tree the load phase holds. The pre-parse
-// refusals refuse a tree past sourcetreestats.MaxIndexedNodes before any of
+// refusals refuse a tree past treescan.MaxIndexedNodes before any of
 // these walks runs over it, so the bound, one more for the document node, cuts
 // no tree they are handed.
-const maxTreeNodes = sourcetreestats.MaxIndexedNodes + 1
+const maxTreeNodes = treescan.MaxIndexedNodes + 1

@@ -670,7 +670,7 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	// discriminator routes to A, no subtype of its model, by the name its
 	// branch names, so that route is set aside and the discriminator stays.
 	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo,
+		openapitest.DiagMessageAt(t, diags, diag.UnmodeledConstruct, ir.SeverityInfo,
 			"/components/schemas/Discriminated/oneOf/0"),
 		"neither the model holding the discriminator nor a subtype of it")
 	assert.NotNil(t, typeByName(doc, "Discriminated").(*ir.Model).Discriminator)

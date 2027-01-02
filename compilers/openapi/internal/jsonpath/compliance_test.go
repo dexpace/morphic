@@ -23,7 +23,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // suitePath is the vendored RFC 9535 compliance suite.
@@ -152,7 +152,7 @@ func checkCase(t *testing.T, tc ctsCase) error {
 
 	root := jsonTree(t, tc.Document)
 	b := budget.New(budget.Unbounded())
-	got, err := query.Select(t.Context(), nodeview.New(), root, &b)
+	got, err := query.Select(t.Context(), yamltree.New(), root, &b)
 	if err != nil {
 		return fmt.Errorf("selecting: %w", err)
 	}

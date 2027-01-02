@@ -399,10 +399,10 @@ func TestNullableInference_ANullableWithNoTypeIsWarnedOfUnderEitherPolicy(t *tes
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileNullable(t, openapitest.HolderSpec("3.0.3", "{nullable: true}", ""), tc.off)
-			assert.Equal(t, []jsontext.Pointer{at}, openapitest.PointersOf(diags, diag.Validation+"/validation-no-effect"))
+			assert.Equal(t, []jsontext.Pointer{at}, openapitest.PointersOf(diags, diag.Validation+"/no-effect"))
 			assert.Equal(t, tc.inferred, openapitest.PointersOf(diags, diag.InferredNullable))
 			for _, diagnostic := range diags {
-				if diagnostic.Code == diag.Validation+"/validation-no-effect" {
+				if diagnostic.Code == diag.Validation+"/no-effect" {
 					assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
 				}
 			}

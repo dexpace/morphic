@@ -141,7 +141,7 @@ design.
   searching for existing ID types together, never from memory. A reserved space takes
   `references/ir-lessons.md#reserved-space-takes-no-qualifier`.
 - **Why.** Adding a server ID class touched lists across `ir`, `ir/irverify` and
-  `compilers/compile`, one of which only `TestIDPositions_AreAllClassified` notices missing, and
+  `compilers/compilerkit`, one of which only `TestIDPositions_AreAllClassified` notices missing, and
   the registry checks loop over each registry by hand (#1144).
 - **Probe.** `git grep -l EnumMemberID -- '*.go' | xargs grep -l GroupID` lists the files; each
   must name the new type.

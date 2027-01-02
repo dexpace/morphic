@@ -10,19 +10,19 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // repairAliases replaces each alias the actions left naming a node outside the
 // tree, as a remove of its anchor leaves it, with a copy of the value it names
 // for, since readers here walk Content and read an alias as a leaf while the
-// parser follows it (GitHub #477). It runs once grafterValue removed a node,
-// the one way grafterValue detaches one, and is whole or refused: done is false
+// parser follows it (GitHub #477). It runs once treeGrafter removed a node,
+// the one way treeGrafter detaches one, and is whole or refused: done is false
 // once ctx is done, and safe false for copies past copies nodes, or past the
 // room the node budget, nodes, leaves the tree, which budgeted then reports.
-func repairAliases(ctx context.Context, root *yaml.Node, grafterValue *grafter, copies, nodes budget.Limit) (done, safe, budgeted bool) {
-	content := nodeview.DocumentRoot(root)
-	if !grafterValue.detached || content == nil {
+func repairAliases(ctx context.Context, root *yaml.Node, treeGrafter *grafter, copies, nodes budget.Limit) (done, safe, budgeted bool) {
+	content := yamltree.DocumentRoot(root)
+	if !treeGrafter.detached || content == nil {
 		return true, true, false
 	}
 	reachable, walked := reachableNodes(ctx, content)
@@ -59,12 +59,12 @@ func detachedAliases(reachable map[*yaml.Node]bool) int {
 // the loader's refusals bound.
 func reachableNodes(ctx context.Context, root *yaml.Node) (map[*yaml.Node]bool, bool) {
 	reachable := make(map[*yaml.Node]bool)
-	out := nodeview.Walk{Nodes: math.MaxInt, Visit: func(node *yaml.Node, _ int) nodeview.Step {
+	out := yamltree.Walk{Nodes: math.MaxInt, Visit: func(node *yaml.Node, _ int) yamltree.Step {
 		if reachable[node] {
-			return nodeview.Prune
+			return yamltree.Prune
 		}
 		reachable[node] = true
-		return nodeview.Descend
+		return yamltree.Descend
 	}}.Run(ctx, root)
 	return reachable, !out.Cut
 }
@@ -77,18 +77,18 @@ func reachableNodes(ctx context.Context, root *yaml.Node) (map[*yaml.Node]bool, 
 // A node is replaced in its parent's Content, which is why the walk reads
 // children rather than the node it is at: no action replaces the tree's own
 // root, so no alias can sit there. A copy holds no alias and is not walked.
-func substituteDetached(ctx context.Context, node *yaml.Node, reachable map[*yaml.Node]bool, work *budget.Budget,
+func substituteDetached(ctx context.Context, node *yaml.Node, reachable map[*yaml.Node]bool, work *budget.Counter,
 ) (done, safe bool) {
 	safe = true
 	copies := map[*yaml.Node]bool{}
-	out := nodeview.Walk{Nodes: math.MaxInt, Visit: func(visited *yaml.Node, _ int) nodeview.Step {
+	out := yamltree.Walk{Nodes: math.MaxInt, Visit: func(visited *yaml.Node, _ int) yamltree.Step {
 		if copies[visited] {
-			return nodeview.Prune
+			return yamltree.Prune
 		}
 		if safe = substituteChildren(visited, reachable, work, copies); !safe {
-			return nodeview.Stop
+			return yamltree.Stop
 		}
-		return nodeview.Descend
+		return yamltree.Descend
 	}}.Run(ctx, node)
 	return !out.Cut, safe
 }
@@ -101,7 +101,7 @@ func substituteDetached(ctx context.Context, node *yaml.Node, reachable map[*yam
 // the source declares is the source's, keeping the line and column the source
 // writes it at: it sits at the alias's position for what the source wrote
 // at the anchor.
-func substituteChildren(node *yaml.Node, reachable map[*yaml.Node]bool, work *budget.Budget, copies map[*yaml.Node]bool) bool {
+func substituteChildren(node *yaml.Node, reachable map[*yaml.Node]bool, work *budget.Counter, copies map[*yaml.Node]bool) bool {
 	for i, child := range node.Content {
 		if child == nil || child.Kind != yaml.AliasNode || reachable[child.Alias] {
 			continue

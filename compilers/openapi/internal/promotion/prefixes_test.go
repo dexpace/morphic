@@ -59,7 +59,7 @@ func TestUnreadExtensions_ReportsAnOwnedKeyNoSourceReads(t *testing.T) {
 	got := map[string]string{}
 	for _, diagnostic := range diags {
 		assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
-		assert.Equal(t, "openapi/unread-extension", diagnostic.Code)
+		assert.Equal(t, "openapi/unknown-extension", diagnostic.Code)
 		got[string(diagnostic.Provenance.Pointer)] = diagnostic.Message
 	}
 	assert.Equal(t, map[string]string{

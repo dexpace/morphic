@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -89,7 +89,7 @@ func admitAlike(chooser conjunctChooser, tied []*conjunct) bool {
 // untie returns which of tied the position lowers from. With none tied, the
 // keywords beside the allOf, conjuncts[0], decide
 // (docs/compilers/openapi.md#allof-refinement).
-func untie(loweringContext lowering.Ctx, conjuncts []conjunct, tied []*conjunct) *conjunct {
+func untie(loweringContext schemactx.Context, conjuncts []conjunct, tied []*conjunct) *conjunct {
 	switch len(tied) {
 	case 0:
 		return &conjuncts[0]
@@ -109,7 +109,7 @@ var principalKeywords = slices.Concat([]string{"items", "prefixItems", "addition
 // lowers from. The pick shows only in principalKeywords, so it is one writing
 // every such keyword any other does, alike, else beside, the keywords beside
 // the allOf.
-func untieWords(loweringContext lowering.Ctx, beside *conjunct, tied []*conjunct) *conjunct {
+func untieWords(loweringContext schemactx.Context, beside *conjunct, tied []*conjunct) *conjunct {
 	most := slices.MaxFunc(tied, func(a, b *conjunct) int {
 		return countKeys(a.schema, principalKeywords) - countKeys(b.schema, principalKeywords)
 	})
@@ -124,7 +124,7 @@ func untieWords(loweringContext lowering.Ctx, beside *conjunct, tied []*conjunct
 }
 
 // countKeys counts the keys of keys schema writes (hasKey).
-func countKeys(schema *statement.Schema, keys []string) int {
+func countKeys(schema *schemaast.Schema, keys []string) int {
 	count := 0
 	for _, key := range keys {
 		if hasKey(schema, key) {
@@ -136,7 +136,7 @@ func countKeys(schema *statement.Schema, keys []string) int {
 
 // writesWithin reports whether each of principalKeywords a writes, b writes
 // alike.
-func writesWithin(a, b *statement.Schema) bool {
+func writesWithin(a, b *schemaast.Schema) bool {
 	return !slices.ContainsFunc(principalKeywords, func(key string) bool {
 		return hasKey(a, key) && (!hasKey(b, key) || !keyRendering(a, key).agrees(keyRendering(b, key)))
 	})
@@ -145,7 +145,7 @@ func writesWithin(a, b *statement.Schema) bool {
 // leastText returns the one of tied whose text, keys sorted, is least
 // bytewise, which no order written decides. Of a schema written twice, the
 // first copy names both: the one place order shows, in that node's pointer.
-func leastText(loweringContext lowering.Ctx, tied []*conjunct) *conjunct {
+func leastText(loweringContext schemactx.Context, tied []*conjunct) *conjunct {
 	best := tied[0]
 	for _, conjunct := range tied[1:] {
 		if bytes.Compare(writtenText(loweringContext, conjunct.entry.schema), writtenText(loweringContext, best.entry.schema)) < 0 {
@@ -171,7 +171,7 @@ func narrowestRef(chooser conjunctChooser, conjuncts []conjunct, refs []*conjunc
 
 // refBefore reports whether the $ref conjunct a goes before b: by reference
 // text, which edits to its target leave alone, then by the entry's text.
-func refBefore(loweringContext lowering.Ctx, a, b *conjunct) bool {
+func refBefore(loweringContext schemactx.Context, a, b *conjunct) bool {
 	if order := strings.Compare(refText(a), refText(b)); order != 0 {
 		return order < 0
 	}
@@ -181,7 +181,7 @@ func refBefore(loweringContext lowering.Ctx, a, b *conjunct) bool {
 // entryText is the text of the allOf entry the $ref conjunct schemaStatement
 // names, with the keywords beside its reference, which schemaStatement leaves
 // out: without them two entries alike but for those would tie on order.
-func entryText(loweringContext lowering.Ctx, schemaStatement *statement.Statement) ir.RawValue {
+func entryText(loweringContext schemactx.Context, schemaStatement *schemaast.NormalizedSchema) ir.RawValue {
 	if at, placed := siteOf(schemaStatement.Schema); placed {
 		if held := loweringContext.Statements().At(at); held.Schema != nil && held.Schema != schemaStatement.Schema {
 			return writtenText(loweringContext, held)

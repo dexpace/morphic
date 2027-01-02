@@ -10,15 +10,15 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // reader reads the value a tree names within a budget: the view it
 // reads mappings through, the steps it spends and the most nodes a nodelist
 // holds. It compares values too, which is reading two at once.
 type reader struct {
-	view  *nodeview.View
-	steps *budget.Budget
+	view  *yamltree.View
+	steps *budget.Counter
 	// asked counts the steps since the context was last asked.
 	asked int
 	// held counts the nodes the evaluation's live nodelists hold, which
@@ -37,12 +37,12 @@ type evaluator struct {
 	patterns map[patternKey]pattern
 }
 
-// spend charges n steps, and asks the context once every nodeview.AskEvery.
+// spend charges n steps, and asks the context once every yamltree.AskEvery.
 func (r *reader) spend(ctx context.Context, n int) error {
 	if !r.steps.Spend(n) {
-		return ErrSteps
+		return ErrStepBudgetExceeded
 	}
-	if r.asked += n; r.asked >= nodeview.AskEvery {
+	if r.asked += n; r.asked >= yamltree.AskEvery {
 		r.asked = 0
 		return ctx.Err()
 	}
@@ -51,7 +51,7 @@ func (r *reader) spend(ctx context.Context, n int) error {
 
 // emit appends located to the nodelist out, a step for the node returned, and
 // one more node the evaluation holds.
-func (r *reader) emit(ctx context.Context, out []Located, located Located) ([]Located, error) {
+func (r *reader) emit(ctx context.Context, out []Match, located Match) ([]Match, error) {
 	if err := r.spend(ctx, 1); err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (r *reader) emit(ctx context.Context, out []Located, located Located) ([]Lo
 // past the bound on all of them together.
 func (r *reader) hold(n int) error {
 	if r.held+n > r.results {
-		return ErrResults
+		return ErrResultLimitExceeded
 	}
 	r.held += n
 	return nil
@@ -79,10 +79,10 @@ func (r *reader) release(n int) { r.held -= n }
 // step for each, spent before any is walked: a mapping's `<<` merges make its
 // members cost more than its text, and each read of them is charged. A view
 // a read has taken past its merge depth refuses, so the expansion runs once.
-func (r *reader) members(ctx context.Context, node *yaml.Node) ([]nodeview.Pair, error) {
+func (r *reader) members(ctx context.Context, node *yaml.Node) ([]yamltree.Pair, error) {
 	pairs := r.view.MappingPairs(node)
 	if r.view.Exhausted() {
-		return nil, ErrMergeBound
+		return nil, ErrMergeDepthExceeded
 	}
 	if err := r.spend(ctx, len(pairs)); err != nil {
 		return nil, err
@@ -93,13 +93,13 @@ func (r *reader) members(ctx context.Context, node *yaml.Node) ([]nodeview.Pair,
 // run applies segments in order to the nodelist holding from, and returns
 // the last, which the caller holds and releases. Each list is held from its
 // first node to the end of the segment reading it.
-func (e *evaluator) run(ctx context.Context, segments []segment, from Located) ([]Located, error) {
+func (e *evaluator) run(ctx context.Context, segments []segment, from Match) ([]Match, error) {
 	if err := e.hold(1); err != nil {
 		return nil, err
 	}
-	list := []Located{from}
+	list := []Match{from}
 	for _, segment := range segments {
-		var next []Located
+		var next []Match
 		for _, in := range list {
 			var err error
 			if segment.descendant {
@@ -121,8 +121,8 @@ func (e *evaluator) run(ctx context.Context, segments []segment, from Located) (
 // before its descendants and children in order, appending to out. The walk
 // keeps a stack of its own, so a document of any depth costs no goroutine
 // stack; each node visited is a step.
-func (e *evaluator) descend(ctx context.Context, selectors []selector, in Located, out []Located) ([]Located, error) {
-	stack := []Located{in}
+func (e *evaluator) descend(ctx context.Context, selectors []selector, in Match, out []Match) ([]Match, error) {
+	stack := []Match{in}
 	for len(stack) > 0 {
 		at := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -142,7 +142,7 @@ func (e *evaluator) descend(ctx context.Context, selectors []selector, in Locate
 
 // pushChildren pushes the children of at onto stack, the last first, so they
 // are popped in order.
-func (r *reader) pushChildren(ctx context.Context, at Located, stack []Located) ([]Located, error) {
+func (r *reader) pushChildren(ctx context.Context, at Match, stack []Match) ([]Match, error) {
 	switch at.Node.Kind {
 	case yaml.MappingNode:
 		pairs, err := r.members(ctx, at.Node)
@@ -151,13 +151,13 @@ func (r *reader) pushChildren(ctx context.Context, at Located, stack []Located) 
 		}
 		for _, pair := range slices.Backward(pairs) {
 			if pair.Val != nil {
-				stack = append(stack, Located{Path: at.Path.child(pair.Key), Node: pair.Val})
+				stack = append(stack, Match{Path: at.Path.child(pair.Key), Node: pair.Val})
 			}
 		}
 	case yaml.SequenceNode:
 		for i, node := range slices.Backward(at.Node.Content) {
-			if dereferenced := nodeview.Deref(node); dereferenced != nil {
-				stack = append(stack, Located{Path: at.Path.element(i), Node: dereferenced})
+			if dereferenced := yamltree.Deref(node); dereferenced != nil {
+				stack = append(stack, Match{Path: at.Path.element(i), Node: dereferenced})
 			}
 		}
 	default:
@@ -167,7 +167,7 @@ func (r *reader) pushChildren(ctx context.Context, at Located, stack []Located) 
 
 // children returns the children of in: an object's member values, or an
 // array's elements, each with its path.
-func (r *reader) children(ctx context.Context, in Located) ([]Located, error) {
+func (r *reader) children(ctx context.Context, in Match) ([]Match, error) {
 	stack, err := r.pushChildren(ctx, in, nil)
 	if err != nil {
 		return nil, err
@@ -179,7 +179,7 @@ func (r *reader) children(ctx context.Context, in Located) ([]Located, error) {
 }
 
 // selectAll applies each selector to in, in order, appending to out.
-func (e *evaluator) selectAll(ctx context.Context, selectors []selector, in Located, out []Located) ([]Located, error) {
+func (e *evaluator) selectAll(ctx context.Context, selectors []selector, in Match, out []Match) ([]Match, error) {
 	for i := range selectors {
 		var err error
 		if out, err = e.selectOne(ctx, &selectors[i], in, out); err != nil {
@@ -189,24 +189,24 @@ func (e *evaluator) selectAll(ctx context.Context, selectors []selector, in Loca
 	return out, nil
 }
 
-// selectOne applies selectorValue to in, appending what it selects to out.
-func (e *evaluator) selectOne(ctx context.Context, selectorValue *selector, in Located, out []Located) ([]Located, error) {
-	switch selectorValue.kind {
+// selectOne applies activeSelector to in, appending what it selects to out.
+func (e *evaluator) selectOne(ctx context.Context, activeSelector *selector, in Match, out []Match) ([]Match, error) {
+	switch activeSelector.kind {
 	case selName:
-		return e.byName(ctx, selectorValue.name, in, out)
+		return e.byName(ctx, activeSelector.name, in, out)
 	case selIndex:
-		return e.byIndex(ctx, selectorValue.index, in, out)
+		return e.byIndex(ctx, activeSelector.index, in, out)
 	case selSlice:
-		return e.bySlice(ctx, selectorValue.slice, in, out)
+		return e.bySlice(ctx, activeSelector.slice, in, out)
 	case selWildcard:
 		return e.every(ctx, in, out, nil)
 	default:
-		return e.every(ctx, in, out, selectorValue.filter)
+		return e.every(ctx, in, out, activeSelector.filter)
 	}
 }
 
 // byName selects the member name of an object.
-func (e *evaluator) byName(ctx context.Context, name string, in Located, out []Located) ([]Located, error) {
+func (e *evaluator) byName(ctx context.Context, name string, in Match, out []Match) ([]Match, error) {
 	if in.Node.Kind != yaml.MappingNode {
 		return out, nil
 	}
@@ -217,12 +217,12 @@ func (e *evaluator) byName(ctx context.Context, name string, in Located, out []L
 	if node == nil {
 		return out, nil
 	}
-	return e.emit(ctx, out, Located{Path: in.Path.child(name), Node: node})
+	return e.emit(ctx, out, Match{Path: in.Path.child(name), Node: node})
 }
 
 // byIndex selects the element at i of an array, counting from its end where i
 // is negative.
-func (e *evaluator) byIndex(ctx context.Context, i int, in Located, out []Located) ([]Located, error) {
+func (e *evaluator) byIndex(ctx context.Context, i int, in Match, out []Match) ([]Match, error) {
 	if in.Node.Kind != yaml.SequenceNode {
 		return out, nil
 	}
@@ -233,42 +233,42 @@ func (e *evaluator) byIndex(ctx context.Context, i int, in Located, out []Locate
 	if i < 0 || i >= n {
 		return out, nil
 	}
-	node := nodeview.Deref(in.Node.Content[i])
+	node := yamltree.Deref(in.Node.Content[i])
 	if node == nil {
 		return out, nil
 	}
-	return e.emit(ctx, out, Located{Path: in.Path.element(i), Node: node})
+	return e.emit(ctx, out, Match{Path: in.Path.element(i), Node: node})
 }
 
-// bySlice selects the elements of an array sliceValue selects, as RFC 9535
+// bySlice selects the elements of an array sliceSpec selects, as RFC 9535
 // section 2.3.4.2.2 bounds them: each index from the lower bound to the upper
 // by step, or from the upper to the lower for a negative step. Each iteration
 // selects one element, so the loop is bounded by the array.
-func (e *evaluator) bySlice(ctx context.Context, sliceValue slice, in Located, out []Located) ([]Located, error) {
-	if in.Node.Kind != yaml.SequenceNode || sliceValue.step == 0 {
+func (e *evaluator) bySlice(ctx context.Context, sliceSpec slice, in Match, out []Match) ([]Match, error) {
+	if in.Node.Kind != yaml.SequenceNode || sliceSpec.step == 0 {
 		return out, nil
 	}
-	lower, upper := sliceValue.bounds(len(in.Node.Content))
+	lower, upper := sliceSpec.bounds(len(in.Node.Content))
 	var err error
-	if sliceValue.step > 0 {
-		for i := lower; i < upper && err == nil; i += sliceValue.step {
+	if sliceSpec.step > 0 {
+		for i := lower; i < upper && err == nil; i += sliceSpec.step {
 			out, err = e.element(ctx, in, i, out)
 		}
 		return out, err
 	}
-	for i := upper; lower < i && err == nil; i += sliceValue.step {
+	for i := upper; lower < i && err == nil; i += sliceSpec.step {
 		out, err = e.element(ctx, in, i, out)
 	}
 	return out, err
 }
 
 // element selects the element at i of the array in, which holds it.
-func (e *evaluator) element(ctx context.Context, in Located, i int, out []Located) ([]Located, error) {
-	node := nodeview.Deref(in.Node.Content[i])
+func (e *evaluator) element(ctx context.Context, in Match, i int, out []Match) ([]Match, error) {
+	node := yamltree.Deref(in.Node.Content[i])
 	if node == nil {
 		return out, nil
 	}
-	return e.emit(ctx, out, Located{Path: in.Path.element(i), Node: node})
+	return e.emit(ctx, out, Match{Path: in.Path.element(i), Node: node})
 }
 
 // bounds returns the lower and upper bounds s gives an array of n elements.
@@ -301,7 +301,7 @@ func (s slice) bounds(n int) (lower, upper int) {
 
 // every selects each child of in, or, given a filter, each child it holds
 // for. Each child a filter tests is a step.
-func (e *evaluator) every(ctx context.Context, in Located, out []Located, filter logical) ([]Located, error) {
+func (e *evaluator) every(ctx context.Context, in Match, out []Match, filter logical) ([]Match, error) {
 	children, err := e.children(ctx, in)
 	if err != nil {
 		return nil, err

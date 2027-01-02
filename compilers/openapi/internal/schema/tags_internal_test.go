@@ -15,8 +15,8 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -32,8 +32,8 @@ func TestUnionTags_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
-			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
+			tags := unionTags{loweringContext: servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}).Context, id: "type/u", pointer: "/components/schemas/U"}
+			diags := tags.Apply(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -80,12 +80,12 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 				"type/lit/a": &ir.Literal{ID: "type/lit/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}},
 				"type/lit/b": &ir.Literal{ID: "type/lit/b", Value: ir.Value{Kind: ir.ValueString, String: "b"}},
 			}
-			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+			tags := unionTags{loweringContext: servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}).Context, id: "type/u",
 				pointer: "/components/schemas/U", at: testCase.at, implicit: testCase.implicit}
 			if strings.HasPrefix(name, "a declared mapping") {
 				tags.entries = []string{"a"}
 			}
-			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
+			diags := tags.Apply(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			if testCase.bug {
 				require.Len(t, diags, 1)
 				assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -166,12 +166,12 @@ func settleAllocs(t *testing.T, width, pinned int) float64 {
 	}
 	reg["type/u"] = &ir.Union{ID: "type/u", Variants: variants, Closed: true}
 
-	tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+	tags := unionTags{loweringContext: servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{}).Context, id: "type/u",
 		pointer: "/components/schemas/U"}
 	aliases := ir.NewAliasChainIndex(reg.Lookup)
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg, aliases) }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Apply(t.Context(), reg, aliases) }))
 	}
 	return fewest
 }

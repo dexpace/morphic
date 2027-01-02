@@ -33,7 +33,7 @@ const (
 
 	// srVersionReading is the code of a document read as YAML 1.2 that
 	// declares another version.
-	srVersionReading = "openapi/yaml-version-reading"
+	srVersionReading = "openapi/yaml-version-mismatch"
 )
 
 // compileText compiles data as the one source of a compile, with opts. A

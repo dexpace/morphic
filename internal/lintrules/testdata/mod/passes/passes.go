@@ -11,8 +11,8 @@ import (
 // Rewrite writes the registry, reads a fragment and looks a node up by an ID
 // spelled out.
 func Rewrite(doc *ir.Document, def ir.TypeDef) error {
-	doc.Types["type/pass/x"] = def   // want "registrywrites: writes a type registry outside ir and compilers/compile; edit a document's registry through an ir.Editor"
-	_, err := url.QueryUnescape("x") // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than fragment.Pointer; use fragment.Pointer"
+	doc.Types["type/pass/x"] = def   // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; edit a document's registry through an ir.Editor"
+	_, err := url.QueryUnescape("x") // want "fragmentreadings: url.QueryUnescape reads a $ref fragment otherwise than refuri.Pointer; use refuri.Pointer"
 	_ = doc.Types[ir.TypeID("type/pass/y")]
 	return err
 }
@@ -22,7 +22,7 @@ func Rewrite(doc *ir.Document, def ir.TypeDef) error {
 // it.
 func Overwrite(doc *ir.Document) *ir.Document {
 	out, _ := ir.NewEditor(doc).Finish()
-	out.Types["type/a"] = nil                                                       // want "registrywrites: writes a type registry outside ir and compilers/compile; edit a document's registry through an ir.Editor"
+	out.Types["type/a"] = nil                                                       // want "registrywrites: writes a type registry outside ir and compilers/compilerkit; edit a document's registry through an ir.Editor"
 	out.Services[0].Groups[0].Operations[0].Docs.Summary = "changed"                // want "servicetreewrites: writes a slice of the service tree outside ir and the compilers; edit a document's services, groups and operations through an ir.Editor"
 	out.Services[0].Groups[0].Operations = out.Services[0].Groups[0].Operations[:0] // want "servicetreewrites: writes a slice of the service tree outside ir and the compilers; edit a document's services, groups and operations through an ir.Editor"
 	out.Servers["v/a"] = ir.Server{}                                                // want "registrywrites: writes a server registry outside ir and the compilers; edit a document's registry through an ir.Editor"

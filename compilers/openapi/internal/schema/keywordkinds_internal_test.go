@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
 
@@ -48,9 +48,9 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 		}
 		schemaObject := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
 		kinds := typeformat.InstanceKindsKeywordAppliesTo(keyword, nil)
-		read, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(kinds), false, "/p", provenance.Doc{})
+		read, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(kinds), false, "/p", provenance.DocLocator{})
 		assert.NotNil(t, read, keyword)
-		unread, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.Doc{})
+		unread, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.DocLocator{})
 		assert.Nil(t, unread, keyword)
 	}
 }
@@ -131,12 +131,12 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 // every kind, and Mixed and All, which conjoin them with strings, a string.
 func TestBoundKinds_ReadsEachShapeWhole(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", budgetShapes(1000)), service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", budgetShapes(1000)), servicectx.Policy{})
 	for name, want := range map[string]kindSet{
 		"AllOf": kindString, "AnyOf": kindString, "Nulls": kindString, "Trues": everyKindButNull, "D0": kindString,
 		"Deep": kindString, "Dangling": everyKindButNull, "Mixed": kindString, "All": kindString,
 	} {
-		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
+		admission := admissionOf(serviceContext.Context, heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name)))
 		assert.Equal(t, want, admission.kinds, name)
 	}
 }
@@ -182,13 +182,13 @@ func budgetShapes(n int) string {
 // own type, every bound where it writes none.
 func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$dynamicAnchor: a, $dynamicRef: '#b', minimum: 1}
+	serviceContext := servicectxtest.Context(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$dynamicAnchor: a, $dynamicRef: '#b', minimum: 1}
     B: {$dynamicAnchor: b, $dynamicRef: '#a'}
     R: {allOf: [{$ref: '#/components/schemas/R'}], type: integer, minLength: 1}
     Dangling: {allOf: [{$ref: '#/components/schemas/Nowhere'}], minLength: 1}
-`), service.Policy{})
+`), servicectx.Policy{})
 	for name, want := range map[string]kindSet{"A": everyKindButNull, "R": kindInteger, "Dangling": everyKindButNull} {
-		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, want, boundKinds(serviceContext.Ctx, schemaStatement.Schema), name)
+		schemaStatement := heldAt(serviceContext.Context, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, want, boundKinds(serviceContext.Context, schemaStatement.Schema), name)
 	}
 }

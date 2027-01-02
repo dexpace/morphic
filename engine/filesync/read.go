@@ -464,7 +464,7 @@ type readerFunc func(p []byte) (int, error)
 func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
 
 // contextReader returns source asking ctx before each read, so a read of any
-// size stops within one read of a cancel. The OpenAPI compiler's doctree holds
+// size stops within one read of a cancel. The OpenAPI compiler's sourceparse holds
 // the same reader for its parser; neither package may import the other, and a
 // type this small earns no package beneath both.
 func contextReader(ctx context.Context, source io.Reader) io.Reader {

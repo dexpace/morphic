@@ -31,7 +31,7 @@ type documentRead struct {
 func readsUnchanged(ctx context.Context, docs compilers.DocumentReader, reads []documentRead) bool {
 	for _, read := range reads {
 		got, err := docs.ReadDocument(ctx, read.Request)
-		if err != nil || ir.SourceHash(got.Data) != read.Hash || got.Space != read.Space || got.Bound != read.Bound {
+		if err != nil || ir.SourceHash(got.Data) != read.Hash || got.AddressSpace != read.Space || got.MaxDialedSpace != read.Bound {
 			return false
 		}
 	}
@@ -123,7 +123,7 @@ func (r *recorder) ReadDocument(ctx context.Context, req compilers.DocumentReque
 	got, err := r.docs.ReadDocument(ctx, req)
 	var now answered
 	if err == nil {
-		now = answered{hash: ir.SourceHash(got.Data), space: got.Space, bound: got.Bound}
+		now = answered{hash: ir.SourceHash(got.Data), space: got.AddressSpace, bound: got.MaxDialedSpace}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -145,8 +145,8 @@ func (r *recorder) snapshot() ([]documentRead, bool) {
 	}
 	slices.SortFunc(reads, func(a, b documentRead) int {
 		return cmp.Or(strings.Compare(a.Request.Location, b.Request.Location),
-			strings.Compare(a.Request.Within, b.Request.Within), cmp.Compare(a.Request.Limit, b.Request.Limit),
-			cmp.Compare(a.Request.Reach, b.Request.Reach))
+			strings.Compare(a.Request.RootDir, b.Request.RootDir), cmp.Compare(a.Request.Limit, b.Request.Limit),
+			cmp.Compare(a.Request.MaxAddressSpace, b.Request.MaxAddressSpace))
 	})
 	return reads, !r.unsound
 }

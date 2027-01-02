@@ -68,7 +68,7 @@ func TestSequence_RefusesASelectionPastTheNodelistsBound(t *testing.T) {
 	sequenceValue := &sequence{}
 	a := action{index: 0, of: 1, target: "$..*", kind: kindUpdate, overlay: ir.Provenance{Source: 1}}
 
-	diagnostic := sequenceValue.unselectable(a, errors.Join(jsonpath.ErrResults))
+	diagnostic := sequenceValue.unselectable(a, errors.Join(jsonpath.ErrResultLimitExceeded))
 
 	assert.Equal(t, diag.BudgetExceeded, diagnostic.Code)
 	assert.Equal(t, ir.SeverityError, diagnostic.Severity)
@@ -89,11 +89,11 @@ func TestLocator_ChargesAnIndexBeforeBuildingIt(t *testing.T) {
 
 	twoSteps := budget.New(budget.AtMost(2))
 	_, err := newLocator(newGrafter(v11, &merged), &twoSteps).slot(t.Context(), merging, jsonpath.Step{Name: "a", IsObjectMemberStep: true}, false)
-	require.ErrorIs(t, err, jsonpath.ErrSteps, "the index rebuilt once the merge is flattened is charged too")
+	require.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded, "the index rebuilt once the merge is flattened is charged too")
 
 	short := budget.New(budget.AtMost(1))
 	_, err = newLocator(newGrafter(v11, root), &short).slot(t.Context(), node, jsonpath.Step{Name: "b", IsObjectMemberStep: true}, false)
-	require.ErrorIs(t, err, jsonpath.ErrSteps)
+	require.ErrorIs(t, err, jsonpath.ErrStepBudgetExceeded)
 
 	enough := budget.New(budget.AtMost(2))
 	slot, err := newLocator(newGrafter(v11, root), &enough).slot(t.Context(), node, jsonpath.Step{Name: "b", IsObjectMemberStep: true}, false)

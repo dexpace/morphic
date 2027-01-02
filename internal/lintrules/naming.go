@@ -13,7 +13,7 @@ import (
 )
 
 // nameChannels refuses filling ir.Naming's Canonical or Hint outside ir and
-// compilers/compile with anything but a call of a function one of them
+// compilers/compilerkit with anything but a call of a function one of them
 // declares. Those fields are ABI, so a compiler's own segmentation would make
 // one mean two things (GitHub #163, #54).
 //
@@ -32,11 +32,11 @@ func (l layout) nameChannels() *analysis.Analyzer {
 // The ways a name channel can be filled, each a reason for a finding. Each
 // takes the field's name.
 const (
-	notFramework = "ir.Naming.%s is filled by something other than a call into ir or compilers/compile; use ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
-	severalValue = "ir.Naming.%s is filled from a call returning several values; fill it alone, from ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
-	extended     = "ir.Naming.%s is extended in place; fill it whole, from ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
-	byRange      = "ir.Naming.%s is filled by a range clause; fill it from ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
-	addressed    = "the address of ir.Naming.%s is taken, so what fills it is out of sight; fill it from ir.NamingFor, compile.NamingHint or ir.CanonicalWords"
+	notFramework = "ir.Naming.%s is filled by something other than a call into ir or compilers/compilerkit; use ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
+	severalValue = "ir.Naming.%s is filled from a call returning several values; fill it alone, from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
+	extended     = "ir.Naming.%s is extended in place; fill it whole, from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
+	byRange      = "ir.Naming.%s is filled by a range clause; fill it from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
+	addressed    = "the address of ir.Naming.%s is taken, so what fills it is out of sight; fill it from ir.NamingFor, compilerkit.NamingHint or ir.CanonicalWords"
 )
 
 func (l layout) runNameChannels(pass *analysis.Pass) (any, error) {
@@ -163,7 +163,7 @@ func (c nameCheck) rangeClause(stmt *ast.RangeStmt) {
 }
 
 // frameworkCall reports whether e is a call of a function, not a method, that
-// ir or compilers/compile declares.
+// ir or compilers/compilerkit declares.
 func frameworkCall(info *types.Info, e ast.Expr) bool {
 	call, ok := ast.Unparen(e).(*ast.CallExpr)
 	if !ok {
@@ -173,7 +173,7 @@ func frameworkCall(info *types.Info, e ast.Expr) bool {
 	if !ok || fn.Pkg() == nil || fn.Signature().Recv() != nil {
 		return false
 	}
-	return fn.Pkg().Path() == irPath || fn.Pkg().Path() == compilePath
+	return fn.Pkg().Path() == irPath || fn.Pkg().Path() == compilerkitPath
 }
 
 // channel names the name channel e selects, through any embedding or pointer.

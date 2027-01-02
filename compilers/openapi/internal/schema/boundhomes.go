@@ -8,9 +8,9 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,7 +47,7 @@ type boundHomes struct {
 
 // reads returns the bounds schema writes that a node holding what homes says
 // reads, schema being the position's own schema or a flattened entry of it.
-func (homes boundHomes) reads(schema *statement.Schema) keySet {
+func (homes boundHomes) reads(schema *schemaast.Schema) keySet {
 	out := homes.valueReads(schema)
 	if homes.collection {
 		out |= heldCollectionReads(schema)
@@ -58,7 +58,7 @@ func (homes boundHomes) reads(schema *statement.Schema) keySet {
 // valueReads returns the value bounds schema writes that a node holding what
 // homes says reads: those of the kinds homes.value names (boundsRead), and
 // those it keeps itself, its value text of another kind (homes.heldText).
-func (homes boundHomes) valueReads(schema *statement.Schema) keySet {
+func (homes boundHomes) valueReads(schema *schemaast.Schema) keySet {
 	return boundsRead(schema, homes.value, nil) | keySetOf(writtenKept(schema, homes.heldText)...)
 }
 
@@ -73,7 +73,7 @@ func (homes boundHomes) heldOver(root boundRoot, admits kindSet) boundHomes {
 
 // heldCollectionReads returns the collection bounds of schema a field states,
 // uniqueItems only where it holds it, true (referenceHolds).
-func heldCollectionReads(schema *statement.Schema) keySet {
+func heldCollectionReads(schema *schemaast.Schema) keySet {
 	out := collectionReads(schema) &^ keyBit("uniqueItems")
 	if referenceHolds(schema, "uniqueItems") {
 		out |= keyBit("uniqueItems")
@@ -86,7 +86,7 @@ func heldCollectionReads(schema *statement.Schema) keySet {
 // keywords beside its allOf asks. The alias a union kept beside a $ref
 // principal needs (lowerBesideUnmodeledUnion) holds the value bounds alone;
 // any other node the position owns, what its lowering folds (boundsHeldAt).
-func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) boundHomes {
+func homesAt(loweringContext schemactx.Context, schema *schemaast.Schema, target ir.TypeRef, pointer jsontext.Pointer) boundHomes {
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	refPrincipal := refined && refinement.principal != nil && refinement.principal.schema.Ref != nil
 	if _, set := valueSetPrincipal(refinement); refined && set {
@@ -123,7 +123,7 @@ func scalarKindsOnly(kinds kindSet) bool {
 // pointer, holds for the flattened entries of its allOf: where an inline
 // principal built it, that principal's (nodeHomes), none for a $ref's or a
 // value set's but an enum's, and otherwise what schema's own dispatch builds.
-func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
+func boundsHeldAt(loweringContext schemactx.Context, schema *schemaast.Schema, pointer jsontext.Pointer) boundHomes {
 	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)|referentRoot(loweringContext, loweringContext.Statements().Read(schema))
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
@@ -155,7 +155,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 // where that node is the Union its conjunction chooses (unionNodeRoot),
 // whichever schema is its principal: the value bounds of the kinds takes names
 // that no variant's root marks (heldOver).
-func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes boundHomes, takes kindSet) boundHomes {
+func unionHomes(loweringContext schemactx.Context, schema *schemaast.Schema, homes boundHomes, takes kindSet) boundHomes {
 	root, union := unionNodeRoot(loweringContext, schema)
 	if !union {
 		return homes
@@ -167,7 +167,7 @@ func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes bo
 // heldRoot returns the boundRoot of the node the position schema builds by
 // dispatched: an enum's ValueType's, as its build reads it
 // (valueSetSite.homesOf), and any other's root.
-func heldRoot(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema, pointer jsontext.Pointer,
+func heldRoot(loweringContext schemactx.Context, refined refinement, schema *schemaast.Schema, pointer jsontext.Pointer,
 	dispatched dispatch, root boundRoot,
 ) boundRoot {
 	if dispatched.lowered == "enum" {
@@ -180,7 +180,7 @@ func heldRoot(loweringContext lowering.Ctx, refined refinement, schema *statemen
 // holding what it takes of the bounds flattenedEntries write where it carries
 // text of another kind (intersectTextBounds): a type list's variant every bound
 // they intersect in, which it keeps itself, and a Scalar the intersection.
-func withTextIntersection(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry) boundHomes {
+func withTextIntersection(loweringContext schemactx.Context, homes boundHomes, principal *schemaast.Schema, flattenedEntries []annotation.FlattenedAllOfEntry) boundHomes {
 	if homes.otherText == 0 {
 		return homes
 	}
@@ -197,7 +197,7 @@ func withTextIntersection(loweringContext lowering.Ctx, homes boundHomes, princi
 
 // consumedFrom returns the value bounds schema writes whose writing the value
 // t's conjuncts intersect in replaces.
-func (t textBoundIntersection) consumedFrom(schema *statement.Schema) keySet {
+func (t textBoundIntersection) consumedFrom(schema *schemaast.Schema) keySet {
 	var out keySet
 	for keyword, conjunctList := range t.consumed {
 		if slices.Contains(conjunctList, schema) {
@@ -218,14 +218,14 @@ type textBoundIntersection struct {
 	yields      keySet
 	kept        map[string]int
 	values      map[string]ir.RawValue
-	consumed    map[string][]*statement.Schema
+	consumed    map[string][]*schemaast.Schema
 }
 
 // keep keeps on unmodeled, of a type list's variant written at pointer over
 // root, each bound whose intersected value t keeps from one of flattenedEntries
 // or keeps itself, and returns the reports (keepTextBounds,
 // keepIntersectedTextBound).
-func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, list *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
+func (t textBoundIntersection) keep(loweringContext schemactx.Context, unmodeled *ir.Unmodeled, list *schemaast.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -287,8 +287,8 @@ type intersectionWriting struct {
 // where none writes it, as two steps intersect in their common multiple.
 // Conjuncts intersecting in none, two patterns, give none, and the position
 // keeps them.
-func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, keys keySet) textBoundIntersection {
-	out := textBoundIntersection{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
+func intersectTextBounds(loweringContext schemactx.Context, list *schemaast.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, keys keySet) textBoundIntersection {
+	out := textBoundIntersection{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*schemaast.Schema{}}
 	listBounds := writtenBounds(loweringContext, list)
 	flattenedEntryBounds := make([]*ir.Constraints, len(flattenedEntries))
 	for i, flattenedEntry := range flattenedEntries {
@@ -331,12 +331,12 @@ func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, f
 // it; false where no flattened entry writes keyword or no one value holds what
 // they write. A conjunct stating no value, one the reading refused, intersects
 // none and is consumed by none.
-func intersectionConjunct(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
+func intersectionConjunct(loweringContext schemactx.Context, keyword string, list *schemaast.Schema, listBounds *ir.Constraints,
 	flattenedEntries []annotation.FlattenedAllOfEntry, flattenedEntryBounds []*ir.Constraints,
 ) (intersectionWriting, bool) {
 	var reading boundReading
 	var owners, stating []boundConjunct
-	read := func(owner boundConjunct, schema *statement.Schema, bounds *ir.Constraints) {
+	read := func(owner boundConjunct, schema *schemaast.Schema, bounds *ir.Constraints) {
 		owners = append(owners, owner)
 		if own := ownBound(loweringContext, schema, keyword, bounds); own != (ir.Constraints{}) {
 			reading.add(own)
@@ -391,7 +391,7 @@ func boundValue(keyword string, cons ir.Constraints) (ir.RawValue, bool) {
 // fills on its own: boundOf's, but where schema's dialect spells an exclusive
 // bound as a number, a minimum and an exclusiveMinimum fill a field each, and
 // the maximum's likewise.
-func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword string, bounds *ir.Constraints) ir.Constraints {
+func ownBound(loweringContext schemactx.Context, schema *schemaast.Schema, keyword string, bounds *ir.Constraints) ir.Constraints {
 	paired := boundOf(keyword, bounds)
 	if exclusiveIsBoolean(loweringContext, schema) {
 		return paired
@@ -410,7 +410,7 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 // holds, takes being the kinds its position admits. A union holds the value
 // bounds where it is the node, none beside it (hasUnionSiblings), and an enum
 // or a union holds none of a kind root marks (heldOver).
-func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, contentConjuncts contentWriting, dispatched dispatch, takes kindSet, root boundRoot) boundHomes {
+func nodeHomes(loweringContext schemactx.Context, schema *schemaast.Schema, contentConjuncts contentWriting, dispatched dispatch, takes kindSet, root boundRoot) boundHomes {
 	switch dispatched.lowered {
 	case "const":
 		return boundHomes{}
@@ -450,11 +450,11 @@ func typingHomes(contentConjuncts contentWriting, typed typing, takes kindSet) b
 // among types, conjuncts writing the format and the contentEncoding the node
 // takes, whichever conjunct writes each, where the enclosing position admits
 // takes.
-func typeHome(contentConjuncts contentWriting, typeName statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName, takes kindSet) boundHomes {
+func typeHome(contentConjuncts contentWriting, typeName schemaast.JSONSchemaTypeName, types []schemaast.JSONSchemaTypeName, takes kindSet) boundHomes {
 	switch typeName {
-	case statement.KindObject:
+	case schemaast.KindObject:
 		return boundHomes{value: modelTakes(takes)}
-	case statement.KindArray:
+	case schemaast.KindArray:
 		return boundHomes{collection: true, elements: true}
 	default:
 		// A type list's variant takes the format only where no other listed

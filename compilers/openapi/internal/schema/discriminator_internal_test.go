@@ -15,9 +15,9 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 )
@@ -45,7 +45,7 @@ func TestDiscriminatorMapping_DefsValueNamesItsOwnInternedSibling(t *testing.T) 
 		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "unexpected error diagnostic: %+v", diagnostic)
 	}
 
-	petID := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Pet"))
+	petID := ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Pet"))
 	union, ok := doc.Types[petID].(*ir.Union)
 	require.True(t, ok, "a discriminated oneOf lowers to a Union")
 	require.NotNil(t, union.Discriminator)
@@ -91,12 +91,12 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, owner := range []string{"Pet", "Toy"} {
-				model, ok := doc.Types[ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))].(*ir.Model)
+				model, ok := doc.Types[ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))].(*ir.Model)
 				require.True(t, ok, owner)
 				require.NotNil(t, model.Discriminator, owner)
 
-				want := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", owner, "$defs", "cat"))
-				ownerID := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))
+				want := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", owner, "$defs", "cat"))
+				ownerID := ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))
 				assert.Equal(t, map[string]ir.TypeID{"cat": want, owner: ownerID}, model.Discriminator.Mapping, owner)
 				_, interned := doc.Types[want]
 				assert.True(t, interned, "%s's definition is interned where it is written", owner)
@@ -121,9 +121,9 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-			stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: ghostModel, pointer: "/components/schemas/Ghost",
-				discriminator: &statement.Discriminator{PropertyName: "k"}}
+			serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+			stored := &storedDiscriminator{loweringContext: serviceContext.Context, model: ghostModel, pointer: "/components/schemas/Ghost",
+				discriminator: &schemaast.Discriminator{PropertyName: "k"}}
 
 			diags, asMap := stored.settle(t.Context(), irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 
@@ -141,19 +141,19 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 // typed, reported nowhere.
 func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
 	reg := ir.TypeRegistry{"type/other": &ir.Model{ID: "type/other"}}
 	store := &modelDiscriminators{stored: map[ir.TypeID]*storedDiscriminator{}}
 	for _, id := range []ir.TypeID{"type/a", "type/b"} {
 		model := &ir.Model{ID: id, Discriminator: &ir.Discriminator{PropertyName: "k", Mapping: map[string]ir.TypeID{"o": "type/other"}}}
 		reg[id] = model
-		store.stored[id] = &storedDiscriminator{loweringContext: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
-			discriminator: &statement.Discriminator{PropertyName: "k", Mapping: []statement.MappingEntry{{Value: "o", Target: "Other"}}}}
+		store.stored[id] = &storedDiscriminator{loweringContext: serviceContext.Context, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
+			discriminator: &schemaast.Discriminator{PropertyName: "k", Mapping: []schemaast.MappingEntry{{Value: "o", Target: "Other"}}}}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	assert.Empty(t, modelRouteSettlement{loweringContext: serviceContext.Ctx, store: store}.Settle(ctx, reg, ir.NewAliasChainIndex(reg.Lookup)))
+	assert.Empty(t, modelRouteSettlement{loweringContext: serviceContext.Context, store: store}.Apply(ctx, reg, ir.NewAliasChainIndex(reg.Lookup)))
 	for _, id := range []ir.TypeID{"type/a", "type/b"} {
 		assert.Equal(t, map[string]ir.TypeID{"o": "type/other"}, reg[id].(*ir.Model).Discriminator.Mapping, "%s is not settled", id)
 	}
@@ -179,9 +179,9 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	t.Parallel()
 	mt := &ir.Map{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
 	reg := ir.TypeRegistry{"type/pet": mt}
-	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
-		discriminator: &statement.Discriminator{PropertyName: "k"}}
+	serviceContext := servicectxtest.Context(t, openapitest.EmptySpec, servicectx.Policy{})
+	stored := &storedDiscriminator{loweringContext: serviceContext.Context, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
+		discriminator: &schemaast.Discriminator{PropertyName: "k"}}
 
 	diags, asMap := stored.settle(t.Context(), irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 	assert.Empty(t, diags)
@@ -191,7 +191,7 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 
 // petDiscriminator returns the discriminator the component schema Pet holds
 // in lowerer's document.
-func petDiscriminator(t *testing.T, lowerer *Lowerer) *statement.Discriminator {
+func petDiscriminator(t *testing.T, lowerer *Lowerer) *schemaast.Discriminator {
 	t.Helper()
 	jsonSchema, ok := lowerer.Doc.Components.GetSchemas().Get("Pet")
 	require.True(t, ok)

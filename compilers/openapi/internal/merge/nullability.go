@@ -55,7 +55,7 @@ func (r registryReader) targetNullAdmission(target ir.TypeID, depth int) (admits
 // whether a type admits null through its variants.
 type nullWalk struct {
 	registry registryReader
-	reads    *budget.Budget
+	reads    *budget.Counter
 }
 
 // target is targetNullAdmission bounded by depth and w.reads.
@@ -135,8 +135,8 @@ func byNull(firstAdmitsNull, secondAdmitsNull bool) relation {
 	case firstAdmitsNull == secondAdmitsNull:
 		return relSame
 	case firstAdmitsNull:
-		return secondTypeIsNarrower
+		return relSecondNarrower
 	default:
-		return firstTypeIsNarrower
+		return relFirstNarrower
 	}
 }

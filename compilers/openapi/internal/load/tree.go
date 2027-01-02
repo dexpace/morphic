@@ -9,7 +9,7 @@ import (
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // schemaRef is a schema of the parser's model, as each position holds one.
@@ -19,10 +19,10 @@ type schemaRef = oas3.JSONSchema[oas3.Referenceable]
 // satisfies match. It walks each node once, never through an alias, so its
 // cost is the node count the source budget already bounds.
 func anyNode(ctx context.Context, root *yaml.Node, match func(*yaml.Node) bool) bool {
-	return nodeview.Walk{Nodes: maxTreeNodes, Visit: func(node *yaml.Node, _ int) nodeview.Step {
+	return yamltree.Walk{Nodes: maxTreeNodes, Visit: func(node *yaml.Node, _ int) yamltree.Step {
 		if node.Kind != yaml.AliasNode && match(node) {
-			return nodeview.Stop
+			return yamltree.Stop
 		}
-		return nodeview.Descend
+		return yamltree.Descend
 	}}.Run(ctx, root).Stopped
 }

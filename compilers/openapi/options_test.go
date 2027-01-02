@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -53,7 +53,7 @@ func TestDecodeOptions_TextReachesEveryField(t *testing.T) {
 			"grouping-fallback":       "path-prefix",
 			"allow-external-refs":     "true",
 			"overlay":                 "patch.yaml",
-			"overlay-lax":             "true",
+			"overlay-allow-unmatched": "true",
 			"nullable-inference":      "false",
 			"discriminator-inference": "false",
 			"kind-inference":          "false",
@@ -118,10 +118,10 @@ func TestDecodeOptions_TextReachesEveryField(t *testing.T) {
 		Prefixes: []string{"x-acme-", "x-why"},
 	}, opts.Promotions, "the mapping as its JSON reads, and the prefixes one entry each")
 
-	off, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: map[string]string{"extension-promotion": "false"}})
+	off, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: map[string]string{"promotions": "false"}})
 	require.NoError(t, err)
 	assert.Equal(t, openapi.ExtensionPromotions{Disabled: true}, off.(openapi.Options).Promotions,
-		"extension-promotion=false turns the policy off")
+		"promotions=false turns the policy off")
 }
 
 // TestLimitOptions_NameEveryBudget holds the text vocabulary to Limits itself:
@@ -193,11 +193,11 @@ func TestDecodeOptions_Refusals(t *testing.T) {
 	}{
 		{"unknown name", map[string]string{"gruoping": "tags"},
 			`unknown option "gruoping" (known: allow-external-refs, binary-inference, binary-media, ` +
-				`discriminator-inference, extension-promotion, grouping, grouping-aliases, grouping-fallback, ` +
-				`grouping-key, grouping-lists, http-date-inference, idempotency-inference, kind-inference, locate, ` +
+				`discriminator-inference, grouping, grouping-aliases, grouping-fallback, ` +
+				`grouping-key, grouping-lists, http-date-inference, idempotency-inference, kind-inference, ` +
 				`max-alias-surplus, max-enum-members, max-external-documents, max-reference-expansion, ` +
-				`max-source-bytes, max-source-nodes, nullable-inference, overlay, overlay-lax, pagination-inference, ` +
-				`promotion-prefixes, promotion-targets, replacement-inference, secret-inference, ` +
+				`max-source-bytes, max-source-nodes, nullable-inference, overlay, overlay-allow-unmatched, pagination-inference, ` +
+				`promotion-prefixes, promotion-targets, promotions, ref-map, replacement-inference, secret-inference, ` +
 				`streaming-inference, streaming-media, title-names)`},
 		{"non-integer budget", map[string]string{"max-source-bytes": "64MiB"},
 			`"max-source-bytes": want an integer (0 for the default, negative for none), got "64MiB"`},
@@ -307,20 +307,20 @@ func TestDecodeOptions_Refusals(t *testing.T) {
 			`option "title-names": want a boolean, got "maybe"`},
 		{"non-boolean", map[string]string{"allow-external-refs": "yes please"},
 			`want a boolean, got "yes please"`},
-		{"non-boolean laxness", map[string]string{"overlay": "p.yaml", "overlay-lax": "sort of"},
+		{"non-boolean laxness", map[string]string{"overlay": "p.yaml", "overlay-allow-unmatched": "sort of"},
 			`want a boolean, got "sort of"`},
-		{"laxness with no overlay", map[string]string{"overlay-lax": "true"},
-			`"overlay-lax" applies only with "overlay"`},
+		{"laxness with no overlay", map[string]string{"overlay-allow-unmatched": "true"},
+			`"overlay-allow-unmatched" applies only with "overlay"`},
 		// An empty path is a value that cannot be honoured, not a way to ask for
 		// no overlay. Read as the latter it applies none while the caller believes
-		// one was applied — and, with laxness set, blames overlay-lax for an
+		// one was applied — and, with laxness set, blames overlay-allow-unmatched for an
 		// overlay the caller did name.
 		{"empty overlay path", map[string]string{"overlay": ""},
 			`"overlay": want a file path, got an empty value`},
-		{"empty overlay path with laxness", map[string]string{"overlay": "", "overlay-lax": "true"},
+		{"empty overlay path with laxness", map[string]string{"overlay": "", "overlay-allow-unmatched": "true"},
 			`"overlay": want a file path, got an empty value`},
-		{"non-boolean promotion", map[string]string{"extension-promotion": "maybe"},
-			`option "extension-promotion": want a boolean, got "maybe"`},
+		{"non-boolean promotion", map[string]string{"promotions": "maybe"},
+			`option "promotions": want a boolean, got "maybe"`},
 		// The mapping replaces the default whole, so text that reads as less than
 		// the caller wrote would drop what the default reads in silence.
 		{"a mapping that is no JSON", map[string]string{"promotion-targets": "deprecation.message=x-why"},
@@ -331,14 +331,14 @@ func TestDecodeOptions_Refusals(t *testing.T) {
 		}, `option "promotion-targets": want a JSON object from each target to its sources: ` +
 			`"/deprecation.message/0/membr": unknown member`},
 		{"an empty mapping", map[string]string{"promotion-targets": "{}"},
-			`option "promotion-targets": want a target, got none; "extension-promotion" turns promotion off`},
+			`option "promotion-targets": want a target, got none; "promotions" turns promotion off`},
 		{"a mapping naming an unknown target", map[string]string{
 			"promotion-targets": `{"deprecation.mesage": [{"key": "x-why"}]}`,
 		}, `promotions: target "deprecation.mesage" is none the compiler reads (known: deprecation, `},
 		{"a prefix naming no extension", map[string]string{"promotion-prefixes": "acme-"},
 			`promotions: prefix "acme-": want "x-" followed by the start of an extension name`},
 		{"a mapping beside the policy off", map[string]string{
-			"extension-promotion": "false", "promotion-targets": `{"deprecation.message": [{"key": "x-why"}]}`,
+			"promotions": "false", "promotion-targets": `{"deprecation.message": [{"key": "x-why"}]}`,
 		}, `promotions: disabled, so the targets and prefixes named would read nothing`},
 	}
 	for _, tc := range tests {
@@ -359,11 +359,11 @@ func TestDecodeOptions_OverlayLaxnessIsOrderIndependent(t *testing.T) {
 	t.Parallel()
 
 	strict, err := openapi.New().DecodeOptions(compilers.OptionSet{
-		Settings: map[string]string{"overlay": "p.yaml", "overlay-lax": "false"},
+		Settings: map[string]string{"overlay": "p.yaml", "overlay-allow-unmatched": "false"},
 	})
 	require.NoError(t, err)
 	lax, err := openapi.New().DecodeOptions(compilers.OptionSet{
-		Settings: map[string]string{"overlay-lax": "true", "overlay": "p.yaml"},
+		Settings: map[string]string{"overlay-allow-unmatched": "true", "overlay": "p.yaml"},
 	})
 	require.NoError(t, err)
 
@@ -503,7 +503,7 @@ func TestCompile_GroupingAliasesFollowTheKeysTheyRestate(t *testing.T) {
 // extension to the one a compile reads when Options names none.
 func TestDefaultGroupingExtension_IsWhatTheLoweringApplies(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, service.DefaultGroupingExtension(), openapi.DefaultGroupingExtension())
+	assert.Equal(t, servicectx.DefaultGroupingExtension(), openapi.DefaultGroupingExtension())
 }
 
 // TestDefaultStreamingMediaTypes_IsWhatTheLoweringApplies pins the exported
@@ -511,14 +511,14 @@ func TestDefaultGroupingExtension_IsWhatTheLoweringApplies(t *testing.T) {
 // extending it starts from what a compile really uses.
 func TestDefaultStreamingMediaTypes_IsWhatTheLoweringApplies(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, service.DefaultStreamingMediaTypes(), openapi.DefaultStreamingMediaTypes())
+	assert.Equal(t, servicectx.DefaultStreamingMediaTypes(), openapi.DefaultStreamingMediaTypes())
 }
 
 // TestDefaultBinaryMediaTypes_IsWhatTheLoweringApplies pins the exported list
 // to the one a compile classifies by when Options names none.
 func TestDefaultBinaryMediaTypes_IsWhatTheLoweringApplies(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, service.DefaultBinaryMediaTypes(), openapi.DefaultBinaryMediaTypes())
+	assert.Equal(t, servicectx.DefaultBinaryMediaTypes(), openapi.DefaultBinaryMediaTypes())
 }
 
 // TestDefaultExtensionPromotions_IsWhatTheLoweringApplies pins the exported

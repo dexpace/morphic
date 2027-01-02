@@ -747,7 +747,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/partless-form-body",
+      "code": "openapi/non-object-form-body",
       "message": "form body's schema declares no object, so it names no part to send; lowered as declared",
       "provenance": {
         "source": 0,

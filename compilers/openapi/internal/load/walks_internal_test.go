@@ -99,7 +99,7 @@ func TestEachSighting_APanicBetweenModelsNamesNone(t *testing.T) {
 func TestDecodeObject_BuildsNothingWhereTheDocumentHoldsNothing(t *testing.T) {
 	t.Parallel()
 	_, _, err := decodeObject(t.Context(), reftable.RefParameter, nil)
-	assert.ErrorIs(t, err, errNothingThere)
+	assert.ErrorIs(t, err, errNotFound)
 }
 
 // TestEachSighting_CostsNothingForAnItemItDoesNotVisit pins eachSighting's

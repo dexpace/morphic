@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -76,7 +76,7 @@ func TestOneOf_ADeadBranchIsReadForTheNullTheBodyAdmits(t *testing.T) {
       oneOf: [{$ref: '#/components/schemas/A'}, {type: [string, 'null']}]
 `)
 	for _, off := range []bool{false, true} {
-		doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+		doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
 
 		typed, ok := typeByName(doc, "Typed").(*ir.Union)

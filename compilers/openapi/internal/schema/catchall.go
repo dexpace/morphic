@@ -7,10 +7,10 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schemactx"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -18,7 +18,7 @@ import (
 // model types, and where it is written; own marks the position's own object.
 // The zero catchAllSource names none.
 type catchAllSource struct {
-	schema *statement.Schema
+	schema *schemaast.Schema
 	at     jsontext.Pointer
 	own    bool
 }
@@ -32,14 +32,14 @@ func (c catchAllSource) entryAt(at jsontext.Pointer) bool {
 // composed from comp types (docs/compilers/openapi.md#additional-properties):
 // the position's own, else the one inline entry writing one, so the catch-all
 // has one source; two such entries give none.
-func catchAllSourceOf(schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry) catchAllSource {
+func catchAllSourceOf(schema *schemaast.Schema, pointer jsontext.Pointer, entries []allOfEntry) catchAllSource {
 	if writesCatchAll(schema) {
 		return catchAllSource{schema: schema, at: pointer, own: true}
 	}
 	var entry catchAllSource
 	count := 0
 	for _, schemaEntry := range entries {
-		if schemaEntry.schema.Truth == statement.Stated && schemaEntry.schema.Ref == nil && writesCatchAll(schemaEntry.schema.Schema) {
+		if schemaEntry.schema.Form == schemaast.FormObject && schemaEntry.schema.Ref == nil && writesCatchAll(schemaEntry.schema.Schema) {
 			count++
 			entry = catchAllSource{schema: schemaEntry.schema.Schema, at: schemaEntry.pointer}
 		}
@@ -53,13 +53,13 @@ func catchAllSourceOf(schema *statement.Schema, pointer jsontext.Pointer, entrie
 // writesCatchAll reports whether schema writes a keyword typing members its
 // properties do not name: additionalProperties, or patternProperties naming a
 // pattern.
-func writesCatchAll(schema *statement.Schema) bool {
-	return schema.ObjectKeywords().AdditionalProperties.SchemaValueForm() != statement.Unwritten || len(schema.ObjectKeywords().PatternProperties) > 0
+func writesCatchAll(schema *schemaast.Schema) bool {
+	return schema.ObjectKeywords().AdditionalProperties.SchemaValueForm() != schemaast.FormAbsent || len(schema.ObjectKeywords().PatternProperties) > 0
 }
 
 // declaresMembers reports whether schema names a member its
 // additionalProperties leaves alone: a property, or a pattern.
-func declaresMembers(schema *statement.Schema) bool {
+func declaresMembers(schema *schemaast.Schema) bool {
 	return len(schema.ObjectKeywords().Properties) > 0 || len(schema.ObjectKeywords().PatternProperties) > 0
 }
 
@@ -73,7 +73,7 @@ func catchAllKeyword(keyword string) bool {
 // catchAllSourceOf names. An entry's additionalProperties evaluates every
 // member it could apply to, so it leaves an unevaluatedProperties: false
 // beside the allOf saying nothing (JSON Schema 2020-12 §11.3).
-func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema,
+func fillComposedAdditional(loweringContext schemactx.Context, types *compilerkit.TypeInterner, depth int, model *ir.Model, schema *schemaast.Schema,
 	pointer jsontext.Pointer, catchAll catchAllSource, entries []allOfEntry,
 ) []ir.Diagnostic {
 	if catchAll.own && closedByFalseBesideMembers(entries) {
@@ -85,17 +85,17 @@ func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, 
 
 	closes := closesAfterComposition(loweringContext, schema)
 	if catchAll.schema == nil {
-		return fillCatchAll(loweringContext, types, depth, model, statement.Subschema{}, schema, pointer, closes)
+		return fillCatchAll(loweringContext, types, depth, model, schemaast.Subschema{}, schema, pointer, closes)
 	}
 	additionalProperties := catchAll.schema.ObjectKeywords().AdditionalProperties
-	return fillCatchAll(loweringContext, types, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == statement.Unwritten)
+	return fillCatchAll(loweringContext, types, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == schemaast.FormAbsent)
 }
 
 // closedByFalseBesideMembers reports whether entries holds a `false` entry
 // beside one declaring members, so the model admits no instance and the
 // position's closure types nothing of it.
 func closedByFalseBesideMembers(entries []allOfEntry) bool {
-	return slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) &&
+	return slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Form.IsFalseSchema() }) &&
 		slices.ContainsFunc(entries, func(entry allOfEntry) bool {
 			return stated(entry.schema.Schema) && declaresMembers(entry.schema.Schema)
 		})
@@ -106,7 +106,7 @@ type composedMembersReader func() composedMembers
 
 // conjunctionMembersReader returns a composedMembersReader for schema's
 // conjunction.
-func conjunctionMembersReader(loweringContext lowering.Ctx, schema *statement.Schema) composedMembersReader {
+func conjunctionMembersReader(loweringContext schemactx.Context, schema *schemaast.Schema) composedMembersReader {
 	return func() composedMembers {
 		return membersOfConjunction(loweringContext, schema)
 	}
@@ -116,7 +116,7 @@ func conjunctionMembersReader(loweringContext lowering.Ctx, schema *statement.Sc
 // members the composition brings (diagCatchAllScope), and reports a $ref
 // entry's closed model refusing a member another conjunct requires
 // (diagClosedTargets).
-func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer, catchAll catchAllSource, entries []allOfEntry) []ir.Diagnostic {
+func diagComposedCatchAll(loweringContext schemactx.Context, model *ir.Model, schema *schemaast.Schema, pointer jsontext.Pointer, catchAll catchAllSource, entries []allOfEntry) []ir.Diagnostic {
 	diags := diagClosedTargets(loweringContext, schema, pointer, entries)
 	if catchAll.own && closedByFalseBesideMembers(entries) {
 		return diags
@@ -128,7 +128,7 @@ func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema 
 // allOf entry beside it declares members: the keyword reads only schema's own
 // properties, so it also applies to those members, and typing it on the model
 // would close or type members it never read. The model stays open.
-func keepUnclosing(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func keepUnclosing(loweringContext schemactx.Context, model *ir.Model, schema *schemaast.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	kept, diags := keepSchemaKeyword(loweringContext, &model.Unmodeled, schema, "additionalProperties", ir.ReasonDegradedLowering, pointer)
 	if !kept {
 		return diags

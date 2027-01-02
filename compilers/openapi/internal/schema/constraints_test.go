@@ -222,7 +222,7 @@ func TestConstraints_MalformedNumericLiterals(t *testing.T) {
 	require.NotNil(t, doc)
 	var count int
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.NumericPrecision {
+		if diagnostic.Code == diag.InvalidNumericLiteral {
 			count++
 			assert.Equal(t, ir.SeverityError, diagnostic.Severity)
 		}
@@ -293,7 +293,7 @@ func TestConstraints_ABoundPastTheExponentRangeIsRefused(t *testing.T) {
 	spec := openapitest.ComponentSpec("    S:\n      type: object\n      properties:\n        n: {type: number, minimum: 1e1000000000000000000}\n")
 	doc, diags := schema.LowerSpec(t, spec)
 
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.NumericPrecision, ir.SeverityError),
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.InvalidNumericLiteral, ir.SeverityError),
 		"one numeric-precision error, got: %+v", diags)
 	model, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
@@ -308,7 +308,7 @@ func TestConstraints_ABoundPastTheExponentRangeIsRefused(t *testing.T) {
 // even though the sub-schema's constraints are read from two positions (the owning
 // property and the $ref hoist).
 //
-// What holds it is identity de-duplication in compile.Diags. Both reads stamp
+// What holds it is identity de-duplication in compilerkit.Diags. Both reads stamp
 // this same pointer, so the two diagnostics agree in severity, code, message and
 // provenance, and the second is dropped as a repeat. Removing that dedup is what
 // reddens this test — it then reports the identical error twice.
@@ -317,7 +317,7 @@ func TestConstraints_HoistedSubSchemaBadBoundSingleError(t *testing.T) {
 	spec := openapitest.ComponentSpec("    Foo:\n      type: object\n      properties:\n        bar: {type: number, minimum: hello}\n" +
 		"    User:\n      type: object\n      properties:\n        b: {$ref: '#/components/schemas/Foo/properties/bar'}\n")
 	_, diags := schema.LowerSpec(t, spec)
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.NumericPrecision, ir.SeverityError),
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.InvalidNumericLiteral, ir.SeverityError),
 		"one error for the shared bad bound, got: %+v", diags)
 }
 
@@ -341,7 +341,7 @@ func TestConstraints_ExclusiveWrongDialectForm(t *testing.T) {
 				"    S:\n      type: object\n      properties:\n        n: {type: number, exclusiveMinimum: "+testCase.value+"}\n")
 			doc, diags := schema.LowerSpec(t, spec)
 			require.NotNil(t, doc)
-			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.ExclusiveBoundForm, ir.SeverityError),
+			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.InvalidExclusiveBound, ir.SeverityError),
 				"one dialect-form error, got: %+v", diags)
 			// The degenerate bound is dropped, not recorded.
 			model, ok := typeByName(doc, "S").(*ir.Model)
@@ -363,7 +363,7 @@ func TestConstraints_TypeWrongBoundYieldsSingleError(t *testing.T) {
 	// The library emits two redundant float64 type-mismatch findings on the same
 	// keyword; load suppresses both because Morphic owns numeric-bound keywords.
 	require.Len(t, diags, 1, "one diagnostic for a type-wrong bound, got: %+v", diags)
-	assert.Equal(t, diag.NumericPrecision, diags[0].Code)
+	assert.Equal(t, diag.InvalidNumericLiteral, diags[0].Code)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.NotEmpty(t, diags[0].Provenance.Pointer)
 }
@@ -377,7 +377,7 @@ func TestConstraints_NonNumericMinimumErrors(t *testing.T) {
 	// keyword and reports it as an error with the property's exact provenance.
 	var reported bool
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.NumericPrecision {
+		if diagnostic.Code == diag.InvalidNumericLiteral {
 			reported = true
 			assert.Equal(t, ir.SeverityError, diagnostic.Severity)
 		}
@@ -409,7 +409,7 @@ func TestComponentConstraints_DiagnosticProvenance(t *testing.T) {
 	_, diags := schema.LowerSpec(t, spec)
 	var found bool
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.NumericPrecision {
+		if diagnostic.Code == diag.InvalidNumericLiteral {
 			found = true
 			assert.NotEmpty(t, diagnostic.Provenance.Pointer, "component numeric diagnostic carries its pointer")
 			assert.Equal(t, ir.SeverityError, diagnostic.Severity, "a non-numeric bound is an error")
@@ -1183,7 +1183,7 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 			}
 		}
 		assert.Len(t, diags, 5, "%s: one report each, the load phase's: %+v", literal, diags)
-		assert.Equal(t, 5, openapitest.CountDiagsAt(diags, "openapi/validation/validation-type-mismatch", ir.SeverityError), literal)
+		assert.Equal(t, 5, openapitest.CountDiagsAt(diags, "openapi/validation/type-mismatch", ir.SeverityError), literal)
 	}
 }
 

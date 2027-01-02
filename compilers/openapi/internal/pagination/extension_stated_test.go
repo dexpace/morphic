@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
@@ -295,7 +295,7 @@ func promoteStated(t *testing.T, spec string, policy promotion.ExtensionPromotio
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	promoter := promotion.New(policy)
-	stated, diags := pagination.Promote(promoter, compileddoc.New(doc), nil)
+	stated, diags := pagination.Promote(promoter, irindex.New(doc), nil)
 	reports := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
 		require.Equal(t, ir.SeverityInfo, diagnostic.Severity, "%+v", diagnostic)
@@ -309,7 +309,7 @@ func promoteStated(t *testing.T, spec string, policy promotion.ExtensionPromotio
 	slices.Sort(reports)
 	operations := map[string]*ir.Operation{}
 	var spoke []string
-	for _, operation := range compileddoc.New(doc).Operations {
+	for _, operation := range irindex.New(doc).Operations {
 		operations[operation.Name.Source] = operation
 		if stated[operation.ID] {
 			spoke = append(spoke, operation.Name.Source)
@@ -366,7 +366,7 @@ func TestPromote_ReadsNoOperationHoldingOne(t *testing.T) {
 	require.NotNil(t, operation.Pagination)
 	held := doc.Services[0].Groups[0].Operations[0].Pagination
 	promoter := promotion.New(pagePolicy())
-	stated, diags := pagination.Promote(promoter, compileddoc.New(doc), nil)
+	stated, diags := pagination.Promote(promoter, irindex.New(doc), nil)
 	assert.Empty(t, stated)
 	assert.Empty(t, diags)
 	assert.Same(t, held, doc.Services[0].Groups[0].Operations[0].Pagination)
@@ -386,7 +386,7 @@ func TestPromote_StatesNothingOffPolicy(t *testing.T) {
 		spoke, _, _ := promoteStated(t, statedSpec(t, statedPaths), policy)
 		assert.Empty(t, spoke, name)
 	}
-	stated, diags := pagination.Promote(promotion.New(promotion.ExtensionPromotions{}), compileddoc.New(&ir.Document{}),
+	stated, diags := pagination.Promote(promotion.New(promotion.ExtensionPromotions{}), irindex.New(&ir.Document{}),
 		nil)
 	assert.Empty(t, stated, "no operation, nothing read")
 	assert.Empty(t, diags)

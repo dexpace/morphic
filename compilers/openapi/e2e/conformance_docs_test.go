@@ -354,7 +354,7 @@ func assertReplacementInference(t *testing.T, doc *ir.Document, diags []ir.Diagn
 	assert.Empty(t, created.Deprecation.ReplacedBy, "createdAt names no member, beside created_at")
 	assert.Equal(t, ir.Inferred("extension-promotion"), created.Provenance.Inferred, "marked for its message alone")
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/Zone/properties/created"},
-		openapitest.PointersOf(diags, "openapi/undecided-replacement"))
+		openapitest.PointersOf(diags, "openapi/ambiguous-replacement"))
 	assertReplacementPhrases(t, doc, diags)
 }
 

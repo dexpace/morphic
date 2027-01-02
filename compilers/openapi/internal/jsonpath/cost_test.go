@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpath"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // spentOn returns the steps query spends over the value text writes, which
@@ -181,10 +181,10 @@ func TestSelect_HoldsANodelistToMaxResults(t *testing.T) {
 	}
 	b := budget.New(budget.Unbounded())
 
-	got, err := query.Select(t.Context(), nodeview.New(), sequence(jsonpath.MaxResults-1), &b)
+	got, err := query.Select(t.Context(), yamltree.New(), sequence(jsonpath.MaxResults-1), &b)
 	require.NoError(t, err)
 	assert.Len(t, got, jsonpath.MaxResults-1)
 
-	_, err = query.Select(t.Context(), nodeview.New(), sequence(jsonpath.MaxResults), &b)
-	assert.ErrorIs(t, err, jsonpath.ErrResults)
+	_, err = query.Select(t.Context(), yamltree.New(), sequence(jsonpath.MaxResults), &b)
+	assert.ErrorIs(t, err, jsonpath.ErrResultLimitExceeded)
 }

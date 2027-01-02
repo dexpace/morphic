@@ -19,10 +19,10 @@ import (
 // path: so one key or pointer in two documents is two schemes.
 func TestDocumentIDNamespace_NamesASchemeByItsDocument(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, ir.AuthID("auth/openapi/x/s"), ids.In("").Auth("/x/s"))
-	assert.Equal(t, ir.AuthID("auth/openapi@a.yaml/x/s"), ids.In("a.yaml").Auth("/x/s"))
-	assert.Equal(t, ids.UnresolvedAuth("#/x"), ids.In("").UnresolvedAuth("#/x"), "the source's is a name's")
-	other := ids.In("b/c.yaml").UnresolvedAuth("#/x")
+	assert.Equal(t, ir.AuthID("auth/openapi/x/s"), ids.ForDocument("").AuthAt("/x/s"))
+	assert.Equal(t, ir.AuthID("auth/openapi@a.yaml/x/s"), ids.ForDocument("a.yaml").AuthAt("/x/s"))
+	assert.Equal(t, ids.UnresolvedAuthByName("#/x"), ids.ForDocument("").UnresolvedAuthAt("#/x"), "the source's is a name's")
+	other := ids.ForDocument("b/c.yaml").UnresolvedAuthAt("#/x")
 	assert.Equal(t, ir.AuthID("auth/unresolved/@b~1c.yaml/components/securitySchemes/#~1x"), other)
 	space, _ := ir.IDSpace(ir.IDKindAuth, string(other))
 	assert.Equal(t, ir.IDSpaceUnresolved, space)

@@ -10,8 +10,8 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/refuri"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
 // dynamicRefs is what a pass reads of the $dynamicRefs schemas write beside no
@@ -19,7 +19,7 @@ import (
 // §8.2.3.2 resolves one as a $ref, and reads it as dynamic only where that
 // lands on a fragment a $dynamicAnchor created: named holds each answer known
 // so far, true for such a one, and spelled each position whose hop read one
-// (ReferenceSite.Keyword). waiting is each site settled as a $ref while its
+// (SchemaRef.Keyword). waiting is each site settled as a $ref while its
 // answer waits for a document (resettle).
 type dynamicRefs struct {
 	res     *resolver
@@ -35,11 +35,11 @@ func newDynamicRefs() *dynamicRefs {
 
 // dynamicRefValue is the $dynamicRef the schema node writes, read through view
 // as refOf reads a $ref, and whether it writes a string one.
-func dynamicRefValue(view *nodeview.View, node *yaml.Node) (string, bool) {
-	if node = nodeview.Deref(node); node == nil || node.Kind != yaml.MappingNode {
+func dynamicRefValue(view *yamltree.View, node *yaml.Node) (string, bool) {
+	if node = yamltree.Deref(node); node == nil || node.Kind != yaml.MappingNode {
 		return "", false
 	}
-	dynamicRefNode := nodeview.Deref(view.ChildByToken(node, "$dynamicRef"))
+	dynamicRefNode := yamltree.Deref(view.ChildByToken(node, "$dynamicRef"))
 	if dynamicRefNode == nil || dynamicRefNode.Kind != yaml.ScalarNode || dynamicRefNode.Tag == "!!null" {
 		return "", false
 	}
@@ -59,7 +59,7 @@ func (d *dynamicRefs) namesDynamic(documentPointer DocumentPointer, path []*yaml
 	if isDynamic, ok := d.named[documentPointer]; ok {
 		return isDynamic, true
 	}
-	name := string(fragment.Pointer(value))
+	name := string(refuri.Pointer(value))
 	if name == "" || strings.HasPrefix(name, "/") {
 		d.named[documentPointer] = false
 		return false, true

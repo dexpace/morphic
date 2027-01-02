@@ -4,7 +4,7 @@
 package operation
 
 import (
-	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/ir"
 )
@@ -23,7 +23,7 @@ func (k partKeys) settleCatchAlls(registry ir.TypeRegistry, chains *runChains) {
 		unions:    partUnionsOf(k.c),
 		chains:    chains,
 		multipart: isMultipart(k.mediaType),
-		rules:     service.EncodingRules(k.c),
+		rules:     servicectx.EncodingRules(k.c),
 		encodedBy: readContentEncoding(k.c, k.catchAllValues),
 	}
 	for _, typeID := range holders {

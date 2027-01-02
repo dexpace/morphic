@@ -54,19 +54,19 @@ func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T
 		kind  ir.TypeRef
 		want  relation
 	}{
-		{"a source admitting every integer", "type/admitting", integer, secondTypeIsNarrower},
+		{"a source admitting every integer", "type/admitting", integer, relSecondNarrower},
 		{"a source admitting no integer", "type/refusing", integer, relDisjoint},
 		{"a source admitting some integers", "type/some", integer, relOverlap},
 		{"a source admitting some integers beside int32", "type/some", primitiveRef(ir.PrimitiveInt32), relUndecided},
 		{"a source read inexactly", "type/loose", integer, relUndecided},
-		{"an if whose source admits every integer", "type/conditional", integer, secondTypeIsNarrower},
+		{"an if whose source admits every integer", "type/conditional", integer, relSecondNarrower},
 		{"an if beside a source admitting none", "type/conditional-refusing", integer, relDisjoint},
 		{"an alias over one admitting none", "type/over-refusing", integer, relDisjoint},
 		{"an alias over one keeping an if", "type/over-conditional", integer, relOverlap},
 		{"an alias over one saying more", "type/over-admitting", integer, relOverlap},
 		{"one hoisted where it is declared", "type/hoisted", integer, relOverlap},
-		{"one documented, carried down", "type/documented", integer, secondTypeIsNarrower},
-		{"a kind saying more", "type/admitting", ref("type/described-integer"), secondTypeIsNarrower},
+		{"one documented, carried down", "type/documented", integer, relSecondNarrower},
+		{"a kind saying more", "type/admitting", ref("type/described-integer"), relSecondNarrower},
 		{"an alias of the top type beside another", "type/admitting", ref("type/other-top"), relUnrelated},
 	} {
 		assert.Equal(t, tc.want, judge(stubbed).relate(ref(tc.alias), tc.kind), tc.name)

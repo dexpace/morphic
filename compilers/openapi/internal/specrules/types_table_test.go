@@ -285,7 +285,7 @@ func TestTable_OwnedRulesNameTheirOwners(t *testing.T) {
 			}
 		}
 	}
-	assert.Equal(t, map[string]bool{"annotation": true, "auth": true, "load": true, "operation": true, "schema": true}, owners)
+	assert.Equal(t, map[string]bool{"auth": true, "load": true, "operation": true, "schema": true, "unmodeled": true}, owners)
 }
 
 // laterRow is one construct a later minor added: the object, the field, the

@@ -8,7 +8,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -24,18 +24,18 @@ const maxValueDepth = 128
 //
 // The error reports a spec-level problem: a value nested past the depth cap, a
 // scalar Classify refuses or no ir.Value holds (`!acme`), or a mapping merging
-// past nodeview.MergeDepthLimit. The caller decides what one means, a bad
+// past yamltree.MergeDepthLimit. The caller decides what one means, a bad
 // bound an error, an example that will not convert a warning, and holds the
 // provenance (GitHub #169).
 func FromNode(node *yaml.Node) (ir.Value, error) {
-	converterValue := converter{view: nodeview.New()}
-	return converterValue.value(node, 0)
+	nodeConverter := converter{view: yamltree.New()}
+	return nodeConverter.value(node, 0)
 }
 
 // converter is one FromNode conversion: the view every mapping in the value is
 // read through, shared so a merge chain is expanded once.
 type converter struct {
-	view *nodeview.View
+	view *yamltree.View
 }
 
 // value converts node, depth levels below the value FromNode was handed.
@@ -47,8 +47,8 @@ func (c converter) value(node *yaml.Node, depth int) (ir.Value, error) {
 		return ir.Value{Kind: ir.ValueNull}, nil
 	}
 	// A value the load phase read as left out is converted as the source wrote
-	// it (nodeview.Unread).
-	node = nodeview.Written(node)
+	// it (yamltree.MaskAsNull).
+	node = yamltree.UnmaskOriginal(node)
 	switch node.Kind {
 	case yaml.AliasNode:
 		return c.value(node.Alias, depth+1)
@@ -105,10 +105,10 @@ func (c converter) sequence(node *yaml.Node, depth int) (ir.Value, error) {
 
 // errMergedPastBound refuses a mapping whose `<<` merges run past what the
 // view expands, so a member the source does write would be missing.
-var errMergedPastBound = fmt.Errorf("openapi: mapping merges through `<<` deeper than %d levels", nodeview.MergeDepthLimit)
+var errMergedPastBound = fmt.Errorf("openapi: mapping merges through `<<` deeper than %d levels", yamltree.MergeDepthLimit)
 
 // mapping converts a YAML mapping into a ValueObject holding the members the
-// parser reads (nodeview.View.MappingPairs), so a key written twice is read at
+// parser reads (yamltree.View.MappingPairs), so a key written twice is read at
 // the copy the model reads, as a payload kept verbatim is, and load's rule
 // table reports the repeat (GitHub #1663).
 func (c converter) mapping(node *yaml.Node, depth int) (ir.Value, error) {
