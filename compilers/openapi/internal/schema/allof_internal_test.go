@@ -46,19 +46,16 @@ func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			node := doc.Types[ir.TypeID("type/openapi/components/schemas/M")]
 			if testCase.flat {
-				model, ok := node.(*ir.Model)
-				require.True(t, ok, "M should be a model")
+				model := openapitest.RequireKind[*ir.Model](t, node)
 				require.NotNil(t, model.Base, "the ref at the bottom is classified")
 				assert.Equal(t, ir.TypeID("type/openapi/components/schemas/A"), model.Base.Target)
 				assert.Empty(t, model.Unmodeled)
 				return
 			}
-			top, ok := node.(*ir.Scalar)
-			require.True(t, ok, "M is the top type; got %T", node)
+			top := openapitest.RequireKind[*ir.Scalar](t, node, "M is the top type")
 			require.NotNil(t, top.Base)
 			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), top.Base.Target)
-			entry, ok := top.Unmodeled["openapi:allOf"]
-			require.True(t, ok, "the allOf is kept whole; got %v", top.Unmodeled)
+			entry := openapitest.RequireEntry(t, top.Unmodeled, "openapi:allOf", "the allOf is kept whole")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf"), entry.Provenance.Pointer)
 			assert.Len(t, top.Unmodeled, 1)

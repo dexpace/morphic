@@ -78,13 +78,11 @@ func TestLower_ATypeArraysBoundLandsOnTheVariantItConstrains(t *testing.T) {
 	for _, testCase := range typeArrayCases() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, atEverySite("3.1.0", testCase.schema))
 			for _, site := range sitesOf(t, doc) {
 				assert.Nil(t, site.held, "%s: a carrier holds no bound of a type array", site.pointer)
 				assert.Empty(t, site.kept, site.pointer)
-				union, ok := site.node.(*ir.Union)
-				require.True(t, ok, "%s: got %T", site.pointer, site.node)
+				union := openapitest.RequireKind[*ir.Union](t, site.node, "%s", site.pointer)
 				assert.Equal(t, testCase.kept, unmodeledKeys(union.Unmodeled), site.pointer)
 				require.Len(t, union.Variants, len(testCase.variants), site.pointer)
 				for i, want := range testCase.variants {
@@ -191,8 +189,7 @@ func TestLower_ATypeArraysFormatIsTheVariantsItPairsWith(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, diags)
 			for _, site := range sitesOf(t, doc) {
-				union, ok := site.node.(*ir.Union)
-				require.True(t, ok, "%s: got %T", site.pointer, site.node)
+				union := openapitest.RequireKind[*ir.Union](t, site.node, "%s", site.pointer)
 				assert.Empty(t, union.Unmodeled, site.pointer)
 				for i, want := range testCase.variants {
 					got := union.Variants[i].Type.Target
@@ -200,8 +197,7 @@ func TestLower_ATypeArraysFormatIsTheVariantsItPairsWith(t *testing.T) {
 						assert.Equal(t, ir.PrimitiveTypeID(primitive), got, "%s variant %d", site.pointer, i)
 						continue
 					}
-					sc, isScalar := doc.Types[got].(*ir.Scalar)
-					require.True(t, isScalar, "%s variant %d: got %T", site.pointer, i, doc.Types[got])
+					sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[got], "%s variant %d", site.pointer, i)
 					wantScalar, _ := want.(*ir.Scalar)
 					assert.Equal(t, wantScalar.Base, sc.Base, "%s variant %d", site.pointer, i)
 					assert.Equal(t, wantScalar.Encoding, sc.Encoding, "%s variant %d", site.pointer, i)
@@ -221,11 +217,9 @@ func TestLower_ATypeArraysContentIsTheStringVariants(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, diags)
 	for _, site := range sitesOf(t, doc) {
-		union, ok := site.node.(*ir.Union)
-		require.True(t, ok, "%s: got %T", site.pointer, site.node)
+		union := openapitest.RequireKind[*ir.Union](t, site.node, "%s", site.pointer)
 		assert.Empty(t, union.Unmodeled, site.pointer)
-		sc, isScalar := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
-		require.True(t, isScalar, site.pointer)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[union.Variants[0].Type.Target], site.pointer)
 		assert.Equal(t, &ir.Encoding{Name: "base64"}, sc.Encoding, site.pointer)
 		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), union.Variants[1].Type.Target, site.pointer)
 	}
@@ -233,8 +227,7 @@ func TestLower_ATypeArraysContentIsTheStringVariants(t *testing.T) {
 	doc, diags = parseFull(t, atEverySite("3.1.0", "{type: [integer, boolean], contentEncoding: base64}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, site := range sitesOf(t, doc) {
-		union, ok := site.node.(*ir.Union)
-		require.True(t, ok, "%s: got %T", site.pointer, site.node)
+		union := openapitest.RequireKind[*ir.Union](t, site.node, "%s", site.pointer)
 		assert.Equal(t, []string{"openapi:contentEncoding"}, unmodeledKeys(union.Unmodeled), site.pointer)
 		assert.Equal(t, []ir.TypeID{ir.PrimitiveTypeID(ir.PrimitiveInteger), ir.PrimitiveTypeID(ir.PrimitiveBool)},
 			[]ir.TypeID{union.Variants[0].Type.Target, union.Variants[1].Type.Target}, site.pointer)
@@ -266,13 +259,12 @@ func TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList(t *testing.T) 
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name := range spellings {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s", name)
 		assert.Empty(t, union.Unmodeled, name)
 		require.Len(t, union.Variants, 2, name)
 		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), union.Variants[0].Type.Target, name)
-		model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
-		require.True(t, ok, "%s: the object variant is a Model", name)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[1].Type.Target],
+			"%s: the object variant is a Model", name)
 		require.Len(t, model.Properties, 1, name)
 		assert.Equal(t, "a", model.Properties[0].WireName, name)
 		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), model.Properties[0].Type.Target, name)
@@ -306,8 +298,7 @@ func TestSplitKindsUnion_PreservesBranchTitleHint(t *testing.T) {
               properties: {b: {type: integer}}
               items: {type: string}
 `
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", spec))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", spec))
 
 	for _, id := range []ir.TypeID{
 		"type/anonymous/components/schemas/SplitAll/oneOf/0/type/-/0",
@@ -315,8 +306,7 @@ func TestSplitKindsUnion_PreservesBranchTitleHint(t *testing.T) {
 		"type/anonymous/components/schemas/SplitAllEntry/allOf/-/0/oneOf/0/type/-/0",
 		"type/anonymous/components/schemas/SplitAllEntry/allOf/-/0/oneOf/0/type/-/1",
 	} {
-		typeDef, ok := doc.Types[id]
-		require.True(t, ok, "expected split type-array node %s", id)
+		typeDef := openapitest.RequireEntry(t, doc.Types, id, "expected split type-array node %s", id)
 		assert.Equal(t, "branch_title", typeDef.Common().Name.Hint, "hint for %s", id)
 	}
 }

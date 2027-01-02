@@ -35,8 +35,7 @@ func TestContent_AllMediaTypesKeptInOrder(t *testing.T) {
           application/xml: {schema: {type: object, properties: {n: {type: string}}}}
       responses: {"201": {description: created}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 2, "no primary-content selection in the IR")
@@ -77,13 +76,12 @@ func TestContent_MixedCaseFormContentKeepsEncoding(t *testing.T) {
                 contentType: application/json
       responses: {"200": {description: ok}}
 `)
-			_, svc, diags := compileService(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			_, svc := compileCleanService(t, spec)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.mt, content.MediaType, "the declared spelling is what the IR records")
 			metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", tc.mt, "schema", "properties", "meta"))
-			enc, ok := content.Encoding[metaProperty]
-			require.True(t, ok, "encoding keyed by the part property's PropertyID; got keys %v", content.Encoding)
+			enc := openapitest.RequireEntry(t, content.Encoding, metaProperty,
+				"encoding keyed by the part property's PropertyID; got keys")
 			assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
 		})
 	}
@@ -118,13 +116,12 @@ func TestContent_MixedCaseURLEncodedKeepsPartEncoding(t *testing.T) {
                 tags: {type: array, items: {type: string}}
       responses: {"200": {description: ok}}
 `)
-			_, svc, diags := compileService(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			_, svc := compileCleanService(t, spec)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.mt, content.MediaType, "the declared spelling is what the IR records")
 			tagsProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/submit", "post", "requestBody", "content", tc.mt, "schema", "properties", "tags"))
-			enc, ok := content.Encoding[tagsProperty]
-			require.True(t, ok, "a repeated part carries a PartEncoding keyed by its PropertyID; got keys %v", content.Encoding)
+			enc := openapitest.RequireEntry(t, content.Encoding, tagsProperty,
+				"a repeated part carries a PartEncoding keyed by its PropertyID; got keys")
 			assert.True(t, enc.RepeatsPerArrayItem, "the structural flag is read off the part")
 		})
 	}
@@ -142,8 +139,7 @@ func TestContent_BinaryOctetStreamBody(t *testing.T) {
             schema: {type: string, format: binary}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
@@ -197,7 +193,7 @@ func TestContent_AFileBodyKeepsTheSchemaItWrites(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, svc, diags := compileService(t, openapitest.PathsSpec(fmt.Sprintf(`  /raw:
+			doc, svc := compileCleanService(t, openapitest.PathsSpec(fmt.Sprintf(`  /raw:
     post:
       operationId: putRaw
       requestBody:
@@ -214,7 +210,6 @@ components:
     Chain: {$ref: "#/components/schemas/Blob"}
     Opaque: {description: Says nothing}
 `, tc.schema)))
-			openapitest.RequireNoErrorDiags(t, diags)
 			operation := openapitest.FirstOperation(t, svc)
 			for side, content := range map[string]ir.Content{
 				"requestBody":   operation.Request.Contents[0],
@@ -227,8 +222,7 @@ components:
 				assert.Equal(t, want, content.Type, side)
 				require.NotNil(t, content.File, side)
 				assert.Equal(t, ir.FileInfo{ContentTypes: []string{"application/octet-stream"}}, *content.File, side)
-				node, ok := doc.Types[want.Target]
-				require.True(t, ok, side)
+				node := openapitest.RequireEntry(t, doc.Types, want.Target, side)
 				assert.Equal(t, tc.wantDesc, node.Common().Docs.Description, side)
 			}
 		})
@@ -260,8 +254,7 @@ func TestContent_MixedCaseOctetStreamBodyIsFile(t *testing.T) {
           "` + tc.mt + `": {}
       responses: {"200": {description: ok}}
 `)
-			_, svc, diags := compileService(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			_, svc := compileCleanService(t, spec)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			require.NotNil(t, content.File, "an octet-stream body with no schema is a file body")
 			assert.False(t, content.File.IsText)
@@ -288,8 +281,7 @@ components:
   schemas:
     Blob: {type: string, format: binary}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 	require.NotNil(t, content.File, "binary body behind a $ref lowers to a FileInfo")
 	assert.False(t, content.File.IsText)
@@ -336,8 +328,7 @@ components:
     Text: {type: string}
     Wrapped: {allOf: [{$ref: '#/components/schemas/Blob'}], description: wrapped}
 `)
-			_, svc, diags := compileService(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			_, svc := compileCleanService(t, spec)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.want != "", content.File != nil)
 			if tc.want != "" {
@@ -572,19 +563,15 @@ components:
 // which is what every name channel in the IR carries (invariant 4).
 func TestContent_SharedComponentSchemaTakesItsDeclarationHint(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, componentBodyRefSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, componentBodyRefSpec)
 	bodyID := ir.TypeID("type/anonymous/components/requestBodies/Body/content/application~1json/schema")
-	body, ok := doc.Types[bodyID]
-	require.True(t, ok)
+	body := openapitest.RequireEntry(t, doc.Types, bodyID)
 	assert.True(t, body.Common().Anonymous, "a requestBody component is not a named type")
 	assert.Equal(t, "body", body.Common().Name.Hint,
 		"the shared body schema is hinted from its component, not from postA or postB")
 
-	hdrDoc, hdrDiags := parseFull(t, headerIdentitySpec)
-	openapitest.RequireNoErrorDiags(t, hdrDiags)
-	hdr, ok := hdrDoc.Types[ir.TypeID("type/anonymous/components/headers/Rate/schema")]
-	require.True(t, ok)
+	hdrDoc := parseClean(t, headerIdentitySpec)
+	hdr := openapitest.RequireEntry(t, hdrDoc.Types, ir.TypeID("type/anonymous/components/headers/Rate/schema"))
 	assert.Equal(t, "rate", hdr.Common().Name.Hint,
 		"the shared header schema is hinted from its component, not from X-Rate or X-Limit")
 }
@@ -604,10 +591,8 @@ func TestContent_InlineSchemaKeepsItsUseSiteHint(t *testing.T) {
             schema: {type: object, properties: {n: {type: string}}}
       responses: {"200": {description: ok}}
 `)
-	doc, diags := parseFull(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	typeDef, ok := doc.Types[ir.TypeID("type/anonymous/paths/~1a/post/requestBody/content/application~1json/schema")]
-	require.True(t, ok)
+	doc := parseClean(t, spec)
+	typeDef := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/anonymous/paths/~1a/post/requestBody/content/application~1json/schema"))
 	assert.Equal(t, "post_a_request", typeDef.Common().Name.Hint)
 }
 
@@ -747,10 +732,7 @@ func TestContent_MediaTypeDescriptionReachesItsDocs(t *testing.T) {
 // in the source, and one the source writes under no operation.
 func TestContent_ASharedBodyOrHeaderIsNamedForItsDeclaration(t *testing.T) {
 	t.Parallel()
-	const other = `openapi: 3.1.0
-info: {title: O, version: "1"}
-paths:
-  /x:
+	other := openapitest.PathsSpec(`  /x:
     post:
       operationId: otherPost
       requestBody:
@@ -759,7 +741,7 @@ paths:
         "200":
           description: ok
           headers: {X-H: {schema: {type: object, properties: {h: {type: integer}}}}}
-`
+`)
 	const local = `x-bodies:
   b: {content: {application/json: {schema: {type: object, properties: {v: {type: string}}}}}}
 x-headers:

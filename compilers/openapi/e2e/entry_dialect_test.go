@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -157,10 +156,8 @@ func positionOwner(t *testing.T, doc *ir.Document, cell draftCell) ir.Unmodeled 
 	if !cell.property {
 		return doc.Types[componentID(cell.component)].Common().Unmodeled
 	}
-	model, ok := doc.Types[componentID(cell.component)].(*ir.Model)
-	require.True(t, ok, "%s is a model", cell.component)
-	property, ok := propertyByWire(model, "p")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID(cell.component)], cell.component)
+	property := requireProperty(t, model, "p")
 	if property.Type.Target == ir.TypeID("type/anonymous/components/schemas/"+cell.component+"/properties/p") {
 		return doc.Types[property.Type.Target].Common().Unmodeled
 	}

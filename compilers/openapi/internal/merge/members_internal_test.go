@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -289,8 +290,7 @@ func TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem(t *testing.T) {
 		diags := settleFlat(stubbed, idx, reg)
 
 		require.Empty(t, diags, "%v", order)
-		minted, ok := reg[model.Properties[0].Type.Target].(*ir.Model)
-		require.True(t, ok, "%v", order)
+		minted := openapitest.RequireKind[*ir.Model](t, reg[model.Properties[0].Type.Target], "%v", order)
 		assert.Equal(t, []ir.TypeRef{{Target: order[0] + "part"}, {Target: order[1] + "part"}}, minted.Mixins, "%v", order)
 		assert.Equal(t, []jsontext.Pointer{"/M/allOf/0", "/M/allOf/1"}, stubbed.walk.partPointers[minted.ID], "%v", order)
 	}
@@ -641,15 +641,13 @@ func TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth(t *testing.T)
 	for _, depth := range []int{1, 64, 65, 256} {
 		reg := membersRegistry()
 		top := chainTo(reg, "type/B", depth)
-		near, ok := reg["type/level-1"].(*ir.Model)
-		require.True(t, ok)
+		near := openapitest.RequireKind[*ir.Model](t, reg["type/level-1"])
 		near.Properties = []ir.Property{declared("p", "type/primitive/string", "/level-1/p")}
 
 		diags := settledModel(t, reg, "type/M", "/M", partAt(top, "0"), partAt("type/B", "1"))
 
 		assert.Empty(t, diags, "depth %d: the base's declaration lies within the hierarchy", depth)
-		model, ok := reg["type/M"].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, reg["type/M"])
 		assert.Empty(t, model.Properties, "depth %d: nothing taken into one", depth)
 	}
 }

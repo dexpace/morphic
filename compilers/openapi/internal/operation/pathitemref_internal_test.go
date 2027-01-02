@@ -39,12 +39,9 @@ func TestFirstDeclared_KeepsEachKeysFirstDeclaration(t *testing.T) {
 // over a copy of the context with it, so building one for every mount cost
 // each that much more.
 func TestPathItemLayers_AOneLayerMountCostsItsLayerAlone(t *testing.T) {
-	lowerer, diags := loweredFor(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b:
+	lowerer, diags := loweredFor(t, openapitest.PathsSpec(`  /b:
     get: {responses: {"200": {description: OK}}}
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 	rp, ok := lowerer.ctx.Doc.GetPaths().Get("/b")
 	require.True(t, ok)

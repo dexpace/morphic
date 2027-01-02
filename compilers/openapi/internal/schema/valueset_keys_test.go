@@ -27,8 +27,7 @@ func TestAllOf_DisjointValueSetsTakeTheirConjunctsKeys(t *testing.T) {
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: the closed empty enum: got %T", schema, typeByName(doc, "S"))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s: the closed empty enum", schema)
 		assert.ElementsMatch(t, keysOf(want), unmodeledKeys(enum.Unmodeled), "%s: the keys kept", schema)
 		for key, value := range want {
 			require.Contains(t, enum.Unmodeled, key, schema)

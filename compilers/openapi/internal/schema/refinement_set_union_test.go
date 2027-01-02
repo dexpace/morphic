@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
@@ -43,8 +42,8 @@ func TestRefinementSetUnion_AUnionTheValueSetSitsBesideIsKept(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			for name, sp := range spellings {
 				component := strings.ToUpper(name[:1]) + name[1:]
-				kept, ok := typeByName(doc, component).Common().Unmodeled["openapi:"+union]
-				require.True(t, ok, "%s %s %s: the union is kept", union, set, name)
+				kept := openapitest.RequireEntry(t, typeByName(doc, component).Common().Unmodeled, "openapi:"+union,
+					"%s %s %s: the union is kept", union, set, name)
 				assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, "%s %s %s", union, set, name)
 				written := "/components/schemas/" + component + sp.at
 				assert.Equal(t, jsontext.Pointer(written), kept.Provenance.Pointer, "%s %s %s", union, set, name)

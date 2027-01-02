@@ -26,13 +26,8 @@ import (
 // rather than a judgement about the enum.
 func TestLowerComponentSchemas_EnumBudgetBindsOnlyPastTheLimit(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    E: {type: string, enum: [a, b, c]}
-`
+	spec := openapitest.ComponentSpec(`    E: {type: string, enum: [a, b, c]}
+`)
 	tests := []struct {
 		name    string
 		limit   int
@@ -53,8 +48,7 @@ components:
 			require.NotNil(t, node)
 			if !testCase.refused {
 				openapitest.RequireNoErrorDiags(t, diags)
-				enum, ok := node.(*ir.Enum)
-				require.True(t, ok)
+				enum := openapitest.RequireKind[*ir.Enum](t, node)
 				assert.Len(t, enum.Members, 3)
 				return
 			}
@@ -85,14 +79,9 @@ components:
 // registry untouched, holding nothing built or promised once it is finished.
 func TestLowerComponentSchemas_CanceledContextStopsBeforeTheFirstComponent(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {type: object, properties: {n: {type: string}}}
+	spec := openapitest.ComponentSpec(`    A: {type: object, properties: {n: {type: string}}}
     B: {type: object, properties: {n: {type: string}}}
-`
+`)
 	lowerer, _ := schema.LoweredFor(t, spec)
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -112,14 +101,9 @@ components:
 // the union read and kept nowhere.
 func TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Flat: {type: string, oneOf: [{enum: [a, b]}, {const: c}]}
+	spec := openapitest.ComponentSpec(`    Flat: {type: string, oneOf: [{enum: [a, b]}, {const: c}]}
     Entry: {type: string, allOf: [{anyOf: [{enum: [a, b]}, {enum: [c]}]}]}
-`
+`)
 	for _, limit := range []int{3, 2} {
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {
 			t.Parallel()
@@ -131,8 +115,7 @@ components:
 				node := typeByName(doc, name)
 				at := "/components/schemas/" + name
 				if limit == 3 {
-					enum, ok := node.(*ir.Enum)
-					require.True(t, ok, "%s at the budget is the Enum of its members; got %T", name, node)
+					enum := openapitest.RequireKind[*ir.Enum](t, node, "%s at the budget is the Enum of its members", name)
 					assert.Len(t, enum.Members, 3, name)
 					assert.False(t, openapitest.HasDiagCodeAt(diags, diag.BudgetExceeded, at), name)
 					continue

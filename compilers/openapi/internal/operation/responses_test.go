@@ -36,8 +36,7 @@ func TestResponses_ErrorSplitAndRanges(t *testing.T) {
         "5XX": {description: server oops}
         default: {description: anything else}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Responses, 1)
 	assert.Equal(t, []ir.StatusRange{{From: 200, To: 200}}, operation.Responses[0].Conditions.StatusCodes)
@@ -71,8 +70,7 @@ func TestResponses_ALoneDefaultIsNeitherClass(t *testing.T) {
           headers: {X-Rate: {schema: {type: integer}}}
           content: {application/json: {schema: {type: object, properties: {v: {type: string}}}}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 
 	assert.Empty(t, operation.Responses)
@@ -110,8 +108,7 @@ func TestResponses_NamedByStatusKey(t *testing.T) {
         "404": {description: missing}
         default: {description: anything else}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 
 	require.Len(t, operation.Responses, 3)
@@ -157,12 +154,10 @@ func TestResponses_InvalidStatusKeyIsReported(t *testing.T) {
 
 	require.Len(t, operation.Responses, 2)
 	byHint := openapitest.IndexBy(operation.Responses, func(response ir.Response) string { return response.Name.Hint })
-	ok200, found := byHint["200"]
-	require.True(t, found)
+	ok200 := openapitest.RequireEntry(t, byHint, "200")
 	assert.Equal(t, []ir.StatusRange{{From: 200, To: 200}}, ok200.Conditions.StatusCodes)
 
-	unreadable, found := byHint["wat"]
-	require.True(t, found, "the response is kept, and its key survives as the name hint")
+	unreadable := openapitest.RequireEntry(t, byHint, "wat", "the response is kept, and its key survives as the name hint")
 	assert.Empty(t, unreadable.Conditions.StatusCodes,
 		"no status could be read, so none is claimed — {0,0} would be default's own range")
 	require.NotNil(t, unreadable.Payload, "the body is real and is not dropped over a bad key")
@@ -247,8 +242,7 @@ func TestResponses_HeadersLowered(t *testing.T) {
           headers:
             X-Rate-Limit: {required: true, schema: {type: integer}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
@@ -276,8 +270,7 @@ func TestResponses_LinksLowerOntoTheResponse(t *testing.T) {
       operationId: getUser
       responses: {"200": {description: ok}}
 `)
-	doc, diags := parseFull(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, spec)
 	resp := openapitest.FindOperation(t, doc, "l").Responses[0]
 	require.Len(t, resp.Links, 1)
 	assert.Equal(t, "GetUserByUserId", resp.Links[0].Name.Source)
@@ -313,8 +306,7 @@ components:
 // schema once, at the component's own declaration pointer.
 func TestResponses_ComponentRefSharedAcrossOperationsInternsOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, componentResponseRefSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, componentResponseRefSpec)
 	getA := openapitest.FindOperation(t, doc, "getA")
 	getB := openapitest.FindOperation(t, doc, "getB")
 	require.Len(t, getA.Responses, 1)
@@ -367,8 +359,7 @@ components:
 // the component's own pointer, once for the two operations.
 func TestResponses_RefdErrorAndDefaultInternAtDeclaration(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, refdErrorResponseSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, refdErrorResponseSpec)
 	getA := openapitest.FindOperation(t, doc, "getA")
 	getB := openapitest.FindOperation(t, doc, "getB")
 	require.Len(t, getA.Errors, 1)
@@ -548,10 +539,9 @@ func TestResponses_ASharedBodyIsNamedAlikeFromEitherStatusClass(t *testing.T) {
 `
 	hintOf := func(paths string) string {
 		t.Helper()
-		doc, _, diags := compileService(t, openapitest.PathsSpec(paths))
-		openapitest.RequireNoErrorDiags(t, diags)
-		typeDef, ok := doc.Types["type/anonymous/paths/~1a/get/responses/200/content/application~1json/schema"]
-		require.True(t, ok, "the shared body is interned once at its declaration pointer; got %v", slices.Sorted(maps.Keys(doc.Types)))
+		doc, _ := compileCleanService(t, openapitest.PathsSpec(paths))
+		typeDef := openapitest.RequireEntry(t, doc.Types, "type/anonymous/paths/~1a/get/responses/200/content/application~1json/schema",
+			"the shared body is interned once at its declaration pointer; got %v", slices.Sorted(maps.Keys(doc.Types)))
 		return typeDef.Common().Name.Hint
 	}
 
@@ -639,8 +629,7 @@ components:
       content:
         application/json: {schema: {type: object, properties: {n: {type: string}}}}
 `
-	doc, _, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, _ := compileCleanService(t, spec)
 
 	a := openapitest.FindOperation(t, doc, "a")
 	require.Len(t, a.Responses, 1)
@@ -723,7 +712,7 @@ func TestResponses_SummaryNoReaderTakesIsStillReported(t *testing.T) {
 // the $ref describes this mount, so it wins over the declaration's own.
 func TestResponses_SummaryUseSiteBeatsTheDeclaration(t *testing.T) {
 	t.Parallel()
-	doc, _, diags := compileService(t, `openapi: 3.2.0
+	doc, _ := compileCleanService(t, `openapi: 3.2.0
 info: {title: T, version: "1"}
 paths:
   /a:
@@ -739,6 +728,5 @@ components:
       content:
         application/json: {schema: {type: string}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, "As a sees it", openapitest.FindOperation(t, doc, "a").Responses[0].Docs.Summary)
 }

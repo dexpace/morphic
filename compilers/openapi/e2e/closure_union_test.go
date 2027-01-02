@@ -46,7 +46,7 @@ func TestEntryClosure_AClosureRefusingEveryBranchsMemberLeavesTheRest(t *testing
 						kept[relocatedKey(key)] = entry.Reason
 					}
 					assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:oneOf"], "the union kept at %s", at)
-					assert.Equal(t, 1, unsatisfiableAt(diags, string(at)), "one finding at %s", at)
+					assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, string(at)), "one finding at %s", at)
 					assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, string(at)), "and no other at %s", at)
 				}
 			})

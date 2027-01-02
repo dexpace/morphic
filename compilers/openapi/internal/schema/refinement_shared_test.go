@@ -49,15 +49,13 @@ func TestRefinementUndecided_ValueSetsIntersectAsAFlatEnumOfWhatTheyShare(t *tes
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"]}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
 				if testCase.top {
-					scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-					require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
+					scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "%s", schema)
 					require.NotNil(t, scalar.Base, schema)
 					assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), scalar.Base.Target, schema)
 					assert.Len(t, disjointReports(diags), 1, schema)
 					continue
 				}
-				enum, ok := typeByName(doc, "S").(*ir.Enum)
-				require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
+				enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s", schema)
 				got := make([]ir.Value, 0, len(enum.Members))
 				for _, member := range enum.Members {
 					got = append(got, member.Value)
@@ -74,8 +72,7 @@ func TestRefinementUndecided_ValueSetsIntersectAsAFlatEnumOfWhatTheyShare(t *tes
 	}
 	for _, schema := range []string{"{allOf: [{enum: [a, b]}, {enum: [c, d]}]}", "{allOf: [{enum: [c, d]}, {enum: [a, b]}]}"} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s", schema)
 		assert.Empty(t, enum.Members, schema)
 		assert.Equal(t, ir.PrimitiveString, enum.ValueType, schema)
 		assert.Subset(t, unmodeledKeys(enum.Unmodeled), []string{"openapi:allOf/0", "openapi:allOf/1"}, schema)

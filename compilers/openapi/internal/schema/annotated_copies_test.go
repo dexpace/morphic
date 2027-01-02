@@ -84,8 +84,7 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 			}
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", components+"    M:\n      allOf:\n"+entries.String()))
 
-			model, isModel := typeByName(doc, "M").(*ir.Model)
-			require.True(t, isModel, "%s %v", name, order)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"), "%s %v", name, order)
 			at := slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "p" })
 			require.GreaterOrEqual(t, at, 0, "%s %v: M declares p", name, order)
 			said := fieldText(t, doc, model.Properties[at])

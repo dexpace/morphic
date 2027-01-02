@@ -21,22 +21,20 @@ import (
 // gives, not a Model that irverify refuses as ir/map-as-model.
 func TestOneOf_AVariantKeepingItsBranchBesideAMapIsAMap(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    B: {type: object, properties: {b: {type: integer}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(`    B: {type: object, properties: {b: {type: integer}}}
     M:
       type: object
       additionalProperties: {type: string}
       oneOf: [{$ref: '#/components/schemas/B'}, {anyOf: [{type: object}, {type: string}]}]
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, violation := range irverify.Verify(doc) {
 		assert.NotEqual(t, "ir/map-as-model", violation.Code, violation.Path)
 	}
 
-	union, ok := typeByName(doc, "M").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "M"))
 	require.Len(t, union.Variants, 2)
 	assert.IsType(t, &ir.Model{}, doc.Types[union.Variants[0].Type.Target], "the variant over B composes it")
-	mapT, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Map)
-	require.True(t, ok, "the variant keeping its branch is a map and nothing else")
+	mapT := openapitest.RequireKind[*ir.Map](t, doc.Types[union.Variants[1].Type.Target],
+		"the variant keeping its branch is a map and nothing else")
 	assert.Contains(t, mapT.Unmodeled, "openapi:oneOf/1")
 }

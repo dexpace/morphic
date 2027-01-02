@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -166,8 +167,8 @@ func TestParameter_SchemaAndObjectSpellOneKeyEndToEnd(t *testing.T) {
 	}, findings(diags))
 	p := namedItem(t, valueAtPath(operationTree(t, doc, "a"), "params"), "p")
 	assert.Contains(t, keptValues(valueAtPath(p, "unmodeled")), "openapi:schema/divisibleBy")
-	restricted, ok := doc.Types["type/anonymous/paths/~1a/get/parameters/1/schema"].(*ir.Scalar)
-	require.True(t, ok, "r's schema restricts its reference")
+	restricted := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/paths/~1a/get/parameters/1/schema"],
+		"r's schema restricts its reference")
 	assert.Equal(t, &ir.Encoding{Name: "FROM_SCHEMA_BESIDE_REF"}, restricted.Encoding)
 }
 

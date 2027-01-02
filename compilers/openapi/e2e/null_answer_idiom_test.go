@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -58,8 +57,7 @@ func TestNullAnswer_TheIdiomIsTheAnswersWidening(t *testing.T) {
 				requireClosedEmptyEnum(t, doc, name, "openapi:$dynamicRef")
 				continue
 			}
-			alias, ok := typeByName(doc, name).(*ir.Scalar)
-			require.True(t, ok, "%s is the nullable reference to NM; got %T", name, typeByName(doc, name))
+			alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is the nullable reference to NM", name)
 			assert.Equal(t, inferred(componentID("NM")), *alias.Base, name)
 			assert.Empty(t, alias.Unmodeled, "%s: the reference says the null", name)
 		}
@@ -70,8 +68,7 @@ func TestNullAnswer_TheIdiomIsTheAnswersWidening(t *testing.T) {
 // with no member, keeping kept.
 func requireClosedEmptyEnum(t *testing.T, doc *ir.Document, name, kept string) {
 	t.Helper()
-	enum, ok := typeByName(doc, name).(*ir.Enum)
-	require.True(t, ok, "%s is the closed empty Enum; got %T", name, typeByName(doc, name))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s is the closed empty Enum", name)
 	assert.True(t, enum.Closed, name)
 	assert.Empty(t, enum.Members, name)
 	assert.Contains(t, keptOn(enum), kept, name)

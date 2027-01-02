@@ -22,10 +22,7 @@ import (
 // eventStreamSpec is one GET whose single 200 response declares mediaType with
 // an inline object schema.
 func eventStreamSpec(mediaType string) string {
-	return `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /events:
+	return openapitest.PathsSpec(`  /events:
     get:
       operationId: getEvents
       responses:
@@ -34,7 +31,7 @@ paths:
           content:
             ` + mediaType + `:
               schema: {type: object, properties: {msg: {type: string}}}
-`
+`)
 }
 
 // TestStreaming_PolicyDisabledLeavesOnlyWhatIsDeclared pins the off switch
@@ -46,16 +43,12 @@ func TestStreaming_PolicyDisabledLeavesOnlyWhatIsDeclared(t *testing.T) {
 	off := openapi.Options{StreamingInference: openapi.StreamingInference{Disabled: true}}
 
 	doc := compileClean(t, eventStreamSpec("text/event-stream"), off)
-	operation, ok := operationByName(doc, "getEvents")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getEvents")
 	assert.Empty(t, string(operation.Streaming), "the media-type reading is off")
 	assert.Nil(t, operation.ResponseStream)
 	assert.Empty(t, operation.Provenance.Inferred)
 
-	declared := `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /events:
+	declared := openapitest.PathsSpecVer("3.2.0", `  /events:
     get:
       operationId: getEvents
       responses:
@@ -64,10 +57,9 @@ paths:
           content:
             text/event-stream:
               itemSchema: {type: object, properties: {msg: {type: string}}}
-`
+`)
 	doc = compileClean(t, declared, off)
-	operation, ok = operationByName(doc, "getEvents")
-	require.True(t, ok)
+	operation = openapitest.FindOperation(t, doc, "getEvents")
 	assert.Equal(t, ir.StreamingServer, operation.Streaming, "disabling a heuristic does not disable a declaration")
 	assert.NotNil(t, operation.ResponseStream)
 }
@@ -92,8 +84,7 @@ func TestStreaming_PolicyMediaTypesReplaceTheDefaults(t *testing.T) {
 		t.Run(tc.mediaType, func(t *testing.T) {
 			t.Parallel()
 			doc := compileClean(t, eventStreamSpec(tc.mediaType), own)
-			operation, ok := operationByName(doc, "getEvents")
-			require.True(t, ok)
+			operation := openapitest.FindOperation(t, doc, "getEvents")
 			assert.Equal(t, tc.want, operation.Streaming)
 		})
 	}
@@ -110,8 +101,7 @@ func TestStreaming_DefaultMediaTypesAreTheOnesApplied(t *testing.T) {
 	require.NotEmpty(t, defaults, "an empty list would make this vacuous")
 	for _, mediaType := range defaults {
 		doc := compileClean(t, eventStreamSpec(mediaType), openapi.Options{})
-		operation, ok := operationByName(doc, "getEvents")
-		require.True(t, ok)
+		operation := openapitest.FindOperation(t, doc, "getEvents")
 		assert.Equal(t, ir.StreamingServer, operation.Streaming, "default media type %q does not stream", mediaType)
 	}
 }
@@ -120,8 +110,7 @@ func TestStreaming_DefaultMediaTypesAreTheOnesApplied(t *testing.T) {
 // streams only by naming a media type — the version the IR carried no streaming
 // signal for at all (GitHub #250).
 func assertStreamingMedia30(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "streamEvents")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "streamEvents")
 	assert.Equal(t, ir.StreamingServer, operation.Streaming)
 	require.NotNil(t, operation.ResponseStream)
 	require.NotNil(t, operation.ResponseStream.Events)
@@ -141,8 +130,7 @@ func assertStreamingMedia30(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // the count alone would pass the first and fail the second, and content
 // negotiation over a single frame is the commoner shape of the two.
 func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	both, ok := operationByName(doc, "ingestRows")
-	require.True(t, ok)
+	both := openapitest.FindOperation(t, doc, "ingestRows")
 	assert.Equal(t, ir.StreamingBidirectional, both.Streaming)
 	require.NotNil(t, both.RequestStream)
 	require.NotNil(t, both.RequestStream.Events)
@@ -152,8 +140,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.NotNil(t, both.ResponseStream.Events, "a charset parameter does not defeat the match")
 	assert.Equal(t, ir.Inferred("streaming-inference"), both.Provenance.Inferred)
 
-	upload, ok := operationByName(doc, "uploadRows")
-	require.True(t, ok)
+	upload := openapitest.FindOperation(t, doc, "uploadRows")
 	assert.Equal(t, ir.StreamingClient, upload.Streaming, "only the request streams")
 	require.NotNil(t, upload.RequestStream)
 	require.NotNil(t, upload.RequestStream.Events)
@@ -161,8 +148,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Nil(t, upload.ResponseStream, "a 204 has nothing to stream back")
 	assert.Equal(t, ir.Inferred("streaming-inference"), upload.Provenance.Inferred)
 
-	either, ok := operationByName(doc, "streamEither")
-	require.True(t, ok)
+	either := openapitest.FindOperation(t, doc, "streamEither")
 	assert.Equal(t, ir.StreamingServer, either.Streaming)
 	require.NotNil(t, either.ResponseStream)
 	assert.Nil(t, either.ResponseStream.Events, "two streaming contents choose no element type")
@@ -171,8 +157,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.True(t, openapitest.HasDiag(diags, "openapi/degraded-construct"),
 		"the unelected element type is reported; got %+v", diags)
 
-	feed, ok := operationByName(doc, "streamFeed")
-	require.True(t, ok)
+	feed := openapitest.FindOperation(t, doc, "streamFeed")
 	require.NotNil(t, feed.ResponseStream)
 	require.NotNil(t, feed.ResponseStream.Events, "a list and its element name one frame")
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Frame"), feed.ResponseStream.Events.Target)
@@ -180,8 +165,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	listBody := feed.Responses[0].Payload.Contents[0].Type.Target
 	assert.IsType(t, &ir.List{}, doc.Types[listBody], "the content keeps the whole body's type")
 
-	negotiated, ok := operationByName(doc, "streamNegotiated")
-	require.True(t, ok)
+	negotiated := openapitest.FindOperation(t, doc, "streamNegotiated")
 	assert.Equal(t, ir.StreamingServer, negotiated.Streaming)
 	require.NotNil(t, negotiated.ResponseStream)
 	require.NotNil(t, negotiated.ResponseStream.Events,
@@ -192,12 +176,10 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Len(t, negotiated.Responses[0].Payload.Contents, 2,
 		"and both media types are still kept, as they are for the unelected case")
 
-	sequence, ok := operationByName(doc, "streamSequence")
-	require.True(t, ok)
+	sequence := openapitest.FindOperation(t, doc, "streamSequence")
 	assert.Equal(t, ir.StreamingServer, sequence.Streaming, "application/json-seq is a sequence")
 
-	suffix, ok := operationByName(doc, "uploadSequence")
-	require.True(t, ok)
+	suffix := openapitest.FindOperation(t, doc, "uploadSequence")
 	assert.Equal(t, ir.StreamingClient, suffix.Streaming, "and so is whatever carries its suffix")
 
 	assertTailMetrics(t, doc)
@@ -208,8 +190,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 // are marked, though the operation's stream summarizes neither.
 func assertTailMetrics(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	metrics, ok := operationByName(doc, "tailMetrics")
-	require.True(t, ok)
+	metrics := openapitest.FindOperation(t, doc, "tailMetrics")
 	guessed := &ir.ContentStream{Inferred: "streaming-inference"}
 	require.Len(t, metrics.Responses, 1)
 	require.NotNil(t, metrics.Default)

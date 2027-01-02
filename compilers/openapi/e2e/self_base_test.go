@@ -133,14 +133,11 @@ func TestCompile_ARelativeSelfIsResolvedAgainstWhereTheDocumentWasRead(t *testin
 		data, err := os.ReadFile(filepath.Join(root, "res", "spec.yaml"))
 		require.NoError(t, err)
 
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: run.spec, Data: data}},
-			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-
-		require.NoError(t, err, name)
+		doc, diags := compileUnder(t, compilers.Source{Path: run.spec, Data: data},
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}, name)
 		assertNoErrorDiags(t, diags)
 		assert.Equal(t, ids.ForDocument("other.yaml").ForPointer("/OS"), useTarget(t, doc, "S"), name)
-		operation, ok := operationByName(doc, "a")
-		require.True(t, ok, name)
+		operation := openapitest.FindOperation(t, doc, "a", name)
 		require.Len(t, operation.Responses, 1, name)
 		assert.Equal(t, "r", operation.Responses[0].Docs.Description, "%s: the response other.yaml declares", name)
 		irs = append(irs, jsonOf(t, doc))
@@ -188,8 +185,7 @@ func TestCompile_ARequirementKeyNamingTheSelfNamesTheSchemeOfTheSource(t *testin
 
 	assert.Empty(t, byCode(diags, diag.UnresolvedSecurityScheme), "%+v", diags)
 	assert.Empty(t, irverify.Verify(doc))
-	operation, ok := operationByName(doc, "a")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "a")
 	require.Len(t, operation.Auth, 1)
 	require.Len(t, operation.Auth[0].Schemes, 1)
 	assert.Equal(t, ir.AuthID("auth/openapi/components/securitySchemes/key"), operation.Auth[0].Schemes[0].Scheme)

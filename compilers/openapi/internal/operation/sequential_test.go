@@ -22,13 +22,12 @@ func TestContent_PositionalPrefixEncodingIsPreserved(t *testing.T) {
 	content := openapitest.FindOperation(t, doc, "mixed").Responses[0].Payload.Contents[0]
 
 	assert.Nil(t, content.ItemEncoding, "positional prefixes rule out an every-item encoding")
-	prefix, ok := content.Unmodeled["openapi:prefixEncoding"]
-	require.True(t, ok, "prefixEncoding kept verbatim; got %v", content.Unmodeled)
+	prefix := openapitest.RequireEntry(t, content.Unmodeled, "openapi:prefixEncoding", "prefixEncoding kept verbatim")
 	assert.Equal(t, ir.ReasonUnimplemented, prefix.Reason)
 	assert.JSONEq(t, `[{"contentType": "application/json"}, {"contentType": "application/xml"}]`,
 		string(prefix.Value))
-	item, ok := content.Unmodeled["openapi:itemEncoding"]
-	require.True(t, ok, "the tail encoding is kept beside the prefixes it follows")
+	item := openapitest.RequireEntry(t, content.Unmodeled, "openapi:itemEncoding",
+		"the tail encoding is kept beside the prefixes it follows")
 	assert.JSONEq(t, `{"contentType": "text/plain"}`, string(item.Value))
 	openapitest.AssertHasCode(t, diags, diag.DegradedConstruct, ir.SeverityInfo)
 }
@@ -170,8 +169,7 @@ func TestContent_AnItemEncodingOutsideMultipartIsKeptWhole(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	content := openapitest.FindOperation(t, doc, "lines").Request.Contents[0]
 	assert.Nil(t, content.ItemEncoding)
-	item, ok := content.Unmodeled["openapi:itemEncoding"]
-	require.True(t, ok, "itemEncoding kept verbatim; got %v", content.Unmodeled)
+	item := openapitest.RequireEntry(t, content.Unmodeled, "openapi:itemEncoding", "itemEncoding kept verbatim")
 	assert.Equal(t, ir.ReasonUnimplemented, item.Reason)
 	assert.JSONEq(t, `{"contentType": "text/plain", "headers": {"X-A": {"schema": {"type": "string", "enum": ["a"]}}}}`,
 		string(item.Value))

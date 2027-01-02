@@ -71,8 +71,7 @@ func TestDiscriminatorValue_TheImplicitMappingRoutesWhatAUnionLists(t *testing.T
 			t.Parallel()
 			for _, doc := range taggedOrders(t, c.base, c.rest) {
 				for name, tag := range c.want {
-					model, ok := typeByName(doc, name).(*ir.Model)
-					require.True(t, ok, "%s lowers to a model; got %T", name, typeByName(doc, name))
+					model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 					assert.Equal(t, tag, model.DiscriminatorValue, name)
 					assert.Empty(t, model.Provenance.Inferred, name)
 				}
@@ -98,12 +97,10 @@ func TestDiscriminatorInference_ReadsAUnionItsSubtypesCompose(t *testing.T) {
 		"    Drawn: {allOf: [{$ref: '#/components/schemas/Shape'}, {properties: {pen: {type: string}}}]}\n"
 	for _, doc := range taggedOrders(t, shape, rest) {
 		for name, tag := range map[string]string{"Circle": "circle", "Square": "square", "Drawn": ""} {
-			model, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, "%s lowers to a model; got %T", name, typeByName(doc, name))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 			assert.Equal(t, tag, model.DiscriminatorValue, name)
 		}
-		union, ok := typeByName(doc, "Shape").(*ir.Union)
-		require.True(t, ok, "Shape lowers to a union; got %T", typeByName(doc, "Shape"))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Shape"))
 		require.NotNil(t, union.Discriminator)
 		assert.Equal(t, map[string]ir.TypeID{"circle": componentID("Circle"), "square": componentID("Square")},
 			union.Discriminator.Mapping)
@@ -123,21 +120,16 @@ func TestDiscriminatorValue_AUnionListsTheSchemaItsBranchEndsOn(t *testing.T) {
 	const subtypes = "    Cat: {allOf: [{$ref: '#/components/schemas/Pet'}, {properties: {meow: {type: boolean}}}]}\n" +
 		"    Bird: {allOf: [{$ref: '#/components/schemas/Pet'}, {properties: {wings: {type: integer}}}]}\n"
 	for _, schemas := range []string{pet + subtypes, subtypes + pet} {
-		doc, diags, _ := compileBeside(t, map[string]string{"pets.yaml": "components:\n  schemas:\n" + schemas}, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Holder:
+		doc, diags, _ := compileBeside(t, map[string]string{"pets.yaml": "components:\n  schemas:\n" + schemas}, openapitest.ComponentSpec(`    Holder:
       type: object
       properties:
         cat: {$ref: './pets.yaml#/components/schemas/Cat'}
         bird: {$ref: './pets.yaml#/components/schemas/Bird'}
-`)
+`))
 		openapitest.RequireNoErrorDiags(t, diags)
 		for name, tag := range map[string]string{"Cat": "", "Bird": ""} {
-			model, ok := doc.Types[ir.TypeID("type/openapi@pets.yaml/components/schemas/"+name)].(*ir.Model)
-			require.True(t, ok, "%s lowers to a model", name)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/openapi@pets.yaml/components/schemas/"+name)],
+				name)
 			assert.Equal(t, tag, model.DiscriminatorValue, name)
 		}
 	}
@@ -264,8 +256,7 @@ func TestDiscriminatorInference_ReadsTheTagASubtypeAdmits(t *testing.T) {
 			t.Parallel()
 			for _, doc := range taggedOrders(t, c.base, c.rest) {
 				for name, tag := range c.want {
-					model, ok := typeByName(doc, name).(*ir.Model)
-					require.True(t, ok, "%s lowers to a model; got %T", name, typeByName(doc, name))
+					model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 					assert.Equal(t, tag, model.DiscriminatorValue, name)
 					if c.report == "" {
 						assert.Empty(t, model.Provenance.Inferred, name)

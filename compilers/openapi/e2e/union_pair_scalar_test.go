@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -79,8 +80,8 @@ func TestChoice_APrincipalUnionBesideAPairAndARestCollapsesAsBesideTheAllOf(t *t
 						anyOf = reversedBranches(t, anyOf)
 					}
 					doc, _ := compileSpellingsAlike(t, site, version, unionPairSpellings(stringOrNullBodies[version], "[{required: [a]}]", anyOf))
-					node, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Scalar)
-					require.True(t, ok, "the position is its one live branch's node")
+					node := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, entryPositionID(site.at)),
+						"the position is its one live branch's node")
 					assert.Equal(t, componentID("Kstr"), node.Base.Target)
 					assert.True(t, node.Base.Nullable, "null satisfies the body, the oneOf's one branch and the anyOf's null")
 					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(node))
@@ -111,8 +112,8 @@ func TestChoice_TwoUnionEntriesChooseByCompetingKeywords(t *testing.T) {
 					}
 					doc, diags := compileSpellingsAlike(t, site, version,
 						unionPairSpellings("{type: string}", one, "[{$ref: '#/components/schemas/Kstr'}]"))
-					node, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Scalar)
-					require.True(t, ok, "the position is its one live branch's node")
+					node := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, entryPositionID(site.at)),
+						"the position is its one live branch's node")
 					assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base)
 					assert.Positive(t, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, string(site.at)),
 						"the oneOf is chosen, its object branch dead")
@@ -137,8 +138,7 @@ func TestChoice_AnEntryWritingBothChoosesAgainstThePosition(t *testing.T) {
 	t.Parallel()
 	anyOfChosen := func(t *testing.T, td ir.TypeDef) {
 		t.Helper()
-		scalar, ok := td.(*ir.Scalar)
-		require.True(t, ok, "the body's node sits at the position")
+		scalar := openapitest.RequireKind[*ir.Scalar](t, td, "the body's node sits at the position")
 		assert.Equal(t, map[string]ir.UnmodeledReason{
 			"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
 		}, keptOn(scalar))

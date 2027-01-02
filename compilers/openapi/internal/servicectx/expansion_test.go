@@ -338,13 +338,10 @@ func TestReadingOf_ReadsTheObjectTheUseSiteWrites(t *testing.T) {
 // raw bytes beside it. Past the budget the run is refused.
 func TestChargeExpansion_ChargesTheRunsExpansion(t *testing.T) {
 	t.Parallel()
-	const src = `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	src := openapitest.PathsSpecVer("3.2.0", `  /a:
     parameters: [{name: q, in: query, schema: {type: string}}]
     get: {responses: {"200": {description: ok}}}
-`
+`)
 	serviceContext := loaded(t, src, budget.AtMost(25+3))
 	a, ok := serviceContext.Doc.Paths.Get("/a")
 	require.True(t, ok)

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -68,8 +69,7 @@ func tagsOf(t *testing.T, doc *ir.Document, names map[string]string) map[string]
 	t.Helper()
 	out := make(map[string]string, len(names))
 	for name := range names {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s lowers to a model; got %T", name, typeByName(doc, name))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		out[name] = model.DiscriminatorValue
 	}
 	return out
@@ -482,8 +482,7 @@ func TestDiscriminatorRoutes_ADeclaredMappingInfersWhatItLeavesOut(t *testing.T)
 			t.Parallel()
 			pet := "    Pet:\n" + dogCat + "      discriminator: {propertyName: kind, mapping: " + c.mapping + "}\n"
 			for _, doc := range discriminatedOrders(t, "3.1.0", pet, variants) {
-				union, ok := typeByName(doc, "Pet").(*ir.Union)
-				require.True(t, ok)
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Pet"))
 				assert.Equal(t, c.inferred, strings.Contains(string(union.Provenance.Inferred), "discriminator-inference"),
 					"inferred: %q", union.Provenance.Inferred)
 				want := 0
@@ -564,15 +563,13 @@ func TestDiscriminatorRoutes_APinSpellingANameMapsNothing(t *testing.T) {
 	t.Parallel()
 	pet := petTypeBase + "      discriminator: {propertyName: petType}\n"
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, pinning("Dog", "{const: Cat}")+plainCat) {
-		model, ok := typeByName(doc, "Pet").(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Pet"))
 		assert.Equal(t, ir.Inferred("discriminator-inference"), model.Provenance.Inferred, "Dog's name demoted to DecodeOnlyRoutes")
 		assert.Equal(t, componentID("Cat"), model.Discriminator.Mapping["Cat"])
 		assert.Equal(t, componentID("Dog"), model.Discriminator.DecodeOnlyRoutes["Dog"])
 	}
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, pinning("Dog", "{const: Dog}")+plainCat) {
-		model, ok := typeByName(doc, "Pet").(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Pet"))
 		assert.Empty(t, model.Provenance.Inferred, "pinning own name changes no route")
 		assert.Equal(t, componentID("Dog"), model.Discriminator.Mapping["Dog"])
 	}

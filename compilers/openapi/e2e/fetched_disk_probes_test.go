@@ -63,11 +63,8 @@ func TestCompile_ASourceAtAURLReachesNoLocalAddressThroughTheDisk(t *testing.T) 
 		for i, host := range tc.hosts {
 			schemas.WriteString("    S" + string(rune('A'+i)) + ": {$ref: 'http://" + host + "/x.yaml#/X'}\n")
 		}
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Location: "https://pub.example/spec.yaml",
-				Data: []byte(dynHead + schemas.String())}},
-			compilers.Options{Reader: tc.docs, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-		require.NoError(t, err)
+		doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Location: "https://pub.example/spec.yaml",
+			Data: []byte(dynHead + schemas.String())}, compilers.Options{Reader: tc.docs, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 		require.NotNil(t, doc)
 		errs := byCode(diags, "openapi/unresolved-ref")
 		require.Len(t, errs, len(tc.hosts), "%s: %v", name, diags)

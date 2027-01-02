@@ -271,8 +271,7 @@ func assertCrossDocumentDeclarations(t *testing.T, doc *ir.Document) {
 	assert.Empty(t, cmp.Diff(want, got), "the types in the registry")
 
 	for id, pointer := range map[ir.TypeID]jsontext.Pointer{wantParamID: paramPtr + "/schema", wantRespID: respPtr} {
-		typeDef, ok := doc.Types[id]
-		require.True(t, ok, "%s is in the registry", id)
+		typeDef := openapitest.RequireEntry(t, doc.Types, id, "%s is in the registry", id)
 		assert.Equal(t, ir.Provenance{Source: 1, Pointer: pointer}, typeDef.Common().Provenance, "where %s is declared", id)
 	}
 

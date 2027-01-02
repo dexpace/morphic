@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -117,7 +118,7 @@ func TestEntryClosure_TheClosureBesideTheAllOfIsTheModelsBeforeAnEntrys(t *testi
 					entry := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d", order.at))
 					model := closureModelAt(t, doc, at)
 					requireClosureValues(t, model, string(at))
-					assert.Equal(t, entryKept(fmt.Sprintf("openapi:allOf/%d", order.at), "openapi:additionalProperties"), keptOn(model),
+					assert.Equal(t, degradedKept(fmt.Sprintf("openapi:allOf/%d", order.at), "openapi:additionalProperties"), keptOn(model),
 						"the entry and the position's catch-all at %s", at)
 					assert.ElementsMatch(t, []jsontext.Pointer{entry, at + "/additionalProperties"}, degradedUnder(diags, at),
 						"one info each at %s", at)
@@ -144,7 +145,7 @@ func TestEntryClosure_TwoEntriesWritingAClosureTypeNeither(t *testing.T) {
 					model := closureModelAt(t, doc, at)
 					assert.Equal(t, ir.AdditionalUnspecified, model.AdditionalPropertiesMode, "open at %s", at)
 					assert.Nil(t, model.AdditionalProperties, "no catch-all at %s", at)
-					assert.Equal(t, entryKept("openapi:allOf/0", "openapi:allOf/1"), keptOn(model), "both entries at %s", at)
+					assert.Equal(t, degradedKept("openapi:allOf/0", "openapi:allOf/1"), keptOn(model), "both entries at %s", at)
 					assert.Len(t, degradedUnder(diags, at), 2, "one info each at %s", at)
 				}
 			})
@@ -172,7 +173,7 @@ func TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes(t *testing.T) {
 				model := closureModelAt(t, doc, at)
 				requireClosureClosed(t, model, string(at))
 				closer := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d/additionalProperties", order.at))
-				kept := unmodeledEntry(t, model.Unmodeled, "openapi:additionalProperties")
+				kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:additionalProperties")
 				assert.Equal(t, closer, kept.Provenance.Pointer, "the value is kept where it is written at %s", at)
 				assert.JSONEq(t, `{"type":"string"}`, string(kept.Value), at)
 				assert.Contains(t, model.Unmodeled, fmt.Sprintf("openapi:allOf/%d", 1-order.at), "the false at %s", at)
@@ -197,8 +198,8 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	))
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
-		mapT, ok := kindNode(t, doc, usedAt(t, doc, at)).(*ir.Map)
-		require.True(t, ok, "a map of the entry's catch-all at %s", at)
+		mapT := openapitest.RequireKind[*ir.Map](t, kindNode(t, doc, usedAt(t, doc, at)),
+			"a map of the entry's catch-all at %s", at)
 		assert.Equal(t, primitive(ir.PrimitiveInteger), mapT.Value.Target, at)
 		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:unevaluated": ir.ReasonValidationOnly}, keptOn(mapT), at)
 	}
@@ -282,12 +283,11 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 			doc, diags := compileAnnotationSpec(t, "union", conjunctionSpec("3.1.0", tc.schema, components...))
 			requireErrorsAndWarnings(t, diags, nil)
 			for _, at := range conjunctionPositions {
-				union, ok := kindNode(t, doc, usedAt(t, doc, at)).(*ir.Union)
-				require.True(t, ok, "a union at %s", at)
+				union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, usedAt(t, doc, at)), "a union at %s", at)
 				require.Len(t, union.Variants, 2, at)
 				for _, irVariant := range union.Variants {
-					variant, ok := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
-					require.True(t, ok, "a composed variant at %s", at)
+					variant := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, irVariant.Type.Target),
+						"a composed variant at %s", at)
 					assert.Equal(t, ir.AdditionalClosed, variant.AdditionalPropertiesMode, "closed at %s", at)
 					assert.Empty(t, keptOn(variant), "no variant keeps the closure at %s", at)
 				}

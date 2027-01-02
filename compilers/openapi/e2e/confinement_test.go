@@ -22,6 +22,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -38,16 +39,13 @@ const otherDoc = `components:
 // refsInto returns a source whose GET /a takes the parameter P and answers 200
 // with the response R, each a $ref into the document at doc.
 func refsInto(doc string) string {
-	return `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	return openapitest.PathsSpec(`  /a:
     get:
       parameters:
         - {$ref: "` + doc + `#/components/parameters/P"}
       responses:
         "200": {$ref: "` + doc + `#/components/responses/R"}
-`
+`)
 }
 
 // requireReadFrom requires that GET /a took its parameter and its response
@@ -188,14 +186,11 @@ func TestCompile_ARelativeSourcePathIsConfinedToItsDirectory(t *testing.T) {
 // is observed on a reader that records its requests.
 func TestCompile_TheReaderIsConfinedToTheSourcesDirectoryUnlessAllowed(t *testing.T) {
 	t.Parallel()
-	const source = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	source := openapitest.PathsSpec(`  /a:
     get:
       responses:
         "200": {$ref: "./other.yaml#/components/responses/R"}
-`
+`)
 	for _, p := range []struct{ name, path string }{
 		{"an absolute path", filepath.Join(filepath.FromSlash("/srv/specs"), "spec.yaml")},
 		{"a nested relative path", filepath.Join("api", "spec.yaml")},
@@ -213,10 +208,8 @@ paths:
 					wantWithin = ""
 				}
 
-				_, _, err = openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(source)}},
+				compileUnder(t, compilers.Source{Path: path, Data: []byte(source)},
 					compilers.Options{Reader: recorded, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
-
-				require.NoError(t, err)
 				want := []compilers.DocumentRequest{{
 					Location: filepath.Join(filepath.Dir(path), "other.yaml"),
 					RootDir:  wantWithin,

@@ -31,13 +31,12 @@ func assertAllOfEntryInfersArray(t *testing.T, doc *ir.Document, diags []ir.Diag
 		assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+"Entry"), entry.Common().Provenance.Pointer, name)
 	}
 
-	bounded, ok := doc.Types[componentID("NamesBounded")].(*ir.List)
-	require.True(t, ok, "NamesBounded is the list its entry builds")
+	bounded := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("NamesBounded")],
+		"NamesBounded is the list its entry builds")
 	require.NotNil(t, bounded.Constraints, "the bound folds onto the list")
 	assert.Equal(t, new(int64(1)), bounded.Constraints.MinItems)
 
-	tagged, ok := doc.Types[componentID("Tagged")].(*ir.Model)
-	require.True(t, ok)
+	tagged := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Tagged")])
 	properties := openapitest.PropertiesByWire(tagged.Properties)
 	assert.Equal(t, ir.KindList, kindNode(t, doc, properties["flat"].Type.Target).Kind())
 	assert.Equal(t, ir.KindList, kindNode(t, doc, properties["entry"].Type.Target).Kind())
@@ -55,8 +54,7 @@ func assertAllOfEntryInfersArray(t *testing.T, doc *ir.Document, diags []ir.Diag
 // writing the same owns the Model over the object.
 func assertRefUseBoundKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	filter := componentID("Filter")
-	meeting, ok := doc.Types[componentID("Meeting")].(*ir.Model)
-	require.True(t, ok)
+	meeting := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Meeting")])
 	properties := openapitest.PropertiesByWire(meeting.Properties)
 	for _, name := range []string{"owner", "draft", "parent", "audit"} {
 		assert.Equal(t, filter, properties[name].Type.Target, "%s names the reference", name)
@@ -72,8 +70,8 @@ func assertRefUseBoundKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic
 	assert.Equal(t, filter, operation.Params[0].Type.Target)
 	require.NotNil(t, operation.Params[0].Default)
 
-	component, ok := doc.Types[componentID("ReadOnlyFilter")].(*ir.Model)
-	require.True(t, ok, "a component owns the Model over the object")
+	component := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("ReadOnlyFilter")],
+		"a component owns the Model over the object")
 	require.NotNil(t, component.Base)
 	assert.Equal(t, filter, component.Base.Target)
 	assert.Contains(t, component.Unmodeled, "openapi:readOnly")
@@ -99,8 +97,7 @@ func assertApplicatorSayingNothing(t *testing.T, doc *ir.Document, diags []ir.Di
 		got, want := kindNode(t, doc, componentID(saysNothing)), kindNode(t, doc, componentID(empty))
 		assert.Equal(t, want.Kind(), got.Kind(), "%s lowers as %s", saysNothing, empty)
 		if wantScalar, ok := want.(*ir.Scalar); ok {
-			gotScalar, ok := got.(*ir.Scalar)
-			require.True(t, ok, saysNothing)
+			gotScalar := openapitest.RequireKind[*ir.Scalar](t, got, saysNothing)
 			assert.Equal(t, wantScalar.Base, gotScalar.Base, saysNothing)
 		}
 		assert.Equal(t, keptOn(want), keptOn(got), saysNothing)

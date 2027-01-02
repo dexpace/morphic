@@ -86,9 +86,8 @@ func (r hostMapReader) ReadDocument(ctx context.Context, req compilers.DocumentR
 // every diagnostic.
 func compileWithReader(t *testing.T, path, src string, opts openapi.Options, rd compilers.DocumentReader) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(src)}},
-		compilers.Options{Reader: rd, FormatOptions: opts})
-	require.NoError(t, err, "a spec problem is a diagnostic, not a Go error")
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(src)},
+		compilers.Options{Reader: rd, FormatOptions: opts}, "a spec problem is a diagnostic, not a Go error")
 	require.NotNil(t, doc)
 	return doc, diags
 }

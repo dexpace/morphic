@@ -47,8 +47,7 @@ func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 	for k, n := range sizes {
 		doc, diags, spent := settledUnder(t, freshPartEachLevel(n), budget.Unbounded())
 		openapitest.RequireNoErrorDiags(t, diags)
-		top, ok := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", n-1))].(*ir.Model)
-		require.True(t, ok)
+		top := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", n-1))])
 		var held *ir.Constraints
 		for _, property := range top.Properties {
 			if property.WireName == "x" {
@@ -56,8 +55,7 @@ func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 			}
 		}
 		require.NotNil(t, held, "at %d levels the top level folds x", n)
-		require.NotNil(t, held.Max)
-		assert.Equal(t, ir.DecimalLiteral(fmt.Sprint(100000-(n-1))), *held.Max, "at %d levels: every level's maximum met", n)
+		assert.Equal(t, new(ir.DecimalLiteral(fmt.Sprint(100000-(n-1)))), held.Max, "at %d levels: every level's maximum met", n)
 		reads[k] = spent
 	}
 	costtest.AssertLinearScaling(t, sizes, reads, "member reach reads")
@@ -93,8 +91,7 @@ func TestMembers_AModelMintedThisRoundIsComposedOfItsParts(t *testing.T) {
 	}
 	composes := func(name string, parts ...ir.TypeID) {
 		t.Helper()
-		model, ok := doc.Types[fieldOf(name)].(*ir.Model)
-		require.True(t, ok, "%s's f is a model: %s", name, fieldOf(name))
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[fieldOf(name)], "%s's f is a model: %s", name, fieldOf(name))
 		for _, part := range parts {
 			assert.True(t, irfacts.New(doc).CompositionReaches(model.ID, part), "%s's f composes %s", name, part)
 		}

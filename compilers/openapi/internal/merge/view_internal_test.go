@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -84,8 +85,7 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 		return registry.view(typeDef, "")
 	}
 
-	enum, ok := read("type/E-docs").(*ir.Enum)
-	require.True(t, ok, "an alias of an enum reads as the enum")
+	enum := openapitest.RequireKind[*ir.Enum](t, read("type/E-docs"), "an alias of an enum reads as the enum")
 	assert.Equal(t, ir.TypeID("type/E"), enum.ID, "named as the enum its members are named beneath")
 	assert.Equal(t, ptrAt("/alias/type/E-docs"), enum.Provenance, "written where the alias is")
 	assert.False(t, enum.Anonymous, "as the alias is, not its end")
@@ -96,54 +96,46 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 	assert.Equal(t, viewRegistry()["type/E"].(*ir.Enum).Members, enum.Members)
 	assert.Equal(t, ir.RawValue("1"), viewRegistry()["type/E"].Common().Unmodeled["openapi:x-e"].Value, "the end is as it was")
 
-	same, ok := read("type/E-same-key").(*ir.Enum)
-	require.True(t, ok)
+	same := openapitest.RequireKind[*ir.Enum](t, read("type/E-same-key"))
 	assert.Equal(t, ir.RawValue("3"), same.Unmodeled["openapi:x-e"].Value, "a key both keep is the nearest's")
-	nearest, ok := read("type/E-over-docs").(*ir.Enum)
-	require.True(t, ok)
+	nearest := openapitest.RequireKind[*ir.Enum](t, read("type/E-over-docs"))
 	assert.Equal(t, "nearest", nearest.Docs.Description, "over a chain of two, the nearest alias's")
 	assert.Equal(t, ir.Docs{Summary: "title", Description: "near", ExternalDocs: []ir.ExternalDoc{{URL: "u"}}},
 		read("type/E-docs-title").Common().Docs, "docs read field by field: a title over an alias's description keeps it")
 
-	_, ok = read("type/OE-docs").(*ir.Enum)
+	_, ok := read("type/OE-docs").(*ir.Enum)
 	assert.True(t, ok, "an open enum's alias bounding nothing reads as the enum")
 
-	eMax, ok := read("type/E-max").(*ir.Enum)
-	require.True(t, ok, "an alias adding text bounds to a string enum reads as the enum holding them")
+	eMax := openapitest.RequireKind[*ir.Enum](t, read("type/E-max"),
+		"an alias adding text bounds to a string enum reads as the enum holding them")
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(2))}, eMax.Constraints)
-	eCut, ok := read("type/E-cut").(*ir.Enum)
-	require.True(t, ok, "a closed enum preserves its text bounds on Enum.Constraints")
+	eCut := openapitest.RequireKind[*ir.Enum](t, read("type/E-cut"),
+		"a closed enum preserves its text bounds on Enum.Constraints")
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(1))}, eCut.Constraints)
-	ePat, ok := read("type/E-pattern").(*ir.Enum)
-	require.True(t, ok, "a closed enum preserves its pattern on Enum.Constraints")
+	ePat := openapitest.RequireKind[*ir.Enum](t, read("type/E-pattern"),
+		"a closed enum preserves its pattern on Enum.Constraints")
 	assert.Equal(t, &ir.Constraints{Pattern: "^a"}, ePat.Constraints)
-	oeMax, ok := read("type/OE-max").(*ir.Enum)
-	require.True(t, ok, "an open enum preserves its text bounds on Enum.Constraints")
+	oeMax := openapitest.RequireKind[*ir.Enum](t, read("type/OE-max"),
+		"an open enum preserves its text bounds on Enum.Constraints")
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(2))}, oeMax.Constraints)
-	lit, ok := read("type/C-max").(*ir.Literal)
-	require.True(t, ok, "nor of a const its value intersects")
+	lit := openapitest.RequireKind[*ir.Literal](t, read("type/C-max"), "nor of a const its value intersects")
 	assert.Equal(t, stringValue("abc"), lit.Value)
-	lit, ok = read("type/C-pattern-met").(*ir.Literal)
-	require.True(t, ok, "nor does a pattern its value intersects")
+	lit = openapitest.RequireKind[*ir.Literal](t, read("type/C-pattern-met"), "nor does a pattern its value intersects")
 	assert.Equal(t, stringValue("abc"), lit.Value)
 	assert.Equal(t, "near", read("type/C-docs").Common().Docs.Description)
 
-	scalar, ok := read("type/S-min").(*ir.Scalar)
-	require.True(t, ok)
+	scalar := openapitest.RequireKind[*ir.Scalar](t, read("type/S-min"))
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, scalar.Constraints, "bounds intersect")
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, *scalar.Base, "an alias of a scalar reads as the scalar over its kind")
-	list, ok := read("type/L-max-docs").(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, read("type/L-max-docs"))
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(3))}, list.Constraints,
 		"bounds intersect down the chain")
 	assert.Equal(t, "near", list.Docs.Description)
 	assert.Equal(t, ir.Unmodeled{"openapi:x-k": {Value: ir.RawValue("1")}}, read("type/L-kept").Common().Unmodeled,
 		"a key only the alias keeps")
-	mapT, ok := read("type/M-docs").(*ir.Map)
-	require.True(t, ok)
+	mapT := openapitest.RequireKind[*ir.Map](t, read("type/M-docs"))
 	assert.Equal(t, &ir.Constraints{MinProperties: new(int64(1))}, mapT.Constraints)
-	tuple, ok := read("type/T-docs").(*ir.Tuple)
-	require.True(t, ok)
+	tuple := openapitest.RequireKind[*ir.Tuple](t, read("type/T-docs"))
 	assert.Nil(t, tuple.Constraints, "a chain bounding nothing adds no bounds")
 
 	for _, id := range []ir.TypeID{
@@ -164,8 +156,8 @@ func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 	maxOnly, _ := registry.lookup("type/L-max")
 
 	assert.Same(t, maxOnly, registry.view(maxOnly, "type/L"), "an alias naming the stop is the node")
-	scalar, ok := registry.view(maxDocs, "type/L").(*ir.Scalar)
-	require.True(t, ok, "a chain read down to the stop is an alias of it")
+	scalar := openapitest.RequireKind[*ir.Scalar](t, registry.view(maxDocs, "type/L"),
+		"a chain read down to the stop is an alias of it")
 	assert.Equal(t, ir.TypeRef{Target: "type/L"}, *scalar.Base)
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(3))}, scalar.Constraints)
 	assert.Equal(t, "near", scalar.Docs.Description)

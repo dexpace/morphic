@@ -161,9 +161,8 @@ func TestCompile_AliasCycleIsRefused(t *testing.T) {
 	for _, tc := range aliasCycleReproducers {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: tc.file + ".yaml", Data: readReproducer(t, tc.file)}}, compilers.Options{})
-			require.NoError(t, err, "a recursive anchor is a spec problem, not a Go error")
+			doc, diags := compileUnder(t, compilers.Source{Path: tc.file + ".yaml", Data: readReproducer(t, tc.file)},
+				compilers.Options{}, "a recursive anchor is a spec problem, not a Go error")
 			assert.Nil(t, doc, "the compiler refuses to read a source whose aliases never end")
 			openapitest.AssertHasCode(t, diags, diag.CyclicRef, ir.SeverityError)
 			assert.Equal(t, []string{tc.at}, cyclicRefSites(diags), "the alias is named once")
@@ -180,9 +179,8 @@ func TestCompile_SchemaRefCycleIsReportedAndStillCompiles(t *testing.T) {
 	for _, tc := range schemaRefCycles {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: tc.file + ".yaml", Data: readReproducer(t, tc.file)}}, compilers.Options{})
-			require.NoError(t, err, "a cyclic spec is a spec problem, not a Go error")
+			doc, diags := compileUnder(t, compilers.Source{Path: tc.file + ".yaml", Data: readReproducer(t, tc.file)},
+				compilers.Options{}, "a cyclic spec is a spec problem, not a Go error")
 			assert.NotNil(t, doc, "a loop of schema $refs does not refuse the document")
 			assert.True(t, openapitest.HasDiagAt(diags, diag.CyclicRef, ir.SeverityError),
 				"the loop is an error; got %+v", diags)
@@ -200,9 +198,8 @@ func TestCompile_SchemaRefNamingNothingIsUnresolvedNotCyclic(t *testing.T) {
 	for _, tc := range unreadSchemaRefs {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: tc.file + ".yaml", Data: readReproducer(t, tc.file)}}, compilers.Options{})
-			require.NoError(t, err)
+			doc, diags := compileUnder(t, compilers.Source{Path: tc.file + ".yaml", Data: readReproducer(t, tc.file)},
+				compilers.Options{})
 			assert.NotNil(t, doc)
 			assert.Empty(t, cyclicRefSites(diags), "there is no loop to report")
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, tc.at),
@@ -255,22 +252,17 @@ func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 					slices.Reverse(members)
 				}
 
-				doc, diags, err := openapi.New().Compile(t.Context(),
-					[]compilers.Source{{Path: "loop.yaml", Data: []byte(head + strings.Join(members, ""))}},
+				doc, diags := compileUnder(t, compilers.Source{Path: "loop.yaml", Data: []byte(head + strings.Join(members, ""))},
 					compilers.Options{})
-
-				require.NoError(t, err)
 				require.NotNil(t, doc)
 				assert.Equal(t, tc.sites, slices.Sorted(slices.Values(cyclicRefSites(diags))), "got %+v", diags)
 				for _, name := range tc.anys {
-					scalar, ok := typeByName(doc, name).(*ir.Scalar)
-					require.True(t, ok, "%s is a scalar, got %T", name, typeByName(doc, name))
+					scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), name)
 					require.NotNil(t, scalar.Base)
 					assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), scalar.Base.Target, "%s lowers to any", name)
 				}
 				if tc.alias != "" {
-					scalar, ok := typeByName(doc, tc.alias).(*ir.Scalar)
-					require.True(t, ok, "%s is a scalar, got %T", tc.alias, typeByName(doc, tc.alias))
+					scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, tc.alias), tc.alias)
 					require.NotNil(t, scalar.Base)
 					assert.Equal(t, componentID(tc.target), scalar.Base.Target, "%s stays an alias to %s", tc.alias, tc.target)
 				}
@@ -402,9 +394,8 @@ func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "branches.yaml", Data: []byte(openapitest.ComponentSpec(tc.body))}}, compilers.Options{})
-			require.NoError(t, err, "a loop is a spec problem, not a Go error")
+			doc, diags := compileUnder(t, compilers.Source{Path: "branches.yaml", Data: []byte(openapitest.ComponentSpec(tc.body))},
+				compilers.Options{}, "a loop is a spec problem, not a Go error")
 			require.NotNil(t, doc, "a loop of schema $refs does not refuse the document")
 
 			got := make([]report, 0, len(diags))
@@ -463,10 +454,8 @@ func TestCompile_ALoopThroughAnotherDocumentIsReportedOnce(t *testing.T) {
 				[]byte("components:\n  schemas:\n"+strings.Join(other, "")), 0o600))
 			root := "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
 				strings.Join(source, "")
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-			require.NoError(t, err, tc.name)
+			doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)},
+				compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}, tc.name)
 			require.NotNil(t, doc, "%s: the rest of the document lowers", tc.name)
 			var sites []ir.Provenance
 			var seen []string
@@ -499,9 +488,8 @@ func TestCompile_AFailingChainOfReferenceObjectsIsReportedOnce(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			data := readReproducer(t, tc.file)
-			_, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: tc.file + ".yaml", Data: data}}, compilers.Options{})
-			require.NoError(t, err, "a failing reference is a spec problem, not a Go error")
+			_, diags := compileUnder(t, compilers.Source{Path: tc.file + ".yaml", Data: data},
+				compilers.Options{}, "a failing reference is a spec problem, not a Go error")
 			var reports []string
 			for _, diagnostic := range diags {
 				if diagnostic.Severity == ir.SeverityError {
@@ -531,9 +519,8 @@ components:
     A:
       $ref: '#x-s'
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "anchor.yaml", Data: []byte(src)}}, compilers.Options{})
-	require.NoError(t, err, "an unresolved anchor reference is a spec problem, not a Go error")
+	doc, diags := compileUnder(t, compilers.Source{Path: "anchor.yaml", Data: []byte(src)},
+		compilers.Options{}, "an unresolved anchor reference is a spec problem, not a Go error")
 	require.NotNil(t, doc, "the document is no longer refused as a cycle")
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.CyclicRef, diagnostic.Code,
@@ -636,9 +623,7 @@ func TestDetectCycles_ComponentOnlyCyclesAreLoopsNotAliasCycles(t *testing.T) {
 				budget.Unbounded()),
 				"a components-only cycle is no alias cycle")
 
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: tc.name + ".yaml", Data: []byte(tc.data)}}, compilers.Options{})
-			require.NoError(t, err)
+			doc, diags := compileUnder(t, compilers.Source{Path: tc.name + ".yaml", Data: []byte(tc.data)}, compilers.Options{})
 			assert.NotNil(t, doc, "a loop refuses nothing")
 			openapitest.AssertHasCode(t, diags, diag.CyclicRef, ir.SeverityError)
 		})
@@ -649,28 +634,18 @@ var refShapedDataSpecs = []struct {
 	name string
 	data string
 }{
-	{"example-data-cycle", `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    A:
+	{"example-data-cycle", openapitest.ComponentSpec(`    A:
       type: object
       example:
         p: {$ref: '#/components/schemas/A/example/q'}
         q: {$ref: '#/components/schemas/A/example/p'}
-`},
-	{"default-data-cycle", `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    A:
+`)},
+	{"default-data-cycle", openapitest.ComponentSpec(`    A:
       type: object
       default:
         p: {$ref: '#/components/schemas/A/default/q'}
         q: {$ref: '#/components/schemas/A/default/p'}
-`},
+`)},
 	{"extension-cycle", `openapi: 3.1.0
 info: {title: t, version: '1'}
 paths: {}
@@ -697,13 +672,8 @@ components:
   schemas:
     A: {<<: *base, type: object}
 `},
-	{"legal-content-schema", `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    A: {type: string, contentMediaType: application/json, contentSchema: {type: object}}
-`},
+	{"legal-content-schema", openapitest.ComponentSpec(`    A: {type: string, contentMediaType: application/json, contentSchema: {type: object}}
+`)},
 	{"legal-alias-ref-terminates", `openapi: 3.1.0
 info: {title: t, version: '1'}
 paths: {}
@@ -724,9 +694,7 @@ func TestCompile_RefShapedDataNotRefused(t *testing.T) {
 	for _, tc := range refShapedDataSpecs {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: tc.name + ".yaml", Data: []byte(tc.data)}}, compilers.Options{})
-			require.NoError(t, err)
+			doc, diags := compileUnder(t, compilers.Source{Path: tc.name + ".yaml", Data: []byte(tc.data)}, compilers.Options{})
 			assert.NotNil(t, doc, "a legal ref-shaped-data spec must still lower")
 			for _, diagnostic := range diags {
 				assert.NotEqualf(t, diag.CyclicRef, diagnostic.Code, "must not refuse as a cyclic ref: %+v", diagnostic)
@@ -750,16 +718,9 @@ func scanIndex(t *testing.T, src string) treescan.TreeSummary {
 // reference is reported unresolved where it is written and no cycle is.
 func TestCompile_SchemaEmptyPointerSegmentIsUnresolved(t *testing.T) {
 	t.Parallel()
-	const src = `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    A: {$ref: '#/components/schemas/A/'}
-`
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "schema_empty_segment.yaml", Data: []byte(src)}}, compilers.Options{})
-	require.NoError(t, err)
+	src := openapitest.ComponentSpec(`    A: {$ref: '#/components/schemas/A/'}
+`)
+	doc, diags := compileUnder(t, compilers.Source{Path: "schema_empty_segment.yaml", Data: []byte(src)}, compilers.Options{})
 	assert.NotNil(t, doc)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, "/components/schemas/A"),
 		"the reference is reported unresolved where it is written; got %+v", diags)
@@ -773,10 +734,8 @@ components:
 // source or reports an incomplete scan.
 func TestCompile_MergeChainPastBoundStillCompiles(t *testing.T) {
 	t.Parallel()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "deep-merge.yaml", Data: []byte(ynode.MergeChainSpec(200))}},
+	doc, diags := compileUnder(t, compilers.Source{Path: "deep-merge.yaml", Data: []byte(ynode.MergeChainSpec(200))},
 		compilers.Options{})
-	require.NoError(t, err)
 	require.NotNil(t, doc, "a legal document is still compiled")
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "no diagnostic refuses the source: %+v", diagnostic)
@@ -834,10 +793,8 @@ func TestCompile_ReentrantPrefixReportsAlikeInBothDeclarationOrders(t *testing.T
 	for _, tc := range orders {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "order.yaml", Data: []byte(head + tc.body)}},
-				compilers.Options{})
-			require.NoError(t, err, "a failing reference is a spec problem, not a Go error")
+			_, diags := compileUnder(t, compilers.Source{Path: "order.yaml", Data: []byte(head + tc.body)},
+				compilers.Options{}, "a failing reference is a spec problem, not a Go error")
 			var sites []string
 			for _, diagnostic := range diags {
 				require.Equal(t, diag.UnresolvedRef, diagnostic.Code, "%+v", diagnostic)

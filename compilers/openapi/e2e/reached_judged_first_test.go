@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -149,10 +150,8 @@ func TestCompile_AValueOneReadingRefusesAndAnotherAcceptsIsKeptForTheOther(t *te
 		for _, diagnostic := range byCode(diags, typeMismatch) {
 			assert.Contains(t, diagnostic.Message, `Parameter Object field "required" must be a boolean`, name)
 		}
-		model, ok := doc.Types[ir.TypeID("type/anonymous/x-lib/n")].(*ir.Model)
-		require.True(t, ok, name)
-		a, found := propertyByWire(model, "a")
-		require.True(t, found, name)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/anonymous/x-lib/n")], name)
+		a := requireProperty(t, model, "a", name)
 		assert.True(t, a.Required, "%s: the schema reading accepts required: [a]", name)
 
 		if first == nil {

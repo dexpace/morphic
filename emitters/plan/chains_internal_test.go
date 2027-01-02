@@ -283,8 +283,7 @@ func TestScalarChains_CostGrowsWithTheRegistry(t *testing.T) {
 			chain := chains.scalar(link(0))
 			require.NotNil(t, chain)
 			require.Len(t, chain.Constraints, 1)
-			require.NotNil(t, chain.Constraints[0].Min)
-			require.Equal(t, floor, *chain.Constraints[0].Min)
+			require.Equal(t, new(floor), chain.Constraints[0].Min)
 			return int(after.TotalAlloc - before.TotalAlloc)
 		}},
 	}

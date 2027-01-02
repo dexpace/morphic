@@ -36,11 +36,9 @@ func TestOneOf_AKeptBranchIsKeyedByItsKeywordAndIndex(t *testing.T) {
 
 	for name, at := range map[string]string{"Beside": "/oneOf/1", "Entry": "/allOf/1/oneOf/1"} {
 		const key = "openapi:oneOf/1"
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s distributes", name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s distributes", name)
 		require.Len(t, union.Variants, 2, name)
-		model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
-		require.True(t, ok, name)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[1].Type.Target], name)
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("Obj"), model.Base.Target, "%s: the composition's base, and no union", name)
 		assert.Empty(t, model.Mixins, name)

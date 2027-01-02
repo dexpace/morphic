@@ -173,8 +173,7 @@ func TestAliasGate_AgreesWithTheUnknownKeywordKeeper(t *testing.T) {
 	for _, dialect := range gateDialects {
 		for _, key := range takenKeys(t, dialect) {
 			written++
-			spellings, ok := takenSpellings[key]
-			require.True(t, ok, "takenSpellings writes %s", key)
+			spellings := openapitest.RequireEntry(t, takenSpellings, key, "takenSpellings writes %s", key)
 			for _, spelling := range spellings {
 				for _, position := range gatePositions {
 					name := strings.Join([]string{dialect.version, dialect.dialect, spelling, position.name}, " ")
@@ -253,8 +252,7 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 	assert.Equal(t, len(kept) > 0, schema.KeepsUnknownKeywords(lowerer.Ctx, statementValue.Schema, position.at),
 		"the gate reads what KeepUnknownKeywords keeps")
 
-	doc, diags := parseFull(t, src)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, src)
 	bare, _ := parseFull(t, gateDocument(target, dialect, position, "{$ref: '#/components/schemas/T'}"))
 	id := lowerer.Ctx.IDs().ForPointer(position.at)
 	if node, hoisted := doc.Types[id]; hoisted && bare.Types[id] == nil {
@@ -360,8 +358,8 @@ func TestAliasGate_AnEmptyXMLIsAHintHeld(t *testing.T) {
 				src := gateDocument(target, gateDialect{"3.1.0", ""}, position, "{$ref: '#/components/schemas/T', xml: {}}")
 				doc, _ := parseFull(t, src)
 				lowerer, _ := schema.LoweredFor(t, src)
-				node, hoisted := doc.Types[lowerer.Ctx.IDs().ForPointer(position.at)]
-				require.True(t, hoisted, "an empty xml is a hint a node holds")
+				node := openapitest.RequireEntry(t, doc.Types, lowerer.Ctx.IDs().ForPointer(position.at),
+					"an empty xml is a hint a node holds")
 				assert.Equal(t, &ir.XMLHints{}, node.Common().XML)
 			})
 		}

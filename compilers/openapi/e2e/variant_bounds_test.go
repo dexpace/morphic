@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -116,8 +117,7 @@ func variantUnionAt(t *testing.T, doc *ir.Document, at string, branches int) *ir
 		if string(pointer) != at {
 			continue
 		}
-		union, ok := kindNode(t, doc, usedAt(t, doc, pointer)).(*ir.Union)
-		require.True(t, ok, "a union at %s", at)
+		union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, usedAt(t, doc, pointer)), "a union at %s", at)
 		require.Len(t, union.Variants, branches, "a variant for each branch at %s", at)
 		return union
 	}
@@ -176,7 +176,7 @@ func TestVariantBounds_ABoundNoVariantTakesIsKeptOnceOnTheUnion(t *testing.T) {
 							live := liveBranches(branches)
 							for _, at := range conjunctionPositions {
 								union := variantUnionAt(t, doc, string(at), len(live))
-								assert.Equal(t, entryKept(kept...), keptOn(union), "what the union keeps at %s", at)
+								assert.Equal(t, degradedKept(kept...), keptOn(union), "what the union keeps at %s", at)
 								assert.Equal(t, 1, countFindings(diags, diag.DegradedConstruct, ir.SeverityInfo, at),
 									"one info for the bounds kept at %s", at)
 								assert.Len(t, degradedUnder(diags, at), 1+keptBranches(live),
@@ -316,7 +316,7 @@ func TestVariantBounds_ABoundOfAKindNoBranchTakesIsNotLostToTheVariants(t *testi
 				requireErrorsAndWarnings(t, diags, deadWarnings("oneOf", branches))
 				for _, at := range conjunctionPositions {
 					union := variantUnionAt(t, doc, string(at), 1)
-					assert.Equal(t, entryKept(append(deadKeys("oneOf", branches), "openapi:minLength")...), keptOn(union),
+					assert.Equal(t, degradedKept(append(deadKeys("oneOf", branches), "openapi:minLength")...), keptOn(union),
 						"kept at %s", at)
 					assert.Equal(t, map[string]any{"minProperties": 1.0}, variantConstraints(t, doc, union.Variants[0].Type.Target),
 						"the variant over A at %s", at)
@@ -376,8 +376,8 @@ func TestVariantBounds_AVariantNamesOnlyAnObjectBranchAsItsBase(t *testing.T) {
 										"the union keeps %s at %s where it is no variant", b.name, at)
 								}
 								for j, b := range live {
-									model, ok := doc.Types[union.Variants[j].Type.Target].(*ir.Model)
-									require.True(t, ok, "the variant over %s at %s is a model", b.name, at)
+									model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[j].Type.Target],
+										"the variant over %s at %s is a model", b.name, at)
 									assert.Empty(t, model.Mixins, "%s at %s", b.name, at)
 									require.NotNil(t, model.Base, "the variant over %s at %s", b.name, at)
 									assert.Equal(t, variantBases[b.name], model.Base.Target, "the variant over %s at %s", b.name, at)

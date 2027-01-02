@@ -30,13 +30,12 @@ import (
 // read as no change at all (GitHub #425).
 func TestCoDeclaredBound_BothKeywordsReachTheCarriersConstraints(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    Alias: {type: integer, minimum: 10, exclusiveMinimum: 0}\n"+
 			"    Tight: {type: integer, minimum: 0, exclusiveMinimum: 10}\n"+
 			"    Holder:\n      type: object\n      properties:\n"+
 			"        low: {type: integer, maximum: 100, exclusiveMaximum: 5}\n"+
 			"        high: {type: integer, maximum: 5, exclusiveMaximum: 100}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	tests := []struct {
 		name     string
@@ -122,8 +121,8 @@ func TestExclusiveModifier_WithNoBoundIsKeptOnTheCarrierThatReadIt(t *testing.T)
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			entry, ok := testCase.unmod[testCase.wantKept]
-			require.True(t, ok, "%s is kept on the carrier that read it; got %v", testCase.wantKept, testCase.unmod)
+			entry := openapitest.RequireEntry(t, testCase.unmod, testCase.wantKept,
+				"%s is kept on the carrier that read it", testCase.wantKept)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.JSONEq(t, "true", string(entry.Value))
 			assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, "located at the keyword itself")
@@ -140,10 +139,9 @@ func TestExclusiveModifier_WithNoBoundIsKeptOnTheCarrierThatReadIt(t *testing.T)
 // in the opposite direction.
 func TestCoDeclaredBound_ASingleKeywordKeepsNothing(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    Alias: {type: integer, minimum: 10}\n"+
 			"    Holder: {type: object, properties: {low: {type: integer, exclusiveMinimum: 0}}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.Empty(t, typeByName(doc, "Alias").Common().Unmodeled)
 	assert.Empty(t, propertyOf(t, doc, "Holder", "low").Unmodeled)
@@ -175,8 +173,7 @@ func TestConstraints_ExclusiveBoolean30(t *testing.T) {
 	// 3.0 boolean form with a type-mismatch; because those keywords are Morphic's
 	// to own, load suppresses that false positive, so a valid 3.0 boolean exclusive
 	// bound lowers cleanly with the flag set and no error diagnostic.
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	constraints := propertyConstraints(t, doc, "S", "n")
 	// The modifier is a spelling of the exclusive bound, so the literal it
 	// modified lands in the exclusive field and the inclusive one is left empty
@@ -199,8 +196,7 @@ func TestConstraints_ExclusiveNumeric31(t *testing.T) {
           exclusiveMinimum: 1.5
           exclusiveMaximum: 9.5
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	constraints := propertyConstraints(t, doc, "S", "n")
 	assert.Nil(t, constraints.Min)
 	assert.Nil(t, constraints.Max)
@@ -241,8 +237,7 @@ func TestConstraints_NumericPrecisionSurvives(t *testing.T) {
           maximum: 9007199254740993
           multipleOf: 0.1
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	constraints := model.Properties[0].Constraints
 	require.NotNil(t, constraints)
@@ -278,8 +273,7 @@ func TestConstraints_LosslessNumericLiterals(t *testing.T) {
 			// library's float64/JSON complaint is not surfaced.
 			openapitest.RequireNoErrorDiags(t, diags)
 			constraints := propertyConstraints(t, doc, "S", "n")
-			require.NotNil(t, constraints.Min)
-			assert.Equal(t, testCase.want, *constraints.Min)
+			assert.Equal(t, new(testCase.want), constraints.Min)
 		})
 	}
 }
@@ -295,8 +289,7 @@ func TestConstraints_ABoundPastTheExponentRangeIsRefused(t *testing.T) {
 
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.InvalidNumericLiteral, ir.SeverityError),
 		"one numeric-precision error, got: %+v", diags)
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	require.Len(t, model.Properties, 1)
 	if constraints := model.Properties[0].Constraints; constraints != nil {
 		assert.Nil(t, constraints.Min, "a refused bound is dropped, not recorded")
@@ -344,8 +337,7 @@ func TestConstraints_ExclusiveWrongDialectForm(t *testing.T) {
 			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.InvalidExclusiveBound, ir.SeverityError),
 				"one dialect-form error, got: %+v", diags)
 			// The degenerate bound is dropped, not recorded.
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 			for _, property := range model.Properties {
 				if property.WireName == "n" && property.Constraints != nil {
 					assert.Nil(t, property.Constraints.ExclusiveMin, "wrong-form exclusive bound is not set")
@@ -388,8 +380,7 @@ func TestConstraints_NonNumericMinimumErrors(t *testing.T) {
 // propertyConstraints returns the constraints of a named model's property.
 func propertyConstraints(t *testing.T, doc *ir.Document, model, wire string) *ir.Constraints {
 	t.Helper()
-	irModel, ok := typeByName(doc, model).(*ir.Model)
-	require.True(t, ok)
+	irModel := openapitest.RequireKind[*ir.Model](t, typeByName(doc, model))
 	for _, property := range irModel.Properties {
 		if property.WireName == wire {
 			require.NotNil(t, property.Constraints, "property %s has constraints", wire)
@@ -461,8 +452,8 @@ func TestCollectionBound_BesideAReferenceReachesTheAlias(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+"    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			alias, ok := doc.Types[testCase.at].(*ir.Scalar)
-			require.True(t, ok, "the position owns an alias: %#v", doc.Types[testCase.at])
+			alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[testCase.at],
+				"the position owns an alias: %#v", doc.Types[testCase.at])
 			assert.Equal(t, allBounds(), alias.Constraints)
 			assert.Empty(t, alias.Unmodeled, "a bound the alias holds is not also kept")
 			assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, testCase.pointer),
@@ -504,8 +495,7 @@ func TestCollectionBound_ARefinementReachesWhatThePositionOwns(t *testing.T) {
 	assert.Empty(t, withCode(diags, diag.DegradedConstruct))
 
 	for _, name := range []string{"S", "B"} {
-		alias, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "got %T", typeByName(doc, name))
+		alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "got")
 		assert.Equal(t, allBounds(), alias.Constraints, name)
 		assert.Empty(t, alias.Unmodeled, name)
 	}
@@ -591,9 +581,8 @@ func TestCollectionBound_OnAnEntryIntersectsInEveryOrder(t *testing.T) {
 		"{allOf: [" + ref + ", " + b + ", " + a + "]}",
 		"{allOf: [" + ref + ", " + a + "], minItems: 3, maxItems: 4, uniqueItems: true}",
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
+		doc := parseClean(t, openapitest.ComponentSpec(tagsSchema+
 			"    Holder:\n      type: object\n      properties:\n        f: "+written+"\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
 		property := propertyOf(t, doc, "Holder", "f")
 		assert.Equal(t, want, property.Constraints, written)
 		assert.Empty(t, property.Unmodeled, written)
@@ -667,8 +656,7 @@ func TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns(t 
 	assert.Nil(t, unread.Constraints)
 	assert.Equal(t, []string{"openapi:maxItems"}, unmodeledKeys(unread.Unmodeled))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Holder/properties/unread"))
-	alias, ok := doc.Types["type/anonymous/components/schemas/Element/items"].(*ir.Scalar)
-	require.True(t, ok)
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/components/schemas/Element/items"])
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(4))}, alias.Constraints)
 	assert.Empty(t, alias.Unmodeled, "a bound the alias holds is not also kept")
 }
@@ -748,10 +736,10 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 		})
 	}
 	doc, _ := settledSpec(t, tagsSchema, list("minItems: 1"), list("maxItems: 3"))
-	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/properties/v"].(*ir.List)
-	require.True(t, ok, "two lists whose elements intersect sit on a list built of both")
-	element, ok := doc.Types[irList.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok, "whose element is built of both elements")
+	irList := openapitest.RequireKind[*ir.List](t, doc.Types["type/composed/components/schemas/T/allOf/properties/v"],
+		"two lists whose elements intersect sit on a list built of both")
+	element := openapitest.RequireKind[*ir.Scalar](t, doc.Types[irList.ElementType.Target],
+		"whose element is built of both elements")
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(3))}, element.Constraints)
 }
 
@@ -781,13 +769,11 @@ func TestCollectionBound_ADefaultIsJudgedAgainstTheAliasHoldingIt(t *testing.T) 
 // where the schema it names declares no type and so excludes neither.
 func TestCollectionBound_BesideAValueBoundReachesOneConstraints(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    Base: {description: declares no type}\n"+
 			"    S: {$ref: '#/components/schemas/Base', minItems: 1, maxLength: 9}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	alias, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok)
+	alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxLength: new(int64(9))}, alias.Constraints)
 }
 
@@ -803,12 +789,10 @@ func TestCollectionBound_ALiteralReadExactlyReachesConstraints(t *testing.T) {
 	} {
 		t.Run(literal, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
+			doc := parseClean(t, openapitest.ComponentSpec(tagsSchema+
 				"    S: {$ref: '#/components/schemas/Tags', minItems: "+literal+"}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
-			alias, ok := typeByName(doc, "S").(*ir.Scalar)
-			require.True(t, ok)
+			alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 			var held *ir.Constraints
 			if want != nil {
 				held = &ir.Constraints{MinItems: want}
@@ -824,12 +808,11 @@ func TestCollectionBound_ALiteralReadExactlyReachesConstraints(t *testing.T) {
 // plain literal does, so neither is left verbatim.
 func TestCollectionBound_ASpellingOfYAMLReachesConstraints(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
+	doc := parseClean(t, openapitest.ComponentSpec(tagsSchema+
 		"    Anchored: {type: array, items: {type: string}, minItems: &n 2}\n"+
 		"    Holder:\n      type: object\n      properties:\n"+
 		"        alias: {$ref: '#/components/schemas/Tags', minItems: *n}\n"+
 		"        merged: {<<: {minItems: 2}, $ref: '#/components/schemas/Tags'}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, wire := range []string{"alias", "merged"} {
 		property := propertyOf(t, doc, "Holder", wire)
@@ -863,8 +846,7 @@ func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T)
 				"    S: "+written+"\n    Holder:\n      type: object\n      properties:\n        f: "+written+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			alias, ok := typeByName(doc, "S").(*ir.Scalar)
-			require.True(t, ok)
+			alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 			assert.Equal(t, testCase.held, alias.Constraints)
 			assert.Equal(t, testCase.kept, unmodeledKeys(alias.Unmodeled))
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/S"))
@@ -886,7 +868,7 @@ func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T)
 // them.
 func TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    L: {type: array, items: {type: string}}\n"+
 			"    O: {type: object}\n"+
 			"    E1: {$dynamicRef: '#/components/schemas/L', maxItems: 3, uniqueItems: true}\n"+
@@ -897,13 +879,11 @@ func TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray(t *testing.T) 
 			"    E6: {type: object, properties: {p: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], minItems: 1}}}\n"+
 			"    E7: {type: array, items: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], maxItems: 4}}\n"+
 			"    E8: {allOf: [{$ref: '#/components/schemas/L'}, {maxItems: 3}], minItems: 1}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	type bounds func() (*ir.Constraints, ir.Unmodeled)
 	alias := func(id ir.TypeID) bounds {
 		return func() (*ir.Constraints, ir.Unmodeled) {
-			scalar, ok := doc.Types[id].(*ir.Scalar)
-			require.True(t, ok, "%s is an alias", id)
+			scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id], "%s is an alias", id)
 			return scalar.Constraints, scalar.Unmodeled
 		}
 	}
@@ -945,9 +925,8 @@ func TestCollectionBound_DecidesWhetherAnAliasDecorates(t *testing.T) {
 	}{{"minItems: 1", false}, {"uniqueItems: true", false}, {"description: d", true}} {
 		t.Run(testCase.keyword, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
+			doc := parseClean(t, openapitest.ComponentSpec(tagsSchema+
 				"    S: {type: array, items: {$ref: '#/components/schemas/Tags', "+testCase.keyword+"}}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
 			alias := doc.Types["type/anonymous/components/schemas/S/items"]
 			require.NotNil(t, alias)
@@ -972,12 +951,10 @@ func TestCollectionBound_AFalseUniqueItemsSaysNothing(t *testing.T) {
 		"        entry: {allOf: ["+ref+"}, {minItems: 1, uniqueItems: false}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	alias, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok)
+	alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 	assert.Nil(t, alias.Constraints)
 	assert.Empty(t, alias.Unmodeled)
-	list, ok := typeByName(doc, "L").(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "L"))
 	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, list.ElementType, "no alias is hoisted for the element")
 	beside := propertyOf(t, doc, "Holder", "beside")
 	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, beside.Type)
@@ -995,19 +972,16 @@ func TestCollectionBound_AFalseUniqueItemsSaysNothing(t *testing.T) {
 // there, so the carrier restates none.
 func TestCollectionBound_ACarrierLeavesItToTheNodeItsPositionOwns(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    Holder:\n      type: object\n      properties:\n"+
 			"        list: {type: array, items: {type: string}, minItems: 1}\n"+
 			"        tuple: {type: array, prefixItems: [{type: string}], maxItems: 3}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	list, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/list"].(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, doc.Types["type/anonymous/components/schemas/Holder/properties/list"])
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints)
 	assert.Nil(t, propertyOf(t, doc, "Holder", "list").Constraints)
 
-	tuple, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/tuple"].(*ir.Tuple)
-	require.True(t, ok)
+	tuple := openapitest.RequireKind[*ir.Tuple](t, doc.Types["type/anonymous/components/schemas/Holder/properties/tuple"])
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(3))}, tuple.Constraints)
 	assert.Nil(t, propertyOf(t, doc, "Holder", "tuple").Constraints)
 }
@@ -1049,9 +1023,8 @@ func TestCollectionBound_ANodeOfAnotherShapeKeepsItVerbatim(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(
+			doc := parseClean(t, openapitest.ComponentSpec(
 				"    S: "+testCase.schema+"\n    Holder:\n      type: object\n      properties:\n        f: "+testCase.schema+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, typeDef := range []ir.TypeDef{typeByName(doc, "S"), doc.Types["type/anonymous/components/schemas/Holder/properties/f"]} {
 				require.NotNil(t, typeDef)
@@ -1074,12 +1047,11 @@ func TestCollectionBound_ARefNamingThePositionIsOrderInvariant(t *testing.T) {
 	named := "    Named: {$ref: '#/components/schemas/Holder/properties/beside'}\n"
 	docs := make([]*ir.Document, 0, 2)
 	for _, schemas := range []string{tagsSchema + holder + named, named + holder + tagsSchema} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(schemas))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpec(schemas))
 
 		assert.Equal(t, allBounds(), propertyOf(t, doc, "Holder", "beside").Constraints)
-		alias, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/beside"].(*ir.Scalar)
-		require.True(t, ok, "the $ref hoists an alias at the property's pointer")
+		alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/components/schemas/Holder/properties/beside"],
+			"the $ref hoists an alias at the property's pointer")
 		assert.Equal(t, allBounds(), alias.Constraints)
 		docs = append(docs, doc)
 	}

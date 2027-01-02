@@ -172,17 +172,12 @@ func TestRefScope_CarriesTheBindingsItWasGiven(t *testing.T) {
 // phase built, which built one (GitHub #757).
 func TestRefScope_ReadsAMappingTargetTheModelHoldsAsRawYAML(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Pet:
+	spec := openapitest.ComponentSpec(`    Pet:
       type: object
       discriminator: {propertyName: k, mapping: {c: '#/x-lib/Cat'}}
 x-lib:
   Cat: {type: object}
-`
+`)
 	serviceContext := servicectxtest.Context(t, spec, servicectx.Policy{})
 	pet, ok := serviceContext.Doc.Components.Schemas.Get("Pet")
 	require.True(t, ok)

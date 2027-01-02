@@ -55,10 +55,7 @@ func quoted(text string) string { return `"` + text + `"` }
 // of lines indented as the operation's, and whose success response holds
 // contents.
 func chat(operationKeys string, contents ...string) string {
-	return `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /chat:
+	return openapitest.PathsSpec(`  /chat:
     post:
       operationId: chat
 ` + operationKeys + `      requestBody:
@@ -69,7 +66,7 @@ paths:
         "200":
           description: ok
           content:
-` + strings.Join(contents, "")
+` + strings.Join(contents, ""))
 }
 
 // when is the operation's line stating the condition's input.
@@ -146,8 +143,7 @@ func TestPromote_FillsTheTerminator(t *testing.T) {
 	src := chat(when("$request.stream"), jsonBody, framed("text/event-stream", sentinel("[DONE]")))
 
 	operation, _, diags := compile(t, src, openapi.Options{})
-	require.NotNil(t, terminator(operation))
-	assert.Equal(t, "[DONE]", *terminator(operation))
+	assert.Equal(t, new("[DONE]"), terminator(operation))
 	assert.Nil(t, operation.ResponseStream.Condition, "no key is mapped to the condition by default")
 	cs := contents(t, operation)
 	require.Len(t, cs, 2)
@@ -185,8 +181,7 @@ func TestPromote_FillsTheTerminatorOfEveryStreamingContent(t *testing.T) {
 	assert.Empty(t, findings(t, diags))
 
 	operation, _, diags = compile(t, chat("      x-stream-terminator: \"[DONE]\"\n", jsonBody, framed("text/event-stream", "")), both())
-	require.NotNil(t, terminator(operation))
-	assert.Equal(t, "[DONE]", *terminator(operation))
+	assert.Equal(t, new("[DONE]"), terminator(operation))
 	assert.Contains(t, markers(operation.Provenance.Inferred), "extension-promotion")
 	assert.Empty(t, contents(t, operation)[1].Inferred, "the key sat on the operation")
 	assert.Empty(t, diags)
@@ -248,8 +243,7 @@ func TestPromote_OperationAndContentsMustAgree(t *testing.T) {
 	for _, key := range []string{sentinel("[DONE]"), ""} {
 		operation, _, diags = compile(t, chat("      x-stream-terminator: \"[DONE]\"\n", jsonBody,
 			framed("text/event-stream", key)), both())
-		require.NotNil(t, terminator(operation), "content key %q", key)
-		assert.Equal(t, "[DONE]", *terminator(operation))
+		assert.Equal(t, new("[DONE]"), terminator(operation), "content key %q", key)
 		assert.Empty(t, findings(t, diags))
 	}
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -195,9 +194,7 @@ func TestCompile_AReferenceLeavesItsTargetToItsOwnerInEitherOrder(t *testing.T) 
 			res := harness.Check(t.Context(), "spec.yaml", []byte(tc.spec))
 			require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 			for _, src := range [][]byte{[]byte(tc.spec), reversed(t, tc.spec)} {
-				doc, diags, err := openapi.New().Compile(t.Context(),
-					[]compilers.Source{{Path: "spec.yaml", Data: src}}, compilers.Options{})
-				require.NoError(t, err)
+				doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Data: src}, compilers.Options{})
 				require.NotNil(t, doc)
 				tc.check(t, doc, diags)
 			}

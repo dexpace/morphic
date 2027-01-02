@@ -211,10 +211,7 @@ components:
 	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	compile := func(scheme string) *ir.Document {
-		return compileSource(t, "root.yaml", strings.ReplaceAll(`openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /x: {$ref: "OTHER#/paths/~1x"}
+		return compileSource(t, "root.yaml", strings.ReplaceAll(openapitest.PathsSpecVer("3.2.0", `  /x: {$ref: "OTHER#/paths/~1x"}
   /m:
     get:
       operationId: getM
@@ -222,12 +219,11 @@ paths:
         "200":
           description: ok
           content: {application/json: {$ref: "OTHER#/components/mediaTypes/M"}}
-`, "OTHER", scheme+"://"+host+"/other.yaml"))
+`), "OTHER", scheme+"://"+host+"/other.yaml"))
 	}
 
 	plain := compile("http")
-	operation, ok := operationNamed(plain, "getM")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, plain, "getM")
 	target := operation.Responses[0].Payload.Contents[0].Type.Target
 	assert.Equal(t, 1, plain.Types[target].Common().Provenance.Source,
 		"declared in the document read: %s", target)
@@ -241,10 +237,8 @@ paths:
 // cleared, so a caller can compare two.
 func compileSource(t *testing.T, path, src string) *ir.Document {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: path, Data: []byte(src)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(src)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 	out := withoutSourceHash(doc)
@@ -314,10 +308,8 @@ func TestCompile_ARefusedExternalDocumentIsFetchedOnce(t *testing.T) {
 	src := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
 		"    R1: " + ref + "\n    R2: " + ref + "\n    R3: " + ref + "\n"
 
-	_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(src)}},
+	_, diags := compileUnder(t, compilers.Source{Path: "root.yaml", Data: []byte(src)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true, Limits: openapi.Limits{MaxSourceBytes: budget}}})
-
-	require.NoError(t, err)
 	var refusedAt []jsontext.Pointer
 	for _, diagnostic := range diags {
 		if strings.Contains(diagnostic.Message, fmt.Sprintf("refused: it is past the %d-byte budget", budget)) {
@@ -357,18 +349,16 @@ func TestCompile_AnExternalDocumentIsParsedAsItWasJudged(t *testing.T) {
 		"  /a: {$ref: \"" + srv.URL + "/doc.yaml#/paths/~1missing\"}\n" +
 		"  /b: {$ref: \"" + respelled + "/doc.yaml#/paths/~1x\"}\n"
 
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(src)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: "root.yaml", Data: []byte(src)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true, Limits: openapi.Limits{MaxSourceNodes: budget}}})
-
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	assert.Equal(t, int32(1), fetches.Load(), "one read answers both references")
 	for _, diagnostic := range diags {
 		assert.NotContains(t, diagnostic.Message, "node budget", "the document read was within it")
 	}
-	_, lowered := operationNamed(doc, "SECOND")
+	lowered := hasOperation(doc, "SECOND")
 	assert.False(t, lowered, "nothing is lowered from bytes never judged")
-	_, lowered = operationNamed(doc, "FIRST")
+	lowered = hasOperation(doc, "FIRST")
 	assert.True(t, lowered, "what was judged is what /b mounts")
 }
 
@@ -388,8 +378,7 @@ func TestCompile_AnAliasStillReadsAsAReleasedAnchorInAnExternalDocument(t *testi
 	doc := compileBeside(t, ext)
 
 	for _, name := range []string{"getX", "putX"} {
-		operation, ok := operationNamed(doc, name)
-		require.True(t, ok, "%s is lowered", name)
+		operation := openapitest.FindOperation(t, doc, name, "%s is lowered", name)
 		lowered, err := json.Marshal(operation)
 		require.NoError(t, err)
 		assert.Contains(t, string(lowered), "SHARED_NOT_FOUND", "%s carries the anchored 404", name)
@@ -420,8 +409,7 @@ func TestCompile_AnAliasStillReadsAsAReleasedAnchor(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, name := range []string{"getA", "getB"} {
-		operation, ok := operationNamed(doc, name)
-		require.True(t, ok, "%s is lowered", name)
+		operation := openapitest.FindOperation(t, doc, name, "%s is lowered", name)
 		lowered, err := json.Marshal(operation)
 		require.NoError(t, err)
 		assert.Contains(t, string(lowered), "SHARED_NOT_FOUND", "%s carries the anchored 404", name)
@@ -439,14 +427,4 @@ func withoutSourceHash(doc *ir.Document) *ir.Document {
 		out.Sources[i] = sourceInfo
 	}
 	return &out
-}
-
-// operationNamed finds the first operation whose source operationId is name, in
-// any group of any service.
-func operationNamed(doc *ir.Document, name string) (ir.Operation, bool) {
-	operations := operationsNamed(doc, name)
-	if len(operations) == 0 {
-		return ir.Operation{}, false
-	}
-	return operations[0], true
 }

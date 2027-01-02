@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,7 +28,7 @@ func pagedBody(path, method, member string) ir.PropertyID {
 // no other stop, and is marked as inferred.
 func assertPaginationFlag(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Empty(t, diags, "a flag beside a cursor draws no finding")
-	operation := linkOperation(t, doc, "listChanges")
+	operation := openapitest.FindOperation(t, doc, "listChanges")
 	cursor := linkParam(t, operation, "cursor")
 	info := pagedBody("changes", "get", "result_info")
 	assert.Equal(t, &ir.Pagination{
@@ -47,7 +48,7 @@ func assertPaginationFlag(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 // items at its root, is a page walk whose inputs address the body.
 func assertPaginationBody(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Empty(t, diags, "a search POST read as a walk draws no finding")
-	operation := linkOperation(t, doc, "search")
+	operation := openapitest.FindOperation(t, doc, "search")
 	body := ir.PropertyID("property/openapi/paths/~1search/post/requestBody/content/application~1json/schema/properties/")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyPage,
@@ -66,7 +67,7 @@ func assertPaginationBody(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 // whose items are the list whole.
 func assertPaginationLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Empty(t, diags, "links beside a page number, and a Link header, draw no finding")
-	operation := linkOperation(t, doc, "listThings")
+	operation := openapitest.FindOperation(t, doc, "listThings")
 	page := linkParam(t, operation, "page")
 	info := pagedBody("things", "get", "result_info")
 	assert.Equal(t, &ir.Pagination{
@@ -79,7 +80,7 @@ func assertPaginationLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	}, operation.Pagination)
 	assert.Equal(t, openapi.PaginationInferenceHeuristic, operation.Provenance.Inferred)
 
-	events := linkOperation(t, doc, "listEvents")
+	events := openapitest.FindOperation(t, doc, "listEvents")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:   ir.PageStrategyLinkHeader,
 		IsInferred: true,
@@ -95,7 +96,7 @@ func assertPaginationLinks(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 // stay kept.
 func assertExtensionPaginationRoot(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Empty(t, diags, "a true that reads the root's walk draws no finding")
-	operation := linkOperation(t, doc, "listThings")
+	operation := openapitest.FindOperation(t, doc, "listThings")
 	token := linkParam(t, operation, "page_token")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,

@@ -53,7 +53,7 @@ func unknownKeysSpec(t *testing.T) string {
 func TestUnknownKeys_KeptAtEveryObject(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "unknown-keys", unknownKeysSpec(t))
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 	sites := unmodeledSites(doc)
 
 	for _, tc := range []struct {
@@ -136,20 +136,18 @@ func TestUnknownKeys_KeptAtEveryObject(t *testing.T) {
 func TestUnknownKeys_SchemaAndObjectAreGradedApart(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "unknown-keys", unknownKeysSpec(t))
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
-	schema, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/S")]
-	require.True(t, ok)
-	keyword := unmodeledEntry(t, schema.Common().Unmodeled, "openapi:additionalItems")
+	schema := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/openapi/components/schemas/S"))
+	keyword := openapitest.RequireEntry(t, schema.Common().Unmodeled, "openapi:additionalItems")
 	assert.Equal(t, ir.ReasonOutOfScope, keyword.Reason,
 		"no IR node is coming for a keyword this compiler does not model")
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/additionalItems"), keyword.Provenance.Pointer)
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 		diagsAt(diags, "openapi/unknown-schema-keyword", "/components/schemas/S/additionalItems"))
 
-	operation, ok := operationByName(doc, "listWidgets")
-	require.True(t, ok)
-	key := unmodeledEntry(t, operation.Unmodeled, "openapi:operationid")
+	operation := openapitest.FindOperation(t, doc, "listWidgets")
+	key := openapitest.RequireEntry(t, operation.Unmodeled, "openapi:operationid")
 	assert.Equal(t, ir.ReasonOutOfScope, key.Reason,
 		"OpenAPI defines no such key, so no IR node is coming for it either")
 	assert.Equal(t, jsontext.Pointer("/paths/~1widgets/get/operationid"), key.Provenance.Pointer)
@@ -170,7 +168,7 @@ func TestUnknownKeys_SchemaAndObjectAreGradedApart(t *testing.T) {
 func TestUnknownKeys_SpellingDecidesNeitherEntryNorCarrier(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "spellings", specFile(t, "unknown_key_spellings.yaml"))
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 	sites := unmodeledSites(doc)
 
 	for _, tc := range []struct {
@@ -202,7 +200,7 @@ func TestUnknownKeys_SpellingDecidesNeitherEntryNorCarrier(t *testing.T) {
 func TestUnknownKeys_ACarrierAndItsSchemaKeepOneKeyApart(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "clash", specFile(t, "unknown_key_carrier_clash.yaml"))
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 	sites := unmodeledSites(doc)
 
 	for _, tc := range []struct{ carrier, schema, object string }{
@@ -240,7 +238,7 @@ components:
   schemas:
     S: {type: object, properties: {a: {type: string}}}
 `)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.Empty(t, unmodeledSites(doc), "nothing undeclared, so nothing kept")
 	for _, diagnostic := range diags {
@@ -258,20 +256,14 @@ components:
 // keeps them apart.
 func TestUnknownKeys_SchemaSubObjects(t *testing.T) {
 	t.Parallel()
-	doc, diags := compileAnnotationSpec(t, "schema-sub-objects", `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+	doc, diags := compileAnnotationSpec(t, "schema-sub-objects", openapitest.ComponentSpec(`    S:
       type: object
       xml: {name: s, attribute2: XML}
       discriminator: {propertyName: k, mapping2: DISCRIMINATOR}
       externalDocs: {url: 'https://d.example', title: SCHEMAEXTERNALDOCS}
       properties: {k: {type: string}}
-`)
-	schema, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/S")]
-	require.True(t, ok)
+`))
+	schema := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/openapi/components/schemas/S"))
 
 	// assert rather than require on the lookup, so a keyword missing from the map
 	// reports itself and leaves the other two still checked. The three share one
@@ -306,12 +298,7 @@ components:
 func TestUnknownKeys_SubObjectKeyMergedPastTheBoundIsReported(t *testing.T) {
 	t.Parallel()
 	deep := func(body string) string { return openapitest.NestedMerges(yamltree.MergeDepthLimit, body) }
-	_, diags := compileAnnotationSpec(t, "merged-past-the-bound", `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+	_, diags := compileAnnotationSpec(t, "merged-past-the-bound", openapitest.ComponentSpec(`    S:
       type: object
       properties: {k: {type: string}}
       xml: {name: s, <<: `+deep("{attribute2: X}")+`}
@@ -328,7 +315,7 @@ components:
       allOf:
         - discriminator: {propertyName: k, <<: `+deep("{mapping2: D}")+`}
           oneOf: [{$ref: '#/components/schemas/S'}]
-`)
+`))
 	for _, at := range []string{
 		"/components/schemas/S/xml/attribute2", "/components/schemas/S/discriminator/mapping2",
 		"/components/schemas/S/externalDocs/title", "/components/schemas/U/allOf/0/discriminator/mapping2",
@@ -349,12 +336,7 @@ components:
 func TestUnknownKeys_ExtensionMergedPastTheBoundIsKept(t *testing.T) {
 	t.Parallel()
 	deep := func(body string) string { return openapitest.NestedMerges(yamltree.MergeDepthLimit, body) }
-	doc, _ := compileAnnotationSpec(t, "extension-past-the-bound", `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+	doc, _ := compileAnnotationSpec(t, "extension-past-the-bound", openapitest.ComponentSpec(`    S:
       type: object
       <<: `+deep("{x-own: 1}")+`
       properties: {k: {type: string}}
@@ -372,7 +354,7 @@ components:
       allOf:
         - discriminator: {propertyName: k, <<: `+deep("{x-v: 6}")+`}
           oneOf: [{$ref: '#/components/schemas/S'}]
-`)
+`))
 	for _, tc := range []struct{ schema, key, want string }{
 		{"S", "openapi:x-own", "1"},
 		{"S", "openapi:xml/x-x", "2"},
@@ -381,8 +363,7 @@ components:
 		{"U", "openapi:allOf/0/discriminator/x-b", "5"},
 		{"V", "openapi:discriminator/x-v", "6"},
 	} {
-		node, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+tc.schema)]
-		require.True(t, ok, tc.schema)
+		node := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/openapi/components/schemas/"+tc.schema), tc.schema)
 		entry, found := node.Common().Unmodeled[tc.key]
 		if assert.True(t, found, "%s keeps %s", tc.schema, tc.key) {
 			assert.Equal(t, tc.want, string(entry.Value), tc.key)
@@ -400,17 +381,13 @@ components:
 // operation, so the scalar draws no error of its own.
 func TestUnknownKeys_PathItemKeyKeepsItsValue(t *testing.T) {
 	t.Parallel()
-	doc, diags := compileAnnotationSpec(t, "path-item-key", `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x:
+	doc, diags := compileAnnotationSpec(t, "path-item-key", openapitest.PathsSpec(`  /x:
     bogusPathItem: 1
     get: {operationId: getX, responses: {"200": {description: ok}}}
-`)
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+`))
+	operation := openapitest.FindOperation(t, doc, "getX")
 
-	entry := unmodeledEntry(t, operation.Unmodeled, "openapi:pathItem/bogusPathItem")
+	entry := openapitest.RequireEntry(t, operation.Unmodeled, "openapi:pathItem/bogusPathItem")
 	assert.JSONEq(t, `1`, string(entry.Value), "the key keeps the value the source wrote")
 	assert.Equal(t, ir.ReasonOutOfScope, entry.Reason,
 		"OpenAPI defines no such key on a path item, so no IR node is coming for it")
@@ -456,7 +433,7 @@ components:
       description: pd
       get: {operationId: getP, responses: {"200": {description: ok}}}
 `)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, "openapi/unknown-object-key", diagnostic.Code,
@@ -474,17 +451,9 @@ components:
 	// for each mount the walk reaches. Both items here have to reach it, the
 	// $ref'd one included, or the rows above hold over a walk that never looked.
 	for _, name := range []string{"getP", "getY"} {
-		_, ok := operationByName(doc, name)
+		ok := hasOperation(doc, name)
 		assert.True(t, ok, "%s lowers, so the census ran on the path item declaring it", name)
 	}
-}
-
-// requireNoErrorDiagnostics fails the test on the first error-severity
-// diagnostic, naming it.
-func requireNoErrorDiagnostics(t *testing.T, diags []ir.Diagnostic) {
-	t.Helper()
-	diagnostic, ok := ir.FirstError(diags)
-	require.False(t, ok, "unexpected error diagnostic: %+v", diagnostic)
 }
 
 // TestUnknownKeys_PathItemWithNoOperationKeepsWhatItWrote covers a path item
@@ -514,7 +483,7 @@ webhooks:
 `)
 	// An object-valued undeclared key is an undeclared key, not an operation the
 	// item declares, so the document draws no error.
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	keys := map[string]bool{}
 	for _, site := range unmodeledSites(doc) {

@@ -171,7 +171,7 @@ func TestBind_HeldDocumentsDeclaringEachOthersURIAreAnsweredInEitherOrder(t *tes
 	} {
 		var log askLog
 		table := bound(t, head+"components:\n  schemas:\n"+schemas, log.opening(t, self, docs))
-		assert.ElementsMatch(t, []string{"https://x.test/u1", "https://x.test/u2"}, log.names())
+		assert.Equal(t, []string{"https://x.test/u1", "https://x.test/u2"}, log.names())
 		for _, ask := range log.reads {
 			assert.Equal(t, "spec.yaml", ask.from, "the source asked for %s", ask.name)
 		}

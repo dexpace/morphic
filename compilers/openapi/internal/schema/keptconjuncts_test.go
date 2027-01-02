@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -24,8 +23,7 @@ func TestValueSet_APassedOverAllOfWritingAnInlineEntryIsKeptWhole(t *testing.T) 
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
     S: {enum: [], $ref: '#/components/schemas/A', allOf: [{required: [a]}]}
 `))
-	en, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:allOf"}, unmodeledKeys(en.Unmodeled))
 	assert.JSONEq(t, `"#/components/schemas/A"`, string(en.Unmodeled["openapi:$ref"].Value))
 	assert.JSONEq(t, `[{"required":["a"]}]`, string(en.Unmodeled["openapi:allOf"].Value))

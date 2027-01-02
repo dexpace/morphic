@@ -133,9 +133,7 @@ func TestConventions_DisabledFillsNothing(t *testing.T) {
 			t.Parallel()
 			src, err := os.ReadFile(filepath.Join(conformanceDir, name+".yaml"))
 			require.NoError(t, err)
-			doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(string(src))},
-				compilers.Options{FormatOptions: opts})
-			require.NoError(t, err)
+			doc, diags := compileUnder(t, openapitest.SourceOf(string(src)), compilers.Options{FormatOptions: opts})
 			require.NotNil(t, doc)
 			for _, code := range conventionCodes {
 				assert.False(t, openapitest.HasDiag(diags, code), code)

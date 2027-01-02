@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -48,8 +49,7 @@ func nullChainReadings(t *testing.T, sites ...string) (map[string]bool, []string
 	layout(t, dir, files)
 	doc, diags := compileDir(t, dir, openapi.Options{})
 	require.NotNil(t, doc)
-	model, ok := doc.Types[componentID("M")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("M")])
 	out := map[string]bool{}
 	for _, property := range model.Properties {
 		out[property.WireName] = property.Type.Nullable

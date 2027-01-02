@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -82,8 +83,7 @@ func compileRequirements(t *testing.T, entry, schemes string) (*ir.Document, []i
 // operationName names, failing the test unless it names exactly one.
 func schemeOf(t *testing.T, doc *ir.Document, operationName string) ir.AuthID {
 	t.Helper()
-	operation, ok := operationByName(doc, operationName)
-	require.True(t, ok, "no operation %s", operationName)
+	operation := openapitest.FindOperation(t, doc, operationName, "no operation %s", operationName)
 	require.Len(t, operation.Auth, 1, operationName)
 	require.Len(t, operation.Auth[0].Schemes, 1, operationName)
 	return operation.Auth[0].Schemes[0].Scheme
@@ -169,16 +169,13 @@ components:
         responses: {"200": {description: ok}}
 `,
 	})
-	entry := `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /otherDocument:
+	entry := openapitest.PathsSpecVer("3.2.0", `  /otherDocument:
     get:
       operationId: otherDocument
-      security: [{` + shared + `: []}]
+      security: [{`+shared+`: []}]
       responses: {"200": {description: ok}}
   /mounted: {$ref: 'mounted.yaml#/components/pathItems/Mounted'}
-`
+`)
 	src := compilers.Source{Path: filepath.Join(dir, "sub", "entry.yaml"), Data: []byte(entry)}
 
 	doc, diags := compileVerified(t, src, openapi.Options{})
@@ -356,14 +353,11 @@ func TestCompile_ARequirementKeyIsReportedOnceWhateverItsValue(t *testing.T) {
 		"{}": {"error openapi/unresolved-security-scheme /paths/~1a/get/security/0",
 			"error openapi/validation/type-mismatch /paths/~1a/get/security/0/#~1x-missing"},
 	} {
-		_, diags := parseVerified(t, `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+		_, diags := parseVerified(t, openapitest.PathsSpecVer("3.2.0", `  /a:
     get:
       security: [{"#/x-missing": `+value+`}]
       responses: {"200": {description: ok}}
-`)
+`))
 		assert.Equal(t, want, findingsAt(diags), value)
 	}
 }

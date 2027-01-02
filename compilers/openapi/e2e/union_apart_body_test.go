@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -103,8 +104,7 @@ func TestChoice_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf(t *te
 				"Wrap: {allOf: [{$ref: '#/components/schemas/U'}], type: integer, oneOf: [{type: string}, {type: boolean}]}",
 				"Entry: {allOf: [{$ref: '#/components/schemas/U'}, {type: integer, oneOf: [{type: string}, {type: boolean}]}]}"))
 			for _, name := range []string{"Beside", "Wrap", "Entry"} {
-				scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-				require.True(t, ok, "%s is a use of U", name)
+				scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(name)), "%s is a use of U", name)
 				require.NotNil(t, scalar.Base, name)
 				assert.Equal(t, componentID("U"), scalar.Base.Target, name)
 				assert.Equal(t, map[string]ir.UnmodeledReason{
@@ -144,8 +144,7 @@ func TestChoice_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut(t *testing.
 				t.Run(fmt.Sprintf("%s/%s/%t", body, name, reversed), func(t *testing.T) {
 					t.Parallel()
 					doc, diags := compileAnnotationSpec(t, "dead", bothKeywordsDoc("3.1.0", "", reversed, "Null: {type: 'null'}", "P: "+schema))
-					union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)
-					require.True(t, ok, "the position is a Union")
+					union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("P")), "the position is a Union")
 					require.Len(t, union.Variants, 1, "the null branch is no variant")
 					assert.Contains(t, union.Unmodeled, "openapi:anyOf/1", "the null branch is kept")
 					var warned []string

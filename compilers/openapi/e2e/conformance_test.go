@@ -20,7 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -379,9 +378,7 @@ func parseCorpus(t *testing.T, name string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(conformanceDir, name+".yaml"))
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: name + ".yaml", Data: data}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: name + ".yaml", Data: data}, compilers.Options{})
 	require.NotNil(t, doc)
 	return doc, diags
 }

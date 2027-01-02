@@ -127,8 +127,8 @@ components:
   securitySchemes:
     s: `+tc.entry+`
 `)
-			authScheme, interned := doc.Auth[ids.DeclaredAuth("s")]
-			require.True(t, interned, "the entry is interned, not refused: %+v", diags)
+			authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"),
+				"the entry is interned, not refused: %+v", diags)
 			assert.Equal(t, tc.kind, authScheme.Kind)
 			require.Len(t, svc.Auth, 1, "the requirement naming it survives")
 			require.Len(t, svc.Auth[0].Schemes, 1)
@@ -188,8 +188,7 @@ components:
       flows:
         implicit: {authorizationUrl: "https://a.example/a", tokenUrl: .nan, scopes: {}}
 `)
-	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-	require.True(t, ok)
+	authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"))
 	require.Len(t, authScheme.Flows, 1)
 	assert.Empty(t, authScheme.Flows[0].TokenURL, "an implicit flow has no token endpoint to put it in")
 	assert.Empty(t, authScheme.Flows[0].Unmodeled, "nothing was kept, so nothing claims to have been")
@@ -255,8 +254,7 @@ components:
 // compiled to.
 func onlyFlow(t *testing.T, doc *ir.Document) ir.OAuthFlow {
 	t.Helper()
-	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-	require.True(t, ok, "the scheme interns")
+	authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"), "the scheme interns")
 	require.Len(t, authScheme.Flows, 1)
 	return authScheme.Flows[0]
 }
@@ -426,8 +424,7 @@ components:
 	openapitest.RequireNoErrorDiags(t, diags)
 	const declared = "/components/securitySchemes/target/flows/clientCredentials/authorizationUrl"
 	for _, name := range []string{"alias", "other", "target"} {
-		authScheme, ok := doc.Auth[ids.DeclaredAuth(name)]
-		require.True(t, ok, "%s interns a scheme of its own", name)
+		authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth(name), "%s interns a scheme of its own", name)
 		require.Len(t, authScheme.Flows, 1)
 		assert.Equal(t, "https://a.example/token", authScheme.Flows[0].TokenURL)
 		assert.Empty(t, authScheme.Flows[0].AuthorizationURL)

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -42,14 +43,11 @@ func nodeAtWidthPosition(t *testing.T, doc *ir.Document, at jsontext.Pointer) ir
 	case widthPositions[0]:
 		return kindNode(t, doc, componentID("Pos"))
 	case widthPositions[1]:
-		holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
-		require.True(t, ok)
-		property, ok := propertyByWire(holder, "p")
-		require.True(t, ok)
+		holder := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Holder")))
+		property := requireProperty(t, holder, "p")
 		return kindNode(t, doc, property.Type.Target)
 	case widthPositions[2]:
-		union, ok := kindNode(t, doc, componentID("Br")).(*ir.Union)
-		require.True(t, ok)
+		union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Br")))
 		require.Len(t, union.Variants, 2)
 		return kindNode(t, doc, union.Variants[0].Type.Target)
 	default:
@@ -122,8 +120,7 @@ func assertWidthOutcome(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, a
 		assert.Empty(t, degradedUnder(diags, at), where)
 		return
 	}
-	scalar, ok := td.(*ir.Scalar)
-	require.True(t, ok, "%s: the top type, got %s", where, td.Kind())
+	scalar := openapitest.RequireKind[*ir.Scalar](t, td, "%s: the top type, got %s", where, td.Kind())
 	require.NotNil(t, scalar.Base, where)
 	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, where)
 	assert.False(t, markedKindInference(td), where)
@@ -153,27 +150,23 @@ func TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind(t *testing.T) {
 				inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 					doc, diags := compileKindInference(t, "speaks", admissionSpec(version, "", schemas...), off)
 					requireErrorsAndWarnings(t, diags, nil)
-					objects, ok := kindNode(t, doc, componentID("Objects")).(*ir.Union)
-					require.True(t, ok, "a bare required distributes across objects")
+					objects := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Objects")),
+						"a bare required distributes across objects")
 					for _, irVariant := range objects.Variants {
-						variant, isModel := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
-						require.True(t, isModel)
+						variant := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, irVariant.Type.Target))
 						assert.Equal(t, []string{"a"}, variant.RequiredProperties)
 						assert.False(t, markedKindInference(variant), "the branches declare the object")
 					}
-					mixed, ok := kindNode(t, doc, componentID("Mixed")).(*ir.Union)
-					require.True(t, ok, "a bare required distributes by kind")
+					mixed := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Mixed")),
+						"a bare required distributes by kind")
 					require.Len(t, mixed.Variants, 2)
-					object, isModel := kindNode(t, doc, mixed.Variants[0].Type.Target).(*ir.Model)
-					require.True(t, isModel)
+					object := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, mixed.Variants[0].Type.Target))
 					assert.Equal(t, []string{"a"}, object.RequiredProperties, "the object branch takes the required")
 					assert.Equal(t, primitive(ir.PrimitiveString), mixed.Variants[1].Type.Target, "the string branch is its own node")
-					narrowings, ok := kindNode(t, doc, componentID("Narrowings")).(*ir.Union)
-					require.True(t, ok)
+					narrowings := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Narrowings")))
 					require.Len(t, narrowings.Variants, 2)
 					for i, irVariant := range narrowings.Variants {
-						variant, isScalar := kindNode(t, doc, irVariant.Type.Target).(*ir.Scalar)
-						require.True(t, isScalar, "variant %d", i)
+						variant := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, irVariant.Type.Target), "variant %d", i)
 						require.NotNil(t, variant.Base)
 						assert.Equal(t, primitive(ir.PrimitiveAny), variant.Base.Target, "variant %d", i)
 						assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:required": ir.ReasonDegradedLowering},
@@ -197,11 +190,9 @@ func TestKindInference_ANarrowingBesideATypingKeywordStaysOnItsModel(t *testing.
 				"Closed: {properties: {a: {type: string}}, required: [a], additionalProperties: false}"), false)
 			requireErrorsAndWarnings(t, diags, nil)
 			assert.Empty(t, degradedInfoPointers(diags))
-			model, ok := kindNode(t, doc, componentID("Closed")).(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Closed")))
 			assert.True(t, markedKindInference(model))
-			a, ok := propertyByWire(model, "a")
-			require.True(t, ok)
+			a := requireProperty(t, model, "a")
 			assert.True(t, a.Required, "required names the member")
 			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			assert.Empty(t, keptOn(model))

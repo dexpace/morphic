@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -58,8 +59,8 @@ func TestCompile_ABranchAVariantKeepsLowersNowhereElse(t *testing.T) {
 			inBothMappingOrders(t, spec, func(t *testing.T, spec string) {
 				doc, diags := compileAnnotationSpec(t, "kept", spec)
 				requireErrorsAndWarnings(t, diags, nil)
-				union, ok := kindNode(t, doc, componentID("N")).(*ir.Union)
-				require.True(t, ok, "the body distributes over the union")
+				union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("N")),
+					"the body distributes over the union")
 				require.Len(t, union.Variants, len(tc.nullable))
 				for i := 1; i < len(tc.nullable); i++ {
 					requireKeptOnce(t, doc, diags, union.Variants[i], i)
@@ -79,8 +80,7 @@ func TestCompile_ABranchAVariantKeepsLowersNowhereElse(t *testing.T) {
 func requireKeptOnce(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, variant ir.Variant, i int) {
 	t.Helper()
 	at := "/components/schemas/N/oneOf/" + strconv.Itoa(i)
-	model, ok := doc.Types[variant.Type.Target].(*ir.Model)
-	require.True(t, ok, "the variant over branch %d is a model", i)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[variant.Type.Target], "the variant over branch %d is a model", i)
 	assert.Contains(t, model.Unmodeled, "openapi:oneOf/"+strconv.Itoa(i))
 	for id := range doc.Types {
 		own := strings.TrimPrefix(string(id), "type/anonymous")

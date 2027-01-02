@@ -127,20 +127,14 @@ func examplesCases() []retentionCase {
 func examplesModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationExamples, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       example: {f: at-declaration}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			td, ok := doc.Types[componentID("S")]
-			require.True(t, ok, "component S must own a node")
+			td := openapitest.RequireEntry(t, doc.Types, componentID("S"), "component S must own a node")
 			require.Len(t, td.Common().Examples, 1)
 			ex := td.Common().Examples[0]
 			require.NotNil(t, ex.Value)
@@ -155,16 +149,10 @@ components:
 func examplesScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationExamples, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: string, example: at-declaration}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: string, example: at-declaration}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
 			require.Len(t, sc.Examples, 1)
 			require.NotNil(t, sc.Examples[0].Value)
 			assert.Equal(t, "at-declaration", sc.Examples[0].Value.String)
@@ -178,24 +166,17 @@ components:
 func examplesReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationExamples, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           example: at-reference
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 
 			// The example belongs to the position it is written at.
 			require.Len(t, property.Examples, 1, "example beside a $ref belongs to the reference site")
@@ -203,8 +184,7 @@ components:
 			assert.Equal(t, "at-reference", property.Examples[0].Value.String)
 
 			// ...and must not have leaked onto the referent.
-			target, ok := doc.Types[componentID("Target")]
-			require.True(t, ok)
+			target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 			assert.Empty(t, target.Common().Examples,
 				"a reference-site example must not attach to the referent")
 		},
@@ -220,23 +200,16 @@ func constraintsCases() []retentionCase {
 func constraintsModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationConstraints, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       minProperties: 1
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "S owns a Model node")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "S owns a Model node")
 			require.NotNil(t, model.Constraints, "an object component's own minProperties lands in Model.Constraints")
-			require.NotNil(t, model.Constraints.MinProperties)
-			assert.Equal(t, int64(1), *model.Constraints.MinProperties)
+			assert.Equal(t, new(int64(1)), model.Constraints.MinProperties)
 		},
 	}
 }
@@ -244,16 +217,11 @@ components:
 func constraintsScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationConstraints, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: integer, minimum: 5}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: integer, minimum: 5}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a constrained scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")],
+				"a constrained scalar component owns a Scalar node")
 			require.NotNil(t, sc.Constraints)
 			require.NotNil(t, sc.Constraints.Min)
 			assert.Equal(t, "5", sc.Constraints.Min.String())
@@ -268,30 +236,22 @@ components:
 func constraintsReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationConstraints, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: integer}
+		spec: openapitest.ComponentSpec(`    Target: {type: integer}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           minimum: 5
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 			require.NotNil(t, property.Constraints, "a bound beside a $ref binds the reference site")
 			require.NotNil(t, property.Constraints.Min)
 			assert.Equal(t, "5", property.Constraints.Min.String())
 
-			target, ok := doc.Types[componentID("Target")].(*ir.Scalar)
-			require.True(t, ok)
+			target := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Target")])
 			assert.Nil(t, target.Constraints, "a reference-site bound must not attach to the referent")
 		},
 	}
@@ -306,20 +266,14 @@ func docsCases() []retentionCase {
 func docsModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDocs, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       description: at-declaration
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			td, ok := doc.Types[componentID("S")]
-			require.True(t, ok)
+			td := openapitest.RequireEntry(t, doc.Types, componentID("S"))
 			assert.Equal(t, "at-declaration", td.Common().Docs.Description)
 		},
 	}
@@ -328,16 +282,10 @@ components:
 func docsScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDocs, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: string, description: at-declaration}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: string, description: at-declaration}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
 			assert.Equal(t, "at-declaration", sc.Docs.Description)
 
 			assert.Empty(t, primitiveNode(t, doc, ir.TypeID("type/primitive/string")).Common().Docs.Description,
@@ -349,29 +297,21 @@ components:
 func docsReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDocs, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           description: at-reference
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 			assert.Equal(t, "at-reference", property.Docs.Description,
 				"a description beside a $ref binds the reference site")
 
-			target, ok := doc.Types[componentID("Target")]
-			require.True(t, ok)
+			target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 			assert.Empty(t, target.Common().Docs.Description,
 				"a reference-site description must not attach to the referent")
 		},
@@ -387,20 +327,14 @@ func deprecatedCases() []retentionCase {
 func deprecatedModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDeprecated, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       deprecated: true
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			td, ok := doc.Types[componentID("S")]
-			require.True(t, ok)
+			td := openapitest.RequireEntry(t, doc.Types, componentID("S"))
 			assert.NotNil(t, td.Common().Deprecation)
 		},
 	}
@@ -409,16 +343,10 @@ components:
 func deprecatedScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDeprecated, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: string, deprecated: true}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: string, deprecated: true}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
 			assert.NotNil(t, sc.Deprecation)
 
 			assert.Nil(t, primitiveNode(t, doc, ir.TypeID("type/primitive/string")).Common().Deprecation,
@@ -430,28 +358,20 @@ components:
 func deprecatedReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDeprecated, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           deprecated: true
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 			assert.NotNil(t, property.Deprecation, "deprecated beside a $ref binds the reference site")
 
-			target, ok := doc.Types[componentID("Target")]
-			require.True(t, ok)
+			target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 			assert.Nil(t, target.Common().Deprecation,
 				"a reference-site deprecation must not attach to the referent")
 		},
@@ -467,20 +387,14 @@ func defaultCases() []retentionCase {
 func defaultModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDefault, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       default: {f: x}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "S owns a Model node")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "S owns a Model node")
 			assert.NotContains(t, marshalToMap(t, model), "default",
 				"a default binds a use of the type, so it gets no field on the type node")
 			assertKeywordsKept(t, model.Unmodeled, "openapi:default", `{"f":"x"}`)
@@ -494,16 +408,10 @@ components:
 func defaultScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDefault, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: integer, default: 7}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: integer, default: 7}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
 			assert.NotContains(t, marshalToMap(t, sc), "default",
 				"a default binds a use of the type, so it gets no field on the type node")
 			assertKeywordsKept(t, sc.Unmodeled, "openapi:default", `7`)
@@ -520,29 +428,21 @@ components:
 func defaultReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationDefault, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: integer}
+		spec: openapitest.ComponentSpec(`    Target: {type: integer}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           default: 7
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 			require.NotNil(t, property.Default, "a default beside a $ref binds the reference site")
 			assert.Equal(t, "7", property.Default.Number.String())
 
-			target, ok := doc.Types[componentID("Target")].(*ir.Scalar)
-			require.True(t, ok)
+			target := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Target")])
 			assert.NotContains(t, marshalToMap(t, target), "default",
 				"a reference-site default must not attach to the referent")
 		},
@@ -558,20 +458,14 @@ func visibilityCases() []retentionCase {
 func visibilityModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationVisibility, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       readOnly: true
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "S owns a Model node")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "S owns a Model node")
 			assert.NotContains(t, marshalToMap(t, model), "visibility",
 				"readOnly binds a use of the type, so it gets no field on the type node")
 			assertKeywordsKept(t, model.Unmodeled, "openapi:readOnly", `true`)
@@ -585,16 +479,10 @@ components:
 func visibilityScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationVisibility, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: string, readOnly: true}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: string, readOnly: true}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
 			assert.NotContains(t, marshalToMap(t, sc), "visibility",
 				"readOnly binds a use of the type, so it gets no field on the type node")
 			assertKeywordsKept(t, sc.Unmodeled, "openapi:readOnly", `true`)
@@ -611,30 +499,22 @@ components:
 func visibilityReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationVisibility, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           readOnly: true
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 			assert.Equal(t,
 				[]ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery},
 				property.Visibility.Only)
 
-			target, ok := doc.Types[componentID("Target")].(*ir.Scalar)
-			require.True(t, ok)
+			target := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Target")])
 			assert.NotContains(t, marshalToMap(t, target), "visibility",
 				"a reference-site readOnly must not attach to the referent")
 		},
@@ -650,22 +530,16 @@ func vendorExtensionCases() []retentionCase {
 func vendorExtensionModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationVendorExtension, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       x-vendor: at-declaration
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			td, ok := doc.Types[componentID("S")]
-			require.True(t, ok)
-			raw, ok := td.Common().Unmodeled["openapi:x-vendor"]
-			require.True(t, ok, "x-vendor must be preserved under the openapi: namespace")
+			td := openapitest.RequireEntry(t, doc.Types, componentID("S"))
+			raw := openapitest.RequireEntry(t, td.Common().Unmodeled, "openapi:x-vendor",
+				"x-vendor must be preserved under the openapi: namespace")
 			assert.JSONEq(t, `"at-declaration"`, string(raw.Value))
 			assert.Equal(t, ir.ReasonVendorExtension, raw.Reason)
 		},
@@ -675,18 +549,12 @@ components:
 func vendorExtensionScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationVendorExtension, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: string, x-vendor: at-declaration}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: string, x-vendor: at-declaration}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
-			raw, ok := sc.Unmodeled["openapi:x-vendor"]
-			require.True(t, ok, "x-vendor must be preserved under the openapi: namespace")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
+			raw := openapitest.RequireEntry(t, sc.Unmodeled, "openapi:x-vendor",
+				"x-vendor must be preserved under the openapi: namespace")
 			assert.JSONEq(t, `"at-declaration"`, string(raw.Value))
 			assert.Equal(t, ir.ReasonVendorExtension, raw.Reason)
 
@@ -699,31 +567,23 @@ components:
 func vendorExtensionReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationVendorExtension, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           x-vendor: at-reference
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
-			raw, ok := property.Unmodeled["openapi:x-vendor"]
-			require.True(t, ok, "x-vendor beside a $ref binds the reference site")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
+			raw := openapitest.RequireEntry(t, property.Unmodeled, "openapi:x-vendor",
+				"x-vendor beside a $ref binds the reference site")
 			assert.JSONEq(t, `"at-reference"`, string(raw.Value))
 			assert.Equal(t, ir.ReasonVendorExtension, raw.Reason)
 
-			target, ok := doc.Types[componentID("Target")]
-			require.True(t, ok)
+			target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 			assert.Empty(t, target.Common().Unmodeled,
 				"a reference-site extension must not attach to the referent")
 		},
@@ -739,20 +599,14 @@ func xmlHintsCases() []retentionCase {
 func xmlHintsModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationXMLHints, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       xml: {name: Renamed}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			td, ok := doc.Types[componentID("S")]
-			require.True(t, ok)
+			td := openapitest.RequireEntry(t, doc.Types, componentID("S"))
 			require.NotNil(t, td.Common().XML)
 			assert.Equal(t, "Renamed", td.Common().XML.Name)
 		},
@@ -762,16 +616,10 @@ components:
 func xmlHintsScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationXMLHints, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S: {type: string, xml: {name: Renamed}}
-`,
+		spec: openapitest.ComponentSpec(`    S: {type: string, xml: {name: Renamed}}
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
 			require.NotNil(t, sc.XML)
 			assert.Equal(t, "Renamed", sc.XML.Name)
 
@@ -784,29 +632,21 @@ components:
 func xmlHintsReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationXMLHints, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           xml: {name: Renamed}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
 			require.NotNil(t, property.XML, "an xml hint beside a $ref binds the reference site")
 			assert.Equal(t, "Renamed", property.XML.Name)
 
-			target, ok := doc.Types[componentID("Target")]
-			require.True(t, ok)
+			target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 			assert.Nil(t, target.Common().XML, "a reference-site xml hint must not attach to the referent")
 		},
 	}
@@ -830,23 +670,17 @@ func validationOnlyCases() []retentionCase {
 func validationOnlyModelCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationValidationOnly, SiteKind: harness.SiteDeclarationModel},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: {type: string}
       if: {type: string}
       then: {minLength: 1}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			raw, ok := model.Unmodeled["openapi:if-then-else"]
-			require.True(t, ok, "if/then must be kept verbatim under Unmodeled")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			raw := openapitest.RequireEntry(t, model.Unmodeled, "openapi:if-then-else",
+				"if/then must be kept verbatim under Unmodeled")
 			assert.JSONEq(t, `{"if":{"type":"string"},"then":{"minLength":1}}`, string(raw.Value))
 			assert.Equal(t, ir.ReasonValidationOnly, raw.Reason)
 		},
@@ -860,21 +694,14 @@ components:
 func validationOnlyScalarCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationValidationOnly, SiteKind: harness.SiteDeclarationScalar},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+		spec: openapitest.ComponentSpec(`    S:
       type: string
       if: {type: string}
       then: {minLength: 1}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			sc, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "a bare scalar component owns a Scalar node")
-			raw, ok := sc.Unmodeled["openapi:if-then-else"]
-			require.True(t, ok, "if/then must be kept verbatim under Unmodeled")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "a bare scalar component owns a Scalar node")
+			raw := openapitest.RequireEntry(t, sc.Unmodeled, "openapi:if-then-else", "if/then must be kept verbatim under Unmodeled")
 			assert.JSONEq(t, `{"if":{"type":"string"},"then":{"minLength":1}}`, string(raw.Value))
 			assert.Equal(t, ir.ReasonValidationOnly, raw.Reason)
 
@@ -891,12 +718,7 @@ components:
 func validationOnlyReferenceCase() retentionCase {
 	return retentionCase{
 		cell: harness.Cell{Annotation: harness.AnnotationValidationOnly, SiteKind: harness.SiteReference},
-		spec: `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+		spec: openapitest.ComponentSpec(`    Target: {type: string}
     S:
       type: object
       properties:
@@ -904,19 +726,16 @@ components:
           $ref: '#/components/schemas/Target'
           if: {type: string}
           then: {minLength: 1}
-`,
+`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(model, "f")
-			require.True(t, ok)
-			raw, ok := property.Unmodeled["openapi:if-then-else"]
-			require.True(t, ok, "if/then beside a $ref binds the reference site")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+			property := requireProperty(t, model, "f")
+			raw := openapitest.RequireEntry(t, property.Unmodeled, "openapi:if-then-else",
+				"if/then beside a $ref binds the reference site")
 			assert.JSONEq(t, `{"if":{"type":"string"},"then":{"minLength":1}}`, string(raw.Value))
 			assert.Equal(t, ir.ReasonValidationOnly, raw.Reason)
 
-			target, ok := doc.Types[componentID("Target")]
-			require.True(t, ok)
+			target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 			assert.Empty(t, target.Common().Unmodeled,
 				"a reference-site keyword must not attach to the referent")
 		},
@@ -976,8 +795,7 @@ func TestValidationOnly_BesideARefAtABodyPosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "validation-only-ref-sites", validationOnlyRefSitesSpec)
 	assertNoErrorDiags(t, diags)
-	operation, ok := operationByName(doc, "g")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "g")
 
 	for _, tc := range []struct {
 		name      string
@@ -988,16 +806,15 @@ func TestValidationOnly_BesideARefAtABodyPosition(t *testing.T) {
 		{"request body", 2, refSiteAlias(t, doc, requestContent(t, operation)).Common().Unmodeled},
 		{"response content", 3, refSiteAlias(t, doc, firstContent(t, operation)).Common().Unmodeled},
 	} {
-		raw, found := tc.preserved["openapi:if-then-else"]
-		require.True(t, found, "%s: if/then beside its $ref must be kept", tc.name)
+		raw := openapitest.RequireEntry(t, tc.preserved, "openapi:if-then-else",
+			"%s: if/then beside its $ref must be kept", tc.name)
 		assert.JSONEq(t,
 			fmt.Sprintf(`{"if":{"type":"string"},"then":{"minLength":%d}}`, tc.minLength),
 			string(raw.Value), "%s keeps the keywords written at its own site", tc.name)
 		assert.Equal(t, ir.ReasonValidationOnly, raw.Reason, tc.name)
 	}
 
-	target, found := doc.Types[componentID("Target")]
-	require.True(t, found)
+	target := openapitest.RequireEntry(t, doc.Types, componentID("Target"))
 	assert.Empty(t, target.Common().Unmodeled,
 		"three reference sites, and none of them wrote onto the referent")
 }
@@ -1015,10 +832,8 @@ func paramUnmodeled(t *testing.T, operation ir.Operation) ir.Unmodeled {
 // keywords at the reference site and writing them onto a shared target.
 func refSiteAlias(t *testing.T, doc *ir.Document, content ir.Content) ir.TypeDef {
 	t.Helper()
-	td, ok := doc.Types[content.Type.Target]
-	require.True(t, ok, "the content's type is registered")
-	sc, ok := td.(*ir.Scalar)
-	require.True(t, ok, "a $ref with siblings hoists an alias; got %T", td)
+	td := openapitest.RequireEntry(t, doc.Types, content.Type.Target, "the content's type is registered")
+	sc := openapitest.RequireKind[*ir.Scalar](t, td, "a $ref with siblings hoists an alias")
 	require.NotNil(t, sc.Base, "and that alias points at what it referenced")
 	assert.Equal(t, componentID("Target"), sc.Base.Target)
 	return td
@@ -1049,8 +864,7 @@ func marshalToMap(t *testing.T, v any) map[string]any {
 // primitive in the document sees too, so every such case checks both.
 func primitiveNode(t *testing.T, doc *ir.Document, id ir.TypeID) ir.TypeDef {
 	t.Helper()
-	td, ok := doc.Types[id]
-	require.True(t, ok, "shared primitive %s must still be registered", id)
+	td := openapitest.RequireEntry(t, doc.Types, id, "shared primitive %s must still be registered", id)
 	return td
 }
 
@@ -1078,12 +892,7 @@ type declShape struct {
 // spec renders a component declaration of this shape carrying every annotation
 // the retention grid names, so one compile answers all nine at once.
 func (s declShape) spec() string {
-	return `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+	return openapitest.ComponentSpec(`    S:
       description: at-declaration
       deprecated: true
       xml: {name: Renamed}
@@ -1092,7 +901,7 @@ components:
       then: {minLength: 1}
       readOnly: true
       example: ` + s.value + `
-      default: ` + s.value + "\n" + s.constraint + s.body + "\n"
+      default: ` + s.value + "\n" + s.constraint + s.body + "\n")
 }
 
 func declShapes() []declShape {
@@ -1125,8 +934,7 @@ func TestAnnotationRetention_OtherDeclarationShapes(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileAnnotationSpec(t, shape.name, shape.spec())
 			assertNoErrorDiags(t, diags)
-			td, ok := doc.Types[componentID("S")]
-			require.True(t, ok, "component S must own a node")
+			td := openapitest.RequireEntry(t, doc.Types, componentID("S"), "component S must own a node")
 			require.Equal(t, shape.kind, td.Kind(), "this shape must reach its own lower() destination")
 			assertDeclaredAnnotationsKept(t, td)
 			assertDeclarationKeywordsKept(t, td, shape)
@@ -1179,8 +987,7 @@ func assertKeptKeywordDiag(t *testing.T, diags []ir.Diagnostic, pointerSuffix st
 // verbatim, under the reason that says the IR models it nowhere else.
 func assertKeywordsKept(t *testing.T, unmodeled ir.Unmodeled, key, wantJSON string) {
 	t.Helper()
-	entry, ok := unmodeled[key]
-	require.True(t, ok, "%s must be kept verbatim under Unmodeled", key)
+	entry := openapitest.RequireEntry(t, unmodeled, key, "%s must be kept verbatim under Unmodeled", key)
 	assert.JSONEq(t, wantJSON, string(entry.Value))
 	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 }
@@ -1256,15 +1063,10 @@ func TestAnnotationRetention_NoDuplicateCells(t *testing.T) {
 func TestDocs_TextShapedLikeAReferenceStaysText(t *testing.T) {
 	t.Parallel()
 	const prose = "Reads {t:t/anon/pet} and `{t:1}` and \\\\{t:x} as written."
-	doc, diags := compileAnnotationSpec(t, "reference-shaped prose", `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Pet:
+	doc, diags := compileAnnotationSpec(t, "reference-shaped prose", openapitest.ComponentSpec(`    Pet:
       type: object
       description: "`+prose+`"
-`)
+`))
 	assert.Empty(t, diags)
 	var docs ir.Docs
 	for _, td := range doc.Types {

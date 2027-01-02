@@ -160,8 +160,7 @@ func TestPathKeys_FragmentIsLeftOutOfTheTemplate(t *testing.T) {
 			operation := openapitest.FirstOperation(t, svc)
 			hb := operation.Bindings.HTTP[0]
 			assert.Equal(t, tc.template, hb.URITemplate)
-			kept, ok := hb.Unmodeled["openapi:fragment"]
-			require.True(t, ok, "the binding keeps the fragment")
+			kept := openapitest.RequireEntry(t, hb.Unmodeled, "openapi:fragment", "the binding keeps the fragment")
 			assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 			assert.JSONEq(t, strconv.Quote(tc.fragment), string(kept.Value))
 			assert.Equal(t, jsonpointer.Append("", "paths", tc.key), kept.Provenance.Pointer, "at the key that writes it")

@@ -77,18 +77,15 @@ func TestCompile_DefsPointerRelativeToItsOwnSchema(t *testing.T) {
 // resolves directly to the target with no alias in between.
 func assertOwnDefsProperty(t *testing.T, doc *ir.Document, owner ir.TypeID, ownerPointer jsontext.Pointer, wireName, def, wantProperty string) {
 	t.Helper()
-	model, ok := doc.Types[owner].(*ir.Model)
-	require.True(t, ok, "%s is a Model", owner)
-	property, ok := propertyByWire(model, wireName)
-	require.True(t, ok, "%s declares property %q", owner, wireName)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[owner], owner)
+	property := requireProperty(t, model, wireName, "%s declares property %q", owner, wireName)
 
 	wantID := ids.DocNamespace{}.ForPointer(jsonpointer.Append(ownerPointer, "$defs", def))
 	require.Equal(t, wantID, property.Type.Target,
 		"%s.%s must resolve to its own $defs/%s, not a sibling's", owner, wireName, def)
 
-	target, ok := doc.Types[property.Type.Target].(*ir.Model)
-	require.True(t, ok, "the definition itself is a Model")
-	_, ok = propertyByWire(target, wantProperty)
+	target := openapitest.RequireKind[*ir.Model](t, doc.Types[property.Type.Target], "the definition itself is a Model")
+	_, ok := propertyByWire(target, wantProperty)
 	assert.True(t, ok, "%s's own definition declares %q; got %+v", owner, wantProperty, target.Properties)
 }
 
@@ -178,17 +175,13 @@ func TestCompile_DefsReferenceMergesTargetsOwnNullabilityAndDescription(t *testi
 	doc, diags := parseFull(t, defsNullabilityAndDescriptionSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	a, ok := doc.Types[componentID("A")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(a, "p")
-	require.True(t, ok)
+	a := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("A")])
+	property := requireProperty(t, a, "p")
 	assert.False(t, property.Type.Nullable, "A's own $defs/n is a plain string, not a union with null")
 	assert.Equal(t, "from-A", descriptionOf(doc, property), "p must read A's own definition, not B's")
 
-	b, ok := doc.Types[componentID("B")].(*ir.Model)
-	require.True(t, ok)
-	irProperty, ok := propertyByWire(b, "q")
-	require.True(t, ok)
+	b := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("B")])
+	irProperty := requireProperty(t, b, "q")
 	assert.True(t, irProperty.Type.Nullable, "B's own $defs/n admits null")
 	assert.Equal(t, "from-B", descriptionOf(doc, irProperty), "q must read B's own definition, not A's")
 }
@@ -233,17 +226,14 @@ func TestCompile_DefsDiscriminatorMappingNamesItsOwnSiblingDefinition(t *testing
 	doc, diags := parseFull(t, defsMappingSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := doc.Types[componentID("Pet")].(*ir.Union)
-	require.True(t, ok, "a discriminated oneOf lowers to a Union")
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Pet")], "a discriminated oneOf lowers to a Union")
 	require.NotNil(t, union.Discriminator)
 
 	wantCat := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Pet", "$defs", "cat"))
 	wantDog := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Pet", "$defs", "dog"))
 
-	catID, ok := union.Discriminator.Mapping["cat"]
-	require.True(t, ok)
-	dogID, ok := union.Discriminator.Mapping["dog"]
-	require.True(t, ok)
+	catID := openapitest.RequireEntry(t, union.Discriminator.Mapping, "cat")
+	dogID := openapitest.RequireEntry(t, union.Discriminator.Mapping, "dog")
 	assert.Equal(t, wantCat, catID, "the cat mapping value names cat's own definition")
 	assert.Equal(t, wantDog, dogID, "the dog mapping value names dog's own definition")
 	assert.NotEqual(t, catID, dogID, "each mapping value names its own definition, not a shared one")
@@ -311,9 +301,8 @@ func TestCompile_DefsPointerReachedThroughAnotherResolvesAgainstThatSchema(t *te
 			assert.Equal(t, wantN, useOf(t, doc.Types[wantM], "m"),
 				"m's own '#/$defs/n' is read from m's position, landing on A's own n — not on C's")
 
-			model, ok := doc.Types[wantN].(*ir.Model)
-			require.True(t, ok, "the terminal definition is a concrete Model")
-			_, ok = propertyByWire(model, "x")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[wantN], "the terminal definition is a concrete Model")
+			_, ok := propertyByWire(model, "x")
 			assert.True(t, ok)
 		})
 	}
@@ -373,17 +362,13 @@ func TestCompile_DefsPointerWithNoSiblingDefsIsUnresolvedNotBorrowed(t *testing.
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, "/components/schemas/A/properties/p"),
 				"A has no $defs of its own, and the rule never falls back to a sibling's; got %+v", diags)
 
-			a, ok := doc.Types[componentID("A")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(a, "p")
-			require.True(t, ok)
+			a := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("A")])
+			property := requireProperty(t, a, "p")
 			assert.Equal(t, ir.TypeID("type/primitive/any"), property.Type.Target,
 				"an unresolved $ref degrades to any rather than borrowing B's sibling definition")
 
-			b, ok := doc.Types[componentID("B")].(*ir.Model)
-			require.True(t, ok)
-			irProperty, ok := propertyByWire(b, "q")
-			require.True(t, ok)
+			b := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("B")])
+			irProperty := requireProperty(t, b, "q")
 			wantN := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "B", "$defs", "n"))
 			assert.Equal(t, wantN, irProperty.Type.Target, "B's own reference still resolves to its own definition")
 		})
@@ -396,17 +381,12 @@ func TestCompile_DefsPointerWithNoSiblingDefsIsUnresolvedNotBorrowed(t *testing.
 // and at one it keeps verbatim ("not"), where only load reports it.
 func TestCompile_DefsPointerNoDefinitionAnswersForIsReportedOnceWhereverItSits(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    A:
+	spec := openapitest.ComponentSpec(`    A:
       type: object
       not: {$ref: "#/$defs/missing"}
       properties:
         p: {$ref: "#/$defs/missing"}
-`
+`)
 	_, diags := parseFull(t, spec)
 
 	const want = `unresolved $ref "#/$defs/missing": no definition answers it: neither the document's root nor a schema of the model above it holds one by that name`
@@ -435,10 +415,8 @@ func TestCompile_DefsPointerUnderANestedIDReadsTheBaseItNames(t *testing.T) {
 				"          properties:\n            c:\n              $defs: {K: {type: number}}\n"+
 				"              properties:\n                q: {$ref: '#/$defs/K', $defs: {K: {type: integer}}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[ids.DocNamespace{}.ForPointer(pointer)].(*ir.Model)
-			require.True(t, ok, "c is a Model")
-			property, ok := propertyByWire(model, "q")
-			require.True(t, ok, "c declares q")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[ids.DocNamespace{}.ForPointer(pointer)])
+			property := requireProperty(t, model, "q", "c declares q")
 			want := jsonpointer.Append(pointer, "$defs", "K")
 			if resource {
 				want = jsonpointer.Append(b, "$defs", "K")

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -103,8 +104,7 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 			assert.Contains(t, (*recorded)[0].Message, `"id"`)
 			assert.Contains(t, (*recorded)[0].Message, tt.detail)
 			require.Len(t, dst.Unmodeled, 1)
-			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/first"]
-			require.True(t, ok)
+			entry := openapitest.RequireEntry(t, dst.Unmodeled, passedOverDeclarationKey+"/first")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, ir.RawValue(firstSource), entry.Value)
 		})

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
@@ -36,10 +36,7 @@ func deepestLowered(frames, values int) []byte {
 	example := strings.Repeat("{a: ", values) + "1" + strings.Repeat("}", values)
 	schema := strings.Repeat("{type: object, properties: {p: ", frames-1) +
 		"{type: object, example: " + example + "}" + strings.Repeat("}}", frames-1)
-	return fmt.Appendf(nil, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /p:
+	return fmt.Appendf(nil, openapitest.PathsSpec(`  /p:
     post:
       responses:
         "200": {description: ok}
@@ -55,14 +52,13 @@ paths:
                       content:
                         application/json:
                           schema: %s
-`, schema)
+`), schema)
 }
 
 // codes compiles data and returns the code of every diagnostic it draws.
 func codes(t *testing.T, data []byte) []string {
 	t.Helper()
-	_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "deep.yaml", Data: data}}, compilers.Options{})
-	require.NoError(t, err)
+	_, diags := compileUnder(t, compilers.Source{Path: "deep.yaml", Data: data}, compilers.Options{})
 	out := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
 		out = append(out, diagnostic.Code)
@@ -103,9 +99,7 @@ func TestCompile_RefusesADocumentNestedPastTheBound(t *testing.T) {
 	body := strings.Repeat(`{"type":"array","items":`, n) + `{"type":"string"}` + strings.Repeat("}", n)
 	data := []byte("openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    A: " + body + "\n")
 
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "deep.yaml", Data: data}}, compilers.Options{})
-
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "deep.yaml", Data: data}, compilers.Options{})
 	assert.Nil(t, doc)
 	require.Len(t, diags, 1)
 	assert.Equal(t, "openapi/source-too-deep", diags[0].Code)
@@ -130,8 +124,7 @@ func TestMaxNesting_AnAbsentRestPastTheBoundDrawsNoReport(t *testing.T) {
 			body := "{" + tc.dialect + strings.TrimPrefix(strings.Repeat(tc.open, frames), "{") + "{type: string}" +
 				strings.Repeat("]}", frames)
 			data := []byte("openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    A: " + body + "\n")
-			_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "deep.yaml", Data: data}}, compilers.Options{})
-			require.NoError(t, err)
+			_, diags := compileUnder(t, compilers.Source{Path: "deep.yaml", Data: data}, compilers.Options{})
 			var at []string
 			for _, diagnostic := range diags {
 				if diagnostic.Code == "openapi/degraded-construct" && diagnostic.Severity == ir.SeverityError {

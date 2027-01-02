@@ -6,12 +6,12 @@ package e2e_test
 import (
 	"encoding/json/v2"
 	"fmt"
-	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -98,11 +98,9 @@ func TestKindInference_AnInferredCollectionKeepsItsMemberTypes(t *testing.T) {
 			t.Parallel()
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, _ := compileKindInference(t, "members", admissionSpec(version, "", schemas...), false)
-				list, ok := kindNode(t, doc, componentID("Elements")).(*ir.List)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID("Elements")))
 				assert.Equal(t, primitive(ir.PrimitiveString), list.ElementType.Target)
-				mapped, ok := kindNode(t, doc, componentID("AddlOnly")).(*ir.Map)
-				require.True(t, ok)
+				mapped := openapitest.RequireKind[*ir.Map](t, kindNode(t, doc, componentID("AddlOnly")))
 				assert.Equal(t, primitive(ir.PrimitiveString), mapped.Value.Target)
 			})
 		})
@@ -147,8 +145,7 @@ type unionShape struct {
 // unionShapeOf reads the shape of the union at id.
 func unionShapeOf(t *testing.T, doc *ir.Document, id ir.TypeID) unionShape {
 	t.Helper()
-	union, ok := kindNode(t, doc, id).(*ir.Union)
-	require.True(t, ok, "%s is a union", id)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, id), id)
 	shape := unionShape{exclusive: union.Exclusive}
 	for _, variant := range union.Variants {
 		shape.variants = append(shape.variants, variant.Name.Hint+":"+string(kindNode(t, doc, variant.Type.Target).Kind()))
@@ -223,8 +220,7 @@ func TestKindInference_EachVariantOfATwoKindUnionIsMarked(t *testing.T) {
 	}
 	doc, _ := compileKindInference(t, "variants", admissionSpec("3.1.0", "", schemas...), false)
 	for name, marked := range map[string]bool{"Both": true, "BothT": false} {
-		union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-		require.True(t, ok, name)
+		union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), name)
 		require.Len(t, union.Variants, 2, name)
 		for _, variant := range union.Variants {
 			assert.Equal(t, marked, markedKindInference(kindNode(t, doc, variant.Type.Target)), "%s: %s", name, variant.Type.Target)
@@ -249,24 +245,13 @@ func TestKindInference_ATwoKindUnionIsOneInEitherKeywordOrder(t *testing.T) {
 				unionShapeOf(t, objectFirst, componentID("Both")))
 			assert.Equal(t, nodeWithoutNames(t, objectFirst, componentID("Both")),
 				nodeWithoutNames(t, arrayFirst, componentID("Both")))
-			union, ok := kindNode(t, objectFirst, componentID("Both")).(*ir.Union)
-			require.True(t, ok)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, objectFirst, componentID("Both")))
 			for _, variant := range union.Variants {
 				assert.Equal(t, nodeWithoutNames(t, objectFirst, variant.Type.Target), nodeWithoutNames(t, arrayFirst, variant.Type.Target))
 			}
-			assert.Equal(t, kindFindings(objectDiags), kindFindings(arrayDiags))
+			assert.Equal(t, kinds(objectDiags), kinds(arrayDiags))
 		})
 	}
-}
-
-// kindFindings lists each finding's code and pointer, sorted.
-func kindFindings(diags []ir.Diagnostic) []string {
-	out := make([]string, 0, len(diags))
-	for _, diagnostic := range diags {
-		out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
-	}
-	slices.Sort(out)
-	return out
 }
 
 // TestKindInference_AKindAConjunctNamesIsDeclared holds a schema writing no
@@ -288,8 +273,8 @@ func TestKindInference_AKindAConjunctNamesIsDeclared(t *testing.T) {
 				doc, _ := compileKindInference(t, "declared", admissionSpec("3.1.0", "", schemas...), off)
 				// The oneOf distributes across the body, the Union keeping the
 				// anyOf once, and the closure over the member Obj brings.
-				closed, ok := kindNode(t, doc, componentID("Closed")).(*ir.Union)
-				require.True(t, ok, "the branches declare an object")
+				closed := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Closed")),
+					"the branches declare an object")
 				assert.False(t, markedKindInference(closed), "the document declared the kind")
 				assert.Equal(t, map[string]ir.UnmodeledReason{
 					"openapi:anyOf": ir.ReasonDegradedLowering, "openapi:additionalProperties": ir.ReasonDegradedLowering,
@@ -344,11 +329,10 @@ func TestKindInference_ObjectKeywordsBesideAnObjectAndAStringDistributeByKind(t 
 // primitive, the Union keeping kept degraded.
 func requireObjectAndString(t *testing.T, doc *ir.Document, name string, marked bool, kept []string) {
 	t.Helper()
-	union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-	require.True(t, ok, "%s distributes by kind", name)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), "%s distributes by kind", name)
 	require.Len(t, union.Variants, 2, name)
-	model, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
-	require.True(t, ok, "%s: the object branch's variant is a model", name)
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, union.Variants[0].Type.Target),
+		"%s: the object branch's variant is a model", name)
 	assert.Equal(t, marked, markedKindInference(model), "%s: marked where the policy read the object", name)
 	assert.Equal(t, primitive(ir.PrimitiveString), union.Variants[1].Type.Target, "%s: the string branch is its own node", name)
 	want := map[string]ir.UnmodeledReason{}
@@ -372,11 +356,11 @@ func TestKindInference_APropertySetBesideAUnionOfOtherKindsDistributesByKind(t *
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		for _, off := range []bool{false, true} {
 			doc, _ := compileKindInference(t, "other-kinds", admissionSpec("3.1.0", "", schemas...), off)
-			union, ok := kindNode(t, doc, componentID("Item")).(*ir.Union)
-			require.True(t, ok, "Item distributes by kind, policy off %t", off)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Item")),
+				"Item distributes by kind, policy off %t", off)
 			require.Len(t, union.Variants, 2)
-			model, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
-			require.True(t, ok, "the object branch's variant is a model")
+			model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, union.Variants[0].Type.Target),
+				"the object branch's variant is a model")
 			assert.Equal(t, []string{"q"}, propertyNames(model), "it composes the member")
 			assert.Equal(t, componentID("Obj"), model.Base.Target, "over the branch's target")
 			assert.Equal(t, primitive(ir.PrimitiveString), union.Variants[1].Type.Target, "the string branch is its own node")
@@ -415,8 +399,7 @@ func TestKindInference_AKindReadThroughAnInferredBranchIsMarked(t *testing.T) {
 			}
 		}
 		for _, name := range []string{"Inline", "ByRef", "ByDynamicRef"} {
-			scalar, ok := kindNode(t, off, componentID(name)).(*ir.Scalar)
-			require.True(t, ok, name)
+			scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, off, componentID(name)), name)
 			require.NotNil(t, scalar.Base, name)
 			assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
 		}
@@ -445,8 +428,7 @@ func TestKindInference_AVariantComposedOverAnInferredBodyIsMarked(t *testing.T) 
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, _ := compileKindInference(t, "variants", admissionSpec("3.1.0", "", schemas...), false)
 		for name, marked := range want {
-			union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-			require.True(t, ok, name)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), name)
 			require.Len(t, union.Variants, len(marked), name)
 			for i, irVariant := range union.Variants {
 				variant := kindNode(t, doc, irVariant.Type.Target)

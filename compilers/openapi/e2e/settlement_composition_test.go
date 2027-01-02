@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,7 +40,7 @@ func TestComposition_AFieldFoldsToTheDeeperModelAtAnyDepth(t *testing.T) {
 		doc, diags := parseVerified(t, deepComposition(n))
 
 		assertNoErrorDiags(t, diags)
-		field := memberOf(t, modelNamed(t, doc, "W"), "f")
+		field := requireProperty(t, requireModelOf(t, doc, "W"), "f")
 		assert.Equal(t, componentID(fmt.Sprintf("C%d", n)), field.Type.Target, "%d levels", n)
 	}
 }
@@ -67,7 +68,7 @@ func TestComposition_ACycleGivesEveryModelTheLastDeclarationsType(t *testing.T) 
 
 		want := ir.PrimitiveTypeID(ir.PrimitiveKind(tc.second))
 		for _, name := range []string{"A", "B"} {
-			assert.Equal(t, want, memberOf(t, modelNamed(t, doc, name), "id").Type.Target, "%v: %s", tc, name)
+			assert.Equal(t, want, requireProperty(t, requireModelOf(t, doc, name), "id").Type.Target, "%v: %s", tc, name)
 		}
 		var conflicts int
 		for _, diagnostic := range diags {
@@ -111,7 +112,7 @@ func TestComposition_AThreeModelCycleSettlesToItsFixpoint(t *testing.T) {
 
 		assertNoErrorDiags(t, diags)
 		for _, name := range names {
-			id := memberOf(t, modelNamed(t, doc, name), "id")
+			id := requireProperty(t, requireModelOf(t, doc, name), "id")
 			assert.True(t, holdsBounds(id, "3", "9"), "named %v: %s holds %+v", names, name, id.Constraints)
 		}
 	}
@@ -173,7 +174,7 @@ func TestComposition_ALongCycleFoldsAsAModelsFoldPastTheBound(t *testing.T) {
 		assert.Equal(t, "/components/schemas/"+written[judged]+"/properties/id", string(budget[0].Provenance.Pointer), "named %v", naming)
 		var short []string
 		for _, name := range names {
-			if id := memberOf(t, modelNamed(t, doc, name), "id"); !holdsBounds(id, fmt.Sprint(minimum), fmt.Sprint(maximum)) {
+			if id := requireProperty(t, requireModelOf(t, doc, name), "id"); !holdsBounds(id, fmt.Sprint(minimum), fmt.Sprint(maximum)) {
 				short = append(short, name)
 			}
 		}
@@ -211,10 +212,9 @@ func TestComposition_TwoCyclesFoldingOneNameMintTwoNodes(t *testing.T) {
 		{[]string{"C", "D"}, "type/composed/components/schemas/C/allOf/properties/id", []string{"y", "z"}},
 	} {
 		for _, name := range tc.models {
-			assert.Equal(t, tc.minted, memberOf(t, modelNamed(t, doc, name), "id").Type.Target, name)
+			assert.Equal(t, tc.minted, requireProperty(t, requireModelOf(t, doc, name), "id").Type.Target, name)
 		}
-		enum, ok := doc.Types[tc.minted].(*ir.Enum)
-		require.True(t, ok, "%s is minted, an enum", tc.minted)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[tc.minted], "%s is minted, an enum", tc.minted)
 		var values []string
 		for _, member := range enum.Members {
 			values = append(values, member.Value.String)

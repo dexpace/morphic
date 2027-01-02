@@ -89,11 +89,10 @@ func TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth(t *testi
 		openapitest.RequireNoErrorDiags(t, diags)
 		for _, tc := range apartCases {
 			t.Run(tc.name, func(t *testing.T) {
-				td, ok := doc.Types[tc.id]
-				require.True(t, ok, "%s is a node", tc.id)
+				td := openapitest.RequireEntry(t, doc.Types, tc.id, "%s is a node", tc.id)
 				held := td.Common().Unmodeled
 				for key, want := range tc.plain {
-					assert.Equal(t, want, string(unmodeledEntry(t, held, "openapi:"+key).Value), "the plain key holds the position's %s", key)
+					assert.Equal(t, want, string(openapitest.RequireEntry(t, held, "openapi:"+key).Value), "the plain key holds the position's %s", key)
 				}
 				var entries []string
 				for key := range held {
@@ -157,7 +156,7 @@ func TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound(t *testing.T) {
 			), tc.dialect))
 			openapitest.RequireNoErrorDiags(t, diags)
 			held := typeByName(doc, "D").Common().Unmodeled
-			assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:"+tc.bound).Value), "the plain key holds the outer bound")
+			assert.Equal(t, "2", string(openapitest.RequireEntry(t, held, "openapi:"+tc.bound).Value), "the plain key holds the outer bound")
 			assert.NotContains(t, held, "openapi:"+tc.flag, "no flag beside the outer bound: the plain keys mean the inclusive 2")
 			pairs := 0
 			for key, entry := range held {
@@ -174,7 +173,7 @@ func TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound(t *testing.T) {
 			assert.Equal(t, 1, pairs, "the principal's pair is kept once, whole: %v", held)
 			lone := typeByName(doc, "L").Common().Unmodeled
 			assert.NotContains(t, lone, "openapi:"+tc.flag, "a lone false says nothing")
-			assert.Equal(t, "2", string(unmodeledEntry(t, lone, "openapi:"+tc.bound).Value))
+			assert.Equal(t, "2", string(openapitest.RequireEntry(t, lone, "openapi:"+tc.bound).Value))
 		})
 	}
 }
@@ -188,8 +187,8 @@ func TestPrincipalApart_AParameterSchemaHoldsBoth(t *testing.T) {
 		"      responses: {'204': {description: ok}}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
 	held := doc.Types["type/anonymous/paths/~1a/get/parameters/0/schema"].Common().Unmodeled
-	assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:minimum").Value))
-	assert.JSONEq(t, `{"minimum":1}`, string(unmodeledEntry(t, held, "openapi:allOf/0").Value))
+	assert.Equal(t, "2", string(openapitest.RequireEntry(t, held, "openapi:minimum").Value))
+	assert.JSONEq(t, `{"minimum":1}`, string(openapitest.RequireEntry(t, held, "openapi:allOf/0").Value))
 }
 
 // TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report
@@ -239,7 +238,7 @@ func TestPrincipalApart_AKeptDiscriminatorResolvesItsMapping(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpec(strings.Join(order, "\n")+"\n"))
 		for _, name := range []string{"Apart", "Held"} {
 			held := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)].Common().Unmodeled
-			assert.Contains(t, string(unmodeledEntry(t, held, "openapi:allOf/0").Value), "#/components/schemas/Nope", name)
+			assert.Contains(t, string(openapitest.RequireEntry(t, held, "openapi:allOf/0").Value), "#/components/schemas/Nope", name)
 			at := jsontext.Pointer("/components/schemas/" + name + "/allOf/0/discriminator/mapping/x")
 			errs := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
 				return diagnostic.Code != diag.UnresolvedRef || diagnostic.Provenance.Pointer != at

@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -45,16 +46,13 @@ const (
 // parameters, the path item declares pathItemParams, and the key written as
 // key holds groups.
 func choicesSpec(key, pathItemParams, params, groups string) string {
-	return fmt.Sprintf(`openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /resources:
+	return openapitest.PathsSpec(fmt.Sprintf(`  /resources:
 %s    get:
       operationId: listResources
       parameters:
 %s      %s:
 %s      responses: {"200": {description: ok}}
-`, pathItemParams, params, key, groups)
+`, pathItemParams, params, key, groups))
 }
 
 // choicesFixture is param-choices.yaml as a document.
@@ -66,10 +64,8 @@ func choicesFixture() string {
 // finding, failing on a refusal.
 func compileChoices(t *testing.T, spec string, opts openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec),
 		compilers.Options{FormatOptions: opts})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	return doc, diags
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
@@ -150,8 +151,7 @@ func TestCompile_ALocationWithNoFinalSeparatorIsTheDirectoryItNames(t *testing.T
 // typeTarget is the type the alias type id names.
 func typeTarget(t *testing.T, doc *ir.Document, id ir.TypeID) ir.TypeID {
 	t.Helper()
-	alias, ok := doc.Types[id].(*ir.Scalar)
-	require.True(t, ok, "%s is an alias", id)
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id], "%s is an alias", id)
 	return alias.Base.Target
 }
 

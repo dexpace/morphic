@@ -56,17 +56,13 @@ func TestNullAnswer_AnExpandedDynamicRefReadsItsTargetsNull(t *testing.T) {
 	assert.Equal(t, properties["viaRef"].Type, properties["viaDynamic"].Type, "at a property")
 
 	operation := openapitest.FirstOperation(t, doc.Services[0])
-	viaRef, ok := openapitest.ParamBySource(operation, "viaRef")
-	require.True(t, ok)
-	viaDynamic, ok := openapitest.ParamBySource(operation, "viaDynamic")
-	require.True(t, ok)
+	viaRef := openapitest.RequireParam(t, operation, "viaRef")
+	viaDynamic := openapitest.RequireParam(t, operation, "viaDynamic")
 	assert.Equal(t, nullable, viaRef.Type)
 	assert.Equal(t, viaRef.Type, viaDynamic.Type, "at a parameter")
 
-	unionRef, ok := doc.Types[componentID("UnionRef")].(*ir.Union)
-	require.True(t, ok)
-	unionDynamic, ok := doc.Types[componentID("UnionDynamic")].(*ir.Union)
-	require.True(t, ok)
+	unionRef := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("UnionRef")])
+	unionDynamic := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("UnionDynamic")])
 	require.Len(t, unionRef.Variants, 2)
 	require.Len(t, unionDynamic.Variants, 2)
 	assert.Equal(t, nullable, unionRef.Variants[1].Type)
@@ -109,8 +105,7 @@ func dialectUnionNulls(t *testing.T, root, ext string, off bool) [2]refNull {
 	t.Helper()
 	doc, diags := compileMinors(t, root, ext, openapi.NullableInference{Disabled: off})
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types["type/openapi@ext.yaml/components/schemas/V"].(*ir.Model)
-	require.True(t, ok, "V lowers to a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi@ext.yaml/components/schemas/V"])
 	return [2]refNull{nullOf(holderProperties(t, doc)["p"].Type), nullOf(openapitest.PropertiesByWire(model.Properties)["u"].Type)}
 }
 
@@ -158,8 +153,7 @@ func TestNullAnswer_AUsesBitDecides(t *testing.T) {
 			"        refinl: {allOf: [{$ref: '#/components/schemas/AN'}, {type: string}]}\n"+
 			"        both: {allOf: [{$ref: '#/components/schemas/AN'}, {$ref: '#/components/schemas/ZS'}]}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		alias, ok := doc.Types[componentID("AN")].(*ir.Scalar)
-		require.True(t, ok, version)
+		alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("AN")], version)
 		require.NotNil(t, alias.Base, version)
 		assert.True(t, alias.Base.Nullable, "%s: the alias's Base is what its own schema admits", version)
 		properties := holderProperties(t, doc)

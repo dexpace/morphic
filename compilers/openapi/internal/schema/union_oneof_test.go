@@ -39,10 +39,8 @@ func TestOneOf_WithDiscriminator(t *testing.T) {
         mapping:
           cat: "#/components/schemas/Cat"
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	pet, ok := doc.Types[componentID("Pet")].(*ir.Union)
-	require.True(t, ok, "Pet should be a union")
+	doc := schema.LowerClean(t, spec)
+	pet := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Pet")])
 	assert.True(t, pet.Exclusive, "oneOf is exclusive")
 	assert.True(t, pet.WireTagged, "the discriminator's tag property names the variant (docs/ir/unions.md)")
 	require.Len(t, pet.Variants, 2, "both variants present")
@@ -59,10 +57,8 @@ func TestAnyOf_IsNonExclusiveUnion(t *testing.T) {
         - {type: string}
         - {type: integer}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := doc.Types[componentID("U")].(*ir.Union)
-	require.True(t, ok, "U should be a union")
+	doc := schema.LowerClean(t, spec)
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("U")])
 	assert.False(t, union.Exclusive, "anyOf is non-exclusive")
 	assert.False(t, union.WireTagged, "with no discriminator, validation infers the variant")
 	require.Len(t, union.Variants, 2)
@@ -78,10 +74,8 @@ func TestOneOf_NullVariantCollapses(t *testing.T) {
             - {type: string}
             - {type: "null"}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	require.Len(t, model.Properties, 1)
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/string", Nullable: true}, model.Properties[0].Type)
 	for id, def := range doc.Types {
@@ -104,15 +98,13 @@ func TestOneOf_ThreeVariantsWithNullStripsNullLiftsNullable(t *testing.T) {
             - {type: integer}
             - {type: "null"}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	require.Len(t, model.Properties, 1)
 	ref := model.Properties[0].Type
 	assert.True(t, ref.Nullable, "the null branch lifts onto the enclosing ref")
 
-	union, ok := doc.Types[ref.Target].(*ir.Union)
-	require.True(t, ok, "the non-null branches form a Union")
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[ref.Target], "the non-null branches form a Union")
 	require.Len(t, union.Variants, 2, "the null branch is stripped, not emitted as a variant")
 	for _, variant := range union.Variants {
 		assert.NotEqual(t, ir.TypeID("type/primitive/any"), variant.Type.Target,
@@ -128,8 +120,7 @@ func TestAnyOf_ThreeVariantsWithNull(t *testing.T) {
         - {type: integer}
         - {type: 'null'}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	union := typeByName(doc, "N").(*ir.Union)
 	assert.Len(t, union.Variants, 2, "null branch stripped from variants")
 	assert.False(t, union.Exclusive, "anyOf is not exclusive")
@@ -154,8 +145,8 @@ func TestOneOf_CoDeclaredCompositionDistributes(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "Combo").(*ir.Union)
-	require.True(t, ok, "the union is the schema's value, not a preserved sibling")
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"),
+		"the union is the schema's value, not a preserved sibling")
 	assert.True(t, union.Exclusive, "oneOf stays exclusive")
 	require.Len(t, union.Variants, 2)
 	assert.Empty(t, union.Unmodeled, "distribution loses nothing, so nothing is kept verbatim")
@@ -189,11 +180,9 @@ func TestAnyOf_CoDeclaredPropertiesDistributeAsBase(t *testing.T) {
         - {$ref: '#/components/schemas/A'}
         - {$ref: '#/components/schemas/B'}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 
-	union, ok := typeByName(doc, "Combo").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"))
 	assert.False(t, union.Exclusive, "anyOf stays non-exclusive")
 	require.Len(t, union.Variants, 2)
 
@@ -227,15 +216,13 @@ func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, comboRefStealSpec(testCase.branch, testCase.outsiderFirst))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := schema.LowerClean(t, comboRefStealSpec(testCase.branch, testCase.outsiderFirst))
 
-			union, ok := typeByName(doc, "Combo").(*ir.Union)
-			require.True(t, ok)
+			union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"))
 			require.Len(t, union.Variants, 2)
 			for i, branch := range []string{"A", "B"} {
-				model, ok := doc.Types[union.Variants[i].Type.Target].(*ir.Model)
-				require.True(t, ok, "variant %d keeps the composed body", i)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[i].Type.Target],
+					"variant %d keeps the composed body", i)
 				require.NotNil(t, model.Base)
 				assert.Equal(t, componentID("Base"), model.Base.Target)
 				require.Len(t, model.Mixins, 1)
@@ -244,8 +231,7 @@ func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 
 			// The outside reference gets the branch schema, which is what its
 			// pointer names — never the conjunction the variant names.
-			outsider, ok := typeByName(doc, "Outsider").(*ir.Model)
-			require.True(t, ok)
+			outsider := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Outsider"))
 			require.Len(t, outsider.Properties, 1)
 			assert.Equal(t, componentID([]string{"A", "B"}[testCase.branch]), useTargetOf(t, doc.Types[outsider.Properties[0].Type.Target]),
 				"the branch pointer hoists the node a use of the branch's target owns")
@@ -275,10 +261,8 @@ func TestOneOf_CoDeclaredDistributionIsOrderIndependent(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			first, diags := parseFull(t, testCase.spec(true))
-			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, testCase.spec(false))
-			openapitest.RequireNoErrorDiags(t, diags)
+			first := parseClean(t, testCase.spec(true))
+			last := parseClean(t, testCase.spec(false))
 
 			assert.Empty(t, cmp.Diff(first, last, orderInvariantIR()...),
 				"declaring the permuted component before or after the union must not change the IR")
@@ -314,15 +298,13 @@ func TestOneOf_InlineCoDeclaredDistributionHasNoImplicitDiscriminatorValue(t *te
             - $ref: '#/components/schemas/A'
             - $ref: '#/components/schemas/B'
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 
-	union, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Kennel/properties/Combo")].(*ir.Union)
-	require.True(t, ok, "the co-declared oneOf hoists a union at the inline property")
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[ir.TypeID("type/anonymous/components/schemas/Kennel/properties/Combo")],
+		"the co-declared oneOf hoists a union at the inline property")
 	require.Len(t, union.Variants, 2)
 	for i := range union.Variants {
-		model, ok := doc.Types[union.Variants[i].Type.Target].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[i].Type.Target])
 		assert.Empty(t, model.DiscriminatorValue,
 			"variant %d has no mapping entry and its enclosing schema has no name to fall back to", i)
 	}
@@ -342,12 +324,10 @@ func TestOneOf_CoDeclaredAdditionalPropertiesHintNamesTheBody(t *testing.T) {
       additionalProperties: {type: object, properties: {v: {type: string}}}
       oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 
 	union := typeByName(doc, "Combo").(*ir.Union)
-	model, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[0].Type.Target])
 	require.NotNil(t, model.AdditionalProperties)
 	assert.Equal(t, "combo_value", doc.Types[model.AdditionalProperties.Value.Target].Common().Name.Hint)
 }
@@ -373,8 +353,7 @@ func TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "Combo").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"))
 	require.Len(t, union.Variants, 1, "the object's branch alone is a variant")
 	for i, want := range []string{"Scalar", "Choice"} {
 		key := fmt.Sprintf("openapi:oneOf/%d", i)
@@ -387,14 +366,12 @@ func TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 	require.Len(t, reports, 1)
 	assert.Equal(t, ir.SeverityWarning, reports[0].Severity)
 	assert.Contains(t, reports[0].Message, `(oneOf/0: string, oneOf/1: enum ["a", "b"])`)
-	object, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Model)
-	require.True(t, ok)
+	object := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[0].Type.Target])
 	require.NotNil(t, object.Base)
 	assert.Equal(t, componentID("A"), object.Base.Target)
 	assert.Empty(t, object.Unmodeled)
 	require.NotNil(t, object.Constraints)
-	require.NotNil(t, object.Constraints.MinProperties)
-	assert.Equal(t, int64(1), *object.Constraints.MinProperties)
+	assert.Equal(t, new(int64(1)), object.Constraints.MinProperties)
 	assert.IsType(t, &ir.Scalar{}, doc.Types[componentID("Scalar")])
 	assert.IsType(t, &ir.Enum{}, doc.Types[componentID("Choice")])
 }
@@ -406,7 +383,7 @@ func TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 // the variant keeps the branch.
 func TestOneOf_CoDeclaredTypeListBranchComposesItsObject(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Mixed: {type: [object, string], properties: {m: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Mixed: {type: [object, string], properties: {m: {type: string}}}
     Bare:
       type: object
       properties: {a: {type: string}}
@@ -416,13 +393,10 @@ func TestOneOf_CoDeclaredTypeListBranchComposesItsObject(t *testing.T) {
       properties: {a: {type: string}}
       oneOf: [{$ref: '#/components/schemas/Mixed', description: the branch}]
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	for name, want := range map[string]ir.TypeID{"Bare": "type/anonymous/components/schemas/Mixed/type/0", "Beside": ""} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, name)
-		model, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Model)
-		require.True(t, ok, name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), name)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[0].Type.Target], name)
 		if want == "" {
 			assert.Nil(t, model.Base, name)
 			assert.Contains(t, model.Unmodeled, "openapi:oneOf/0", name)
@@ -449,11 +423,9 @@ func TestOneOf_CoDeclaredBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T)
       oneOf: [{$ref: '#/components/schemas/A'}, {anyOf: [{type: object}, {type: string}]`+unconvertibleExtension+`}]
 `), unconvertibleExtension, "/components/schemas/Combo/oneOf/1")
 
-	union, ok := typeByName(doc, "Combo").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"))
 	require.Len(t, union.Variants, 2)
-	model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[1].Type.Target])
 	assert.Nil(t, model.Base)
 	require.Contains(t, model.Unmodeled, "openapi:oneOf/1", "the branch is kept")
 	assert.JSONEq(t, `{"anyOf":[{"type":"object"},{"type":"string"}]}`, string(model.Unmodeled["openapi:oneOf/1"].Value))
@@ -479,11 +451,9 @@ func TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef(t *testing.T) {
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Combo/oneOf/1"),
 		"not an object alone")
 
-	union, ok := typeByName(doc, "Combo").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"))
 	require.Len(t, union.Variants, 2)
-	model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[1].Type.Target])
 	assert.Nil(t, model.Base, "a loop is no object to compose")
 	require.Len(t, model.Properties, 1)
 	assert.Equal(t, "kind", model.Properties[0].WireName)
@@ -492,8 +462,7 @@ func TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef(t *testing.T) {
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 	assert.JSONEq(t, `{"$ref":"#/components/schemas/Loop1"}`, string(kept.Value))
 	require.NotNil(t, model.Constraints)
-	require.NotNil(t, model.Constraints.MinProperties)
-	assert.Equal(t, int64(1), *model.Constraints.MinProperties)
+	assert.Equal(t, new(int64(1)), model.Constraints.MinProperties)
 }
 
 // TestOneOf_CoDeclaredUnresolvableBranchIsNotDistributed covers the branches
@@ -545,10 +514,9 @@ func TestOneOf_CoDeclaredUnresolvableBranchIsNotDistributed(t *testing.T) {
 		"NoSuchPointer": `"#/components/schemas/A/properties/missing" is unresolved: it names nothing in the document it points into`,
 		"BesideInline":  ghost,
 	} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s keeps its structural body rather than becoming a union", name)
-		entry, ok := model.Unmodeled["openapi:oneOf"]
-		require.True(t, ok, "%s keeps every branch verbatim", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name),
+			"%s keeps its structural body rather than becoming a union", name)
+		entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:oneOf", "%s keeps every branch verbatim", name)
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, "%s", name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/"+name),
@@ -564,8 +532,8 @@ func TestOneOf_CoDeclaredUnresolvableBranchIsNotDistributed(t *testing.T) {
 			"the branch beside the broken one is no broken reference, so nothing is reported against it")
 	}
 
-	onABranch, ok := typeByName(doc, "OnABranch").(*ir.Model)
-	require.True(t, ok, "a branch's union naming nothing distributes nowhere; got %T", typeByName(doc, "OnABranch"))
+	onABranch := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "OnABranch"),
+		"a branch's union naming nothing distributes nowhere")
 	assert.Contains(t, onABranch.Unmodeled, "openapi:oneOf", "the union is kept under its keyword")
 }
 
@@ -640,8 +608,8 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	notAModel, ok := typeByName(doc, "NotAModel").Common().Unmodeled["openapi:oneOf"]
-	require.True(t, ok, "NotAModel keeps its union verbatim")
+	notAModel := openapitest.RequireEntry(t, typeByName(doc, "NotAModel").Common().Unmodeled, "openapi:oneOf",
+		"NotAModel keeps its union verbatim")
 	assert.Equal(t, ir.ReasonDegradedLowering, notAModel.Reason)
 	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/NotAModel"), 1,
 		"every branch is dead, which the one report says")
@@ -653,15 +621,14 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	for name, reason := range map[string]string{
 		"Discriminated": "the discriminator beside it routes to branches composing this schema, its subtypes, which distributing them into a union would undo",
 	} {
-		entry, ok := typeByName(doc, name).Common().Unmodeled["openapi:oneOf"]
-		require.True(t, ok, "%s keeps its union verbatim", name)
+		entry := openapitest.RequireEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:oneOf",
+			"%s keeps its union verbatim", name)
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, "%s", name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/"+name),
 			reason, name)
 	}
-	both, ok := typeByName(doc, "BothCombinators").(*ir.Union)
-	require.True(t, ok, "the oneOf distributes")
+	both := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "BothCombinators"), "the oneOf distributes")
 	for _, model := range variantModels(t, doc, "BothCombinators") {
 		assert.NotContains(t, model.Unmodeled, "openapi:anyOf", "no variant keeps the anyOf")
 	}
@@ -1117,8 +1084,8 @@ func TestOneOf_CoDeclaredRestatingBranchDeclaresNoShape(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			entry, ok := typeByName(doc, "S").Common().Unmodeled[testCase.keyword]
-			require.True(t, ok, "the union is kept verbatim")
+			entry := openapitest.RequireEntry(t, typeByName(doc, "S").Common().Unmodeled, testCase.keyword,
+				"the union is kept verbatim")
 			assert.Equal(t, ir.ReasonValidationOnly, entry.Reason)
 			// The body's own declarations may draw reports of their own, at their
 			// own pointers, so only the union's are counted.
@@ -1349,7 +1316,7 @@ func TestOneOf_CoDeclaredBranchSayingMoreDeclaresShape(t *testing.T) {
 // says what Spelled's spells out.
 func TestOneOf_CoDeclaredRestatementReadsReferencesAgainstTheirBase(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$id: 'https://ex.test/a/node.json', type: string}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$id: 'https://ex.test/a/node.json', type: string}
     B: {$id: 'https://ex.test/b/node.json', type: integer}
     Other:
       $id: 'https://ex.test/a/other.json'
@@ -1363,7 +1330,6 @@ func TestOneOf_CoDeclaredRestatementReadsReferencesAgainstTheirBase(t *testing.T
       allOf: [{$ref: 'https://ex.test/a/other.json'}]
       oneOf: [{required: [a], properties: {a: {type: object, properties: {x: {$ref: 'https://ex.test/b/node.json'}}}}}]
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"S", "Spelled"} {
 		assert.Equal(t, readDistributed, unionReading(doc, name), name)
 	}
@@ -1412,8 +1378,7 @@ func TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			spec := openapitest.ComponentSpecVer("3.1.0", restatingTargets+"    S:\n"+schemaText)
-			doc, diags := schema.LowerSpec(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := schema.LowerClean(t, spec)
 			assert.Equal(t, readAlone, unionReading(doc, "S"))
 		})
 	}
@@ -1458,8 +1423,7 @@ func TestOneOf_CoDeclaredBranchKeywordIsJudgedAloneAsBesideTheType(t *testing.T)
 				spec := openapitest.ComponentSpecVer("3.1.0", others+"    S:\n"+
 					"      type: object\n      properties: {p: {type: string}}\n"+
 					"      oneOf: ["+branch+", {required: [p]}]\n")
-				doc, diags := schema.LowerSpec(t, spec)
-				openapitest.RequireNoErrorDiags(t, diags)
+				doc := schema.LowerClean(t, spec)
 				assert.Equal(t, want, unionReading(doc, "S"), "%s", branch)
 			}
 		})
@@ -1597,10 +1561,9 @@ func TestOneOf_CoDeclaredRestatementOfTheBodyItselfOutlastsItsComposition(t *tes
 		for shape, branch := range branches {
 			t.Run(fmt.Sprintf("%s at %d hops", shape, hops), func(t *testing.T) {
 				t.Parallel()
-				doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", "    S:\n      type: object\n"+
+				doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", "    S:\n      type: object\n"+
 					"      properties: {a: {type: string}}\n      allOf: [{$ref: '#/components/schemas/C1'}]\n"+
 					"      oneOf: ["+branch+", {required: [b]}]\n"+chainOf(hops, "C")))
-				openapitest.RequireNoErrorDiags(t, diags)
 				want := string(ir.ReasonValidationOnly)
 				if shape == "composed" && hops > 50 {
 					want = readDistributed
@@ -1641,10 +1604,9 @@ func TestOneOf_CoDeclaredOwnReadingSettlesInAnyBranchOrder(t *testing.T) {
 		for _, order := range [][2]int{{0, 1}, {1, 0}} {
 			t.Run(fmt.Sprintf("%s, branch %d first", name, order[0]), func(t *testing.T) {
 				t.Parallel()
-				doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", body+
+				doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", body+
 					"      oneOf: ["+testCase.branches[order[0]]+", "+testCase.branches[order[1]]+"]\n"+
 					strings.Replace(chainOf(30, "C"), "properties: {b: {type: integer}}", "properties: {c: {type: integer}}", 1)))
-				openapitest.RequireNoErrorDiags(t, diags)
 				assert.Equal(t, testCase.want, unionReading(doc, "S"))
 			})
 		}
@@ -1800,8 +1762,8 @@ func TestOneOf_ABranchPropertyWrittenNullDeclaresNoShape(t *testing.T) {
       properties: {a: {type: string}}
       oneOf: [{required: [a], properties: {a: null}}]
 `))
-	entry, ok := typeByName(doc, "S").Common().Unmodeled["openapi:oneOf"]
-	require.True(t, ok, "the union is kept verbatim")
+	entry := openapitest.RequireEntry(t, typeByName(doc, "S").Common().Unmodeled, "openapi:oneOf",
+		"the union is kept verbatim")
 	assert.Equal(t, ir.ReasonValidationOnly, entry.Reason)
 	var errs []jsontext.Pointer
 	for _, diagnostic := range diags {

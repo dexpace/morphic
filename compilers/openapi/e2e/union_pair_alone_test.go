@@ -164,21 +164,18 @@ func requirePairAlone(t *testing.T, node ir.TypeDef, chosen string, variants int
 	t.Helper()
 	switch chosen {
 	case "null":
-		enum, ok := node.(*ir.Enum)
-		require.True(t, ok, "the position is null alone")
+		enum := openapitest.RequireKind[*ir.Enum](t, node, "the position is null alone")
 		assert.Empty(t, enum.Members)
 		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": reason, "openapi:anyOf": reason},
 			keptOn(enum), "the Enum keeps both unions")
 		return
 	case "none":
-		scalar, ok := node.(*ir.Scalar)
-		require.True(t, ok, "no branch lives, so the position is the top type")
+		scalar := openapitest.RequireKind[*ir.Scalar](t, node, "no branch lives, so the position is the top type")
 		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": reason, "openapi:anyOf": reason},
 			keptOn(scalar), "the top type keeps both unions")
 		return
 	}
-	union, ok := node.(*ir.Union)
-	require.True(t, ok, "the position is a Union of the union chosen")
+	union := openapitest.RequireKind[*ir.Union](t, node, "the position is a Union of the union chosen")
 	assert.Len(t, union.Variants, variants)
 	assert.Equal(t, chosen == "oneOf", union.Exclusive, "the union chosen")
 	other := "oneOf"

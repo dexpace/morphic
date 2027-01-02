@@ -42,13 +42,11 @@ func TestOlderDrafts_AListOfItemsIsATuple(t *testing.T) {
 					"    C: {$schema: "+draft+", "+list+", additionalItems: false}\n"+
 					"    O: {$schema: "+draft+", "+list+"}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
-				closed, ok := doc.Types[componentID("C")].(*ir.Tuple)
-				require.True(t, ok, "a list of items is a tuple")
+				closed := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID("C")], "a list of items is a tuple")
 				require.Len(t, closed.ElementTypes, 2)
 				assert.Equal(t, componentID("B"), closed.ElementTypes[1].Target)
 				assert.Nil(t, closed.Rest, "additionalItems: false admits nothing past them")
-				open, ok := doc.Types[componentID("O")].(*ir.Tuple)
-				require.True(t, ok)
+				open := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID("O")])
 				require.NotNil(t, open.Rest, "an absent additionalItems admits anything past them")
 				assert.Equal(t, ir.TypeID("type/primitive/any"), open.Rest.Target)
 			})
@@ -74,10 +72,9 @@ func TestOlderDrafts_AListOfItemsIsATuple(t *testing.T) {
 				}
 			}
 			assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema), "the list reads as no items, not a false schema")
-			list, ok := doc.Types[componentID("L")].(*ir.List)
-			require.True(t, ok)
+			list := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("L")])
 			assert.Equal(t, ir.TypeID("type/primitive/any"), list.ElementType.Target)
-			assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, list.Unmodeled, "openapi:additionalItems").Reason,
+			assert.Equal(t, ir.ReasonDegradedLowering, openapitest.RequireEntry(t, list.Unmodeled, "openapi:additionalItems").Reason,
 				"the rest beside the list is kept as at a position lowering to no tuple")
 		})
 	}
@@ -99,20 +96,16 @@ func TestOlderDrafts_ATupleBelowAnotherSchemaIsATuple(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema), "the document writes no false")
 	element := func(id ir.TypeID) ir.TypeDef {
-		list, ok := doc.Types[id].(*ir.List)
-		require.True(t, ok, "%s is a list", id)
+		list := openapitest.RequireKind[*ir.List](t, doc.Types[id], id)
 		return doc.Types[list.ElementType.Target]
 	}
-	pair, ok := element(componentID("Pairs")).(*ir.Tuple)
-	require.True(t, ok, "an array's items is the tuple written")
+	pair := openapitest.RequireKind[*ir.Tuple](t, element(componentID("Pairs")), "an array's items is the tuple written")
 	assert.Len(t, pair.ElementTypes, 2)
-	cube, ok := element(element(componentID("Cube")).Common().ID).(*ir.Tuple)
-	require.True(t, ok, "three arrays deep")
+	cube := openapitest.RequireKind[*ir.Tuple](t, element(element(componentID("Cube")).Common().ID), "three arrays deep")
 	assert.Len(t, cube.ElementTypes, 1)
-	row, ok := element(componentID("Rows")).(*ir.Model)
-	require.True(t, ok, "an array's items above a tuple is the model written")
-	at, ok := propertyByWire(row, "at")
-	require.True(t, ok)
+	row := openapitest.RequireKind[*ir.Model](t, element(componentID("Rows")),
+		"an array's items above a tuple is the model written")
+	at := requireProperty(t, row, "at")
 	assert.Equal(t, ir.KindTuple, doc.Types[at.Type.Target].Kind())
 }
 
@@ -135,17 +128,15 @@ func TestOlderDrafts_ATypeListsArrayVariantIsTheTupleWritten(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, src)
 			openapitest.RequireNoErrorDiags(t, diags)
-			union, ok := doc.Types[componentID("U")].(*ir.Union)
-			require.True(t, ok)
+			union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("U")])
 			assert.NotContains(t, union.Unmodeled, "openapi:additionalItems")
-			tuple, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Tuple)
-			require.True(t, ok, "the array variant is the tuple")
+			tuple := openapitest.RequireKind[*ir.Tuple](t, doc.Types[union.Variants[0].Type.Target],
+				"the array variant is the tuple")
 			require.Len(t, tuple.ElementTypes, 2)
 			assert.Equal(t, ir.TypeID("type/primitive/integer"), tuple.ElementTypes[1].Target)
 			require.NotNil(t, tuple.Rest)
 			assert.Equal(t, ir.TypeID("type/primitive/bool"), tuple.Rest.Target)
-			inner, ok := doc.Types[tuple.ElementTypes[0].Target].(*ir.Tuple)
-			require.True(t, ok, "a tuple among its entries")
+			inner := openapitest.RequireKind[*ir.Tuple](t, doc.Types[tuple.ElementTypes[0].Target], "a tuple among its entries")
 			require.Len(t, inner.ElementTypes, 1)
 			assert.Equal(t, ir.TypeID("type/primitive/string"), inner.ElementTypes[0].Target)
 			assert.Nil(t, inner.Rest)
@@ -172,8 +163,7 @@ func TestOlderDrafts_ATupleIsReadInTheDialectWhereItIsWritten(t *testing.T) {
 	for _, id := range []ir.TypeID{
 		"type/anonymous/components/schemas/Variant/items", "type/anonymous/components/schemas/Array/items", "type/anonymous/components/schemas/Entry/type/1",
 	} {
-		tuple, ok := doc.Types[id].(*ir.Tuple)
-		require.True(t, ok, "%s is the tuple its resource writes", id)
+		tuple := openapitest.RequireKind[*ir.Tuple](t, doc.Types[id], "%s is the tuple its resource writes", id)
 		require.Len(t, tuple.ElementTypes, 1)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), tuple.ElementTypes[0].Target)
 	}
@@ -199,8 +189,7 @@ func TestOlderDrafts_AMalformedTupleIsReportedAsItsTwinIs(t *testing.T) {
 						said[p] = diagnostic.Severity
 					}
 				}
-				tp, ok := doc.Types[componentID("T")].(*ir.Tuple)
-				require.True(t, ok, src)
+				tp := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID("T")], src)
 				var open []bool
 				for _, typeRef := range tp.ElementTypes {
 					open = append(open, typeRef.Target == "type/primitive/any")
@@ -235,13 +224,11 @@ func TestOlderDrafts_DependenciesAreValidationOnly(t *testing.T) {
 				"    D: {$schema: "+draft+", type: object, dependencies: {a: [b]}}\n"+
 					"    F: {$schema: "+draft+", type: object, allOf: [{dependencies: {a: [b]}}]}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID("D")].(*ir.Model)
-			require.True(t, ok)
-			assert.Equal(t, want, unmodeledEntry(t, model.Unmodeled, "openapi:dependencies").Reason)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("D")])
+			assert.Equal(t, want, openapitest.RequireEntry(t, model.Unmodeled, "openapi:dependencies").Reason)
 			assert.Equal(t, want == ir.ReasonValidationOnly, openapitest.HasDiag(diags, diag.ValidationOnlyKeyword))
-			irModel, ok := doc.Types[componentID("F")].(*ir.Model)
-			require.True(t, ok)
-			assert.Equal(t, want, unmodeledEntry(t, irModel.Unmodeled, "openapi:dependencies").Reason,
+			irModel := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("F")])
+			assert.Equal(t, want, openapitest.RequireEntry(t, irModel.Unmodeled, "openapi:dependencies").Reason,
 				"an allOf entry's is kept as the one beside it is")
 		})
 	}
@@ -295,10 +282,8 @@ func TestOlderDrafts_AnIdentifierBesideARefSetsNoBase(t *testing.T) {
 				"      "+c.defs+": {foo: {"+c.id+": "+base+"foo.json', type: string}, base_foo: {"+c.id+": 'foo.json', type: number}},\n"+
 				"      properties: {p: {"+c.id+": "+base+"', $ref: 'foo.json'}}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			tm, ok := doc.Types[componentID("T")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := propertyByWire(tm, "p")
-			require.True(t, ok)
+			tm := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
+			property := requireProperty(t, tm, "p")
 			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/T/"+c.defs+"/"+c.want), property.Type.Target)
 			assert.Empty(t, openapitest.PointersOf(diags, diag.LaterVersionConstruct), "the identifier is read as the draft reads it")
 			said := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/T/properties/p/"+c.id)
@@ -321,15 +306,12 @@ func TestOlderDrafts_AnIDNamesAResource(t *testing.T) {
 	}
 	doc, diags := parseFull(t, src(draft04))
 	openapitest.RequireNoErrorDiags(t, diags)
-	tm, ok := doc.Types[componentID("T")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(tm, "u")
-	require.True(t, ok)
+	tm := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
+	property := requireProperty(t, tm, "u")
 	assert.Equal(t, componentID("U"), property.Type.Target, "u resolves against the id above it")
-	leaf, ok := propertyByWire(tm, "leaf")
-	require.True(t, ok)
+	leaf := requireProperty(t, tm, "leaf")
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/T/definitions/Leaf"), leaf.Type.Target)
-	assert.Equal(t, ir.ReasonOutOfScope, unmodeledEntry(t, tm.Unmodeled, "openapi:id").Reason)
+	assert.Equal(t, ir.ReasonOutOfScope, openapitest.RequireEntry(t, tm.Unmodeled, "openapi:id").Reason)
 	_, diags = parseFull(t, openapitest.ComponentSpec("    W: {$schema: "+draft04+", $id: 'https://example.com/w', type: string}\n"+
 		"    V: {$ref: 'https://example.com/w'}\n"))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/W/$id"),
@@ -365,8 +347,7 @@ func TestOlderDrafts_AValueNamingNoDialectLeavesItsDocumentsDraft(t *testing.T) 
 		"    S: {type: string}\n")
 	assert.False(t, hasErrorRef(diags), "R resolves against I's id")
 	assert.Equal(t, componentID("I"), useTarget(t, doc, "R"))
-	tuple, ok := doc.Types[componentID("E")].(*ir.Tuple)
-	require.True(t, ok, "a list of items is a draft 4 tuple")
+	tuple := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID("E")], "a list of items is a draft 4 tuple")
 	require.Len(t, tuple.ElementTypes, 1)
 	assert.Equal(t, componentID("S"), tuple.ElementTypes[0].Target)
 }
@@ -389,7 +370,7 @@ func TestOlderDrafts_AnAliasedNodeIsReadInTheDialectOfEachPosition(t *testing.T)
 	reason := func(at string) ir.UnmodeledReason {
 		td := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+at)]
 		require.NotNil(t, td, at)
-		return unmodeledEntry(t, td.Common().Unmodeled, "openapi:dependencies").Reason
+		return openapitest.RequireEntry(t, td.Common().Unmodeled, "openapi:dependencies").Reason
 	}
 	assert.Equal(t, ir.ReasonValidationOnly, reason("D4/properties/dep"))
 	assert.Equal(t, ir.ReasonOutOfScope, reason("Now/properties/dep"))
@@ -442,16 +423,14 @@ func TestOlderDrafts_AnAliasedNodeIsReadInTheDialectOfEachPlaceByEveryReader(t *
 				require.NotNil(t, td, at)
 				return td.Common().Unmodeled
 			}
-			assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, unmodeled(root), "openapi:dependencies").Reason)
-			assert.Equal(t, ir.ReasonOutOfScope, unmodeledEntry(t, unmodeled("Now"), "openapi:dependencies").Reason,
+			assert.Equal(t, ir.ReasonValidationOnly, openapitest.RequireEntry(t, unmodeled(root), "openapi:dependencies").Reason)
+			assert.Equal(t, ir.ReasonOutOfScope, openapitest.RequireEntry(t, unmodeled("Now"), "openapi:dependencies").Reason,
 				"2020-12 defines no dependencies, so it is a keyword no dialect reads")
 			assert.NotNil(t, requestContent(t, operationAt(t, doc, "POST", "/a")).File, "draft 4's id is $id")
 			assert.Nil(t, requestContent(t, operationAt(t, doc, "POST", "/b")).File, "2020-12 defines no id")
 			bound := func(at string) *ir.Constraints {
-				model, ok := doc.Types[componentID(at)].(*ir.Model)
-				require.True(t, ok, at)
-				property, ok := propertyByWire(model, "lo")
-				require.True(t, ok, at)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID(at)], at)
+				property := requireProperty(t, model, "lo", at)
 				require.NotNil(t, property.Constraints, at)
 				return property.Constraints
 			}

@@ -30,9 +30,7 @@ func TestGolden(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../testdata/golden/openapi/petstore.yaml")
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "petstore.yaml", Data: data}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "petstore.yaml", Data: data}, compilers.Options{})
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 	irtest.CompareGolden(t, "../../../testdata/golden/openapi/petstore.golden.json", doc)
@@ -46,9 +44,7 @@ func TestGolden_HintPositions(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../testdata/golden/openapi/hint_positions.yaml")
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "hint_positions.yaml", Data: data}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "hint_positions.yaml", Data: data}, compilers.Options{})
 	require.NotNil(t, doc)
 	assertNoErrorDiags(t, diags)
 	irtest.CompareGolden(t, "../../../testdata/golden/openapi/hint_positions.golden.json", doc)
@@ -63,10 +59,8 @@ func TestGolden_ExtensionGroups(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../testdata/golden/openapi/extension_groups.yaml")
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "extension_groups.yaml", Data: data}},
+	doc, diags := compileUnder(t, compilers.Source{Path: "extension_groups.yaml", Data: data},
 		compilers.Options{FormatOptions: openapi.Options{Grouping: openapi.GroupByExtension}})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	require.Len(t, diags, 1, "%v", diags)
 	assert.Equal(t, ir.SeverityInfo, diags[0].Severity)
@@ -86,9 +80,7 @@ func TestGolden_EncodingNestedReferences(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../testdata/golden/openapi/encoding_nested_references.yaml")
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "encoding_nested_references.yaml", Data: data}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "encoding_nested_references.yaml", Data: data}, compilers.Options{})
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 
@@ -99,16 +91,14 @@ func TestGolden_EncodingNestedReferences(t *testing.T) {
 		{"Only", encoding + "/parts/prefixEncoding/0/headers/X-Only/schema/items", "X-Only"},
 	} {
 		assert.Equal(t, ir.TypeID(ref.items), useTarget(t, doc, ref.name), ref.name)
-		items, ok := doc.Types[ir.TypeID(ref.items)]
-		require.True(t, ok, ref.name)
+		items := openapitest.RequireEntry(t, doc.Types, ir.TypeID(ref.items), ref.name)
 		assert.Equal(t, compilerkit.SubHint(ref.key, "item"), items.Common().Name.Hint, ref.name)
 	}
 	operation := operationAt(t, doc, "POST", "/parts")
-	back, ok := headerByWire(operation.Responses[0].Headers, "X-Back")
-	require.True(t, ok)
+	back := requireHeader(t, operation.Responses[0].Headers, "X-Back")
 	assert.Equal(t, ir.TypeID(header), back.Type.Target)
 	for _, nested := range []string{"doc/encoding", "parts/prefixEncoding", "parts/itemEncoding"} {
-		entry := unmodeledEntry(t, requestContent(t, operation).Unmodeled, "openapi:encoding/"+nested)
+		entry := openapitest.RequireEntry(t, requestContent(t, operation).Unmodeled, "openapi:encoding/"+nested)
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, nested)
 	}
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/x-defs/Kept"), "a schema a nested header references")

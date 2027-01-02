@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -121,8 +122,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 	assert.NotEmpty(t, models[2].Discriminator.Property, "M2's discriminator resolves to its adopted property")
 	for i := 3; i < ringSize; i++ {
 		assert.Empty(t, models[i].Properties, "M%02d does not amplify unrelated cycle properties", i)
-		entry, ok := tables[models[i].ID]["shared_p"]
-		require.True(t, ok, "M%02d table still exposes settled shared_p", i)
+		entry := openapitest.RequireEntry(t, tables[models[i].ID], "shared_p", "M%02d table still exposes settled shared_p", i)
 		assert.Equal(t, models[0].ID, entry.Owner)
 		assert.Same(t, &models[0].Properties[0], entry.Property, "post-loop pointer is final and valid")
 		_, hasLocal := tables[models[i].ID]["local_only"]
@@ -180,7 +180,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 }
 
 // TestEnumConstraints_PreservedInJudgeAndIntersection verifies that
-// Enum.Constraints participates in sameEnum, enums(), withBounds, boundsBeyond,
+// Enum.Constraints participates in sameEnum, enums(), boundsField, boundsBeyond,
 // and enumAdmitsBounds across string, numeric, any, and formatted/boolean kinds.
 func TestEnumConstraints_PreservedInJudgeAndIntersection(t *testing.T) {
 	t.Parallel()
@@ -215,8 +215,7 @@ func TestEnumConstraints_PreservedInJudgeAndIntersection(t *testing.T) {
 	stubbed, recorded := stubMerger(reg)
 	got := stubbed.fold(declsOf("type/enum-min", "type/enum-max"))
 	assert.Empty(t, *recorded)
-	built, ok := reg[got.Type.Target].(*ir.Enum)
-	require.True(t, ok, "intersection builds an *ir.Enum")
+	built := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target], "intersection builds an *ir.Enum")
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(3))}, built.Constraints)
 }
 

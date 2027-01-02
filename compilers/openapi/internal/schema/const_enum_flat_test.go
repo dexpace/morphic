@@ -35,8 +35,7 @@ func TestConstEnum_AFlatPairSharingNoMemberOfNoEnumTypeIsTheBottom(t *testing.T)
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "the bottom")
 			assert.Empty(t, model.Properties)
 			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			assert.Equal(t, testCase.kept, unmodeledKeys(model.Unmodeled))
@@ -55,8 +54,7 @@ func TestConstEnum_AFlatPairSharingAMemberIsTheConst(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, const: a, enum: [a, b]}\n"))
 
 	assert.Empty(t, openapitest.PointersOf(diags, diag.UnsatisfiableSchema))
-	literal, ok := typeByName(doc, "S").(*ir.Literal)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	literal := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "S"), "got")
 	assert.Equal(t, "a", literal.Value.String)
 	assert.Equal(t, []string{"openapi:enum"}, unmodeledKeys(literal.Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S"),
@@ -71,8 +69,7 @@ func TestConstEnum_AFlatPairTheTypeExcludesIsTheConst(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, const: 2, enum: [1]}\n"))
 
-	literal, ok := typeByName(doc, "S").(*ir.Literal)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	literal := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "S"), "got")
 	assert.Equal(t, "2", literal.Value.Number.String())
 	assert.Equal(t, []string{"openapi:enum", "openapi:type"}, unmodeledKeys(literal.Unmodeled))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/const"}, openapitest.PointersOf(diags, diag.UnsatisfiableSchema))
@@ -87,8 +84,7 @@ func TestConstEnum_AFlatPairNoReadingConvertsLowersAsAtTheBase(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Const: {const: a, enum: [.nan]}\n    Enum: {const: .nan, enum: [a]}\n"))
 
-	literal, ok := typeByName(doc, "Const").(*ir.Literal)
-	require.True(t, ok, "got %T", typeByName(doc, "Const"))
+	literal := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "Const"), "got")
 	assert.Equal(t, "a", literal.Value.String)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/Const/enum"), "%+v", diags)
 	unconverted := typeByName(doc, "Enum")
@@ -105,14 +101,11 @@ func TestConstEnum_AFlatPairNoReadingConvertsLowersAsAtTheBase(t *testing.T) {
 // closed empty Enum of booleans, keeping each $ref.
 func TestAllOf_RefBooleanSetsSharingNoMemberAreTheClosedEmptyEnumOfBooleans(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    BA: {enum: [true]}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    BA: {enum: [true]}
     BB: {enum: [false]}
     S: {allOf: [{$ref: '#/components/schemas/BA'}, {$ref: '#/components/schemas/BB'}]}
 `))
-
-	openapitest.RequireNoErrorDiags(t, diags)
-	enum, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Empty(t, enum.Members)
 	assert.True(t, enum.Closed)
 	assert.Equal(t, ir.PrimitiveBool, enum.ValueType)
@@ -127,8 +120,7 @@ func TestAllOf_ATypeExcludingTheOneMemberSetsShareIsNamedInTheReport(t *testing.
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, allOf: [{enum: [1, a]}, {enum: [1, b]}]}\n"))
 
-	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "got")
 	require.NotNil(t, scalar.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target)
 	assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(scalar.Unmodeled))
@@ -147,8 +139,7 @@ func TestAllOf_AnEntryNotAnObjectBesideARefSharingNullIsTheNull(t *testing.T) {
     S: {allOf: [{$ref: '#/components/schemas/O'}, {type: [string, 'null'], maxLength: 2}]}
 `))
 
-	enum, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Empty(t, enum.Members)
 	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:maxLength"}, unmodeledKeys(enum.Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/0"),
@@ -206,16 +197,14 @@ func TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone(t *testing.T) {
 	equivalentDoc, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null']}, {type: [integer, 'null']}"+rest))
 
-	enum, ok := typeByName(policy, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(policy, "S"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(policy, "S"), "got")
 	assert.True(t, enum.Closed)
 	assert.Empty(t, enum.Members)
 	assert.Equal(t, []string{"openapi:oneOf"}, unmodeledKeys(enum.Unmodeled))
 	assert.Equal(t, []string{"info " + diag.DegradedConstruct + " /components/schemas/S",
 		"warning " + diag.UnsatisfiableSchema + " /components/schemas/S/oneOf"}, diagSites(policyDiags),
 		"the dead branches are reported at the union, the position admitting the policy's null")
-	equivalent, ok := typeByName(equivalentDoc, "S").(*ir.Union)
-	require.True(t, ok, "the twin is its value set; got %T", typeByName(equivalentDoc, "S"))
+	equivalent := openapitest.RequireKind[*ir.Union](t, typeByName(equivalentDoc, "S"), "the twin is its value set")
 	assert.Contains(t, diagSites(equivalentDiags), "warning "+diag.UnsatisfiableSchema+" /components/schemas/S/enum/1", "the twin keeps its null member out")
 	assert.NotEmpty(t, equivalent.Variants)
 }

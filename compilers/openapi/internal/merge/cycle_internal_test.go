@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -62,8 +63,7 @@ func settleCycle(reg ir.TypeRegistry, members []*ModelPropertyDeclarations) ([]i
 // idOf returns the member id the model id declares.
 func idOf(t *testing.T, reg ir.TypeRegistry, id ir.TypeID) ir.Property {
 	t.Helper()
-	model, ok := reg[id].(*ir.Model)
-	require.True(t, ok, "%s is a model", id)
+	model := openapitest.RequireKind[*ir.Model](t, reg[id], id)
 	for _, property := range model.Properties {
 		if property.WireName == "id" {
 			return property
@@ -243,8 +243,7 @@ func TestSettleCompositionCycle_MintsAtItsLeastMembersBroughtForm(t *testing.T) 
 		for _, id := range tc.models {
 			assert.Equal(t, tc.minted, idOf(t, reg, id).Type.Target, "%s", id)
 		}
-		minted, ok := reg[tc.minted].(*ir.Enum)
-		require.True(t, ok, "%s is minted, an enum", tc.minted)
+		minted := openapitest.RequireKind[*ir.Enum](t, reg[tc.minted], "%s is minted, an enum", tc.minted)
 		var values []string
 		for _, member := range minted.Members {
 			values = append(values, member.Value.String)
@@ -284,8 +283,7 @@ func TestSettleCompositionCycle_ARingOfModelsComposesEveryDeclaration(t *testing
 		assert.Empty(t, diags, name)
 		assert.Equal(t, 1, stubbed.walk.minted, "%s: one model is registered", name)
 		minted := composedAt("/A/allOf/properties/id")
-		model, ok := reg[minted].(*ir.Model)
-		require.True(t, ok, "%s: %s is a model", name, minted)
+		model := openapitest.RequireKind[*ir.Model](t, reg[minted], "%s: %s is a model", name, minted)
 		written := slices.Sorted(slices.Values(names))
 		want := make([]ir.TypeID, len(written))
 		for i, member := range written {
@@ -383,8 +381,7 @@ func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T)
 		require.Equal(t, diag.BudgetExceeded, diags[0].Code, "%d models", n)
 		minted := composedAt("/C0000/allOf/properties/id")
 		require.Equal(t, 1, stubbed.walk.minted, "%d models", n)
-		node, ok := reg[minted].(*ir.Scalar)
-		require.True(t, ok, "%d models: %s is a scalar", n, minted)
+		node := openapitest.RequireKind[*ir.Scalar](t, reg[minted], "%d models: %s is a scalar", n, minted)
 		want := &ir.Constraints{Min: new(ir.DecimalLiteral("62")), Max: new(ir.DecimalLiteral(fmt.Sprint(10*n - 63)))}
 		assert.True(t, sameBounds(want, node.Constraints), "%d models: %+v", n, node.Constraints)
 		totalKept := 0

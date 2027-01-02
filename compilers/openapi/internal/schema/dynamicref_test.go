@@ -57,8 +57,7 @@ components:
 	for id, typeDef := range doc.Types {
 		assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", "%s: an expanded reference is not kept as well", id)
 	}
-	target, ok := doc.Types[other].(*ir.Model)
-	require.True(t, ok)
+	target := openapitest.RequireKind[*ir.Model](t, doc.Types[other])
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/Other"}, target.Provenance)
 }
 
@@ -93,8 +92,7 @@ components:
 
 	held := useTargetOf(t, doc.Types[ids.DocNamespace{}.NamedType("/components/schemas/Held")])
 	assert.Equal(t, ext.AnonymousType("/Param/schema"), held, "Held names the schema ext.yaml declares")
-	model, ok := doc.Types[held].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[held])
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/Param/schema"}, model.Provenance)
 	require.Len(t, model.Properties, 1)
 	property := model.Properties[0]
@@ -117,8 +115,7 @@ func TestDynamicRef_ExpandsAgainstTheOneMatchingAnchor(t *testing.T) {
 	assert.Equal(t, componentID("Meta"), propertyOf(t, doc, "Uses", "m").Type.Target,
 		"the reference resolves to the anchor's own component, not to the top type")
 
-	kids, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Tree/properties/kids")].(*ir.List)
-	require.True(t, ok)
+	kids := openapitest.RequireKind[*ir.List](t, doc.Types[ir.TypeID("type/anonymous/components/schemas/Tree/properties/kids")])
 	assert.Equal(t, componentID("Tree"), kids.ElementType.Target,
 		"a self-recursive dynamic reference terminates on the interned component ID, as a $ref there does")
 
@@ -149,11 +146,9 @@ func TestDynamicRef_FragmentIsPercentDecoded(t *testing.T) {
 	for name, ref := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(anchor+"    A: {$dynamicRef: '"+ref+"'}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpec(anchor+"    A: {$dynamicRef: '"+ref+"'}\n"))
 
-			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-			require.True(t, ok, "the reference position owns a node")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")], "the reference position owns a node")
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, componentID("B"), sc.Base.Target, "every spelling names the one anchor")
 			assert.NotContains(t, sc.Unmodeled, "openapi:$dynamicRef",
@@ -173,8 +168,7 @@ func TestDynamicRef_AnAnchorTheGrammarRefusesNamesNothing(t *testing.T) {
 		"    B: {$dynamicAnchor: 'pct%name', type: string}\n"+
 			"    A: {$dynamicRef: '#pct%25name'}\n"))
 
-	sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-	require.True(t, ok, "the reference position owns a node")
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")], "the reference position owns a node")
 	require.NotNil(t, sc.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), sc.Base.Target)
 	assert.NotContains(t, sc.Unmodeled, "openapi:$dynamicRef")
@@ -240,10 +234,9 @@ func TestDynamicRef_IrreducibleIsKeptAndSaysWhy(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(testCase.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
-			typeDef, ok := doc.Types[componentID("A")]
-			require.True(t, ok, "the position owns a node to keep the reference on")
-			entry, ok := typeDef.Common().Unmodeled["openapi:$dynamicRef"]
-			require.True(t, ok, "an irreducible $dynamicRef is kept verbatim, not dropped")
+			typeDef := openapitest.RequireEntry(t, doc.Types, componentID("A"), "the position owns a node to keep the reference on")
+			entry := openapitest.RequireEntry(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef",
+				"an irreducible $dynamicRef is kept verbatim, not dropped")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assertDiagContains(t, diags, string(entry.Provenance.Pointer), testCase.wantWhy)
 		})
@@ -308,8 +301,8 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 			assert.ElementsMatch(t, want, errs, "%+v", diags)
 			assertDiagContains(t, diags, at, `unresolved $dynamicRef "`+testCase.ref+`": `)
 			if testCase.kept {
-				entry, held := doc.Types[componentID("A")].Common().Unmodeled["openapi:$dynamicRef"]
-				require.True(t, held, "kept under the keyword written")
+				entry := openapitest.RequireEntry(t, doc.Types[componentID("A")].Common().Unmodeled, "openapi:$dynamicRef",
+					"kept under the keyword written")
 				assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 				assert.JSONEq(t, `"`+testCase.ref+`"`, string(entry.Value))
 				return
@@ -322,8 +315,7 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 
 	doc, diags := parseFull(t, openapitest.ComponentSpec("    M1: {type: string}\n    A: {$dynamicRef: '#/components/schemas/M1'}\n"))
 	assert.Empty(t, diags)
-	a, ok := doc.Types[componentID("A")].(*ir.Scalar)
-	require.True(t, ok)
+	a := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")])
 	require.NotNil(t, a.Base)
 	assert.Equal(t, componentID("M1"), a.Base.Target, "a pointer resolves")
 	assert.Empty(t, a.Unmodeled)
@@ -338,8 +330,7 @@ func TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept(t *testing.T) {
 	doc, diags, _ := compileBeside(t, map[string]string{"ext.yaml": "$defs: {M: {$dynamicAnchor: m, type: string}}\n"},
 		openapitest.ComponentSpec("    A: {$dynamicRef: './ext.yaml#m'}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	a, ok := doc.Types[componentID("A")].(*ir.Scalar)
-	require.True(t, ok)
+	a := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")])
 	assert.Equal(t, ir.ReasonDegradedLowering, a.Unmodeled["openapi:$dynamicRef"].Reason)
 	assertDiagContains(t, diags, "/components/schemas/A/$dynamicRef", `no $dynamicAnchor "m" is declared in this document`)
 }
@@ -356,8 +347,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 		openapitest.ComponentSpec("    StrList: {$id: 'https://example.com/strlist', $ref: 'list', "+
 			"$defs: {items: {$dynamicAnchor: items, type: string}}}\n    Plain: {$ref: './ext.yaml#/List'}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	items, ok := doc.Types[ids.ForDocument("ext.yaml").AnonymousType("/List/items")].(*ir.Scalar)
-	require.True(t, ok)
+	items := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ids.ForDocument("ext.yaml").AnonymousType("/List/items")])
 	assert.Equal(t, ir.ReasonDegradedLowering, items.Unmodeled["openapi:$dynamicRef"].Reason)
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DynamicRefExpanded))
 	for _, diagnostic := range diags {
@@ -383,10 +373,8 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 // must not read as none: in either order neither reference expands (GitHub #401).
 func TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant(t *testing.T) {
 	t.Parallel()
-	first, diags := parseFull(t, mergeBoundOrderSpec(true))
-	openapitest.RequireNoErrorDiags(t, diags)
-	last, diags := parseFull(t, mergeBoundOrderSpec(false))
-	openapitest.RequireNoErrorDiags(t, diags)
+	first := parseClean(t, mergeBoundOrderSpec(true))
+	last := parseClean(t, mergeBoundOrderSpec(false))
 
 	assert.Empty(t, cmp.Diff(first.Types, last.Types, orderInvariantIR()...),
 		"the declaration order must not decide a resource-boundary answer (-first +last)")
@@ -441,8 +429,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 	builder.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n    A: {<<: *l70, $dynamicRef: '#T'}\n")
 	doc, diags := parseFull(t, builder.String())
 
-	sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-	require.True(t, ok)
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")])
 	assert.Equal(t, ir.ReasonDegradedLowering, sc.Unmodeled["openapi:$dynamicRef"].Reason)
 	assert.NotContains(t, irtest.DiagnosticCodes(diags), "openapi/dynamic-ref-expanded")
 	messages := make([]string, 0, len(diags))
@@ -470,8 +457,7 @@ func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, name := range []string{"A", "B", "Self"} {
-		sc, ok := doc.Types[componentID(name)].(*ir.Scalar)
-		require.True(t, ok, "%s still owns a node", name)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID(name)], "%s still owns a node", name)
 		require.NotNil(t, sc.Base)
 		assert.Equal(t, ir.TypeID("type/primitive/any"), sc.Base.Target,
 			"%s aliases the top type, never a hop of the cycle", name)
@@ -488,14 +474,12 @@ func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 // top type rather than a hop that loops.
 func TestDynamicRef_ExpandsIntoACycleItIsNotPartOf(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    A: {$dynamicAnchor: a, $dynamicRef: '#b'}\n"+
 			"    B: {$dynamicAnchor: b, $dynamicRef: '#a'}\n"+
 			"    Outside: {$dynamicRef: '#a'}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	sc, ok := doc.Types[componentID("Outside")].(*ir.Scalar)
-	require.True(t, ok)
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Outside")])
 	require.NotNil(t, sc.Base)
 	assert.Equal(t, componentID("A"), sc.Base.Target, "the expansion is taken")
 	assert.NotContains(t, sc.Unmodeled, "openapi:$dynamicRef",
@@ -517,11 +501,9 @@ func TestDynamicRef_ChainEndsAtAnAnchorItCannotFollow(t *testing.T) {
 	for name, schemas := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(schemas+"    A: {$dynamicRef: '#mid'}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpec(schemas+"    A: {$dynamicRef: '#mid'}\n"))
 
-			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-			require.True(t, ok)
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")])
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, componentID("Mid"), sc.Base.Target)
 		})
@@ -545,8 +527,7 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(
 				"    M1: {$dynamicAnchor: ok, type: string}\n"+schemas))
 
-			typeDef, ok := doc.Types[componentID("A")]
-			require.True(t, ok, "the position owns a node")
+			typeDef := openapitest.RequireEntry(t, doc.Types, componentID("A"), "the position owns a node")
 			assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", "the malformed $dynamicRef is read as left out")
 			assertDiagContains(t, diags, "/components/schemas/A/$dynamicRef", "must be a string")
 		})
@@ -676,8 +657,7 @@ func TestDynamicRef_ExpandsWithinOneResource(t *testing.T) {
 			"      properties: {children: {type: array, items: {$dynamicRef: '#node'}}}\n"+
 			"    Split:\n      $dynamicAnchor: split\n      type: object\n"+
 			"      properties: {c: {$id: 'https://example.com/c', type: array, items: {$dynamicRef: '#split'}}}\n"))
-	children, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Dyn/properties/children")].(*ir.List)
-	require.True(t, ok)
+	children := openapitest.RequireKind[*ir.List](t, doc.Types[ir.TypeID("type/anonymous/components/schemas/Dyn/properties/children")])
 	assert.Equal(t, componentID("Dyn"), children.ElementType.Target)
 	var errs []string
 	for _, diagnostic := range diags {
@@ -764,8 +744,7 @@ func TestRecursiveRef_ExpandsWhereItsTargetIsStatic(t *testing.T) {
 			node, hoisted := doc.Types[ir.TypeID("type/anonymous"+pointer)]
 			if testCase.expandsTo != "" {
 				assert.False(t, hoisted, "the expansion is the position's type, as a $ref's would be, so no alias sits there")
-				list, ok := doc.Types[ir.TypeID("type/anonymous"+strings.TrimSuffix(pointer, "/items"))].(*ir.List)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[ir.TypeID("type/anonymous"+strings.TrimSuffix(pointer, "/items"))])
 				assert.Equal(t, componentID(testCase.expandsTo), list.ElementType.Target)
 				assert.Equal(t, []jsontext.Pointer{jsontext.Pointer(pointer + "/$recursiveRef")},
 					openapitest.PointersOf(diags, diag.DynamicRefExpanded))
@@ -773,8 +752,7 @@ func TestRecursiveRef_ExpandsWhereItsTargetIsStatic(t *testing.T) {
 				return
 			}
 			require.True(t, hoisted, "the items position owns a node holding the reference")
-			entry, ok := node.Common().Unmodeled["openapi:$recursiveRef"]
-			require.True(t, ok, "kept verbatim")
+			entry := openapitest.RequireEntry(t, node.Common().Unmodeled, "openapi:$recursiveRef", "kept verbatim")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assertDiagContains(t, diags, pointer+"/$recursiveRef", "$recursiveRef was not expanded because "+testCase.why)
 		})
@@ -819,8 +797,7 @@ func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
 	inner := ir.TypeID("type/anonymous/components/schemas/Outer/definitions/Inner")
 	_, built := doc.Types[inner].(*ir.Model)
 	assert.True(t, built)
-	model, ok := doc.Types[componentID("D")].(*ir.Model)
-	require.True(t, ok, "no Scalar sits over a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("D")], "no Scalar sits over a model")
 	require.NotNil(t, model.Base)
 	assert.Equal(t, inner, model.Base.Target)
 
@@ -845,8 +822,7 @@ func TestRecursiveRef_LandsOnTheRootOfItsResource(t *testing.T) {
 	root := ids.ForDocument("ext.json").ForPointer("/$defs/T")
 	_, built := doc.Types[root].(*ir.Model)
 	require.True(t, built, "the root no $ref reaches is built")
-	list, ok := doc.Types[ids.ForDocument("ext.json").ForPointer("/$defs/T/properties/c")].(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[ids.ForDocument("ext.json").ForPointer("/$defs/T/properties/c")])
 	assert.Equal(t, root, list.ElementType.Target)
 }
 
@@ -972,9 +948,7 @@ func TestDynamicRef_ContentBesideAnExpandedReferenceIsKept(t *testing.T) {
 // kind T.
 func reachedAs[T ir.TypeDef](t *testing.T, doc *ir.Document, pointer string) T {
 	t.Helper()
-	node, ok := doc.Types[ir.TypeID("type/anonymous"+pointer)].(T)
-	require.True(t, ok, "%s lowers to a %T", pointer, node)
-	return node
+	return openapitest.RequireKind[T](t, doc.Types[ir.TypeID("type/anonymous"+pointer)], pointer)
 }
 
 // TestDynamicRef_AWrapperInPlaceIsReadAsItsEntry pins an allOf's lone
@@ -992,14 +966,12 @@ func TestDynamicRef_AWrapperInPlaceIsReadAsItsEntry(t *testing.T) {
 			"    Wrapped: {allOf: [{allOf: [{$dynamicRef: '#m', description: d}]}, {$ref: '#/components/schemas/O'}]}\n"+
 			"    Entry: {allOf: [{$dynamicRef: '#m', description: d}, {$ref: '#/components/schemas/O'}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	two, ok := typeByName(doc, "Two").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "Two"))
+	two := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Two"))
 	require.NotNil(t, two.Base)
 	assert.Equal(t, componentID("M"), two.Base.Target, "the position is the expansion's use")
 	assert.Contains(t, openapitest.PointersOf(diags, diag.DynamicRefExpanded), jsontext.Pointer("/components/schemas/Two/allOf/0/allOf/0/$dynamicRef"))
 	for _, name := range []string{"Wrapped", "Entry"} {
-		model, isModel := typeByName(doc, name).(*ir.Model)
-		require.True(t, isModel, "%s: %T", name, typeByName(doc, name))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s", name)
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("O"), model.Base.Target, "%s composes the $ref", name)
 		assert.Contains(t, model.Unmodeled, "openapi:$dynamicRef", name)

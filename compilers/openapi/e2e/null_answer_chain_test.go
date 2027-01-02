@@ -48,8 +48,8 @@ func answerChainNulls(t *testing.T, doc *ir.Document, schemaCount int) ([]bool, 
 	t.Helper()
 	out := make([]bool, 0, schemaCount-1)
 	for i := range schemaCount - 1 {
-		scalar, ok := doc.Types[componentID(fmt.Sprintf("C%d", i))].(*ir.Scalar)
-		require.True(t, ok, "C%d lowers to an alias of the next schema", i)
+		scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID(fmt.Sprintf("C%d", i))],
+			"C%d lowers to an alias of the next schema", i)
 		require.NotNil(t, scalar.Base, "C%d", i)
 		require.Equal(t, componentID(fmt.Sprintf("C%d", i+1)), scalar.Base.Target, "C%d", i)
 		out = append(out, scalar.Base.Nullable)

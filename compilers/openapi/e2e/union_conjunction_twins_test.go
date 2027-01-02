@@ -245,10 +245,8 @@ func TestUnionBesideRest_ARefRestConjoinsWhereverItsConjunctsNest(t *testing.T) 
 // compileRefTwins compiles refRestShared at version.
 func compileRefTwins(t *testing.T, version string) *ir.Document {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{
-		{Path: "twins.yaml", Data: []byte(admissionSpec(version, "", refRestShared...))},
-	}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "twins.yaml", Data: []byte(admissionSpec(version, "", refRestShared...))},
+		compilers.Options{})
 	requireVerifies(t, doc, diags)
 	return doc
 }

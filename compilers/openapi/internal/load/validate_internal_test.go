@@ -352,15 +352,12 @@ paths:
 // parameter not marked required must still surface.
 func TestLoad_AnUnownedRuleIsReported(t *testing.T) {
 	t.Parallel()
-	const optionalPathParameter = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a/{id}:
+	optionalPathParameter := openapitest.PathsSpec(`  /a/{id}:
     get:
       parameters:
         - {name: id, in: path, schema: {type: string}}
       responses: {"200": {description: ok}}
-`
+`)
 	src := compilers.Source{Path: "spec.yaml", Data: []byte(optionalPathParameter)}
 	_, diags, err := Load(t.Context(), 0, src, Options{})
 	require.NoError(t, err)

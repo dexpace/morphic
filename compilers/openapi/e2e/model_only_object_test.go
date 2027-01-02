@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -33,17 +34,6 @@ func bigEnum(n int) string {
 	return "Big: {type: string, enum: [" + strings.Join(members, ", ") + "]}"
 }
 
-// requireComponentScalar requires the component name's own node to be a
-// Scalar whose base is target, and returns it.
-func requireComponentScalar(t *testing.T, doc *ir.Document, name string, target ir.TypeID) *ir.Scalar {
-	t.Helper()
-	scalar, ok := typeByName(doc, name).(*ir.Scalar)
-	require.True(t, ok, "%s is a scalar: got %T", name, typeByName(doc, name))
-	require.NotNil(t, scalar.Base, name)
-	assert.Equal(t, target, scalar.Base.Target, name)
-	return scalar
-}
-
 // TestModelOnlyObject_PastTheConjunctBoundTheConjunctsDecide holds an allOf of
 // more string entries than the choice compares: an entry writing nothing past
 // its kind says nothing, so 65 such entries are the string 64 are, with no
@@ -56,10 +46,10 @@ func TestModelOnlyObject_PastTheConjunctBoundTheConjunctsDecide(t *testing.T) {
 		"Bounded: {allOf: "+stringEntries(64, "{type: string, maxLength: 3}")+"}",
 	))
 	stringType := ir.PrimitiveTypeID(ir.PrimitiveString)
-	requireComponentScalar(t, doc, "Within", stringType)
-	requireComponentScalar(t, doc, "Past", stringType)
+	requireScalarOver(t, doc, "Within", stringType)
+	requireScalarOver(t, doc, "Past", stringType)
 	assert.Empty(t, diagsUnder(diags, "/components/schemas/Past"), "no report")
-	bounded := requireComponentScalar(t, doc, "Bounded", stringType)
+	bounded := requireScalarOver(t, doc, "Bounded", stringType)
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(3))}, bounded.Constraints)
 }
 
@@ -77,9 +67,9 @@ func TestModelOnlyObject_PastTheFlatteningDepthIsTheTopTypeKeepingTheAllOf(t *te
 		return body
 	}
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "", "Within: "+nested(33), "Past: "+nested(34)))
-	requireComponentScalar(t, doc, "Within", ir.PrimitiveTypeID(ir.PrimitiveString))
-	past := requireComponentScalar(t, doc, "Past", ir.PrimitiveTypeID(ir.PrimitiveAny))
-	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, past.Unmodeled, "openapi:allOf").Reason)
+	requireScalarOver(t, doc, "Within", ir.PrimitiveTypeID(ir.PrimitiveString))
+	past := requireScalarOver(t, doc, "Past", ir.PrimitiveTypeID(ir.PrimitiveAny))
+	assert.Equal(t, ir.ReasonDegradedLowering, openapitest.RequireEntry(t, past.Unmodeled, "openapi:allOf").Reason)
 	assert.NotEmpty(t, diagsUnder(diags, "/components/schemas/Past/allOf/0/"), "the bound's own report remains")
 }
 
@@ -89,7 +79,7 @@ func TestModelOnlyObject_PastTheFlatteningDepthIsTheTopTypeKeepingTheAllOf(t *te
 func TestModelOnlyObject_AnUnreadableConstIsNoConjunct(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, admissionSpec("3.1.0", "", "S: {allOf: [{const: .nan}]}"))
-	requireComponentScalar(t, doc, "S", ir.PrimitiveTypeID(ir.PrimitiveAny))
+	requireScalarOver(t, doc, "S", ir.PrimitiveTypeID(ir.PrimitiveAny))
 }
 
 // TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides holds a $ref whose
@@ -104,8 +94,8 @@ func TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides(t *testing.T) {
 		"S: {allOf: [{$ref: '#/components/schemas/Big'}, {type: string}]}",
 		"F: {allOf: [{$ref: '#/components/schemas/Big'}, {format: email}]}",
 	))
-	requireComponentScalar(t, doc, "S", componentID("Big"))
-	f := requireComponentScalar(t, doc, "F", componentID("Big"))
+	requireScalarOver(t, doc, "S", componentID("Big"))
+	f := requireScalarOver(t, doc, "F", componentID("Big"))
 	assert.Equal(t, &ir.Encoding{Name: "email"}, f.Encoding, "F carries the format's Encoding")
 	assert.Empty(t, f.Unmodeled, "F keeps nothing")
 	var enums []ir.TypeID
@@ -149,9 +139,9 @@ func TestModelOnlyObject_ALoopBesideAStringIsTheString(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, admissionSpec("3.1.0", "",
 		"CY: {allOf: [{$ref: '#/components/schemas/CY'}, {type: string, maxLength: 3}]}"))
-	loop := requireComponentScalar(t, doc, "CY", ir.PrimitiveTypeID(ir.PrimitiveString))
+	loop := requireScalarOver(t, doc, "CY", ir.PrimitiveTypeID(ir.PrimitiveString))
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(3))}, loop.Constraints)
-	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, loop.Unmodeled, "openapi:$ref").Reason)
+	assert.Equal(t, ir.ReasonDegradedLowering, openapitest.RequireEntry(t, loop.Unmodeled, "openapi:$ref").Reason)
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 		diagsAt(diags, diag.DegradedConstruct, "/components/schemas/CY/allOf/0"))
 }
@@ -279,8 +269,7 @@ func TestModelOnlyObject_AValueSetPastTheMemberBoundIsTheSameInEveryOrder(t *tes
 			t.Run(fmt.Sprintf("%d/%s", members, spelling), func(t *testing.T) {
 				t.Parallel()
 				doc, diags := parseFull(t, admissionSpec("3.1.0", "", bigEnum(members), spelling))
-				enum, ok := typeByName(doc, "T").(*ir.Enum)
-				require.True(t, ok, "got %T", typeByName(doc, "T"))
+				enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "T"), "got")
 				assert.Contains(t, enum.Unmodeled, "openapi:$ref")
 				unsatisfiable := diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/T")
 				if members == 4096 {
@@ -345,8 +334,7 @@ func TestModelOnlyObject_ACycleWritingObjectKeywordsComposesAsThePolicyReads(t *
 		"M2: {properties: {y: {type: string}}}",
 	))
 	for _, name := range []string{"N", "M"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s composes: got %T", name, typeByName(doc, name))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s composes", name)
 		assert.True(t, markedKindInference(model), "%s names the kind-inference policy", name)
 	}
 }

@@ -86,11 +86,9 @@ func TestKeepUnclosing_AClosureBesideAnEntrysMembersIsKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := LowerSpec(t, openapitest.ComponentSpec("    M: {allOf: [{properties: {a: {type: string}}}], additionalProperties: {type: string}}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
-	require.True(t, ok, "M is a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M"])
 	require.NotNil(t, model.AdditionalProperties, "the model takes the catch-all")
-	kept, ok := model.Unmodeled["openapi:additionalProperties"]
-	require.True(t, ok, "the keyword is kept; got %+v", model.Unmodeled)
+	kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:additionalProperties", "the keyword is kept")
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 	assert.Equal(t, jsontext.Pointer("/components/schemas/M/additionalProperties"), kept.Provenance.Pointer)
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/M/additionalProperties"}, openapitest.PointersOf(diags, diag.DegradedConstruct),
@@ -110,11 +108,9 @@ func TestKeepUnclosing_AFalseEntryKeepsTheClosureOnce(t *testing.T) {
 			t.Parallel()
 			doc, diags := LowerSpec(t, openapitest.ComponentSpec("    M: {allOf: "+allOf+", additionalProperties: {type: string}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
-			require.True(t, ok, "M is a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M"])
 			assert.Nil(t, model.AdditionalProperties, "the model takes no catch-all")
-			kept, ok := model.Unmodeled["openapi:additionalProperties"]
-			require.True(t, ok, "the keyword is kept; got %+v", model.Unmodeled)
+			kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:additionalProperties", "the keyword is kept")
 			assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/M/additionalProperties"), kept.Provenance.Pointer)
 			assert.Len(t, openapitest.PointersOf(diags, diag.DegradedConstruct), 1, "one info, at the position")
@@ -131,8 +127,7 @@ func TestKeepUnclosing_AClosureNoJSONHoldsReportsItselfAlone(t *testing.T) {
 	t.Parallel()
 	doc, diags := LowerSpec(t, openapitest.ComponentSpec(
 		"    M: {allOf: [false, {properties: {a: {type: string}}}], additionalProperties: {type: string, foo: .inf}}\n"))
-	model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
-	require.True(t, ok, "M is a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M"])
 	assert.NotContains(t, model.Unmodeled, "openapi:additionalProperties")
 	for _, diagnostic := range diags {
 		assert.NotContains(t, diagnostic.Message, "also applies to the members an allOf entry here declares", "no keep is said")
@@ -148,8 +143,7 @@ func TestCatchAllRejects_APatternCatchAllRejectsNoBranchsMember(t *testing.T) {
 	doc, diags := LowerSpec(t, openapitest.ComponentSpec("    C: {type: object, patternProperties: {'^x': {type: string}}, "+
 		"oneOf: [{required: [a], properties: {a: {type: string}}}, {required: [b], properties: {b: {type: integer}}}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := doc.Types["type/openapi/components/schemas/C"].(*ir.Union)
-	require.True(t, ok, "both branches live; got %T", doc.Types["type/openapi/components/schemas/C"])
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types["type/openapi/components/schemas/C"], "both branches live")
 	assert.Len(t, union.Variants, 2)
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.UnsatisfiableSchema, diagnostic.Code, diagnostic.Message)

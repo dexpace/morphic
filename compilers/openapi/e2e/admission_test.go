@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -486,8 +487,7 @@ func TestCompile_AKeywordBesideARefIsReadByTheDisjointReportAtEveryVersion(t *te
 // number of conflicting-redeclaration findings drawn under pointer.
 func redeclaredField(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, id, wire, pointer string) (ir.TypeID, int) {
 	t.Helper()
-	model, ok := doc.Types[ir.TypeID(id)].(*ir.Model)
-	require.True(t, ok, "%s lowers to a model", id)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(id)], id)
 	conflicts := 0
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.ConflictingRedeclaration && strings.HasPrefix(string(diagnostic.Provenance.Pointer), pointer+"/") {

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
@@ -30,12 +31,12 @@ func TestView_ReadsEveryEndThroughOneCombination(t *testing.T) {
 	reg["type/O-min"] = &ir.Scalar{ID: "type/O-min", Base: &ir.TypeRef{Target: "type/O"}, Constraints: &ir.Constraints{MinLength: new(int64(1))}}
 	registry := testRegistryReader(stubResolve(reg), nil)
 
-	list, ok := registry.view(reg["type/L-max-docs"], "type/E").(*ir.List)
-	require.True(t, ok, "a stop the chain does not name reads as no stop")
+	list := openapitest.RequireKind[*ir.List](t, registry.view(reg["type/L-max-docs"], "type/E"),
+		"a stop the chain does not name reads as no stop")
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(3))}, list.Constraints)
 	assert.Same(t, reg["type/L-pattern-b"], registry.view(reg["type/L-pattern-b"], ""), "patterns no one value states")
-	opaque, ok := registry.view(reg["type/O-min"], "").(*ir.Scalar)
-	require.True(t, ok, "an alias of an opaque scalar reads as the scalar")
+	opaque := openapitest.RequireKind[*ir.Scalar](t, registry.view(reg["type/O-min"], ""),
+		"an alias of an opaque scalar reads as the scalar")
 	assert.Equal(t, ir.TypeID("type/O"), opaque.ID)
 	assert.Nil(t, opaque.Base, "which names no kind")
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3))}, opaque.Constraints)

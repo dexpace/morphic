@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -58,8 +58,7 @@ func TestChoice_ANullBranchIsReadAgainstTheUnionPassedOver(t *testing.T) {
 						doc, diags := compileSpellingsAlike(t, site, version, spellings)
 						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 							contains: []string{"so no instance satisfies it"}}})
-						union, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Union)
-						require.True(t, ok, "the anyOf distributes")
+						union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, entryPositionID(site.at)), "the anyOf distributes")
 						assert.Len(t, union.Variants, 1, "the null branch is no variant")
 						assert.Equal(t, ir.ReasonDegradedLowering, keptOn(union)[fmt.Sprintf("openapi:anyOf/%d", null)],
 							"the Union keeps the null branch")

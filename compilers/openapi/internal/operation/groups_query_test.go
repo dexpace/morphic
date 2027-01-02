@@ -80,12 +80,9 @@ func TestGroups_PathPrefixStopsAtTheQuery(t *testing.T) {
 // alone leaves the key as the operation's URI template.
 func TestGroups_PathPrefixKeepsTheQueryInTheTemplate(t *testing.T) {
 	t.Parallel()
-	svc, _ := serviceWithGrouping(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /users?role=admin:
+	svc, _ := serviceWithGrouping(t, openapitest.PathsSpec(`  /users?role=admin:
     get: {operationId: listAdmins, responses: {"200": {description: ok}}}
-`, servicectx.GroupByPathPrefix)
+`), servicectx.GroupByPathPrefix)
 
 	require.Len(t, svc.Groups, 1)
 	require.Len(t, svc.Groups[0].Operations, 1)
@@ -98,15 +95,12 @@ paths:
 // "?" within braces is no query: the first segment is the whole expression.
 func TestGroups_PathPrefixReadsAQuestionMarkInsideATemplateExpression(t *testing.T) {
 	t.Parallel()
-	svc, _ := serviceWithGrouping(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /{a?b}/users:
+	svc, _ := serviceWithGrouping(t, openapitest.PathsSpec(`  /{a?b}/users:
     get:
       operationId: odd
       parameters: [{name: "a?b", in: path, required: true, schema: {type: string}}]
       responses: {"200": {description: ok}}
-`, servicectx.GroupByPathPrefix)
+`), servicectx.GroupByPathPrefix)
 
 	assert.Equal(t, []ir.GroupID{"operation-group/path-prefix/{a?b}"}, groupIDs(svc.Groups))
 }

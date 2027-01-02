@@ -59,10 +59,8 @@ actions:
 // that a document came back.
 func compileWith(t *testing.T, opts openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(overlaySpec)}},
+	doc, diags := compileUnder(t, openapitest.SourceOf(overlaySpec),
 		compilers.Options{FormatOptions: opts})
-	require.NoError(t, err)
 	require.NotNil(t, doc, "compile refused: %+v", diags)
 	return doc, diags
 }
@@ -153,12 +151,9 @@ actions:
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "spec.yaml", Data: []byte(tc.base)}},
-				compilers.Options{FormatOptions: openapi.Options{
-					Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(tc.patch)},
-				}})
-			require.NoError(t, err)
+			doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Data: []byte(tc.base)}, compilers.Options{FormatOptions: openapi.Options{
+				Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(tc.patch)},
+			}})
 			require.NotNil(t, doc, "compile refused: %+v", diags)
 
 			var got []report
@@ -238,25 +233,18 @@ func TestCompile_OverlayAppliesBeforeLowering(t *testing.T) {
 // represented, which the overlay never wrote: they hold no property it added.
 func TestCompile_OverlayWorkAnAliasMountsStaysWhereItWasWritten(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: &a {type: object, properties: {old: {type: string}}}
+	spec := openapitest.ComponentSpec(`    A: &a {type: object, properties: {old: {type: string}}}
     B: *a
     C: {type: object, allOf: [{<<: *a}]}
-`
+`)
 	const patch = `overlay: 1.0.0
 info: {title: O, version: "1"}
 actions:
   - target: $.components.schemas.A.properties
     update: {added: {type: integer}}
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec),
 		compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)}}})
-	require.NoError(t, err)
 	require.NotNil(t, doc, "compile refused: %+v", diags)
 
 	assert.Equal(t, ir.Provenance{Pointer: "/components/schemas/A/properties/added", WrittenBy: 1},
@@ -285,26 +273,19 @@ actions:
 // model's positions are placed rather than asking the walk.
 func TestCompile_OverlayIsCreditedWithAFieldItRedeclares(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    X:
+	spec := openapitest.ComponentSpec(`    X:
       allOf:
         - properties: {q: {type: string}}
         - properties: {p: {type: string}}
-`
+`)
 	const patch = `overlay: 1.0.0
 info: {title: O, version: "1"}
 actions:
   - target: $.components.schemas.X.allOf[0].properties
     update: {p: {type: integer}}
 `
-	_, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+	_, diags := compileUnder(t, openapitest.SourceOf(spec),
 		compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)}}})
-	require.NoError(t, err)
 
 	var got []ir.Provenance
 	for _, diagnostic := range diags {
@@ -323,18 +304,13 @@ actions:
 // overlay wrote only some (provenance.Attribution.WriterOf).
 func TestCompile_OverlayIsCreditedWithAMemberOnlyItsEntriesDeclare(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    X: {type: object, properties: {a: {type: string}}}
+	spec := openapitest.ComponentSpec(`    X: {type: object, properties: {a: {type: string}}}
     Y: {type: object, properties: {b: {type: string}}}
     A: {type: object, properties: {o: {$ref: '#/components/schemas/X'}}}
     B: {type: object, properties: {o: {$ref: '#/components/schemas/Y'}}}
     Whole: {type: object}
     Part: {allOf: [{$ref: '#/components/schemas/A'}]}
-`
+`)
 	const patch = `overlay: 1.0.0
 info: {title: O, version: "1"}
 actions:
@@ -343,18 +319,16 @@ actions:
   - target: $.components.schemas.Part.allOf
     update: [{$ref: '#/components/schemas/B'}]
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec),
 		compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)}}})
-	require.NoError(t, err)
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for schema, writer := range map[string]int{"Whole": 1, "Part": 0} {
 		member := "/components/schemas/" + schema + "/allOf/properties/o"
 		assert.Equal(t, ir.Provenance{Pointer: jsontext.Pointer(member), WrittenBy: writer},
 			propertyProvenance(t, doc, schema, "o"), "%s's member", schema)
-		minted, ok := doc.Types[ir.TypeID("type/composed"+member)]
-		require.True(t, ok, "%s's member composes X and Y", schema)
+		minted := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/composed"+member),
+			"%s's member composes X and Y", schema)
 		assert.Equal(t, writer, minted.Common().Provenance.WrittenBy, "%s's minted model", schema)
 	}
 }
@@ -409,12 +383,9 @@ actions:
     update:
       $self: https://example.com/patched.yaml
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		compilers.Options{FormatOptions: openapi.Options{
-			Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)},
-		}})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{
+		Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)},
+	}})
 	require.NotNil(t, doc, "compile refused: %+v", diags)
 
 	require.Len(t, doc.Sources, 2, "the spec and the overlay applied to it")
@@ -531,10 +502,8 @@ func TestCompile_PrimitivesNameNoSource(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "spec.yaml", Data: []byte(primitiveKindsSpec)}},
+			doc, diags := compileUnder(t, openapitest.SourceOf(primitiveKindsSpec),
 				compilers.Options{FormatOptions: openapi.Options{Overlay: tc.overlay}})
-			require.NoError(t, err)
 			require.NotNil(t, doc, "compile refused: %+v", diags)
 			if tc.overlay != nil {
 				require.Equal(t, 1, propertyProvenance(t, doc, "Widget", "born").WrittenBy,
@@ -581,10 +550,8 @@ actions:
     update: {description: added above the finding}
 `
 	sited := func(opts openapi.Options) []ir.Diagnostic {
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+		doc, diags := compileUnder(t, openapitest.SourceOf(spec),
 			compilers.Options{FormatOptions: opts})
-		require.NoError(t, err)
 		require.NotNil(t, doc)
 		var out []ir.Diagnostic
 		for _, diagnostic := range diags {
@@ -617,13 +584,9 @@ actions:
 // its place in the overlay.
 func TestCompile_StrictRefusesAnActionThatMatchesNothing(t *testing.T) {
 	t.Parallel()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(overlaySpec)}},
-		compilers.Options{FormatOptions: openapi.Options{
-			Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(noMatch)},
-		}})
-
-	require.NoError(t, err, "a bad overlay is a document problem, not a Go error")
+	doc, diags := compileUnder(t, openapitest.SourceOf(overlaySpec), compilers.Options{FormatOptions: openapi.Options{
+		Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(noMatch)},
+	}}, "a bad overlay is a document problem, not a Go error")
 	assert.Nil(t, doc, "nothing is lowered")
 	require.Len(t, diags, 1, "the typo is fatal: %+v", diags)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -694,32 +657,22 @@ actions:
 // reported once, at its least member, and each member lowers to any.
 func TestCompile_ReportsAReferenceCycleAnOverlayIntroduces(t *testing.T) {
 	t.Parallel()
-	const acyclic = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: '#/components/schemas/B'}
+	acyclic := openapitest.ComponentSpec(`    A: {$ref: '#/components/schemas/B'}
     B: {type: string}
-`
+`)
 	const closesTheLoop = `overlay: 1.0.0
 info: {title: Patch, version: "1"}
 actions:
   - target: $.components.schemas.B
     update: {$ref: '#/components/schemas/A'}
 `
-	clean, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(acyclic)}}, compilers.Options{})
-	require.NoError(t, err)
+	clean, diags := compileUnder(t, openapitest.SourceOf(acyclic), compilers.Options{})
 	require.NotNil(t, clean)
 	assert.False(t, ir.HasError(diags), "the source alone is acyclic: %+v", diags)
 
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(acyclic)}},
-		compilers.Options{FormatOptions: openapi.Options{
-			Overlay: &openapi.Overlay{Data: []byte(closesTheLoop)},
-		}})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(acyclic), compilers.Options{FormatOptions: openapi.Options{
+		Overlay: &openapi.Overlay{Data: []byte(closesTheLoop)},
+	}})
 	require.NotNil(t, doc)
 
 	var errs []ir.Diagnostic
@@ -737,8 +690,7 @@ actions:
 	// A, on the loop, lowers to the top type; B writes a type beside its $ref,
 	// one conjunct of it, so it lowers as the conjunction its read cut short
 	// does, whatever that is.
-	alias, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/A")].(*ir.Scalar)
-	require.True(t, ok)
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID("type/openapi/components/schemas/A")])
 	assert.Equal(t, ir.TypeID("type/primitive/any"), alias.Base.Target)
 	assert.Contains(t, doc.Types, ir.TypeID("type/openapi/components/schemas/B"))
 }
@@ -1010,12 +962,9 @@ func diagnosticsByCodeAndPointer(diags []ir.Diagnostic) map[diagKey][]ir.Diagnos
 // the declaring document.
 func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 	t.Parallel()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(provenanceSpec)}},
-		compilers.Options{FormatOptions: openapi.Options{
-			Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(provenancePatch)},
-		}})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(provenanceSpec), compilers.Options{FormatOptions: openapi.Options{
+		Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(provenancePatch)},
+	}})
 	require.NotNil(t, doc, "compile refused: %+v", diags)
 	assert.False(t, ir.HasError(diags), "the overlay applies cleanly: %+v", diags)
 	for _, diagnostic := range diags {
@@ -1139,8 +1088,8 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		unmounted := byCodeAndPointer[diagKey{diag.DegradedConstruct, "/paths/~1empty"}]
 		require.Len(t, unmounted, 1)
 		assert.Equal(t, 1, unmounted[0].Provenance.WrittenBy, "%s", unmounted[0].Message)
-		server, ok := doc.Servers["server/openapi/paths/~1empty/servers/0"]
-		require.True(t, ok, "the item's servers are registered (servers.go LowerServers)")
+		server := openapitest.RequireEntry(t, doc.Servers, "server/openapi/paths/~1empty/servers/0",
+			"the item's servers are registered (servers.go LowerServers)")
 		assert.Equal(t, 1, server.Provenance.WrittenBy, "and credited to the overlay that wrote them")
 	})
 }
@@ -1186,12 +1135,9 @@ actions:
     update:
       oneOf: [{example: .nan}]
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		compilers.Options{FormatOptions: openapi.Options{
-			Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)},
-		}})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{
+		Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)},
+	}})
 	require.NotNil(t, doc, "compile refused: %+v", diags)
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.OverlayAction, diagnostic.Code, "every action must land: %+v", diagnostic)
@@ -1219,16 +1165,11 @@ actions:
 // rule that stopped collecting keywords at the failure would credit the overlay.
 func TestCompile_OverlayIsCreditedWithAnUnkeptCombinedEntry(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Pet: {type: object}
+	spec := openapitest.ComponentSpec(`    Pet: {type: object}
     Widget:
       type: object
       then: {required: [w2]}
-`
+`)
 	const patch = `overlay: 1.0.0
 info: {title: o, version: "1"}
 actions:
@@ -1240,12 +1181,9 @@ actions:
     update:
       if: {const: .nan}
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		compilers.Options{FormatOptions: openapi.Options{
-			Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)},
-		}})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{
+		Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)},
+	}})
 	require.NotNil(t, doc, "compile refused: %+v", diags)
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.OverlayAction, diagnostic.Code, "every action must land: %+v", diagnostic)
@@ -1408,9 +1346,8 @@ func TestCompile_AnExtensionAnOverlayAddsIsCreditedAsWhatHoldsIt(t *testing.T) {
 			t.Parallel()
 			spec := "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n" + tc.schema
 			patch := "overlay: 1.0.0\ninfo: {title: p, version: '1'}\nactions:\n  - target: " + tc.target + "\n    update: {x-bad: .nan}\n"
-			_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+			_, diags := compileUnder(t, openapitest.SourceOf(spec),
 				compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)}}})
-			require.NoError(t, err)
 			var warned []ir.Provenance
 			for _, diagnostic := range diags {
 				if strings.HasPrefix(diagnostic.Message, `extension "x-bad" could not be serialized: `) {

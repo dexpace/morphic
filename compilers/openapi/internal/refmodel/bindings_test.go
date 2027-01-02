@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
@@ -111,18 +112,13 @@ func TestBindings_AnswerByTheSchemaTheLoweringHolds(t *testing.T) {
 // agrees. A nil Bindings knows the model's $ref alone.
 func TestBindings_RefSiteIsWhereTheTableReadsAReference(t *testing.T) {
 	t.Parallel()
-	b, doc, _ := bindingsOf(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$dynamicAnchor: node, type: string}
+	b, doc, _ := bindingsOf(t, openapitest.ComponentSpec(`    A: {$dynamicAnchor: node, type: string}
     Ref: {$ref: '#/components/schemas/A'}
     Empty: {$ref: ''}
     Static: {$dynamicRef: '#/components/schemas/A'}
     Dynamic: {$dynamicRef: '#node'}
     Bool: true
-`)
+`))
 	for name, want := range map[string]string{"A": "", "Ref": "$ref", "Empty": "$ref", "Static": "$dynamicRef",
 		"Dynamic": "", "Bool": ""} {
 		js := component(t, doc, name)

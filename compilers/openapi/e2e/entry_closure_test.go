@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,8 +48,7 @@ func closureOrders(target string, others ...string) []closureOrder {
 // closureModelAt returns the model the schema written at at lowers to.
 func closureModelAt(t *testing.T, doc *ir.Document, at jsontext.Pointer) *ir.Model {
 	t.Helper()
-	model, ok := kindNode(t, doc, usedAt(t, doc, at)).(*ir.Model)
-	require.True(t, ok, "a model at %s", at)
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, usedAt(t, doc, at)), "a model at %s", at)
 	return model
 }
 
@@ -209,7 +209,7 @@ func TestEntryClosure_AnEntrysClosureOverARefsMembersIsTypedKeptAndSaid(t *testi
 		_, diags := compileAnnotationSpec(t, "refused", conjunctionSpec("3.1.0", "{allOf: "+order.list+"}"))
 		for _, at := range conjunctionPositions {
 			keyword := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d/additionalProperties", order.at))
-			assert.Equal(t, 1, unsatisfiableAt(diags, string(keyword)), "a required member refused at %s", keyword)
+			assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, string(keyword)), "a required member refused at %s", keyword)
 		}
 	}
 }
@@ -347,7 +347,7 @@ func TestEntryClosure_ABesideClosureReadingAnotherConjunctsMembersIsTypedAndKept
 						for _, at := range conjunctionPositions {
 							model := closureModelAt(t, doc, at)
 							typed(t, model, string(at))
-							assert.Equal(t, entryKept(tc.key), keptOn(model), "what the model keeps at %s", at)
+							assert.Equal(t, degradedKept(tc.key), keptOn(model), "what the model keeps at %s", at)
 							assert.Len(t, entryKeptUnder(doc, at), 1, "nothing else is kept at %s", at)
 							assert.Len(t, degradedUnder(diags, at), 1, "one info at %s", at)
 							assert.True(t, slices.ContainsFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "b" }), at)

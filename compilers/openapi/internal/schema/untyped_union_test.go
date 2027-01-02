@@ -22,12 +22,10 @@ import (
 // by the policy, and nothing kept.
 func TestLowerUntyped_KeywordsOfAnObjectAndAnArrayAreAMarkedUnion(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Both: {properties: {a: {type: string}}, items: {type: string}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "Both").(*ir.Union)
-	require.True(t, ok, "the keywords speak of two kinds")
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Both"), "the keywords speak of two kinds")
 	assert.Equal(t, schemactx.KindInferenceHeuristic, union.Provenance.Inferred)
 	assert.Empty(t, union.Unmodeled)
 	require.Len(t, union.Variants, 2)

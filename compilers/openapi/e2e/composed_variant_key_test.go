@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -43,8 +44,7 @@ func compileComposedKeys(t *testing.T, version string, reversed bool, schemas ..
 // unionVariantTargets is the target of each variant of the Union stored at id.
 func unionVariantTargets(t *testing.T, doc *ir.Document, id ir.TypeID) []ir.TypeID {
 	t.Helper()
-	union, ok := kindNode(t, doc, id).(*ir.Union)
-	require.True(t, ok, "%s is a Union", id)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, id), id)
 	targets := make([]ir.TypeID, 0, len(union.Variants))
 	for _, variant := range union.Variants {
 		targets = append(targets, variant.Type.Target)

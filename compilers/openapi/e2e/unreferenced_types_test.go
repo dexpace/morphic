@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -38,46 +39,31 @@ func TestCompile_RedeclaredPropertyPrunesLosingAnonymousNode(t *testing.T) {
 	}{
 		{
 			name: "narrow_before_bare_object",
-			spec: `openapi: 3.0.3
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Both:
+			spec: openapitest.ComponentSpecVer("3.0.3", `    Both:
       allOf:
         - type: object
           properties: {result: {type: object, properties: {a: {type: string}}}}
         - type: object
           properties: {result: {type: object}}
-`,
+`),
 			wantLive: []ir.TypeID{"type/anonymous/components/schemas/Both/allOf/0/properties/result"},
 			wantGone: []ir.TypeID{"type/anonymous/components/schemas/Both/allOf/1/properties/result"},
 		},
 		{
 			name: "bare_object_before_narrow",
-			spec: `openapi: 3.0.3
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Both:
+			spec: openapitest.ComponentSpecVer("3.0.3", `    Both:
       allOf:
         - type: object
           properties: {result: {type: object}}
         - type: object
           properties: {result: {type: object, properties: {a: {type: string}}}}
-`,
+`),
 			wantLive: []ir.TypeID{"type/anonymous/components/schemas/Both/allOf/1/properties/result"},
 			wantGone: []ir.TypeID{"type/anonymous/components/schemas/Both/allOf/0/properties/result"},
 		},
 		{
 			name: "ref_entry_wins_over_inline_bare_object",
-			spec: `openapi: 3.0.3
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Base:
+			spec: openapitest.ComponentSpecVer("3.0.3", `    Base:
       type: object
       properties: {result: {type: object, properties: {a: {type: string}}}}
     Derived:
@@ -85,18 +71,13 @@ components:
         - {$ref: '#/components/schemas/Base'}
         - type: object
           properties: {result: {type: object}}
-`,
+`),
 			wantLive: []ir.TypeID{"type/anonymous/components/schemas/Base/properties/result"},
 			wantGone: []ir.TypeID{"type/anonymous/components/schemas/Derived/allOf/1/properties/result"},
 		},
 		{
 			name: "nested_children_of_losing_node_are_pruned",
-			spec: `openapi: 3.0.3
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Both:
+			spec: openapitest.ComponentSpecVer("3.0.3", `    Both:
       allOf:
         - type: object
           properties:
@@ -108,7 +89,7 @@ components:
         - type: object
           properties:
             result: {type: string}
-`,
+`),
 			wantGone: []ir.TypeID{
 				"type/anonymous/components/schemas/Both/allOf/0/properties/result",
 				"type/anonymous/components/schemas/Both/allOf/0/properties/result/items",
@@ -116,10 +97,7 @@ components:
 		},
 		{
 			name: "operation_response_position",
-			spec: `openapi: 3.0.3
-info: {title: t, version: "1"}
-paths:
-  /items:
+			spec: openapitest.PathsSpecVer("3.0.3", `  /items:
     get:
       operationId: listItems
       responses:
@@ -133,7 +111,7 @@ paths:
                     properties: {result: {type: object}}
                   - type: object
                     properties: {result: {type: object, properties: {code: {type: string}}}}
-`,
+`),
 			wantLive: []ir.TypeID{
 				"type/anonymous/paths/~1items/get/responses/4XX/content/application~1json/schema/allOf/1/properties/result",
 			},
@@ -143,12 +121,7 @@ paths:
 		},
 		{
 			name: "distributed_union_prunes_superseded_outer_property_and_items",
-			spec: `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Check:
+			spec: openapitest.ComponentSpec(`    Check:
       type: object
       properties:
         transferable: {type: boolean}
@@ -179,7 +152,7 @@ components:
               items:
                 type: object
                 properties: {code: {type: string}}
-`,
+`),
 			wantLive: []ir.TypeID{
 				"type/composed/components/schemas/Check/oneOf/0",
 				"type/composed/components/schemas/Check/oneOf/1",
@@ -191,34 +164,24 @@ components:
 		},
 		{
 			name: "false_allof_entry_prunes_dropped_additional_properties",
-			spec: `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Closed:
+			spec: openapitest.ComponentSpec(`    Closed:
       allOf:
         - type: object
           additionalProperties: {type: object, properties: {a: {type: string}}}
         - false
-`,
+`),
 			wantGone: []ir.TypeID{
 				"type/anonymous/components/schemas/Closed/allOf/0/additionalProperties",
 			},
 		},
 		{
 			name: "unreferenced_defs_ref_chain_is_not_reserved",
-			spec: `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Unused:
+			spec: openapitest.ComponentSpec(`    Unused:
       type: object
       $defs:
         A: {$ref: '#/components/schemas/Unused/$defs/B'}
         B: {type: object, properties: {x: {type: string}}}
-`,
+`),
 			wantGone: []ir.TypeID{
 				"type/anonymous/components/schemas/Unused/$defs/A",
 				"type/anonymous/components/schemas/Unused/$defs/B",
@@ -226,12 +189,7 @@ components:
 		},
 		{
 			name: "false_allof_entry_prunes_dropped_additional_properties_while_keeping_preserved_not_target",
-			spec: `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Closed:
+			spec: openapitest.ComponentSpec(`    Closed:
       $defs:
         OnlyInDropped: {type: object, properties: {z: {type: string}}}
       allOf:
@@ -241,7 +199,7 @@ components:
             properties: {a: {type: string}}
             not: {$ref: '#/components/schemas/Closed/$defs/OnlyInDropped'}
         - false
-`,
+`),
 			wantLive: []ir.TypeID{
 				"type/anonymous/components/schemas/Closed/$defs/OnlyInDropped",
 			},
@@ -251,12 +209,7 @@ components:
 		},
 		{
 			name: "distributed_union_prunes_superseded_outer_property_and_its_defs_ref",
-			spec: `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Check:
+			spec: openapitest.ComponentSpec(`    Check:
       $defs:
         OuterItem: {type: object}
       type: object
@@ -282,7 +235,7 @@ components:
               type: array
               minItems: 1
               items: {type: object, properties: {code: {type: string}}}
-`,
+`),
 			wantGone: []ir.TypeID{
 				"type/anonymous/components/schemas/Check/properties/reasons",
 				"type/anonymous/components/schemas/Check/$defs/OuterItem",
@@ -290,12 +243,7 @@ components:
 		},
 		{
 			name: "losing_conflict_prunes_model_while_keeping_losing_declaration_ref_target",
-			spec: `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Both:
+			spec: openapitest.ComponentSpec(`    Both:
       $defs:
         KeptInLoser: {type: object, properties: {z: {type: string}}}
       allOf:
@@ -308,7 +256,7 @@ components:
         - type: object
           properties:
             result: {type: string}
-`,
+`),
 			wantLive: []ir.TypeID{
 				"type/anonymous/components/schemas/Both/$defs/KeptInLoser",
 			},
@@ -509,13 +457,10 @@ $defs:
 `
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(otherSpec), 0o600))
-	doc, _, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(mainSpec)}},
-		compilers.Options{
-			Reader:        docloader.Default{},
-			FormatOptions: openapi.Options{AllowExternalRefs: true},
-		})
-	require.NoError(t, err)
+	doc, _ := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "main.yaml"), Data: []byte(mainSpec)}, compilers.Options{
+		Reader:        docloader.Default{},
+		FormatOptions: openapi.Options{AllowExternalRefs: true},
+	})
 	require.NotNil(t, doc)
 	const want ir.TypeID = "type/anonymous@other.yaml/$defs/ExtSub"
 	const wantResp ir.TypeID = "type/anonymous@other.yaml/$defs/FromResp"
@@ -632,12 +577,7 @@ components:
 // discriminator.
 func TestCompile_CollapsedAllOfAndDiscriminatorTargets(t *testing.T) {
 	t.Parallel()
-	spec := `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Cat: {type: object, properties: {meow: {type: boolean}}}
+	spec := openapitest.ComponentSpec(`    Cat: {type: object, properties: {meow: {type: boolean}}}
     Dog: {type: object, properties: {bark: {type: boolean}}}
     AgreeingIf:
       $defs:
@@ -768,7 +708,7 @@ components:
         Deep:
           type: object
           properties: {z: {type: string}}
-`
+`)
 	doc, diags := parseVerified(t, spec)
 	assert.Empty(t, irverify.Verify(doc))
 
@@ -989,9 +929,7 @@ components:
           m: '#/components/schemas/Holder/$defs/DroppedDisc'
 `
 	compile := func(spec string) *ir.Document {
-		doc, _, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}}, compilers.Options{})
-		require.NoError(t, err)
+		doc, _ := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{})
 		require.NotNil(t, doc)
 		assert.Empty(t, irverify.Verify(doc))
 		return doc
@@ -1035,15 +973,10 @@ components:
 // do.
 func TestCompile_EmptySchemaCollidesWithEmpty(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    "": {type: string}
+	spec := openapitest.ComponentSpec(`    "": {type: string}
     Empty: {type: string}
-`
-	doc, diags := compileVerified(t, compilers.Source{Path: "spec.yaml", Data: []byte(spec)}, openapi.Options{})
+`)
+	doc, diags := compileVerified(t, openapitest.SourceOf(spec), openapi.Options{})
 	require.NotNil(t, doc)
 
 	emptyComp := doc.Types["type/openapi/components/schemas/"]

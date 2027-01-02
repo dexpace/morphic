@@ -105,8 +105,7 @@ func TestAuth_SchemeKinds(t *testing.T) {
 				"    s: " + tc.scheme + "\n"
 			doc, _, diags := serviceSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
-			authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-			require.True(t, ok)
+			authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"))
 			tc.check(t, authScheme)
 		})
 	}
@@ -136,8 +135,7 @@ components:
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	keyID := ids.DeclaredAuth("key")
-	scheme, ok := doc.Auth[keyID]
-	require.True(t, ok)
+	scheme := openapitest.RequireEntry(t, doc.Auth, keyID)
 	assert.Equal(t, ir.AuthKindAPIKey, scheme.Kind)
 	assert.Equal(t, "header", scheme.Location)
 	assert.Equal(t, "X-Key", scheme.KeyName)

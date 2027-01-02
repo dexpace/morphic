@@ -21,8 +21,7 @@ import (
 // the header component's own declaration pointer.
 func TestContent_RefdResponseHeaderNestedRefInternsSchemaOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, refdResponseNestedHeaderSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, refdResponseNestedHeaderSpec)
 	operation := openapitest.FindOperation(t, doc, "getA")
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
@@ -40,8 +39,7 @@ func TestContent_RefdResponseHeaderNestedRefInternsSchemaOnce(t *testing.T) {
 // Type.Target.
 func TestContent_HeaderMapEntriesSharingComponentGetDistinctIDs(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, headerIdentitySpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, headerIdentitySpec)
 	operation := openapitest.FindOperation(t, doc, "getA")
 	require.Len(t, operation.Responses[0].Headers, 2)
 	byWire := openapitest.IndexBy(operation.Responses[0].Headers, func(header ir.Header) string { return header.WireName })
@@ -60,8 +58,7 @@ func TestContent_HeaderMapEntriesSharingComponentGetDistinctIDs(t *testing.T) {
 // (PropertyID, provenance) at the encoding entry that binds the name (issue #107).
 func TestContent_EncodingHeaderRefInternsAtDeclaration(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, refdEncodingHeaderSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, refdEncodingHeaderSpec)
 	operation := openapitest.FindOperation(t, doc, "upload")
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
@@ -89,11 +86,10 @@ func TestContent_EncodingHeaderRefInternsAtDeclaration(t *testing.T) {
 // field for each (GitHub #116).
 func TestHeaders_SchemaDetailReachesTheProperty(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpec(
+	_, svc := compileCleanService(t, openapitest.PathsSpec(
 		"  /x:\n    get:\n      operationId: g\n      responses:\n"+
 			"        \"200\":\n          description: ok\n          headers:\n"+
 			"            X-H: {schema: "+openapitest.InlineProbeBody+"}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	header := openapitest.FirstOperation(t, svc).Responses[0].Headers[0]
 	openapitest.AssertProbeDocsKept(t, header.Docs)
@@ -104,8 +100,7 @@ func TestHeaders_SchemaDetailReachesTheProperty(t *testing.T) {
 	assert.Contains(t, header.Unmodeled, "openapi:schema/x-vendor")
 	assert.Contains(t, header.Unmodeled, "openapi:schema/not")
 	require.NotNil(t, header.Constraints)
-	require.NotNil(t, header.Constraints.MaxLength)
-	assert.Equal(t, int64(3), *header.Constraints.MaxLength)
+	assert.Equal(t, new(int64(3)), header.Constraints.MaxLength)
 }
 
 // TestHeaders_OwnAnnotationsOverrideTheSchema checks the precedence between the
@@ -119,13 +114,12 @@ func TestHeaders_SchemaDetailReachesTheProperty(t *testing.T) {
 // overlay order, so the assertion over it passes whichever side wins.
 func TestHeaders_OwnAnnotationsOverrideTheSchema(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpec(
+	_, svc := compileCleanService(t, openapitest.PathsSpec(
 		"  /x:\n    get:\n      operationId: g\n      responses:\n"+
 			"        \"200\":\n          description: ok\n          headers:\n"+
 			"            X-H:\n              description: HEADER\n              example: HEADER\n"+
 			"              x-scope: header\n              schema:\n"+
 			"                {type: string, description: SCHEMA, example: SCHEMA, x-scope: schema}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	header := openapitest.FirstOperation(t, svc).Responses[0].Headers[0]
 	assert.Equal(t, "HEADER", header.Docs.Description, "the header's own description wins")
@@ -151,12 +145,11 @@ func TestHeaders_DeprecationUnionsWithTheSchema(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, svc, diags := compileService(t, openapitest.PathsSpec(
+			_, svc := compileCleanService(t, openapitest.PathsSpec(
 				"  /x:\n    get:\n      operationId: g\n      responses:\n"+
 					"        \"200\":\n          description: ok\n          headers:\n"+
 					"            X-H:\n              deprecated: "+tc.header+"\n"+
 					"              schema: {type: string, deprecated: "+tc.schema+"}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
 			header := openapitest.FirstOperation(t, svc).Responses[0].Headers[0]
 			assert.NotNil(t, header.Deprecation, "either side alone deprecates the header")
@@ -231,7 +224,7 @@ func TestHeaders_SerializationKeywordsAbsentRecordNothing(t *testing.T) {
 // collapsing into the unset default.
 func TestHeaders_SerializationKeywordsFollowTheDeclaration(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, `openapi: 3.1.0
+	_, svc := compileCleanService(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /x:
@@ -249,7 +242,6 @@ components:
       explode: false
       schema: {type: object, properties: {r: {type: integer}}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	header := openapitest.FirstOperation(t, svc).Responses[0].Headers[0]
 	assert.Equal(t, "simple", header.Style)
@@ -370,10 +362,8 @@ func TestHeaders_RefSiteKeywordsAreKeptOnTheHeader(t *testing.T) {
 
 	header := headerAt(t, openapitest.FirstOperation(t, svc))
 	assert.Empty(t, header.Unmodeled, "the header keeps nothing")
-	en, ok := doc.Types[header.Type.Target].(*ir.Enum)
-	require.True(t, ok, "the header names the value set, got %T", doc.Types[header.Type.Target])
-	entry, ok := en.Unmodeled["openapi:$ref"]
-	require.True(t, ok, "the enum keeps the $ref it narrows")
+	en := openapitest.RequireKind[*ir.Enum](t, doc.Types[header.Type.Target], "the header names the value set")
+	entry := openapitest.RequireEntry(t, en.Unmodeled, "openapi:$ref", "the enum keeps the $ref it narrows")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	openapitest.AssertInfoDiagAt(t, diags, "/paths/~1x/get/responses/200/headers/X-H/schema")
 }
@@ -401,8 +391,7 @@ components:
   headers:
     Rate: {description: declared, schema: {type: integer}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	require.Len(t, openapitest.FirstOperation(t, svc).Responses, 1)
 	header := openapitest.FirstOperation(t, svc).Responses[0].Headers[0]
 	assert.Equal(t, "HS", header.Docs.Summary)

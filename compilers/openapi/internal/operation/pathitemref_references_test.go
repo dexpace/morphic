@@ -123,27 +123,15 @@ func TestPathItemRefSiblings_EachSideReadsInItsOwnDocument(t *testing.T) {
 	require.NotNil(t, doc)
 
 	postB, getA := operationByPath(t, doc, "POST", "/a"), operationByPath(t, doc, "GET", "/a")
-	referent := paramNamed(t, getA, "inl")
-	assert.Equal(t, paramNamed(t, postB, "inl").Type, referent.Type,
+	referent := openapitest.RequireParam(t, getA, "inl")
+	assert.Equal(t, openapitest.RequireParam(t, postB, "inl").Type, referent.Type,
 		"the referent's parameter binds the same type on either side's operation")
 	assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/S"), referent.Type.Target,
 		"and never the source's S")
-	assert.Equal(t, jsontext.Pointer("/components/parameters/P"), paramNamed(t, postB, "mainP").Provenance.Pointer,
+	assert.Equal(t, jsontext.Pointer("/components/parameters/P"), openapitest.RequireParam(t, postB, "mainP").Provenance.Pointer,
 		"the use site's parameter keeps its declaration's pointer on the referent's operation")
-	assert.Equal(t, jsontext.Pointer("/components/parameters/Q"), paramNamed(t, getA, "mainQ").Provenance.Pointer,
+	assert.Equal(t, jsontext.Pointer("/components/parameters/Q"), openapitest.RequireParam(t, getA, "mainQ").Provenance.Pointer,
 		"and the use site's operation reads its own references in the source")
-}
-
-// paramNamed returns operation's parameter whose source name is name.
-func paramNamed(t *testing.T, operation ir.Operation, name string) ir.Parameter {
-	t.Helper()
-	for _, parameter := range operation.Params {
-		if parameter.Name.Source == name {
-			return parameter
-		}
-	}
-	require.Failf(t, "parameter not found", "%s has no parameter %q", operation.Name.Source, name)
-	return ir.Parameter{}
 }
 
 // TestPathItemRefSiblings_ReferenceKindsResolve pins that a reference written
@@ -156,8 +144,7 @@ func paramNamed(t *testing.T, operation ir.Operation, name string) ir.Parameter 
 // TestPathItemRefSiblings_UnresolvedLinkIsReported's (GitHub #275).
 func TestPathItemRefSiblings_ReferenceKindsResolve(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, pathItemRefKindsSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, pathItemRefKindsSpec)
 
 	getA := operationByPath(t, doc, "GET", "/a")
 	require.Len(t, getA.Params, 1, "a $ref'd parameter beside the $ref resolves")
@@ -374,24 +361,21 @@ func TestPathItemRefSiblings_AForeignReferentKeepsItsOwnPositions(t *testing.T) 
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "target.yaml"), []byte(tc.target), 0o600))
 			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: Main, version: "1"}
-paths:
-  /a:
+				[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(openapitest.PathsSpec(`  /a:
     $ref: '` + tc.ref + `'
     parameters:
       - {name: useP, in: query, schema: {type: object, properties: {fromUse: {type: string}}}}
     get:
       operationId: useGet
       responses: {"200": {description: OK}}
-`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`))}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 			assert.Empty(t, irverify.Verify(doc))
 
 			for _, operation := range []ir.Operation{operationByPath(t, doc, "GET", "/a"), operationByPath(t, doc, "POST", "/a")} {
-				assert.Equal(t, ids.DocNamespace{}.AnonymousType("/paths/~1a/parameters/0/schema"), paramNamed(t, operation, "useP").Type.Target)
-				assert.Equal(t, tc.refType, paramNamed(t, operation, "refP").Type.Target,
+				assert.Equal(t, ids.DocNamespace{}.AnonymousType("/paths/~1a/parameters/0/schema"), openapitest.RequireParam(t, operation, "useP").Type.Target)
+				assert.Equal(t, tc.refType, openapitest.RequireParam(t, operation, "refP").Type.Target,
 					"the referent's parameter keeps its own schema, not the use site's at the same index")
 			}
 			message := openapitest.DiagMessageAt(t, diags, diag.PathItemRefCollision, ir.SeverityWarning, "/paths/~1a/get")
@@ -412,15 +396,12 @@ func TestPathItemRefSiblings_AWholeDocumentReferentIsNamedByItsFragment(t *testi
   responses: {"200": {description: OK}}
 `), 0o600))
 	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: Main, version: "1"}
-paths:
-  /a:
+		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(openapitest.PathsSpec(`  /a:
     $ref: './item.yaml'
     get:
       operationId: useGet
       responses: {"200": {description: OK}}
-`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`))}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 
@@ -438,15 +419,11 @@ func TestPathItemRefSiblings_AnAliasDeclaresAtItsOwnPosition(t *testing.T) {
 		{"beside a $ref", `{$ref: '#/paths/~1b', put: {operationId: putA, responses: {"200": {description: OK}}}}`},
 		{"an inline item", `{put: {operationId: putA, responses: {"200": {description: OK}}}}`},
 	} {
-		doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: &a `+tc.item+`
+		doc := parseClean(t, openapitest.PathsSpec(`  /a: &a `+tc.item+`
   /x: *a
   /b:
     get: {operationId: getB, responses: {"200": {description: OK}}}
-`)
-		openapitest.RequireNoErrorDiags(t, diags)
+`))
 
 		assert.Equal(t, jsontext.Pointer("/paths/~1a/put"), operationByPath(t, doc, "PUT", "/a").Provenance.Pointer, tc.name)
 		assert.Equal(t, jsontext.Pointer("/paths/~1x/put"), operationByPath(t, doc, "PUT", "/x").Provenance.Pointer,
@@ -530,8 +507,7 @@ func TestPathItemRefSiblings_APointerBesideTheRefReadsTheFieldsInEitherOrder(t *
 
 	for name, doc := range map[string]*ir.Document{"/a first": first, "/c first": second} {
 		own := openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "getA").Request)
-		body, ok := doc.Types[own].(*ir.Model)
-		require.True(t, ok, name)
+		body := openapitest.RequireKind[*ir.Model](t, doc.Types[own], name)
 		assert.Equal(t, "near", body.Properties[0].WireName, "%s: /a keeps its own body", name)
 		assert.Equal(t, own, openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "postC").Request),
 			"%s: /c takes the same one", name)
@@ -572,8 +548,7 @@ func TestPathItemRefSiblings_APointerIntoTheFieldsTakesWhatTheyDeclare(t *testin
 
 			for name, doc := range map[string]*ir.Document{"/a first": first, "/c first": second} {
 				own := openapitest.BodyTarget(t, operationByPath(t, doc, tc.method, tc.mount).Request)
-				body, ok := doc.Types[own].(*ir.Model)
-				require.True(t, ok, "%s %s", ref, name)
+				body := openapitest.RequireKind[*ir.Model](t, doc.Types[own], "%s %s", ref, name)
 				assert.Equal(t, tc.wire, body.Properties[0].WireName, "%s %s: %s keeps its own body", ref, name, tc.mount)
 				assert.Equal(t, own, openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "postC").Request),
 					"%s %s: /c takes the same one", ref, name)
@@ -726,8 +701,8 @@ components:
 
 	const at = "/paths/~1a/get/requestBody/content/application~1json/schema"
 	assert.Empty(t, errorsAt(diags))
-	model, ok := doc.Types[ir.TypeID("type/anonymous"+at+"/$defs/Y")].(*ir.Model)
-	require.True(t, ok, "/a's own definition is hoisted where /a writes it")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/anonymous"+at+"/$defs/Y")],
+		"/a's own definition is hoisted where /a writes it")
 	assert.Equal(t, "near", model.Properties[1].WireName)
 	assert.True(t, mapsTag(doc, "y"))
 }
@@ -773,14 +748,11 @@ func errorsAt(diags []ir.Diagnostic) map[jsontext.Pointer][]string {
 func TestPathItemRefSiblings_APointerIntoAnotherDocumentIsNotRefused(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(`openapi: 3.1.0
-info: {title: E, version: "1"}
-paths:
-  /a:
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(openapitest.PathsSpec(`  /a:
     get:
       requestBody: {content: {application/json: {schema: {type: object, properties: {ext: {type: string}}}}}}
       responses: {"200": {description: OK}}
-`), 0o600))
+`)), 0o600))
 	root := filepath.Join(dir, "root.yaml")
 	src := besideRefSpec(`  /c:
     post:
@@ -794,7 +766,7 @@ paths:
 	require.NotNil(t, doc)
 
 	assert.Empty(t, errorsAt(diags))
-	body, ok := doc.Types[openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "postC").Request)].(*ir.Model)
-	require.True(t, ok, "/c lowers the other document's body")
+	body := openapitest.RequireKind[*ir.Model](t, doc.Types[openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "postC").Request)],
+		"/c lowers the other document's body")
 	assert.Equal(t, "ext", body.Properties[0].WireName)
 }

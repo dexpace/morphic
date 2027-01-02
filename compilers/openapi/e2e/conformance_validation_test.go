@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -142,16 +143,14 @@ func assertReferenceObjectChains(t *testing.T, doc *ir.Document, diags []ir.Diag
 		}
 	}
 	assert.Empty(t, findings, "every reference resolves; what an inference notes is no finding")
-	operation, ok := operationByName(doc, "createOrder")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "createOrder")
 	names := make([]string, 0, len(operation.Params))
 	for _, parameter := range operation.Params {
 		names = append(names, parameter.Name.Source)
 	}
 	assert.Equal(t, []string{"page", "limit", "cursor", "key"}, names)
 	assert.Equal(t, bodyAt("/paths/~1archive/post"), requestContent(t, operation).Type.Target, "the body /archive declares")
-	header, ok := headerByWire(operation.Responses[0].Headers, "X-Rate")
-	require.True(t, ok, "the header inside the raw response lowers")
+	header := requireHeader(t, operation.Responses[0].Headers, "X-Rate", "the header inside the raw response lowers")
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), header.Type.Target)
 	assert.Equal(t, bodyAt("/paths/~1drafts/put"), requestType(t, doc, "replaceOrder"), "the field beside the $ref")
 	assert.Equal(t, ir.TypeID("type/anonymous/components/parameters/Page/schema"), useTarget(t, doc, "PageSize"), "the schema Page declares")

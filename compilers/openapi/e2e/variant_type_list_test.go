@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -56,8 +57,8 @@ func TestVariantBounds_AVariantOverATypeListComposesItsObject(t *testing.T) {
 					for _, at := range conjunctionPositions {
 						union := variantUnionAt(t, doc, string(at), len(order))
 						for j, name := range order {
-							model, ok := doc.Types[union.Variants[j].Type.Target].(*ir.Model)
-							require.True(t, ok, "the variant over %s at %s is a model", name, at)
+							model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[j].Type.Target],
+								"the variant over %s at %s is a model", name, at)
 							require.NotNil(t, model.Base, "the variant over %s at %s", name, at)
 							assert.Equal(t, bases[name], model.Base.Target, "the variant over %s at %s", name, at)
 							assert.Empty(t, model.Unmodeled, "the variant over %s at %s keeps nothing", name, at)
@@ -96,19 +97,19 @@ func TestVariantBounds_AVariantKeepsATypeListOrAUnionHoldingNoLoneObject(t *test
 					requireModelsNameModels(t, doc)
 					for _, at := range conjunctionPositions {
 						union := variantUnionAt(t, doc, string(at), len(order)-1)
-						assert.Equal(t, entryKept(fmt.Sprintf("openapi:oneOf/%d", noObj)), keptOn(union),
+						assert.Equal(t, degradedKept(fmt.Sprintf("openapi:oneOf/%d", noObj)), keptOn(union),
 							"NoObj admits no object, so the union keeps it at %s", at)
 						live := slices.DeleteFunc(slices.Clone(order), func(name string) bool { return name == "NoObj" })
 						for j, name := range live {
-							model, ok := doc.Types[union.Variants[j].Type.Target].(*ir.Model)
-							require.True(t, ok, "the variant over %s at %s is a model", name, at)
+							model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[j].Type.Target],
+								"the variant over %s at %s is a model", name, at)
 							if name == "Obj" {
 								require.NotNil(t, model.Base)
 								assert.Equal(t, componentID("Obj"), model.Base.Target, "at %s", at)
 								continue
 							}
 							assert.Nil(t, model.Base, "the variant over %s at %s names no base", name, at)
-							assert.Equal(t, entryKept(fmt.Sprintf("openapi:oneOf/%d", slices.Index(order, name))), keptOn(model),
+							assert.Equal(t, degradedKept(fmt.Sprintf("openapi:oneOf/%d", slices.Index(order, name))), keptOn(model),
 								"%s at %s", name, at)
 						}
 					}
@@ -131,10 +132,9 @@ func TestVariantBounds_ATypeListBranchWritingBesideItsRefIsKept(t *testing.T) {
 		requireErrorsAndWarnings(t, diags, nil)
 		for _, at := range conjunctionPositions {
 			union := variantUnionAt(t, doc, string(at), 2)
-			model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
-			require.True(t, ok, "at %s", at)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[1].Type.Target], "at %s", at)
 			assert.Nil(t, model.Base, "at %s", at)
-			assert.Equal(t, entryKept("openapi:oneOf/1"), keptOn(model), "at %s", at)
+			assert.Equal(t, degradedKept("openapi:oneOf/1"), keptOn(model), "at %s", at)
 		}
 	})
 }

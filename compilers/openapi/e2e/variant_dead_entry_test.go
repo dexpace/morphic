@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -40,12 +41,10 @@ func TestCompile_AnEntryUnionNoBranchOfWhichLivesIsKeptOnTheEntry(t *testing.T) 
 					doc, diags := compileAnnotationSpec(t, "entry", spec)
 					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 						pointer: "/components/schemas/P", contains: []string{"no value satisfies"}}})
-					model, ok := typeByName(doc, "P").(*ir.Model)
-					require.True(t, ok, "the schema is the Model its other entry gives")
+					model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "P"), "the schema is the Model its other entry gives")
 					require.NotNil(t, model.Base)
 					assert.Equal(t, componentID("Obj"), model.Base.Target)
-					kept, ok := model.Unmodeled["openapi:"+keyword]
-					require.True(t, ok, "the union is kept on the entry")
+					kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:"+keyword, "the union is kept on the entry")
 					assert.Equal(t, "/components/schemas/P/allOf/1/"+keyword, string(kept.Provenance.Pointer))
 					for id := range doc.Types {
 						assert.False(t, strings.HasPrefix(string(id), "type/composed/components/schemas/P/"),
@@ -68,8 +67,7 @@ func TestCompile_ABodyBesideANullBranchAndNoLiveOneAdmitsNull(t *testing.T) {
 		"S: {type: [object, 'null'], properties: {p: {type: string}}, oneOf: [{type: 'null'}, {type: integer}]}")
 	doc, diags := compileAnnotationSpec(t, "nullbranch", spec)
 	requireErrorsAndWarnings(t, diags, nil)
-	enum, ok := kindNode(t, doc, componentID("S")).(*ir.Enum)
-	require.True(t, ok, "the position admits null alone")
+	enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("S")), "the position admits null alone")
 	assert.Empty(t, enum.Members)
 	assert.True(t, enum.Closed)
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
@@ -113,12 +111,11 @@ func TestCompile_AnEntryUnionBesideARestAdmittingNullIsKeptAndWarns(t *testing.T
 							pointer: "/components/schemas/P", contains: []string{
 								"no value satisfies every allOf entry (allOf/0: object, allOf/1: string or boolean)",
 								"; lowered as "}}})
-						model, ok := typeByName(doc, "P").(*ir.Model)
-						require.True(t, ok, "the schema is the Model the rest of its allOf gives")
+						model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "P"),
+							"the schema is the Model the rest of its allOf gives")
 						require.NotNil(t, model.Base)
 						assert.Equal(t, componentID("ON"), model.Base.Target)
-						kept, ok := model.Unmodeled["openapi:"+keyword]
-						require.True(t, ok, "the union is kept on the entry")
+						kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:"+keyword, "the union is kept on the entry")
 						assert.Equal(t, "/components/schemas/P/allOf/1/"+keyword, string(kept.Provenance.Pointer))
 					})
 				})
@@ -156,14 +153,14 @@ func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullIntersects(t *
 		"Refuses: {allOf: [{$ref: '#/components/schemas/Obj'}, "+branches+"]}",
 		"Unknown: {allOf: [{$ref: '#/components/schemas/Obj'}, {$ref: '#/components/schemas/Cyc'}, "+branches+"]}")
 	doc, diags := compileAnnotationSpec(t, "entry-null-branch", spec)
-	admits, ok := kindNode(t, doc, componentID("Admits")).(*ir.Enum)
-	require.True(t, ok, "beside a rest admitting null the position admits null alone")
+	admits := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("Admits")),
+		"beside a rest admitting null the position admits null alone")
 	assert.Empty(t, admits.Members)
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(admits)["openapi:oneOf"])
 	assert.Equal(t, 1, countMessagesAt(diags, "/components/schemas/Admits/allOf/1",
 		"no branch shares a value with the rest of this schema but null"), "and says why, once")
-	refuses, ok := kindNode(t, doc, componentID("Refuses")).(*ir.Enum)
-	require.True(t, ok, "beside a rest keeping null out the policy leaves the position null alone")
+	refuses := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("Refuses")),
+		"beside a rest keeping null out the policy leaves the position null alone")
 	assert.Empty(t, refuses.Members)
 	requireErrorsAndWarnings(t, diags, []wantFinding{
 		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Refuses/allOf/1/oneOf", contains: []string{

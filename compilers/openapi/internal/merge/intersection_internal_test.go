@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -103,8 +104,7 @@ func TestFold_EnumsAreJudgedByTheValuesTheyShare(t *testing.T) {
 
 	got, reg, recorded := foldOf("type/ab", "type/bc")
 	require.Equal(t, composedAt(foldKey), got.Type.Target)
-	enum, ok := reg[got.Type.Target].(*ir.Enum)
-	require.True(t, ok)
+	enum := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target])
 	require.Len(t, enum.Members, 1)
 	assert.Equal(t, stringValue("b"), enum.Members[0].Value)
 	assert.Empty(t, recorded)
@@ -124,8 +124,7 @@ func TestFold_ANarrowerListAdoptsTheBroadersDetail(t *testing.T) {
 	for _, order := range [][]ir.TypeID{{"type/ints-described", "type/i32s"}, {"type/i32s", "type/ints-described"}} {
 		got, reg, recorded := foldOf(order...)
 		require.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
-		list, ok := reg[got.Type.Target].(*ir.List)
-		require.True(t, ok, "%v", order)
+		list := openapitest.RequireKind[*ir.List](t, reg[got.Type.Target], "%v", order)
 		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, "%v", order)
 		assert.Equal(t, "d", list.Docs.Description, "%v", order)
 		assert.Empty(t, recorded, "%v", order)
@@ -147,8 +146,7 @@ func TestFold_ANarrowerListAdoptsTheBroadersEncoding(t *testing.T) {
 
 		got := stubbed.fold(declsOf(order...))
 
-		list, ok := reg[got.Type.Target].(*ir.List)
-		require.True(t, ok, "%v", order)
+		list := openapitest.RequireKind[*ir.List](t, reg[got.Type.Target], "%v", order)
 		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, "%v", order)
 		assert.Equal(t, &ir.Encoding{Name: "csv"}, list.Encoding, "%v", order)
 		assert.Empty(t, *recorded, "%v", order)
@@ -166,8 +164,7 @@ func TestFold_ANarrowerListAdoptsTheBroadersEncoding(t *testing.T) {
 
 	got := stubbed.fold(declsOf("type/ints-min", "type/i32s-csv", "type/i32s-tsv"))
 
-	irList, ok := reg[got.Type.Target].(*ir.List)
-	require.True(t, ok)
+	irList := openapitest.RequireKind[*ir.List](t, reg[got.Type.Target])
 	assert.Equal(t, &ir.Encoding{Name: "tsv"}, irList.Encoding, "the last encoding given is kept")
 	require.Len(t, *recorded, 1, "and the other reported")
 	assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer)
@@ -194,8 +191,7 @@ func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
 			require.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 			member := tc.member(reg[got.Type.Target])
 			require.Equal(t, composedAt(foldKey+tc.at), member.Target, "%v", order)
-			model, ok := reg[member.Target].(*ir.Model)
-			require.True(t, ok, "%v", order)
+			model := openapitest.RequireKind[*ir.Model](t, reg[member.Target], "%v", order)
 			assert.ElementsMatch(t, []ir.TypeID{"type/A", "type/B"}, targetsOf(model.Mixins), "%v", order)
 			assert.Empty(t, recorded, "%v", order)
 			assert.Empty(t, got.Unmodeled, "%v", order)
@@ -210,8 +206,7 @@ func TestFold_AConstIntersectsATimeScalarHoldingDetail(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][]ir.TypeID{{"type/time-described", "type/noon"}, {"type/noon", "type/time-described"}} {
 		got, reg, recorded := foldOf(order...)
-		lit, ok := reg[got.Type.Target].(*ir.Literal)
-		require.True(t, ok, "%v", order)
+		lit := openapitest.RequireKind[*ir.Literal](t, reg[got.Type.Target], "%v", order)
 		assert.Equal(t, stringValue("12:00:00Z"), lit.Value, "%v", order)
 		assert.Equal(t, "d", lit.Docs.Description, "%v", order)
 		assert.Empty(t, recorded, "%v", order)
@@ -260,8 +255,7 @@ func TestFold_ADetailTwoIntersectingDeclarationsGiveDifferentlyIsKept(t *testing
 
 			got := stubbed.fold(declsOf(order...))
 
-			list, ok := reg[got.Type.Target].(*ir.List)
-			require.True(t, ok, name)
+			list := openapitest.RequireKind[*ir.List](t, reg[got.Type.Target], name)
 			first, second := slices.Index(order, "type/i32s-one"), slices.Index(order, "type/i32s-other")
 			note := "one"
 			if second < first {
@@ -313,8 +307,7 @@ func TestFold_EnumsListingSharedValuesApartKeepTheChosenDeclaration(t *testing.T
 	for _, order := range [][]ir.TypeID{{"type/abc", "type/bcd"}, {"type/bcd", "type/abc"}} {
 		got, reg, recorded := foldOf(order...)
 
-		enum, ok := reg[got.Type.Target].(*ir.Enum)
-		require.True(t, ok, "%v", order)
+		enum := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target], "%v", order)
 		require.Len(t, enum.Members, 2, "%v", order)
 		assert.Equal(t, []ir.Value{stringValue("b"), stringValue("c")}, []ir.Value{enum.Members[0].Value, enum.Members[1].Value}, "%v", order)
 		assert.Empty(t, recorded, "%v", order)
@@ -380,8 +373,7 @@ func TestFold_AnEnumWithinAnotherAdoptsItsDetail(t *testing.T) {
 
 		got := stubbed.fold(declsOf(order...))
 
-		enum, ok := reg[got.Type.Target].(*ir.Enum)
-		require.True(t, ok, "%v", order)
+		enum := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target], "%v", order)
 		require.Len(t, enum.Members, 1, "%v", order)
 		assert.Equal(t, stringValue("a"), enum.Members[0].Value, "%v", order)
 		assert.Equal(t, "d", enum.Docs.Description, "%v", order)
@@ -406,8 +398,7 @@ func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 
 		got := stubbed.fold(declsOf(order...))
 
-		list, ok := reg[got.Type.Target].(*ir.List)
-		require.True(t, ok, "%v", order)
+		list := openapitest.RequireKind[*ir.List](t, reg[got.Type.Target], "%v", order)
 		assert.Equal(t, kept("1"), list.Unmodeled, "%v", order)
 		assert.Empty(t, *recorded, "%v", order)
 	}
@@ -424,8 +415,7 @@ func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 
 	got := stubbed.fold(declsOf("type/ints-min", "type/i32s-kept-1", "type/i32s-kept-2"))
 
-	irList, ok := reg[got.Type.Target].(*ir.List)
-	require.True(t, ok)
+	irList := openapitest.RequireKind[*ir.List](t, reg[got.Type.Target])
 	assert.Equal(t, ir.Unmodeled{
 		"openapi:allOf/1/properties/data": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{"x-a":1}`), Provenance: ptrAt(declaredAt(1))},
 		"openapi:allOf/2/properties/data": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{"x-a":2}`), Provenance: ptrAt(declaredAt(2))},
@@ -450,8 +440,7 @@ func TestFold_TuplesBuildWhatFollowsTheirPositions(t *testing.T) {
 
 	got := stubbed.fold(declsOf("type/A-rest-tuple", "type/B-rest-tuple"))
 
-	tu, ok := reg[got.Type.Target].(*ir.Tuple)
-	require.True(t, ok)
+	tu := openapitest.RequireKind[*ir.Tuple](t, reg[got.Type.Target])
 	require.NotNil(t, tu.Rest)
 	assert.Equal(t, composedAt(foldKey+"/items"), tu.Rest.Target)
 	assert.Equal(t, composedAt(foldKey+"/prefixItems/0"), tu.ElementTypes[0].Target)
@@ -553,21 +542,18 @@ func TestFold_AnAliasIntersectsAsTheNodeItRepresents(t *testing.T) {
 		check func(t *testing.T, td ir.TypeDef, label string)
 	}{
 		{"an alias of an enum", "type/ab-alias", "type/bc", func(t *testing.T, typeDef ir.TypeDef, label string) {
-			enum, ok := typeDef.(*ir.Enum)
-			require.True(t, ok, label)
+			enum := openapitest.RequireKind[*ir.Enum](t, typeDef, label)
 			assert.Equal(t, []ir.Value{stringValue("b")}, valuesOf(enum), label)
 			assert.Equal(t, "alias", enum.Docs.Description, label)
 		}},
 		{"an alias of a list", "type/ints-alias", "type/i32s", func(t *testing.T, typeDef ir.TypeDef, label string) {
-			list, ok := typeDef.(*ir.List)
-			require.True(t, ok, label)
+			list := openapitest.RequireKind[*ir.List](t, typeDef, label)
 			assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, label)
 			assert.Equal(t, "d", list.Docs.Description, "%s: the docs the alias reads from its node", label)
 			assert.Equal(t, &ir.Constraints{MaxItems: new(int64(3))}, list.Constraints, label)
 		}},
 		{"two aliases of one list", "type/As-min", "type/As-max", func(t *testing.T, typeDef ir.TypeDef, label string) {
-			scalar, ok := typeDef.(*ir.Scalar)
-			require.True(t, ok, "%s: an alias of the list they share", label)
+			scalar := openapitest.RequireKind[*ir.Scalar](t, typeDef, "%s: an alias of the list they share", label)
 			assert.Equal(t, ir.TypeRef{Target: "type/As"}, *scalar.Base, label)
 			assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(3))}, scalar.Constraints, label)
 		}},

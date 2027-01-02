@@ -67,16 +67,13 @@ func TestEscapedComponentName_DecodesInDiscriminatorValueAndHints(t *testing.T) 
     UsesInner:
       $ref: '#/components/schemas/Host/$defs/inner'
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 
-	catDog, ok := doc.Types[componentID("Cat~1Dog")].(*ir.Model)
-	require.True(t, ok, "Cat/Dog should be a model")
+	catDog := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Cat~1Dog")], "Cat/Dog should be a model")
 	assert.Equal(t, "Cat/Dog", catDog.DiscriminatorValue,
 		"the implicit discriminator value is the component's decoded name, not its escaped pointer segment")
 
-	choice, ok := typeByName(doc, "Choice").(*ir.Union)
-	require.True(t, ok, "Choice should be a union")
+	choice := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Choice"))
 	require.Len(t, choice.Variants, 2)
 	assert.Equal(t, compilerkit.NamingHint("Cat/Dog").Hint, choice.Variants[0].Name.Hint,
 		"the variant naming a $ref with an RFC 6901 escape takes the decoded name")
@@ -86,13 +83,13 @@ func TestEscapedComponentName_DecodesInDiscriminatorValueAndHints(t *testing.T) 
 	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Mixed/allOf/0"),
 		"what an entry writes beside its $ref is the position's, so the entry hoists no node")
 
-	def, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Host/$defs/a~1b")]
-	require.True(t, ok, "a $ref into $defs hoists the definition it names")
+	def := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Host/$defs/a~1b"),
+		"a $ref into $defs hoists the definition it names")
 	assert.Equal(t, compilerkit.NamingHint("a/b").Hint, def.Common().Name.Hint,
 		"a node a $ref names inside another schema takes its decoded key")
 
-	inner, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Host/$defs/inner")]
-	require.True(t, ok, "a $ref to a $ref carrying a sibling hoists a node of its own")
+	inner := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Host/$defs/inner"),
+		"a $ref to a $ref carrying a sibling hoists a node of its own")
 	assert.Equal(t, compilerkit.NamingHint("inner").Hint, inner.Common().Name.Hint,
 		"and one that is itself a $ref is named for its position, as a property holding a $ref is (GitHub #519)")
 }
@@ -110,10 +107,8 @@ func TestComposition_BranchAliasIsOrderIndependent(t *testing.T) {
 	for _, kind := range []string{"allOf", "oneOf", "anyOf"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
-			first, diags := parseFull(t, branchAliasSpec(kind, true))
-			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, branchAliasSpec(kind, false))
-			openapitest.RequireNoErrorDiags(t, diags)
+			first := parseClean(t, branchAliasSpec(kind, true))
+			last := parseClean(t, branchAliasSpec(kind, false))
 
 			branch := ir.TypeID("type/anonymous/components/schemas/Host/" + kind + "/0")
 			require.Contains(t, first.Types, branch, "the branch position owns a node")
@@ -135,11 +130,9 @@ func TestLower_InlineSchemaHoistedOnce(t *testing.T) {
             properties:
               name: {type: string}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	itemsID := ir.TypeID("type/anonymous/components/schemas/S/properties/tags/items")
-	item, ok := doc.Types[itemsID].(*ir.Model)
-	require.True(t, ok, "items object should be hoisted as a model")
+	item := openapitest.RequireKind[*ir.Model](t, doc.Types[itemsID], "items object should be hoisted as a model")
 	assert.True(t, item.Anonymous)
 	assert.Equal(t, "tags_item", item.Name.Hint)
 	assert.Empty(t, item.Name.Source, "hoisted inline types carry a hint, not a source name")
@@ -259,10 +252,9 @@ func TestInlinePosition_HintIsTheSameInBothOrders(t *testing.T) {
 				name     string
 				refFirst bool
 			}{{"owner declared first", false}, {"reference declared first", true}} {
-				doc, diags := parseFull(t, pos.spec(order.refFirst))
-				openapitest.RequireNoErrorDiags(t, diags)
-				typeDef, ok := doc.Types[testCase.id]
-				require.True(t, ok, "%s: the position owns a node at %s", order.name, testCase.id)
+				doc := parseClean(t, pos.spec(order.refFirst))
+				typeDef := openapitest.RequireEntry(t, doc.Types, testCase.id,
+					"%s: the position owns a node at %s", order.name, testCase.id)
 				assert.Equal(t, testCase.hint, typeDef.Common().Name.Hint, order.name)
 			}
 		})
@@ -293,10 +285,8 @@ func TestInlinePosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 	const outsider = "components:\n  schemas:\n" +
 		"    Outsider: {$ref: '#/paths/~1x/get/responses/200/content/application~1json/schema/items'}\n"
 
-	ownerFirst, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"+operation+outsider)
-	openapitest.RequireNoErrorDiags(t, diags)
-	refFirst, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"+outsider+operation)
-	openapitest.RequireNoErrorDiags(t, diags)
+	ownerFirst := parseClean(t, "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"+operation+outsider)
+	refFirst := parseClean(t, "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"+outsider+operation)
 
 	// The reference is a component, which lowers before the path declaring the
 	// position, so it is reached first in both spellings; it only promises the
@@ -308,8 +298,7 @@ func TestInlinePosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 
 	// And the same name with nothing pointing at the position at all, which is
 	// the claim: an unrelated $ref elsewhere in the document costs it nothing.
-	unreferenced, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"+operation)
-	openapitest.RequireNoErrorDiags(t, diags)
+	unreferenced := parseClean(t, "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"+operation)
 	assert.Equal(t, "response_item", unreferenced.Types[id].Common().Name.Hint,
 		"which is what the two above are being held to")
 }
@@ -359,10 +348,9 @@ func TestPureRefPosition_IsNamedByItsDeclarationInBothOrders(t *testing.T) {
 				name     string
 				refFirst bool
 			}{{"owner declared first", false}, {"reference declared first", true}} {
-				doc, diags := parseFull(t, pos.spec(order.refFirst))
-				openapitest.RequireNoErrorDiags(t, diags)
-				typeDef, ok := doc.Types[testCase.id]
-				require.True(t, ok, "%s: the position owns a node at %s", order.name, testCase.id)
+				doc := parseClean(t, pos.spec(order.refFirst))
+				typeDef := openapitest.RequireEntry(t, doc.Types, testCase.id,
+					"%s: the position owns a node at %s", order.name, testCase.id)
 				assert.Equal(t, testCase.hint, typeDef.Common().Name.Hint, order.name)
 			}
 		})
@@ -404,10 +392,8 @@ func TestPureRefPosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 	// reaches the position and interns nothing there (a pure $ref), so there
 	// was nothing for it to rename once a's reference hoisted a node under its
 	// own guess.
-	bFirst, diags := parseFull(t, preamble+bBlock+aBlock+components)
-	openapitest.RequireNoErrorDiags(t, diags)
-	aFirst, diags := parseFull(t, preamble+aBlock+bBlock+components)
-	openapitest.RequireNoErrorDiags(t, diags)
+	bFirst := parseClean(t, preamble+bBlock+aBlock+components)
+	aFirst := parseClean(t, preamble+aBlock+bBlock+components)
 
 	assert.Equal(t, "response_item", bFirst.Types[id].Common().Name.Hint,
 		"the position is named for its owner though its declaration interns nothing")
@@ -429,8 +415,7 @@ func TestAlias_CarriesTheBoundsWrittenBesideIt(t *testing.T) {
 		"    A: {items: {type: string}, minimum: 2, exclusiveMinimum: 1, minLength: 6}\n"),
 		schemactx.Policy{KindInference: schemactx.KindInference{Disabled: true}})
 	openapitest.RequireNoErrorDiags(t, diags)
-	sc, ok := typeByName(doc, "A").(*ir.Scalar)
-	require.True(t, ok, "the position hoists an alias of its own")
+	sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "A"), "the position hoists an alias of its own")
 	require.NotNil(t, sc.Constraints, "carrying the bounds written beside it")
 	assert.Empty(t, cmp.Diff(want, *sc.Constraints))
 }

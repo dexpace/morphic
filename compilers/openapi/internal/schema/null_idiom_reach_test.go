@@ -40,15 +40,13 @@ func TestNullAnswer_ReadsEachConjunctAndExpansion(t *testing.T) {
 		require.NotNil(t, typeByName(doc, "Shared"), off)
 		dynamic := typeByName(doc, "Dynamic")
 		if off {
-			enum, ok := dynamic.(*ir.Enum)
-			require.True(t, ok, "policy off: the null narrows the expansion; got %T", dynamic)
+			enum := openapitest.RequireKind[*ir.Enum](t, dynamic, "policy off: the null narrows the expansion")
 			assert.Contains(t, enum.Unmodeled, "openapi:$dynamicRef")
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Dynamic/$dynamicRef"),
 				"narrowing it to null")
 			continue
 		}
-		alias, ok := dynamic.(*ir.Scalar)
-		require.True(t, ok, "policy on: the idiom expands; got %T", dynamic)
+		alias := openapitest.RequireKind[*ir.Scalar](t, dynamic, "policy on: the idiom expands")
 		assert.Equal(t, inferred(componentID("NM")), *alias.Base)
 	}
 }

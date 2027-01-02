@@ -60,7 +60,7 @@ func TestAllOf_PastTheFlatteningDepthOnlyTheWrapperFolds(t *testing.T) {
 		doc, diags := parseFull(t, spec(tc.depth))
 		assert.Equal(t, tc.want, refused(diags), tc.name)
 		if tc.depth == schemaast.MaxFlattenDepth {
-			outer := requireComponentScalar(t, doc, "Outer", ir.PrimitiveTypeID(ir.PrimitiveAny))
+			outer := requireScalarOver(t, doc, "Outer", ir.PrimitiveTypeID(ir.PrimitiveAny))
 			assert.Contains(t, outer.Unmodeled, "openapi:allOf", "the position keeps its allOf whole")
 		}
 	}

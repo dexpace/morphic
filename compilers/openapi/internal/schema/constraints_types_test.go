@@ -44,8 +44,7 @@ type boundSite struct {
 func sitesOf(t *testing.T, doc *ir.Document) []boundSite {
 	t.Helper()
 	property := propertyOf(t, doc, "Holder", "p")
-	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
-	require.True(t, ok)
+	parameter := openapitest.RequireParam(t, openapitest.FirstOperation(t, doc.Services[0]), "q")
 	owned := func(id ir.TypeID, ref ir.TypeRef) ir.TypeDef {
 		if ref.Target != id {
 			return nil
@@ -318,8 +317,7 @@ func TestConstraints_ABoundAListKeepsIsKeptOnce(t *testing.T) {
 	property := propertyOf(t, doc, "Holder", "a")
 	assert.Nil(t, property.Constraints)
 	assert.Empty(t, property.Unmodeled)
-	list, ok := doc.Types[property.Type.Target].(*ir.List)
-	require.True(t, ok, "got %T", doc.Types[property.Type.Target])
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[property.Type.Target], "got")
 	assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(list.Unmodeled))
 	assert.Equal(t, 1, strings.Count(marshalForTest(t, doc), `"openapi:maxLength"`))
 	assert.Len(t, diags, 1)
@@ -377,8 +375,7 @@ func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 		"{type: [string, integer], enum: [a, 1], maxLength: 3}":        {MaxLength: new(int64(3))},
 		"{oneOf: [{type: string}, {type: integer}], minProperties: 1}": nil,
 	} {
-		doc, diags := parseFull(t, atEverySite("3.1.0", schema))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, atEverySite("3.1.0", schema))
 		for _, site := range sitesOf(t, doc) {
 			if !site.carrier {
 				continue
@@ -481,8 +478,7 @@ func TestConstraints_AnEntryReadsTheBoundsItsOwnTypeTakes(t *testing.T) {
 		{"{allOf: [{$ref: '#/components/schemas/O'}, {type: object, properties: {a: {type: string}}, maxLength: 3}]}",
 			"maxLength", "openapi:maxLength"},
 	} {
-		doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema)+"    O: {properties: {o: {type: string}}}\n")
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, atEverySite("3.1.0", testCase.schema)+"    O: {properties: {o: {type: string}}}\n")
 		for id, typeDef := range doc.Types {
 			assert.False(t, boundField(irtest.ConstraintsOf(typeDef), testCase.keyword), "%s: %s", testCase.schema, id)
 		}

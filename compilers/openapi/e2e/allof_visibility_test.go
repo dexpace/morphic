@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -96,10 +95,8 @@ var wantReadOnlyVisibility = ir.Visibility{
 func thingIDVisibility(t *testing.T, name, spec string) (ir.Visibility, []ir.Diagnostic) {
 	t.Helper()
 	doc, diags := compileAnnotationSpec(t, name, spec)
-	model, ok := doc.Types[componentID("Thing")].(*ir.Model)
-	require.True(t, ok, "Thing must own a Model node")
-	property, ok := propertyByWire(model, "id")
-	require.True(t, ok, "Thing must carry a merged \"id\" property")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Thing")], "Thing must own a Model node")
+	property := requireProperty(t, model, "id", "Thing must carry a merged \"id\" property")
 	return property.Visibility, diags
 }
 

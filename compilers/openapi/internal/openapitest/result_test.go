@@ -70,13 +70,19 @@ func operationNamed(names ...string) ir.Service {
 // operation quietly.
 func TestFindOperation_FindsTheOperationBySourceName(t *testing.T) {
 	t.Parallel()
-	doc := &ir.Document{Services: []ir.Service{operationNamed("getA", "getB")}}
-	assert.Equal(t, "getB", openapitest.FindOperation(t, doc, "getB").Name.Source)
+	nested := operationNamed("outer")
+	nested.Groups[0].Groups = operationNamed("inner").Groups
+	doc := &ir.Document{Services: []ir.Service{operationNamed("getA", "getB"), nested}}
+	for _, name := range []string{"getB", "outer", "inner"} {
+		assert.Equal(t, name, openapitest.FindOperation(t, doc, name).Name.Source)
+	}
 
 	recorderValue := &recorder{}
-	assert.Equal(t, ir.Operation{}, openapitest.FindOperation(recorderValue, doc, "absent"))
-	require.Len(t, recorderValue.fatalf, 1)
-	assert.Contains(t, recorderValue.fatalf[0], `operation "absent" not found`)
+	assert.Equal(t, ir.Operation{}, openapitest.FindOperation(recorderValue, doc, "absent", "case %d", 1))
+	assert.Equal(t, 1, recorderValue.failNows)
+	require.Len(t, recorderValue.errorf, 1)
+	assert.Contains(t, recorderValue.errorf[0], `operation "absent" not found`)
+	assert.Contains(t, recorderValue.errorf[0], "case 1")
 }
 
 // TestFirstOperation_ReturnsTheFirstOperationOfTheFirstGroup pins the shorthand
@@ -86,20 +92,37 @@ func TestFirstOperation_ReturnsTheFirstOperationOfTheFirstGroup(t *testing.T) {
 	assert.Equal(t, "getA", openapitest.FirstOperation(t, operationNamed("getA", "getB")).Name.Source)
 }
 
-// TestParamBySource_FindsTheParameterBySourceName covers the match and the
-// miss, which reports absence rather than a zero parameter that looks found.
-func TestParamBySource_FindsTheParameterBySourceName(t *testing.T) {
+// TestRequireParam_FindsTheParameterBySourceName covers the match and the miss,
+// which fails the test rather than return a zero parameter that looks found.
+func TestRequireParam_FindsTheParameterBySourceName(t *testing.T) {
 	t.Parallel()
 	operation := ir.Operation{Params: []ir.Parameter{
 		{ID: "property/a", Name: ir.Naming{Source: "a"}},
 		{ID: "property/b", Name: ir.Naming{Source: "b"}},
 	}}
-	parameter, ok := openapitest.ParamBySource(operation, "b")
-	require.True(t, ok)
-	assert.Equal(t, ir.ParameterID("property/b"), parameter.ID)
+	assert.Equal(t, ir.ParameterID("property/b"), openapitest.RequireParam(t, operation, "b").ID)
 
-	_, ok = openapitest.ParamBySource(operation, "c")
-	assert.False(t, ok)
+	recorderValue := &recorder{}
+	assert.Equal(t, ir.Parameter{}, openapitest.RequireParam(recorderValue, operation, "c"))
+	assert.Equal(t, 1, recorderValue.failNows)
+	require.Len(t, recorderValue.errorf, 1)
+	assert.Contains(t, recorderValue.errorf[0], `parameter "c" not found`)
+}
+
+// TestRequireEntry_FailsOnAnAbsentKey covers the match, a zero value held at its
+// key among them, and the miss.
+func TestRequireEntry_FailsOnAnAbsentKey(t *testing.T) {
+	t.Parallel()
+	entries := map[string]int{"b": 2, "a": 0}
+	assert.Equal(t, 2, openapitest.RequireEntry(t, entries, "b"))
+	assert.Equal(t, 0, openapitest.RequireEntry(t, entries, "a"), "a zero value is held")
+
+	recorderValue := &recorder{}
+	assert.Equal(t, 0, openapitest.RequireEntry(recorderValue, entries, "c", "case %d", 1))
+	assert.Equal(t, 1, recorderValue.failNows)
+	require.Len(t, recorderValue.errorf, 1)
+	assert.Contains(t, recorderValue.errorf[0], `does not contain "c"`)
+	assert.Contains(t, recorderValue.errorf[0], "case 1")
 }
 
 // TestIndexBy_KeysEveryItem covers the generic lookup and PropertiesByWire, the
@@ -297,6 +320,24 @@ func TestAssertProbeExample_ChecksTheSingleExampleValue(t *testing.T) {
 	recorderValue := &recorder{}
 	openapitest.AssertProbeExample(recorderValue, nil)
 	assert.True(t, recorderValue.failed(), "a dropped example must be reported")
+}
+
+// TestRequireKind_FailsOnAnotherKindAndOnNone pins that the helper hands back the
+// node it is given at the kind asked for, and stops the test on any other,
+// saying the kind it met and the case's own message.
+func TestRequireKind_FailsOnAnotherKindAndOnNone(t *testing.T) {
+	t.Parallel()
+	scalar := &ir.Scalar{ID: "S"}
+	assert.Same(t, scalar, openapitest.RequireKind[*ir.Scalar](t, scalar))
+
+	for _, typeDef := range []ir.TypeDef{scalar, nil} {
+		recorderValue := &recorder{}
+		assert.Nil(t, openapitest.RequireKind[*ir.Model](recorderValue, typeDef, "case %d", 1))
+		assert.Equal(t, 1, recorderValue.failNows, "the test stops at %T", typeDef)
+		require.Len(t, recorderValue.errorf, 1)
+		assert.Contains(t, recorderValue.errorf[0], fmt.Sprintf("a %T, not a *ir.Model", typeDef))
+		assert.Contains(t, recorderValue.errorf[0], "case 1")
+	}
 }
 
 // TestNodeConstraints_ReadsEachKindThatHoldsThem pins the four kinds a test reads

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -58,7 +59,7 @@ func paramChoicesFilled() []ir.ParamChoice {
 // listResources returns the document's one operation.
 func listResources(t *testing.T, doc *ir.Document) ir.Operation {
 	t.Helper()
-	return linkOperation(t, doc, "listResources")
+	return openapitest.FindOperation(t, doc, "listResources")
 }
 
 // declaredChoiceParams is the five parameters of listResources in the order
@@ -93,8 +94,8 @@ func assertParamChoices(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Equal(t, declaredChoiceParams(), operationParamIDs(operation),
 		"the parameters stay the operation's, in the order they are declared")
 
-	entry, kept := operation.Unmodeled["openapi:"+choicesKey]
-	require.True(t, kept, "the key is kept whatever is filled from it")
+	entry := openapitest.RequireEntry(t, operation.Unmodeled, "openapi:"+choicesKey,
+		"the key is kept whatever is filled from it")
 	assert.Equal(t, ir.ReasonVendorExtension, entry.Reason)
 	assert.Equal(t, choicesPointer, string(entry.Provenance.Pointer))
 }

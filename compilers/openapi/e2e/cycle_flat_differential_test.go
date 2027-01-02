@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
@@ -60,10 +59,8 @@ func asFlatDeclaration(text string, names []string) string {
 // place and name spelled by spell, the models a report names left out.
 func outcomeOf(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, model string, spell func(string) string) foldOutcome {
 	t.Helper()
-	declares, isModel := typeByName(doc, model).(*ir.Model)
-	require.True(t, isModel, "%s is a model", model)
-	property, ok := propertyByWire(declares, "id")
-	require.True(t, ok, "%s declares id", model)
+	declares := openapitest.RequireKind[*ir.Model](t, typeByName(doc, model), model)
+	property := requireProperty(t, declares, "id", "%s declares id", model)
 	outcome := foldOutcome{Type: property.Type, Reports: map[string]string{}}
 	outcome.Type.Target = ir.TypeID(spell(string(outcome.Type.Target)))
 	for _, key := range slices.Sorted(maps.Keys(property.Unmodeled)) {

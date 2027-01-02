@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
@@ -171,9 +170,7 @@ func withoutNullWarning(t *testing.T, diags []ir.Diagnostic, keyword string) []i
 // the compile or its diagnostics.
 func compileSpecText(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(src)}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 	assertNoErrorDiags(t, diags)
 	return doc, diags
 }
@@ -190,10 +187,8 @@ func TestCompile_ANullBeneathItsOwnNameLowersAsTheKeywordLeftOut(t *testing.T) {
 			"    Labels: {type: object, additionalProperties: {type: string, additionalProperties: null}}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema), "nothing reads the schema as false")
-	tags, ok := doc.Types[componentID("Tags")].(*ir.List)
-	require.True(t, ok)
+	tags := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("Tags")])
 	assert.Equal(t, ir.TypeID("type/primitive/string"), tags.ElementType.Target)
-	labels, ok := doc.Types[componentID("Labels")].(*ir.Map)
-	require.True(t, ok)
+	labels := openapitest.RequireKind[*ir.Map](t, doc.Types[componentID("Labels")])
 	assert.Equal(t, ir.TypeID("type/primitive/string"), labels.Value.Target)
 }

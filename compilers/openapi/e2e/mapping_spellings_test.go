@@ -126,9 +126,7 @@ func mappingDiags(t *testing.T, dir, src string, external bool) []string {
 	if external {
 		opts.Reader = docloader.Default{}
 	}
-	_, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}}, opts)
-	require.NoError(t, err)
+	_, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}, opts)
 	out := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
 		out = append(out, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))

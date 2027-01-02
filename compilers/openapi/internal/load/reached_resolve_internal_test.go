@@ -21,6 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -213,14 +214,9 @@ x-lib:
 // holding no schema is reported unresolved (GitHub #769).
 func TestResolve_AComponentTheYAMLWritesAsNoSchemaIsTheParsers(t *testing.T) {
 	t.Parallel()
-	_, diags := loadExternal(t, t.TempDir(), `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: '#/components/schemas/S'}
+	_, diags := loadExternal(t, t.TempDir(), openapitest.ComponentSpec(`    A: {$ref: '#/components/schemas/S'}
     S: just a string
-`, Options{})
+`), Options{})
 
 	assert.Empty(t, cmp.Diff([]string{"/components/schemas/S openapi/validation/type-mismatch"},
 		diagLines(diags)), "the table's finding, and no unresolved $ref")
@@ -340,14 +336,11 @@ components:
   parameters:
     P: {name: p, in: sideways, schema: {type: string}}
 `
-		root := `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b:
+		root := openapitest.PathsSpec(`  /b:
     get: {operationId: getB, parameters: [{$ref: "./other.yaml#/components/parameters/P"}], responses: {"200": {description: ok}}}
   /a:
     get: {operationId: getA, parameters: [{$ref: "./other.yaml#/components/parameters/P"}], responses: {"200": {description: ok}}}
-`
+`)
 		diags := compile(t, other, root, Options{})
 
 		require.Len(t, diags, 1, "%+v", diags)
@@ -355,10 +348,7 @@ paths:
 			Position: ir.Position{Line: 6, Column: 22}}, diags[0].Provenance)
 	})
 
-	other := `openapi: 3.1.0
-info: {title: O, version: "1"}
-paths:
-  /x:
+	other := openapitest.PathsSpec(`  /x:
     get:
       operationId: getX
       parameters:
@@ -366,18 +356,15 @@ paths:
           in: sideways
           schema: {type: string}
       responses: {"200": {description: ok}}
-`
-	containedFirst := `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b:
+`)
+	containedFirst := openapitest.PathsSpec(`  /b:
     get:
       operationId: getB
       parameters:
         - $ref: "./other.yaml#/paths/~1x/get/parameters/0"
       responses: {"200": {description: ok}}
   /a: {$ref: "./other.yaml#/paths/~1x"}
-`
+`)
 
 	t.Run("a container at the lesser $ref and what it holds report once", func(t *testing.T) {
 		t.Parallel()
@@ -407,12 +394,9 @@ paths:
     x-shared: {name: q, in: sideways, schema: {type: string}}
     get: {responses: {"200": {description: ok}}}
 `
-		root := `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b: {get: {parameters: [{$ref: "./other.yaml#/paths/~1x/x-shared"}], responses: {"200": {description: ok}}}}
+		root := openapitest.PathsSpec(`  /b: {get: {parameters: [{$ref: "./other.yaml#/paths/~1x/x-shared"}], responses: {"200": {description: ok}}}}
   /a: {$ref: "./other.yaml#/paths/~1x"}
-`
+`)
 		diags := compile(t, other, root, Options{})
 
 		require.Len(t, diags, 1, "the path item at /a holds the parameter but never reads it: %+v", diags)
@@ -446,17 +430,14 @@ components:
 
 	t.Run("a contained object at the lesser $ref and its container report once", func(t *testing.T) {
 		t.Parallel()
-		root := `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b: {$ref: "./other.yaml#/paths/~1x"}
+		root := openapitest.PathsSpec(`  /b: {$ref: "./other.yaml#/paths/~1x"}
   /a:
     get:
       operationId: getA
       parameters:
         - $ref: "./other.yaml#/paths/~1x/get/parameters/0"
       responses: {"200": {description: ok}}
-`
+`)
 		diags := compile(t, other, root, Options{})
 
 		require.Len(t, diags, 1, "the container draws it again, and that copy is dropped: %+v", diags)
@@ -606,11 +587,8 @@ components:
   schemas:
     Dog: {type: object}
 `
-		root := `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /x: {$ref: "./other.yaml#/paths/~1x"}
-`
+		root := openapitest.PathsSpecVer("3.2.0", `  /x: {$ref: "./other.yaml#/paths/~1x"}
+`)
 		dir := externalDir(t, map[string]string{"other.yaml": other})
 
 		_, diags := loadExternal(t, dir, root, Options{})
@@ -1126,16 +1104,13 @@ components:
     R2: {content: {}}
     Scalar: 42
 `)
-	src := compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	src := compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(openapitest.PathsSpec(`  /a:
     get:
       responses:
         "200": {$ref: 'ext.yaml#/components/responses/R'}
         "201": {$ref: 'ext.yaml#/components/responses/Chain'}
         "202": {$ref: 'ext.yaml#/components/responses/Broken'}
-`)}
+`))}
 
 	doc, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
@@ -1191,16 +1166,13 @@ func TestResolve_AFileSpelledTwoWaysPlacesAFindingOnce(t *testing.T) {
 	for name, refs := range map[string][2]string{"the alias dotted": {plain, dotted}, "the alias plain": {dotted, plain}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			src := compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+			src := compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(openapitest.PathsSpec(`  /a:
     get:
       parameters:
         - $ref: '` + refs[0] + `#/components/parameters/Base'
         - $ref: '` + refs[1] + `#/components/parameters/Bad'
       responses: {"200": {description: ok}}
-`)}
+`))}
 
 			doc, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 			require.NoError(t, err)
@@ -1364,14 +1336,11 @@ func TestResolve_ABoundInAnotherDocumentIsTheSchemaLowerings(t *testing.T) {
         application/json:
           schema: {type: number, maximum: 1e400}
 `)
-	src := compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	src := compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(openapitest.PathsSpec(`  /a:
     get:
       responses:
         "200": {$ref: 'ext.yaml#/components/responses/R'}
-`)}
+`))}
 
 	doc, diags, err := Load(t.Context(), 0, src, Options{Reader: docloader.Default{}})
 	require.NoError(t, err)

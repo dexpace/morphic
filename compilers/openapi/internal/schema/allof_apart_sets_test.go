@@ -46,8 +46,7 @@ func TestAllOf_AConstAndAnEnumSharingNoMemberAreTheClosedEmptyEnumInEverySpellin
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			enum, ok := typeByName(doc, "S").(*ir.Enum)
-			require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "S"))
+			enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "the closed empty enum")
 			assert.Empty(t, enum.Members)
 			assert.True(t, enum.Closed)
 			assert.Equal(t, ir.PrimitiveInteger, enum.ValueType)
@@ -75,8 +74,7 @@ func TestAllOf_ListAndObjectValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "the bottom")
 			assert.Empty(t, model.Properties)
 			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			assert.Equal(t, strings.Count(schema, "enum:")+strings.Count(schema, "const:"),
@@ -112,8 +110,7 @@ func TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 				"    E: {enum: [a, 1]}\n    F: {enum: [b, 2]}\n    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "the bottom")
 			assert.Empty(t, model.Properties)
 			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			for _, set := range testCase.sets {

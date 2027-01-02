@@ -16,8 +16,7 @@ import (
 )
 
 func assertWebhooks(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	irOperation, ok := operationByName(doc, "onNewPet")
-	require.True(t, ok)
+	irOperation := openapitest.FindOperation(t, doc, "onNewPet")
 	require.Len(t, irOperation.Bindings.HTTP, 1)
 	assert.Equal(t, ir.HTTPInboundWebhook, irOperation.Bindings.HTTP[0].Inbound, "a webhook operation is marked inbound as one")
 	assert.Equal(t, "newPet", irOperation.Bindings.HTTP[0].WebhookName, "the webhooks-map key names the event")
@@ -100,19 +99,16 @@ func assertWebhookGroupIsAHint(t *testing.T, doc *ir.Document) {
 }
 
 func assertCallbacks(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "subscribe")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "subscribe")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	require.Len(t, operation.Bindings.HTTP[0].Callbacks, 1)
 	assert.Equal(t, "{$request.body#/callbackUrl}", operation.Bindings.HTTP[0].Callbacks[0].Expression)
 	assert.NotEmpty(t, operation.Bindings.HTTP[0].Callbacks[0].Operations)
-	cb, ok := operationByName(doc, "onEvent")
-	require.True(t, ok, "the callback operation is registered alongside its parent")
+	cb := openapitest.FindOperation(t, doc, "onEvent", "the callback operation is registered alongside its parent")
 	assertPathItemServersNamed(t, doc, cb, "https://callbacks.example.com")
 	assert.Empty(t, operation.Servers, "the callback's servers stay on the callback, not on the parent")
 
-	reply, ok := operationByName(doc, "onReply")
-	require.True(t, ok, "a callback declared on a callback's operation lowers too")
+	reply := openapitest.FindOperation(t, doc, "onReply", "a callback declared on a callback's operation lowers too")
 	require.Len(t, cb.Bindings.HTTP[0].Callbacks, 1)
 	nested := cb.Bindings.HTTP[0].Callbacks[0]
 	assert.Equal(t, ir.Callback{Name: "onReply", Expression: "{$response.body#/replyUrl}", Operations: []ir.OperationID{reply.ID}}, nested)
@@ -126,14 +122,13 @@ func assertCallbacks(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // diagnostic. Each key is asserted with its own marker so an entry recovered
 // under the wrong key cannot pass for the right one.
 func assertPathItemAnchoredKey(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getX")
 
 	for _, tc := range []struct{ key, marker, at string }{
 		{"openapi:pathItem/bogusAnchored", "ANCHORED", "/paths/~1x/bogusAnchored"},
 		{"openapi:pathItem/plainBogus", "PLAIN", "/paths/~1x/plainBogus"},
 	} {
-		entry := unmodeledEntry(t, operation.Unmodeled, tc.key)
+		entry := openapitest.RequireEntry(t, operation.Unmodeled, tc.key)
 		assert.JSONEq(t, `{"responses":{"200":{"description":"`+tc.marker+`"}}}`, string(entry.Value),
 			"%s keeps the value the source wrote", tc.key)
 		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason,
@@ -154,8 +149,7 @@ func assertPathItemAnchoredKey(t *testing.T, doc *ir.Document, diags []ir.Diagno
 // included — which is why the summary is asserted on the referenced item's
 // operation as well as on the sibling's (GitHub #577).
 func assertPathItemRefSiblings(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	sibling, ok := operationByName(doc, "putA")
-	require.True(t, ok, "the operation written beside the $ref reaches the IR")
+	sibling := openapitest.FindOperation(t, doc, "putA", "the operation written beside the $ref reaches the IR")
 	assert.Equal(t, ir.OperationID("operation/openapi/paths/~1a/put"), sibling.ID)
 	assert.Equal(t, jsontext.Pointer("/paths/~1a/put"), sibling.Provenance.Pointer,
 		"a sibling operation is declared where it is mounted, not at the item it references")
@@ -168,7 +162,7 @@ func assertPathItemRefSiblings(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		{"openapi:pathItem/bogusBeside", `{"responses":{"200":{"description":"BESIDE"}}}`,
 			"/paths/~1a/bogusBeside"},
 	} {
-		entry := unmodeledEntry(t, sibling.Unmodeled, tc.key)
+		entry := openapitest.RequireEntry(t, sibling.Unmodeled, tc.key)
 		assert.JSONEq(t, tc.value, string(entry.Value), "%s keeps what the use site declared", tc.key)
 		assert.Equal(t, jsontext.Pointer(tc.at), entry.Provenance.Pointer)
 	}
@@ -185,11 +179,11 @@ func assertPathItemRefSiblings(t *testing.T, doc *ir.Document, diags []ir.Diagno
 
 	// The referenced item's own operation keeps mounting at both paths, and the
 	// constructs written beside the reference reach it too.
-	atA := operationByID(t, doc, "operation/openapi/paths/~1a/get")
+	atA := operationWithID(t, doc, "operation/openapi/paths/~1a/get")
 	assert.Equal(t, "getB", atA.Name.Source)
 	assert.Equal(t, jsontext.Pointer("/paths/~1b/get"), atA.Provenance.Pointer)
 	assert.Equal(t, "written beside the ref", atA.Bindings.HTTP[0].PathDocs.Summary)
-	atB := operationByID(t, doc, "operation/openapi/paths/~1b/get")
+	atB := operationWithID(t, doc, "operation/openapi/paths/~1b/get")
 	assert.Equal(t, jsontext.Pointer("/paths/~1b/get"), atB.Provenance.Pointer)
 	assert.Empty(t, atB.Bindings.HTTP[0].PathDocs.Summary,
 		"the referent's own path keeps only what it declares")
@@ -202,21 +196,6 @@ func methodsOf(operation ir.Operation) []string {
 		methods = append(methods, b.Method)
 	}
 	return methods
-}
-
-// operationByID returns the operation carrying id, which is what tells two
-// mounts of one $ref'd declaration apart where a source name cannot.
-func operationByID(t *testing.T, doc *ir.Document, id string) ir.Operation {
-	t.Helper()
-	for _, operationGroup := range doc.Services[0].Groups {
-		for _, operation := range operationGroup.Operations {
-			if string(operation.ID) == id {
-				return operation
-			}
-		}
-	}
-	t.Fatalf("operation %s not found", id)
-	return ir.Operation{}
 }
 
 // assertPathItemDocs pins that a path item's own documentation survives at every
@@ -234,19 +213,16 @@ func assertPathItemDocs(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		{"onPetCreated", "Creation callback", "Delivered once the pet exists."},
 		{"onPetDeleted", "Pet deleted", "Delivered when a pet is removed."},
 	} {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, "operation %s", tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation, "operation %s", tc.operation)
 		assertPathItemDocsKept(t, operation, tc.summary, tc.description)
 	}
 
-	listPets, ok := operationByName(doc, "listPets")
-	require.True(t, ok)
+	listPets := openapitest.FindOperation(t, doc, "listPets")
 	assert.Equal(t, "List pets", listPets.Docs.Summary,
 		"the operation's own summary is what Docs holds")
 	assert.Equal(t, "Returns every pet.", listPets.Docs.Description)
 
-	createPet, ok := operationByName(doc, "createPet")
-	require.True(t, ok)
+	createPet := openapitest.FindOperation(t, doc, "createPet")
 	assert.Empty(t, createPet.Docs.Summary,
 		"and an operation that documents nothing has nothing invented for it")
 
@@ -283,32 +259,27 @@ func assertPathItemOperations(t *testing.T, doc *ir.Document, _ []ir.Diagnostic)
 		{"purgeCallback", "PURGE"},
 		{"onFlush", "FLUSH"},
 	} {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, "operation %s", tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation, "operation %s", tc.operation)
 		require.Len(t, operation.Bindings.HTTP, 1)
 		assert.Equal(t, tc.method, operation.Bindings.HTTP[0].Method,
 			"%s binds the method as the source spelled it", tc.operation)
 	}
 
-	onFlush, ok := operationByName(doc, "onFlush")
-	require.True(t, ok)
+	onFlush := openapitest.FindOperation(t, doc, "onFlush")
 	assert.Equal(t, ir.HTTPInboundWebhook, onFlush.Bindings.HTTP[0].Inbound,
 		"a webhook mount marks the binding whichever field declared the operation")
 	assert.Equal(t, "cacheFlushed", onFlush.Bindings.HTTP[0].WebhookName,
 		"the webhooks-map key names the event")
 	assert.Empty(t, onFlush.Bindings.HTTP[0].URITemplate)
 
-	subscribe, ok := operationByName(doc, "subscribeIndex")
-	require.True(t, ok)
+	subscribe := openapitest.FindOperation(t, doc, "subscribeIndex")
 	require.Len(t, subscribe.Bindings.HTTP, 1)
 	require.Len(t, subscribe.Bindings.HTTP[0].Callbacks, 1)
-	purgeCallback, ok := operationByName(doc, "purgeCallback")
-	require.True(t, ok)
+	purgeCallback := openapitest.FindOperation(t, doc, "purgeCallback")
 	assert.Equal(t, []ir.OperationID{purgeCallback.ID}, subscribe.Bindings.HTTP[0].Callbacks[0].Operations,
 		"an expression declaring only additionalOperations still binds to its parent")
 
-	queryIndex, ok := operationByName(doc, "queryIndex")
-	require.True(t, ok)
+	queryIndex := openapitest.FindOperation(t, doc, "queryIndex")
 	assert.NotNil(t, doc.Types[openapitest.BodyTarget(t, queryIndex.Request)],
 		"the request body schema is interned, not merely referenced")
 }

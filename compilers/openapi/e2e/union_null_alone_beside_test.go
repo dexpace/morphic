@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -99,8 +100,7 @@ func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spelli
 		want = append(want, site.at+"/allOf/1/anyOf")
 	}
 	assert.ElementsMatch(t, want, warned)
-	enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
-	require.True(t, ok, "the position is null alone")
+	enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, entryPositionID(site.at)), "the position is null alone")
 	assert.Empty(t, enum.Members)
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:anyOf"])
@@ -150,16 +150,15 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 	if strings.Contains(u, "{type: 'null'}") {
 		requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/1/" + keyword,
 			contains: []string{"1 of the 2 branches of this " + keyword}}})
-		enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
-		require.True(t, ok, "the position is null alone")
+		enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, entryPositionID(site.at)), "the position is null alone")
 		assert.Empty(t, enum.Members)
 		assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:"+keyword])
 		return
 	}
 	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 		contains: []string{"no value satisfies", "; lowered as "}}})
-	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
-	require.True(t, ok, "the position is the Model its body gives")
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, entryPositionID(site.at)),
+		"the position is the Model its body gives")
 	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + keyword: ir.ReasonDegradedLowering}, keptOn(model))
 }
 
@@ -206,13 +205,11 @@ func requireNullAloneKeepingBoth(t *testing.T, doc *ir.Document, site bothKeywor
 	t.Helper()
 	ref := ir.TypeRef{Target: entryPositionID(site.at)}
 	if site.name == "property" {
-		model, ok := kindNode(t, doc, componentID("C")).(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("C")))
 		require.Len(t, model.Properties, 1)
 		ref = model.Properties[0].Type
 	}
-	enum, ok := kindNode(t, doc, ref.Target).(*ir.Enum)
-	require.True(t, ok, "the position admits null alone")
+	enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, ref.Target), "the position admits null alone")
 	assert.Empty(t, enum.Members)
 	assert.True(t, enum.Closed)
 	kept := keptOn(enum)
@@ -228,8 +225,7 @@ func keptAtUse(t *testing.T, doc *ir.Document, site bothKeywordsSite) map[string
 	if site.name != "property" {
 		return keptOn(kindNode(t, doc, entryPositionID(site.at)))
 	}
-	model, ok := kindNode(t, doc, componentID("C")).(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("C")))
 	require.Len(t, model.Properties, 1)
 	out := map[string]ir.UnmodeledReason{}
 	for key, kept := range model.Properties[0].Unmodeled {

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -99,8 +100,7 @@ func assertBoundedNode(t *testing.T, doc *ir.Document, id ir.TypeID, want bounde
 	if len(want.variants) == 0 {
 		return
 	}
-	union, ok := td.(*ir.Union)
-	require.True(t, ok, id)
+	union := openapitest.RequireKind[*ir.Union](t, td, id)
 	require.Len(t, union.Variants, len(want.variants), id)
 	for i, variant := range union.Variants {
 		assertBoundedNode(t, doc, variant.Type.Target, want.variants[i])

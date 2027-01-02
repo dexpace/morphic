@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
@@ -309,10 +308,8 @@ func compileSpellingRowsWith(
 		if reversed {
 			slices.Reverse(ordered)
 		}
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{
-			{Path: "spellings.yaml", Data: []byte(admissionSpec(version, "", ordered...))},
-		}, compilers.Options{FormatOptions: options})
-		require.NoError(t, err)
+		doc, diags := compileUnder(t, compilers.Source{Path: "spellings.yaml", Data: []byte(admissionSpec(version, "", ordered...))},
+			compilers.Options{FormatOptions: options})
 		requireVerifies(t, doc, diags)
 		out[reversed] = readSpellingRows(doc, diags, rows)
 	}

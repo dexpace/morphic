@@ -74,25 +74,19 @@ func TestExternalContent_AReferenceItWritesIsResolvedWhereItIsDeclared(t *testin
 func TestExternalContent_AReferenceItWritesThatFailsIsReportedOnceWhereItIsWritten(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	layout(t, dir, map[string]string{"a.yaml": `openapi: 3.1.0
-info: {title: A, version: "1"}
-paths:
-  /x:
+	layout(t, dir, map[string]string{"a.yaml": openapitest.PathsSpec(`  /x:
     get:
       parameters:
         - $ref: '#/components/parameters/Missing'
         - {name: kept, in: query, schema: {type: string}}
       responses: {"200": {description: ok}}
   /y: {get: {responses: {"200": {description: ok}}}}
-`})
+`)})
 
-	doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /o: {$ref: 'a.yaml#/paths/~1y'}
+	doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), openapitest.PathsSpec(`  /o: {$ref: 'a.yaml#/paths/~1y'}
   /p: {$ref: 'a.yaml#/paths/~1x'}
   /q: {$ref: 'a.yaml#/paths/~1x'}
-`, false)
+`), false)
 
 	failed := unresolvedRefs(diags)
 	require.Len(t, failed, 1, "%+v", diags)
@@ -207,10 +201,7 @@ func TestExternalContent_WhatAReferenceItWritesReachesIsValidated(t *testing.T) 
 func TestExternalContent_FieldsBesideAPathItemRefItWritesAreLowered(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	layout(t, dir, map[string]string{"a.yaml": `openapi: 3.1.0
-info: {title: A, version: "1"}
-paths:
-  /x:
+	layout(t, dir, map[string]string{"a.yaml": openapitest.PathsSpec(`  /x:
     get:
       responses: {"200": {description: ok}}
       callbacks:
@@ -220,13 +211,10 @@ paths:
             post: {operationId: postBeside, responses: {"200": {description: ok}}}
   /y:
     get: {operationId: getY, responses: {"200": {description: ok}}}
-`})
+`)})
 
-	doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /p: {$ref: 'a.yaml#/paths/~1x'}
-`, false)
+	doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), openapitest.PathsSpec(`  /p: {$ref: 'a.yaml#/paths/~1x'}
+`), false)
 
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, diagnostic := range diags {
@@ -250,42 +238,29 @@ paths:
 func TestConstraints_ANamedTypeIsReadInItsOwnDocument(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	layout(t, dir, map[string]string{"other.yaml": `openapi: 3.1.0
-info: {title: o, version: "1"}
-paths: {}
-components:
-  schemas:
-    Use: {$ref: '#/components/schemas/Arr', minLength: 1}
+	layout(t, dir, map[string]string{"other.yaml": openapitest.ComponentSpec(`    Use: {$ref: '#/components/schemas/Arr', minLength: 1}
     Box: {type: object, properties: {inner: {$ref: '#/components/schemas/Arr', minLength: 1}}}
     Arr: {type: array, items: {type: string}}
-`})
-	const root = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Arr: {type: string}
+`)})
+	root := openapitest.ComponentSpec(`    Arr: {type: string}
     Holder:
       type: object
       properties:
         far: {$ref: 'other.yaml#/components/schemas/Use'}
         box: {$ref: 'other.yaml#/components/schemas/Box'}
-`
+`)
 	doc, diags := compileOnDisk(t, filepath.Join(dir, "root.yaml"), root, true)
 	openapitest.RequireNoErrorDiags(t, diags)
 	require.Len(t, doc.Sources, 2)
 
-	use, ok := doc.Types["type/openapi@other.yaml/components/schemas/Use"].(*ir.Scalar)
-	require.True(t, ok, "%T", doc.Types["type/openapi@other.yaml/components/schemas/Use"])
+	use := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi@other.yaml/components/schemas/Use"])
 	assert.Nil(t, use.Constraints)
 	assert.Contains(t, use.Unmodeled, "openapi:minLength")
 
-	box, ok := doc.Types["type/openapi@other.yaml/components/schemas/Box"].(*ir.Model)
-	require.True(t, ok, "%T", doc.Types["type/openapi@other.yaml/components/schemas/Box"])
-	inner, ok := propertyByWire(box, "inner")
-	require.True(t, ok)
+	box := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi@other.yaml/components/schemas/Box"])
+	inner := requireProperty(t, box, "inner")
 	assert.Nil(t, inner.Constraints)
-	entry := unmodeledEntry(t, inner.Unmodeled, "openapi:minLength")
+	entry := openapitest.RequireEntry(t, inner.Unmodeled, "openapi:minLength")
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/Box/properties/inner/minLength"},
 		ir.Provenance{Source: entry.Provenance.Source, Pointer: entry.Provenance.Pointer})
 

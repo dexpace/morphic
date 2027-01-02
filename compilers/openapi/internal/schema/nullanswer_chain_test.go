@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
@@ -41,8 +42,8 @@ func TestLower_ARefChainIsReadOncePerHop(t *testing.T) {
 		assert.Equal(t, n-1, reads, "n=%d", n)
 
 		for _, i := range []int{0, n / 2, n - 1} {
-			sc, ok := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/S%d", i))].(*ir.Scalar)
-			require.True(t, ok, "S%d", i)
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/S%d", i))],
+				"S%d", i)
 			require.NotNil(t, sc.Base, "S%d", i)
 			next := ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/S%d", i+1))
 			assert.Equal(t, next, sc.Base.Target, "n=%d: S%d is based on the component it names, as before", n, i)

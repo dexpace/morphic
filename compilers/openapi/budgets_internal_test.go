@@ -94,8 +94,7 @@ func TestCompile_EnumBudgetBindsOnlyPastTheLimit(t *testing.T) {
 
 			if !tc.refused {
 				openapitest.RequireNoErrorDiags(t, diags)
-				enum, ok := node.(*ir.Enum)
-				require.True(t, ok, "an enum inside the budget lowers as an Enum")
+				enum := openapitest.RequireKind[*ir.Enum](t, node, "an enum inside the budget lowers as an Enum")
 				assert.Len(t, enum.Members, tc.members)
 				return
 			}
@@ -162,8 +161,7 @@ func TestCompile_LargeDocumentInsideTheDefaultBudgetsIsLoweredWhole(t *testing.T
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.False(t, openapitest.HasDiag(diags, diag.BudgetExceeded), "a large but legal document is not refused for its size")
-	enum, ok := typeByName(doc, "E").(*ir.Enum)
-	require.True(t, ok)
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "E"))
 	assert.Len(t, enum.Members, members, "every declared member reaches the IR")
 }
 
@@ -176,8 +174,8 @@ func TestCompile_NegativeBudgetIsUnbounded(t *testing.T) {
 
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
-	enum, ok := typeByName(doc, "E").(*ir.Enum)
-	require.True(t, ok, "a caller who turned the budgets off gets the pre-budget lowering")
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "E"),
+		"a caller who turned the budgets off gets the pre-budget lowering")
 	assert.Len(t, enum.Members, members)
 }
 
@@ -407,18 +405,13 @@ func TestRun_RefusesAtEveryPhaseBoundaryOnCancellation(t *testing.T) {
 // settling's own.
 func TestRun_CancellationReachesTheSettlements(t *testing.T) {
 	t.Parallel()
-	const src = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Pet:
+	src := openapitest.ComponentSpec(`    Pet:
       type: object
       properties: {name: {type: string}}
       discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}
       oneOf: [{required: [name]}]
     Cat: {type: object}
-`
+`)
 	runUntil := func(live int) (int, []ir.Diagnostic, error) {
 		source := compilers.Source{Path: "spec.yaml", Data: []byte(src)}
 		loaded, _, err := load.Load(t.Context(), 0, source, loadOptions(Options{}.withDefaults(), nil, source))

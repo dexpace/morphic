@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -243,7 +244,7 @@ func TestCompile_AnAliasLoopAnExpansionClosesKeepsTheReference(t *testing.T) {
 		sc := dynScalar(t, doc, "B")
 		require.NotNil(t, sc.Base, name)
 		assert.Equal(t, ir.TypeID("type/primitive/any"), sc.Base.Target, "%s: the loop is not entered", name)
-		entry := unmodeledEntry(t, sc.Unmodeled, "openapi:$dynamicRef")
+		entry := openapitest.RequireEntry(t, sc.Unmodeled, "openapi:$dynamicRef")
 		assert.JSONEq(t, `"#a"`, string(entry.Value), name)
 
 		var found []ir.Diagnostic
@@ -285,8 +286,7 @@ func TestCompile_AStaticDynamicRefBesideAShapeKeepsItsSibling(t *testing.T) {
 	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/C/$dynamicRef"), "%+v", diags)
 	assert.Equal(t, jsonOf(t, twin), jsonOf(t, doc))
 	assert.Equal(t, twinDiags, diags)
-	model, ok := doc.Types[componentID("C")].(*ir.Model)
-	require.True(t, ok, "got %T", doc.Types[componentID("C")])
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("C")], "got")
 	require.NotNil(t, model.Base)
 	assert.Equal(t, componentID("Pet"), model.Base.Target)
 	assert.Empty(t, model.Unmodeled)
@@ -316,8 +316,7 @@ func TestCompile_AReferenceToAStaticDynamicRefEndsWhereItEnds(t *testing.T) {
 	require.NotNil(t, byPointer.Base)
 	assert.Equal(t, componentID("Pet"), byPointer.Base.Target, "and that component lands on Pet")
 
-	obj, ok := doc.Types[componentID("Obj")].(*ir.Model)
-	require.True(t, ok)
+	obj := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Obj")])
 	property, okP := propertyByWire(obj, "p")
 	irProperty, okQ := propertyByWire(obj, "q")
 	require.True(t, okP && okQ)

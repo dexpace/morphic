@@ -103,8 +103,7 @@ func TestAllOfEntryFolding_AKeywordFoldsWhereTheAllOfWouldKeepIt(t *testing.T) {
 				if !ok {
 					return
 				}
-				gotUnion, ok := got.Types[id].(*ir.Union)
-				require.True(t, ok)
+				gotUnion := openapitest.RequireKind[*ir.Union](t, got.Types[id])
 				require.Len(t, gotUnion.Variants, len(wantUnion.Variants))
 				for i, variant := range wantUnion.Variants {
 					target := gotUnion.Variants[i].Type.Target
@@ -202,14 +201,13 @@ func composedModels(t *testing.T, doc *ir.Document) []*ir.Model {
 	typeDef := typeByName(doc, "S")
 	union, distributed := typeDef.(*ir.Union)
 	if !distributed {
-		model, ok := typeDef.(*ir.Model)
-		require.True(t, ok, "S lowered to a %T, want a Model or a Union", typeDef)
+		model := openapitest.RequireKind[*ir.Model](t, typeDef, "S lowered to a %T, want a Model or a Union", typeDef)
 		return []*ir.Model{model}
 	}
 	out := make([]*ir.Model, 0, len(union.Variants))
 	for _, variant := range union.Variants {
-		model, ok := doc.Types[variant.Type.Target].(*ir.Model)
-		require.True(t, ok, "variant %s lowered to a %T, want a Model", variant.Type.Target, doc.Types[variant.Type.Target])
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[variant.Type.Target],
+			"variant %s lowered to a %T, want a Model", variant.Type.Target, doc.Types[variant.Type.Target])
 		out = append(out, model)
 	}
 	return out
@@ -237,10 +235,8 @@ func TestAllOfEntryFolding_AFalseFlagAgreesWithATrue(t *testing.T) {
 		"{deprecated: false}, {deprecated: true}", "{writeOnly: false}, {writeOnly: true}"} {
 		t.Run(flags, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", "+flags+"]}"))
-			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
+			doc := parseClean(t, flattenedEntriesDoc("{allOf: ["+ref+", "+flags+"]}"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 			assert.Empty(t, keptEntries(model), "no entry disagrees, so each folds")
 			use := propertyOf(t, doc, "Holder", "s")
 			assert.True(t, use.Deprecation != nil || len(use.Visibility.Only) > 0, "the true is in force at the use")
@@ -281,8 +277,7 @@ func TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *tes
 			t.Parallel()
 			doc, diags := parseFull(t, flattenedEntriesDoc(testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 			kept := make([]string, 0, len(model.Unmodeled))
 			for key := range model.Unmodeled {
 				kept = append(kept, key)
@@ -295,10 +290,8 @@ func TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *tes
 	}
 	// A disagreeing entry folds what no conjunct writes otherwise, and only
 	// that: a keyword folds or not by its own conjuncts.
-	doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", {description: a, title: only}, {description: b}]}"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	irModel, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	doc := parseClean(t, flattenedEntriesDoc("{allOf: ["+ref+", {description: a, title: only}, {description: b}]}"))
+	irModel := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	assert.Equal(t, "only", irModel.Docs.Summary, "a keyword one conjunct alone writes folds")
 	assert.Empty(t, irModel.Docs.Description, "no precedence chooses between two descriptions")
 }
@@ -332,9 +325,8 @@ func TestAllOfEntryFolding_BoundsIntersectInEveryOrder(t *testing.T) {
 			&ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("3"))}},
 	} {
 		for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer(testCase.version,
+			doc := parseClean(t, openapitest.ComponentSpecVer(testCase.version,
 				"    Base: "+testCase.base+"\n    S: {allOf: ["+ref+", "+order[0]+", "+order[1]+"]}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 			node := typeByName(doc, "S")
 			require.NotNil(t, node, name)
 			assert.Equal(t, testCase.want, irtest.ConstraintsOf(node), "%s: %v", name, order)
@@ -343,16 +335,14 @@ func TestAllOfEntryFolding_BoundsIntersectInEveryOrder(t *testing.T) {
 	}
 
 	doc, _ := parseFull(t, flattenedEntriesDoc("{maxProperties: 3, allOf: ["+ref+", {maxProperties: 5}]}"))
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	assert.Equal(t, &ir.Constraints{MaxProperties: new(int64(3))}, model.Constraints, "a bound beside the allOf intersects one on an entry")
 	assert.Empty(t, model.Unmodeled)
 
 	for i, order := range []string{"{exclusiveMinimum: true}, {exclusiveMinimum: false}", "{exclusiveMinimum: false}, {exclusiveMinimum: true}"} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3",
 			"    Base: "+number+"\n    S: {allOf: ["+ref+", "+order+"]}\n"))
-		sc, ok := typeByName(doc, "S").(*ir.Scalar)
-		require.True(t, ok)
+		sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 		at := fmt.Sprintf("/components/schemas/S/allOf/%d", i+1)
 		assert.Equal(t, []string{"openapi:exclusiveMinimum"}, slices.Collect(maps.Keys(sc.Unmodeled)), order)
 		assert.Equal(t, jsontext.Pointer(at+"/exclusiveMinimum"), sc.Unmodeled["openapi:exclusiveMinimum"].Provenance.Pointer, order)
@@ -377,8 +367,7 @@ func TestFlattenedAllOfEntries_ABoundTheComposedModelCannotTakeKeepsItsEntry(t *
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Base: {type: object, description: an object}\n"+
 			"    S: {allOf: ["+ref+", "+order[0]+", "+order[1]+"], minLength: 2, maxProperties: 3}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := typeByName(doc, "S").(*ir.Model)
-		require.True(t, ok, "%v", order)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "%v", order)
 		assert.Equal(t, &ir.Constraints{MaxProperties: new(int64(3))}, model.Constraints, "%v", order)
 		assert.ElementsMatch(t, []string{"openapi:multipleOf", "openapi:maximum", "openapi:minLength"},
 			slices.Collect(maps.Keys(model.Unmodeled)), "%v", order)
@@ -407,8 +396,7 @@ func TestAllOfEntryFolding_ARefusedBoundPartsNoConjunct(t *testing.T) {
 	for i, order := range []string{"{exclusiveMinimum: 5}, {exclusiveMinimum: true}", "{exclusiveMinimum: true}, {exclusiveMinimum: 5}"} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 			"    Base: {type: number}\n    S: {allOf: ["+ref+", "+order+"]}\n"))
-		sc, ok := typeByName(doc, "S").(*ir.Scalar)
-		require.True(t, ok)
+		sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 		assert.Equal(t, &ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("5"))}, sc.Constraints, order)
 		assert.Empty(t, sc.Unmodeled, order)
 		require.Len(t, diags, 1, order)
@@ -426,8 +414,7 @@ func TestAllOfEntryFolding_AgreeingConjunctsSayItOnce(t *testing.T) {
 		"{$ref: '#/components/schemas/Base'}, {description: same, example: {id: a}}, {description: same}]}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, withCode(diags, diag.DegradedConstruct))
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	assert.Equal(t, "same", model.Docs.Description)
 	assert.Len(t, model.Examples, 1)
 }
@@ -440,8 +427,7 @@ func TestAllOfEntryFolding_ANullKeywordWritesNothing(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{"{description: null}, {description: d}", "{description: d}, {description: null}"} {
 		doc, _ := parseFull(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+entries+"]}"))
-		model, ok := typeByName(doc, "S").(*ir.Model)
-		require.True(t, ok, entries)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), entries)
 		assert.Equal(t, "d", model.Docs.Description, entries)
 		assert.Empty(t, model.Unmodeled, entries)
 	}
@@ -514,8 +500,7 @@ func TestAllOfEntryFolding_AnExampleRenderingNothingStillAgrees(t *testing.T) {
 	for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), at)
 	}
-	model, ok := doc.Types["type/openapi/components/schemas/S"].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/S"])
 	assert.Equal(t, "d", model.Docs.Description)
 	assert.Empty(t, model.Unmodeled)
 }
@@ -555,16 +540,13 @@ func TestAllOfEntryFolding_KeywordsOneEntryHoldsDisagreeAsOne(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", "+entries+"]}"))
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 			assert.NotContains(t, model.Unmodeled, "openapi:if-then-else")
 			assert.NotContains(t, model.Unmodeled, "openapi:contains")
 		})
 	}
-	doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", {if: {required: [a]}}, {if: {required: [a]}}]}"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	irModel, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	doc := parseClean(t, flattenedEntriesDoc("{allOf: ["+ref+", {if: {required: [a]}}, {if: {required: [a]}}]}"))
+	irModel := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	assert.Contains(t, irModel.Unmodeled, "openapi:if-then-else")
 }
 
@@ -641,10 +623,8 @@ func TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode(t *testi
 		assert.Empty(t, doc.Types[property.Type.Target].Common().Unmodeled, name)
 	}
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.CompositionLowering, "/components/schemas/Holder/properties/g"))
-	bare, ok := typeByName(doc, "Bare").(*ir.Model)
-	require.True(t, ok)
-	entry, ok := bare.Unmodeled["openapi:readOnly"]
-	require.True(t, ok, "got %v", bare.Unmodeled)
+	bare := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Bare"))
+	entry := openapitest.RequireEntry(t, bare.Unmodeled, "openapi:readOnly", "got")
 	assert.Equal(t, "/components/schemas/Bare/allOf/1/readOnly", string(entry.Provenance.Pointer), "the nearest of the two")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bare"))
 }
@@ -653,7 +633,7 @@ func TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode(t *testi
 // promotion policy maps: on an entry it reads as it does beside the allOf.
 func TestFlattenedAllOfEntries_APromotedExtensionReadsFromAnEntry(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Base: {type: object, properties: {a: {type: string}}}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Base: {type: object, properties: {a: {type: string}}}
     Plain: {type: string}
     Composed:
       allOf:
@@ -664,9 +644,7 @@ func TestFlattenedAllOfEntries_APromotedExtensionReadsFromAnEntry(t *testing.T) 
       properties:
         f: {allOf: [{$ref: '#/components/schemas/Plain'}, {deprecated: true, x-deprecated-reason: gone}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	composed, ok := typeByName(doc, "Composed").(*ir.Model)
-	require.True(t, ok)
+	composed := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Composed"))
 	require.NotNil(t, composed.Deprecation)
 	assert.Equal(t, "gone", composed.Deprecation.Message)
 	property := propertyOf(t, doc, "Holder", "f")
@@ -695,11 +673,9 @@ func TestAllOfEntryFolding_AnEntrysKeywordsBesideItsRefAreAFlattenedEntry(t *tes
 			if testCase.kept != nil {
 				other = "other"
 			}
-			doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base', description: "+testCase.beside+
+			doc := parseClean(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base', description: "+testCase.beside+
 				"}, {title: mine, description: "+other+"}]}"))
-			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 			require.NotNil(t, model.Base)
 			assert.Equal(t, componentID("Base"), model.Base.Target, "the $ref is the Base itself")
 			assert.Equal(t, testCase.description, model.Docs.Description)
@@ -732,8 +708,7 @@ func TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy(t *testing.T) {
 	for _, off := range []bool{false, true} {
 		doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
-		holder, ok := typeByName(doc, "Holder").(*ir.Model)
-		require.True(t, ok)
+		holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 		properties := openapitest.PropertiesByWire(holder.Properties)
 		for name, want := range map[string]ir.TypeRef{
 			"desc":   {Nullable: true},

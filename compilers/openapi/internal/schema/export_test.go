@@ -86,6 +86,14 @@ func LowerSpec(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 	return LowerSpecWith(t, src, schemactx.Policy{})
 }
 
+// LowerClean is LowerSpec of a spec no error diagnostic is drawn on.
+func LowerClean(t *testing.T, src string) *ir.Document {
+	t.Helper()
+	doc, diags := LowerSpec(t, src)
+	openapitest.RequireNoErrorDiags(t, diags)
+	return doc
+}
+
 // LowerSpecWith is LowerSpec under policy.
 func LowerSpecWith(t *testing.T, src string, policy schemactx.Policy) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()

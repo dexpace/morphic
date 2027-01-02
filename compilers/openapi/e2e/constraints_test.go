@@ -21,9 +21,7 @@ import (
 // compileComponentSpec compiles an inline spec and fails on any error diagnostic.
 func compileComponentSpec(t *testing.T, spec string) *ir.Document {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "t.yaml", Data: []byte(spec)}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "t.yaml", Data: []byte(spec)}, compilers.Options{})
 	for _, diagnostic := range diags {
 		require.NotEqual(t, ir.SeverityError, diagnostic.Severity, "unexpected error diagnostic: %+v", diagnostic)
 	}
@@ -52,11 +50,9 @@ func TestCompile_ComponentScalarConstraintsPreserved(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc := compileComponentSpec(t, head+tc.body+"\n")
-			sc, ok := doc.Types["type/openapi/components/schemas/N"].(*ir.Scalar)
-			require.True(t, ok, "N lowers to a scalar")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi/components/schemas/N"])
 			require.NotNil(t, sc.Constraints, "component scalar keeps its constraints")
-			require.NotNil(t, sc.Constraints.Min)
-			assert.Equal(t, tc.wantMin, *sc.Constraints.Min)
+			assert.Equal(t, new(tc.wantMin), sc.Constraints.Min)
 		})
 	}
 }
@@ -89,9 +85,7 @@ func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "t.yaml", Data: []byte(head + tc.body + "\n")}}, compilers.Options{})
-			require.NoError(t, err)
+			doc, diags := compileUnder(t, compilers.Source{Path: "t.yaml", Data: []byte(head + tc.body + "\n")}, compilers.Options{})
 			require.NotNil(t, doc)
 
 			var got []string
@@ -106,11 +100,9 @@ func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
 	}
 
 	doc := compileComponentSpec(t, head+"{type: number, minimum: 1e2000000000}}}\n")
-	sc, ok := doc.Types["type/openapi/components/schemas/N"].(*ir.Scalar)
-	require.True(t, ok, "N lowers to a scalar")
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi/components/schemas/N"])
 	require.NotNil(t, sc.Constraints)
-	require.NotNil(t, sc.Constraints.Min)
-	assert.Equal(t, ir.DecimalLiteral("1e2000000000"), *sc.Constraints.Min)
+	assert.Equal(t, new(ir.DecimalLiteral("1e2000000000")), sc.Constraints.Min)
 }
 
 // TestCompile_HoistedSubSchemaConstraintsPreserved pins that a $ref to an internal
@@ -135,8 +127,7 @@ func TestCompile_HoistedSubSchemaConstraintsPreserved(t *testing.T) {
 		"        b: {$ref: '#/components/schemas/Foo/properties/bar'}\n"
 	doc := compileComponentSpec(t, spec)
 
-	uses, ok := doc.Types["type/openapi/components/schemas/Uses"].(*ir.Model)
-	require.True(t, ok, "Uses lowers to a model")
+	uses := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/Uses"])
 	var target ir.TypeID
 	for _, property := range uses.Properties {
 		if property.WireName == "b" {
@@ -145,8 +136,7 @@ func TestCompile_HoistedSubSchemaConstraintsPreserved(t *testing.T) {
 	}
 	require.NotEmpty(t, target, "property b resolves to the hoisted sub-schema")
 
-	sc, ok := doc.Types[target].(*ir.Scalar)
-	require.True(t, ok, "the hoisted sub-schema is a scalar alias")
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[target], "the hoisted sub-schema is a scalar alias")
 	require.NotNil(t, sc.Constraints, "the hoisted scalar keeps its constraints")
 	require.NotNil(t, sc.Constraints.Min)
 	require.NotNil(t, sc.Constraints.Max)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -59,9 +60,7 @@ func (c readCase) doc() string {
 // resolving T.
 func readAndReported(t *testing.T, src string) (read, reported bool) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(src)}},
-		compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 	require.NotNil(t, doc)
 	_, read = doc.Types["type/anonymous/x-lib/T"]
 	for _, diagnostic := range diags {
@@ -225,9 +224,7 @@ func TestMappingTargets_ARawReferenceResolvesInEitherOrder(t *testing.T) {
 	for _, order := range orders {
 		src := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
 			strings.Join(order, "") + raw
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(src)}},
-			compilers.Options{})
-		require.NoError(t, err)
+		doc, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 		for _, diagnostic := range diags {
 			assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "%s %s: %s", diagnostic.Code, diagnostic.Provenance.Pointer, diagnostic.Message)
 		}
@@ -254,9 +251,7 @@ func TestMappingTargets_ALoopThroughARawPositionIsReportedInEitherOrder(t *testi
 	for _, order := range [][]string{schemas, reversed} {
 		src := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
 			strings.Join(order, "")
-		_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(src)}},
-			compilers.Options{})
-		require.NoError(t, err)
+		_, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 		var errs []string
 		for _, diagnostic := range diags {
 			if diagnostic.Severity == ir.SeverityError {
@@ -289,10 +284,8 @@ func TestMappingTargets_AReferenceInACopyResolvesInEitherOrder(t *testing.T) {
 	for _, order := range [][]string{schemas, {schemas[1], schemas[0]}} {
 		src := "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /p: {$ref: '#/components/pathItems/P'}\n" +
 			"components:\n  schemas:\n" + strings.Join(order, "") + rest
-		_, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}},
+		_, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)},
 			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-		require.NoError(t, err)
 		for _, diagnostic := range diags {
 			assert.NotEqual(t, "/x-lib/Y/properties/q", string(diagnostic.Provenance.Pointer), "%s: %s", diagnostic.Code, diagnostic.Message)
 		}
@@ -331,10 +324,8 @@ func TestMappingTargets_ARawPositionACopyReachesResolvesInEitherOrder(t *testing
 			for _, order := range orders {
 				src := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
 					strings.Join(order, "") + lib
-				doc, diags, err := openapi.New().Compile(t.Context(),
-					[]compilers.Source{{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(src)}},
+				doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(src)},
 					compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-				require.NoError(t, err)
 				for _, diagnostic := range diags {
 					if strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/properties/friend") {
 						assert.Fail(t, "Cat's own $ref is unresolved", "%s: %s", diagnostic.Code, diagnostic.Message)
@@ -364,9 +355,8 @@ func TestMappingTargets_ADiscriminatorAReferenceReachesIsBoundWhereItSits(t *tes
 		{name: "a callback an operation's $ref reaches", paths: "  /a: {post: {responses: {'200': {description: ok}}, " +
 			"callbacks: {c: {$ref: '#/x-lib/C'}}}}", lib: "  C: {'{$url}': {post: {responses: {'200': " + response + "}}}}\n"},
 	} {
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Data: []byte(readCaseValue.doc())}}, compilers.Options{})
-		require.NoError(t, err, readCaseValue.name)
+		doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Data: []byte(readCaseValue.doc())},
+			compilers.Options{}, readCaseValue.name)
 		require.NotNil(t, doc, readCaseValue.name)
 		var mapped []ir.TypeID
 		for _, def := range doc.Types {

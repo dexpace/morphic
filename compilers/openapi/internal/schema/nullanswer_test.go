@@ -45,8 +45,7 @@ func compileNullable(t *testing.T, src string, off bool) (*ir.Document, []ir.Dia
 // holderP is the type of Holder's property p.
 func holderP(t *testing.T, doc *ir.Document) ir.TypeRef {
 	t.Helper()
-	model, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok, "Holder lowers to a model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	return openapitest.PropertiesByWire(model.Properties)["p"].Type
 }
 
@@ -261,12 +260,11 @@ func TestNullableInference_AnEnumsNullMemberFollowsTheReadingInForce(t *testing.
 
 	for _, disabled := range []bool{false, true} {
 		doc, diags := compileNullable(t, src, disabled)
-		enum, ok := doc.Types[at].(*ir.Enum)
-		require.True(t, ok, "the null member is no member, the policy disabled: %v", disabled)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[at],
+			"the null member is no member, the policy disabled: %v", disabled)
 		require.Len(t, enum.Members, 1)
 		assert.Equal(t, "a", enum.Members[0].Value.String)
-		holder, ok := doc.Types["type/openapi/components/schemas/Holder"].(*ir.Model)
-		require.True(t, ok)
+		holder := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/Holder"])
 		assert.Equal(t, !disabled, holder.Properties[0].Type.Nullable, "the reference admits null only under the policy")
 		assert.Equal(t, disabled, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, member),
 			"the null is reported as admitting nothing only where the reading excludes it")
@@ -338,10 +336,8 @@ func TestAllOf_NullabilityFollowsTheConjuncts(t *testing.T) {
         viaAllOfPlain: {$ref: '#/components/schemas/WrapPlain'}
         viaAllOfBoth: {$ref: '#/components/schemas/WrapBoth'}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok, "Holder is a model")
+	doc := schema.LowerClean(t, spec)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	properties := openapitest.PropertiesByWire(holder.Properties)
 	require.Len(t, properties, 6)
 
@@ -360,13 +356,10 @@ func TestAllOf_NullabilityFollowsTheConjuncts(t *testing.T) {
 	// An allOf of one $ref saying nothing is the reference, and a component
 	// owns the node over it: over a model admitting null, which no Base
 	// carries, the alias whose Base is that use, null and all.
-	alias, ok := typeByName(doc, "WrapModel").(*ir.Scalar)
-	require.True(t, ok, "WrapModel is a use of NullableModel")
-	require.NotNil(t, alias.Base)
-	assert.Equal(t, ir.TypeRef{Target: componentID("NullableModel"), Nullable: true}, *alias.Base)
+	alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "WrapModel"), "WrapModel is a use of NullableModel")
+	assert.Equal(t, &ir.TypeRef{Target: componentID("NullableModel"), Nullable: true}, alias.Base)
 	for _, name := range []string{"WrapPlain"} {
-		model, isModel := typeByName(doc, name).(*ir.Model)
-		require.True(t, isModel, "%s is a model", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		require.NotNil(t, model.Base, "%s composes a sole $ref as its Base", name)
 		assert.False(t, model.Base.Nullable, "%s.Base names a conjunct and carries no Nullable bit", name)
 	}
@@ -521,16 +514,14 @@ func TestConst_FixesWhetherTheValueSpaceHoldsNull(t *testing.T) {
         justNull: {const: null}
         narrowed: {type: [string, "null"], const: "a"}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok, "S is a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	properties := openapitest.PropertiesByWire(model.Properties)
 	require.Len(t, properties, 2)
 
 	assert.True(t, properties["justNull"].Type.Nullable, "a const of null admits null")
-	enum, isEnum := doc.Types[properties["justNull"].Type.Target].(*ir.Enum)
-	require.True(t, isEnum, "the const lowers as an enum of null alone does")
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[properties["justNull"].Type.Target],
+		"the const lowers as an enum of null alone does")
 	assert.Empty(t, enum.Members, "the null is the reference's")
 
 	assert.False(t, properties["narrowed"].Type.Nullable,
@@ -560,10 +551,8 @@ func TestSchemaRef_NullableNormalization(t *testing.T) {
 				"      type: object\n" +
 				"      properties:\n" +
 				"        p: " + testCase.schema + "\n"
-			doc, diags := schema.LowerSpec(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok)
+			doc := schema.LowerClean(t, spec)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 			require.Len(t, model.Properties, 1)
 			assert.Equal(t, testCase.wantTarget, model.Properties[0].Type.Target)
 			assert.Equal(t, testCase.wantNullable, model.Properties[0].Type.Nullable)
@@ -908,8 +897,7 @@ func TestSchema_RefNullableAcrossSpellings(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			spec := openapitest.ComponentSpecVer(testCase.version, testCase.schemas)
-			doc, diags := schema.LowerSpec(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := schema.LowerClean(t, spec)
 			model := typeByName(doc, "Owner").(*ir.Model)
 			require.Len(t, model.Properties, 1)
 			assert.Equal(t, testCase.wantNullable, model.Properties[0].Type.Nullable, testCase.message)
@@ -941,10 +929,8 @@ func TestSchema_NullabilityAgreesAcrossEnumSpellings(t *testing.T) {
         admittedByType: {type: [string, "null"], enum: [red, green, null]}
         admittedByUnion: {enum: [red, green, null], oneOf: [{type: string}, {type: "null"}]}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok, "S is a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	properties := openapitest.PropertiesByWire(model.Properties)
 	require.Len(t, properties, 4)
 
@@ -988,8 +974,7 @@ oneOf: [{type: string}, {type: "null"}]`
         viaRef: {$ref: '#/components/schemas/Target'}
         inline:
 ` + indent(10))
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := typeByName(doc, "Owner").(*ir.Model)
 	properties := openapitest.PropertiesByWire(model.Properties)
 	require.Len(t, properties, 2)
@@ -1014,10 +999,8 @@ func TestSchema_RefNullableAtNonPropertyPosition(t *testing.T) {
     Target:
       oneOf: [{type: string}, {type: integer}, {type: "null"}]
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	list, ok := doc.Types["type/anonymous/components/schemas/Owner/properties/p"].(*ir.List)
-	require.True(t, ok)
+	doc := schema.LowerClean(t, spec)
+	list := openapitest.RequireKind[*ir.List](t, doc.Types["type/anonymous/components/schemas/Owner/properties/p"])
 	assert.True(t, list.ElementType.Nullable,
 		"a nullable union target lifts to the ref wherever it is used, including a list element")
 	assert.Equal(t, componentID("Target"), list.ElementType.Target)

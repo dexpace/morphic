@@ -12,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -91,8 +92,7 @@ func TestCompile_ASurrogatePairInAKeyAndBesideOtherRespellingsReadsEachAsItsOwn(
 
 	require.NotNil(t, doc)
 	assert.Empty(t, diags)
-	raw, ok := doc.Unmodeled["openapi:x-m"]
-	require.True(t, ok, "%v", doc.Unmodeled)
+	raw := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:x-m", "%v", doc.Unmodeled)
 	assert.JSONEq(t, "{\"k\U0001F600\": 1}", string(raw.Value))
 
 	mixed := "openapi: 3.1.0\ninfo: {title: \"a" + srBS + "uD83D" + srBS + "uDE00b\", version: \"1\"," +

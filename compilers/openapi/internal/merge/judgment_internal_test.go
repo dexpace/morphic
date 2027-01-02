@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -46,8 +47,7 @@ func TestFold_TwoUnionsAlikeIntersectTheirBoundsWhereTheirVariantsAreOne(t *test
 
 	got := stubbed.fold(declsOf("type/u-min", "type/u-max"))
 
-	intersected, ok := reg[got.Type.Target].(*ir.Union)
-	require.True(t, ok, "the intersection is a union")
+	intersected := openapitest.RequireKind[*ir.Union](t, reg[got.Type.Target], "the intersection is a union")
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(8))}, intersected.Constraints)
 	assert.Empty(t, *recorded)
 	for _, other := range []ir.TypeID{"type/u-other", "type/u-tagged"} {
@@ -110,8 +110,7 @@ func TestFold_ValueSetsSharingNullAloneIntersectAtNull(t *testing.T) {
 
 	assert.Equal(t, composedAt(foldKey), got.Type.Target)
 	assert.True(t, got.Type.Nullable)
-	intersected, ok := reg[got.Type.Target].(*ir.Enum)
-	require.True(t, ok)
+	intersected := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target])
 	assert.Empty(t, intersected.Members)
 	assert.Contains(t, intersected.Unmodeled, "openapi:allOf/0/properties/data", "the set the model holds alone is kept")
 	assert.NotContains(t, intersected.Unmodeled, "openapi:allOf/2/properties/data", "a set another model brings stays there")
@@ -183,8 +182,7 @@ func TestFold_ACopyKeepingAUseBoundKeywordApartKeepsItUnderItsDeclaration(t *tes
 		got := stubbed.fold(declsOf(targets...))
 
 		assert.Equal(t, composedAt(foldKey), got.Type.Target, "%v", values)
-		node, ok := reg[got.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "%v", values)
+		node := openapitest.RequireKind[*ir.Scalar](t, reg[got.Type.Target], "%v", values)
 		assert.Equal(t, want, node.Unmodeled, "%v", values)
 		assert.Len(t, *recorded, 3, "%v: one info at each declaration", values)
 		assert.Empty(t, got.Unmodeled, "%v", values)

@@ -64,8 +64,7 @@ components:
 		"both members, in source order")
 	assert.Equal(t, []string{"read", "write"}, svc.Auth[0].Schemes[0].Scopes, "the scopes it lists stay on it")
 
-	scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
-	require.True(t, ok, "the name lowers to a scheme: %+v", doc.Auth)
+	scheme := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("ghost"), "the name lowers to a scheme")
 	assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 	assert.Equal(t, "ghost", scheme.Name.Source)
 
@@ -718,16 +717,15 @@ components:
 	// yields the zero Operation, whose Auth is nil.
 	operations := operationsByDeclaration(svc)
 	require.Len(t, operations, len(want)+1, "one operation per carrier, plus the callback's own parent")
-	hook, ok := operations["/webhooks/hook/post"]
-	require.True(t, ok, "the webhook operation was lowered")
+	hook := openapitest.RequireEntry(t, operations, "/webhooks/hook/post", "the webhook operation was lowered")
 	require.Len(t, hook.Auth, 1, "the webhook keeps its own requirement")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(hook.Auth[0]))
-	callback, ok := operations["/paths/~1cb/post/callbacks/onEvent/{$request.body#~1url}/post"]
-	require.True(t, ok, "the callback operation was lowered")
+	callback := openapitest.RequireEntry(t, operations, "/paths/~1cb/post/callbacks/onEvent/{$request.body#~1url}/post",
+		"the callback operation was lowered")
 	require.Len(t, callback.Auth, 1, "the callback operation keeps its own requirement")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(callback.Auth[0]))
-	shared, ok := operations["/components/pathItems/shared/get"]
-	require.True(t, ok, "the $ref'd path item's operation was lowered")
+	shared := openapitest.RequireEntry(t, operations, "/components/pathItems/shared/get",
+		"the $ref'd path item's operation was lowered")
 	require.Len(t, shared.Auth, 2, "it keeps both options, in order")
 	assert.Equal(t, []ir.AuthID{ids.DeclaredAuth("key")}, schemeUses(shared.Auth[0]))
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuthByName("missing")}, schemeUses(shared.Auth[1]))

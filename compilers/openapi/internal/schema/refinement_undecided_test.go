@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -39,8 +38,7 @@ components:
 // parameter parameter lowered to, C as what its alias is a use of.
 func undecidedTargets(t *testing.T, doc *ir.Document) []ir.TypeRef {
 	t.Helper()
-	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
-	require.True(t, ok)
+	parameter := openapitest.RequireParam(t, openapitest.FirstOperation(t, doc.Services[0]), "q")
 	typeDef := typeByName(doc, "C")
 	if sc, isScalar := typeDef.(*ir.Scalar); isScalar && sc.Base != nil {
 		return []ir.TypeRef{*sc.Base, propertyOf(t, doc, "Holder", "p").Type, parameter.Type}
@@ -96,10 +94,8 @@ func TestRefinementUndecided_SeveralSharedKindsAreTheirUnion(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			for _, order := range [][2]string{testCase, {testCase[1], testCase[0]}} {
-				doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
-				openapitest.RequireNoErrorDiags(t, diags)
-				union, ok := typeByName(doc, "C").(*ir.Union)
-				require.True(t, ok, "%v: got %T", order, typeByName(doc, "C"))
+				doc := parseClean(t, undecidedSpec(order[0], order[1]))
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "C"), "%v", order)
 				var variants []ir.TypeID
 				for _, variant := range union.Variants {
 					variants = append(variants, variant.Type.Target)
@@ -116,10 +112,9 @@ func TestRefinementUndecided_SeveralSharedKindsAreTheirUnion(t *testing.T) {
 // admits makes its use nullable, and one only an entry admits does not.
 func TestRefinementUndecided_ANullTheEntriesAllAdmitStays(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n      properties:\n"+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n      properties:\n"+
 		"        both: {allOf: [{type: [string, 'null'], format: email}, {type: [string, 'null'], format: uuid}]}\n"+
 		"        one: {allOf: [{type: [string, 'null'], format: email}, {type: string, format: uuid}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString), Nullable: true}, propertyOf(t, doc, "Holder", "both").Type)
 	assert.Equal(t, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, propertyOf(t, doc, "Holder", "one").Type)
 }
@@ -130,8 +125,7 @@ func TestRefinementUndecided_ANullTheEntriesAllAdmitStays(t *testing.T) {
 func TestRefinementUndecided_AChoiceOrNoSharedValueIsUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][2]string{{"{type: integer}", "{type: number}"}, {"{type: number}", "{type: integer}"}} {
-		doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, undecidedSpec(order[0], order[1]))
 		for _, ref := range undecidedTargets(t, doc) {
 			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), ref.Target, "%v", order)
 		}

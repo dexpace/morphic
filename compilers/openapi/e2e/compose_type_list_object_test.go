@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -52,8 +53,7 @@ func TestAllOfCompose_ASubtypeOfATypeListComposesItsObjectVariant(t *testing.T) 
 
 		_, ok := kindNode(t, doc, petVariant).(*ir.Model)
 		require.True(t, ok, "the object variant is a model")
-		pet, ok := kindNode(t, doc, componentID("Pet")).(*ir.Union)
-		require.True(t, ok, "a type list is a union")
+		pet := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Pet")), "a type list is a union")
 		assert.Contains(t, string(pet.Unmodeled["openapi:discriminator"].Value), `"cat":"#/components/schemas/Cat"`,
 			"the union keeps the discriminator routing to the subtype")
 		for name, tag := range map[string]string{"Cat": "cat", "Dog": "Dog"} {
@@ -152,8 +152,7 @@ func TestAllOfCompose_TheObjectVariantIsTheOneTheUnionHolds(t *testing.T) {
 				doc, diags := compileAnnotationSpec(t, "variant", admissionSpec("3.1.0", "", schemas...))
 				requireErrorsAndWarnings(t, diags, nil)
 				requireModelsNameModels(t, doc)
-				pet, ok := kindNode(t, doc, componentID("Pet")).(*ir.Union)
-				require.True(t, ok, "a type list is a union")
+				pet := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Pet")), "a type list is a union")
 				i := slices.IndexFunc(pet.Variants, func(variant ir.Variant) bool {
 					_, model := doc.Types[variant.Type.Target].(*ir.Model)
 					return model

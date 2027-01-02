@@ -19,6 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/internal/harness"
@@ -208,8 +209,8 @@ func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 	require.NotNil(t, pattern)
 	assert.Equal(t, ir.KindUnion, pattern.Kind())
 	assert.NotContains(t, pattern.Common().Unmodeled, "openapi:pattern", "the empty pattern is the keyword left out")
-	enum, ok := doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EnumOfTypes"))].(*ir.Enum)
-	require.True(t, ok, "the members are of one kind")
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EnumOfTypes"))],
+		"the members are of one kind")
 	assert.Equal(t, ir.PrimitiveString, enum.ValueType)
 	assert.NotContains(t, enum.Unmodeled, "openapi:type", "every member is a value of the types")
 }
@@ -220,14 +221,9 @@ func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 // its own, and an enum whose members are all values of the several types
 // beside it.
 func readEdges() []compilers.Source {
-	const spec = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    EmptyPattern: {type: [string, integer], format: x-text, pattern: ""}
+	spec := openapitest.ComponentSpec(`    EmptyPattern: {type: [string, integer], format: x-text, pattern: ""}
     EnumOfTypes: {type: [string, integer], enum: [a, b]}
-`
+`)
 	return []compilers.Source{{Path: "edges.yaml", Data: []byte(spec)}}
 }
 

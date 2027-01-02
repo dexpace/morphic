@@ -34,8 +34,7 @@ func primitive(primitiveKind ir.PrimitiveKind) ir.TypeID { return ir.PrimitiveTy
 // wire name.
 func holderProperties(t *testing.T, doc *ir.Document) map[string]ir.Property {
 	t.Helper()
-	model, ok := doc.Types[componentID("Holder")].(*ir.Model)
-	require.True(t, ok, "Holder lowers to a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Holder")])
 	return openapitest.PropertiesByWire(model.Properties)
 }
 
@@ -51,15 +50,12 @@ func assertNullableKeyword31(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 		"the type array admits null, so the bit is the document's own")
 	assert.Equal(t, ir.TypeRef{Target: primitive(ir.PrimitiveString)}, properties["notNullable"].Type)
 
-	counts, ok := doc.Types[properties["counts"].Type.Target].(*ir.List)
-	require.True(t, ok)
+	counts := openapitest.RequireKind[*ir.List](t, doc.Types[properties["counts"].Type.Target])
 	assert.Equal(t, inferred(primitive(ir.PrimitiveInteger)), counts.ElementType, "an element's reference is marked as any other")
-	described, ok := doc.Types[properties["described"].Type.Target].(*ir.List)
-	require.True(t, ok)
+	described := openapitest.RequireKind[*ir.List](t, doc.Types[properties["described"].Type.Target])
 	alias := ir.TypeID("type/anonymous/components/schemas/Holder/properties/described/items")
 	assert.Equal(t, inferred(alias), described.ElementType, "an alias homing the element's docs keeps the marker")
-	shaped, ok := doc.Types[properties["shaped"].Type.Target].(*ir.List)
-	require.True(t, ok)
+	shaped := openapitest.RequireKind[*ir.List](t, doc.Types[properties["shaped"].Type.Target])
 	assert.Equal(t, inferred("type/anonymous/components/schemas/Holder/properties/shaped/items"), shaped.ElementType,
 		"an element whose own node homes its docs keeps the marker")
 
@@ -120,10 +116,8 @@ func assertNullableKeyword30(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 // nullable among them, which no type beside it gives an effect, is read by the
 // policy, which says so once more.
 func assertSchemaRefSiblings30(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
-	require.True(t, ok)
-	owner, ok := propertyByWire(pet, "owner")
-	require.True(t, ok)
+	pet := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Pet")])
+	owner := requireProperty(t, pet, "owner")
 	// The keywords beside the $ref are a conjunct of the use, so owner names
 	// the decorator over Person they make, which holds the description.
 	decorator := ir.TypeID("type/anonymous/components/schemas/Pet/properties/owner")
@@ -158,9 +152,7 @@ func TestSchemaRefSiblings_ApplyAsIn31(t *testing.T) {
 	compile := func(version string) (string, []string, []string) {
 		t.Helper()
 		src := []byte(strings.Replace(string(data), "openapi: 3.0.3", "openapi: "+version, 1))
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Data: src}}, compilers.Options{})
-		require.NoError(t, err)
+		doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Data: src}, compilers.Options{})
 		require.NotNil(t, doc)
 		var later, others []string
 		for _, diagnostic := range diags {
@@ -234,8 +226,7 @@ func TestSchemaRefSiblings_ReadInTheDeclaredDialect(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		cons := holderProperties(t, doc)["p"].Constraints
 		require.NotNil(t, cons)
-		require.NotNil(t, cons.ExclusiveMin)
-		assert.Equal(t, ir.DecimalLiteral("5"), *cons.ExclusiveMin)
+		assert.Equal(t, new(ir.DecimalLiteral("5")), cons.ExclusiveMin)
 		var said string
 		for _, diagnostic := range diags {
 			if diagnostic.Code == diag.LaterVersionConstruct && diagnostic.Provenance.Pointer == at+"/exclusiveMinimum" {
@@ -254,9 +245,7 @@ func TestSchemaRefSiblings_ReadInTheDeclaredDialect(t *testing.T) {
 func compileNullable(t *testing.T, src string, off bool) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	opts := compilers.Options{FormatOptions: openapi.Options{NullableInference: openapi.NullableInference{Disabled: off}}}
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(src)}}, opts)
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(src), opts)
 	require.NotNil(t, doc)
 	return doc, diags
 }
@@ -310,11 +299,9 @@ func TestNullableInference_AKeywordIsReportedOnceAtItself(t *testing.T) {
 
 		properties := holderProperties(t, doc)
 		assert.Equal(t, typeRef, properties["a"].Type)
-		list, ok := doc.Types[properties["b"].Type.Target].(*ir.List)
-		require.True(t, ok)
+		list := openapitest.RequireKind[*ir.List](t, doc.Types[properties["b"].Type.Target])
 		assert.Equal(t, typeRef, list.ElementType)
-		union, ok := doc.Types[properties["c"].Type.Target].(*ir.Union)
-		require.True(t, ok)
+		union := openapitest.RequireKind[*ir.Union](t, doc.Types[properties["c"].Type.Target])
 		require.Len(t, union.Variants, 2)
 		assert.Equal(t, typeRef, union.Variants[0].Type)
 
@@ -448,17 +435,13 @@ func TestNullableInference_ACompositionKeepsTheMarker(t *testing.T) {
 	t.Parallel()
 	for _, off := range []bool{false, true} {
 		doc, _ := compileNullable(t, compositionSpec, off)
-		merged, ok := doc.Types[componentID("Merged")].(*ir.Model)
-		require.True(t, ok)
-		a, ok := propertyByWire(merged, "a")
-		require.True(t, ok)
-		narrowed, ok := doc.Types[componentID("Narrowed")].(*ir.Union)
-		require.True(t, ok)
+		merged := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Merged")])
+		a := requireProperty(t, merged, "a")
+		narrowed := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Narrowed")])
 		require.Len(t, narrowed.Variants, 2)
 		assert.Equal(t, ir.TypeRef{Target: "type/composed/components/schemas/Narrowed/oneOf/0"}, narrowed.Variants[0].Type,
 			"off: %v", off)
-		union, ok := doc.Types[componentID("Distributed")].(*ir.Union)
-		require.True(t, ok)
+		union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Distributed")])
 		require.Len(t, union.Variants, 2)
 		variant := ir.TypeID("type/composed/components/schemas/Distributed/oneOf/0")
 		if off {
@@ -478,16 +461,10 @@ func TestNullableInference_ACompositionKeepsTheMarker(t *testing.T) {
 // does not name does.
 func TestNullableInference_DisabledKeepsItAtASharedNode(t *testing.T) {
 	t.Parallel()
-	doc, diags := compileNullable(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {type: array, items: {type: integer, nullable: true}}
-`, true)
-	alias, ok := doc.Types["type/anonymous/components/schemas/A/items"]
-	require.True(t, ok)
-	assert.Equal(t, `true`, string(unmodeledEntry(t, alias.Common().Unmodeled, "openapi:nullable").Value))
+	doc, diags := compileNullable(t, openapitest.ComponentSpec(`    A: {type: array, items: {type: integer, nullable: true}}
+`), true)
+	alias := openapitest.RequireEntry(t, doc.Types, "type/anonymous/components/schemas/A/items")
+	assert.Equal(t, `true`, string(openapitest.RequireEntry(t, alias.Common().Unmodeled, "openapi:nullable").Value))
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/unknown-schema-keyword",
 		"/components/schemas/A/items/nullable"))
 }

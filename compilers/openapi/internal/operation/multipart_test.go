@@ -45,19 +45,17 @@ func TestContent_MultipartPartEncoding(t *testing.T) {
                   X-Part: {schema: {type: string}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 	metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "meta"))
-	enc, ok := content.Encoding[metaProperty]
-	require.True(t, ok, "encoding keyed by the part property's PropertyID; got keys %v", content.Encoding)
+	enc := openapitest.RequireEntry(t, content.Encoding, metaProperty,
+		"encoding keyed by the part property's PropertyID; got keys")
 	assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
 	require.Len(t, enc.Headers, 1)
 	assert.Equal(t, "X-Part", enc.Headers[0].WireName)
 
 	fileProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "file"))
-	fileEnc, ok := content.Encoding[fileProperty]
-	require.True(t, ok, "binary part gets a synthesized file PartEncoding")
+	fileEnc := openapitest.RequireEntry(t, content.Encoding, fileProperty, "binary part gets a synthesized file PartEncoding")
 	assert.True(t, fileEnc.HasFilename)
 }
 
@@ -84,19 +82,16 @@ components:
         meta: {type: object, properties: {k: {type: string}}}
         file: {type: string, format: binary}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 	require.NotNil(t, content.Encoding, "referenced multipart body keeps per-part encoding")
 
 	metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "components", "schemas", "Form", "properties", "meta"))
-	enc, ok := content.Encoding[metaProperty]
-	require.True(t, ok, "encoding keyed by the resolved property's PropertyID; got %v", content.Encoding)
+	enc := openapitest.RequireEntry(t, content.Encoding, metaProperty, "encoding keyed by the resolved property's PropertyID")
 	assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
 
 	fileProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "components", "schemas", "Form", "properties", "file"))
-	fileEnc, ok := content.Encoding[fileProperty]
-	require.True(t, ok, "binary part gets a synthesized file PartEncoding")
+	fileEnc := openapitest.RequireEntry(t, content.Encoding, fileProperty, "binary part gets a synthesized file PartEncoding")
 	assert.True(t, fileEnc.HasFilename)
 }
 
@@ -130,7 +125,7 @@ func TestContent_MultipartRedeclaredPartFlagsComeFromTheSettledType(t *testing.T
 				if qFirst {
 					components = q + body
 				}
-				doc, svc, diags := compileService(t, openapitest.PathsSpec(`  /u:
+				doc, svc := compileCleanService(t, openapitest.PathsSpec(`  /u:
     post:
       requestBody:
         content:
@@ -140,16 +135,13 @@ func TestContent_MultipartRedeclaredPartFlagsComeFromTheSettledType(t *testing.T
 components:
   schemas:
 `+components))
-				openapitest.RequireNoErrorDiags(t, diags)
 				enc := multipartEncoding(t, openapitest.FirstOperation(t, svc))
-				model, ok := typeByName(doc, "T").(*ir.Model)
-				require.True(t, ok, "T lowers to a model")
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "T"))
 				require.Len(t, model.Properties, 1)
 				property := model.Properties[0]
 				assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Q"), property.Type.Target,
 					"the settled type of f is Q")
-				pe, ok := enc[property.ID]
-				require.True(t, ok, "the part is entered; got %v", enc)
+				pe := openapitest.RequireEntry(t, enc, property.ID, "the part is entered")
 				assert.Equal(t, tc.filename, pe.HasFilename, "filename")
 				assert.Equal(t, tc.multi, pe.RepeatsPerArrayItem, "multi")
 			})
@@ -179,11 +171,10 @@ func TestContent_MultipartAliasBodyKeyedByAliasedModel(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, svc, diags := compileService(t, aliasedMultipartSpec(tc.mediaSchema))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc, svc := compileCleanService(t, aliasedMultipartSpec(tc.mediaSchema))
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
-			form, isModel := typeByName(doc, "Form").(*ir.Model)
-			require.True(t, isModel, "the body model is the component at the end of the chain")
+			form := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Form"),
+				"the body model is the component at the end of the chain")
 
 			declared := openapitest.IndexBy(form.Properties, func(property ir.Property) ir.PropertyID { return property.ID })
 			require.NotEmpty(t, content.Encoding, "an aliased multipart body still carries per-part encoding")
@@ -193,8 +184,8 @@ func TestContent_MultipartAliasBodyKeyedByAliasedModel(t *testing.T) {
 			}
 
 			byWire := openapitest.PropertiesByWire(form.Properties)
-			enc, ok := content.Encoding[byWire["meta"].ID]
-			require.True(t, ok, "the declared encoding entry keys the aliased model's property")
+			enc := openapitest.RequireEntry(t, content.Encoding, byWire["meta"].ID,
+				"the declared encoding entry keys the aliased model's property")
 			assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
 			assert.True(t, content.Encoding[byWire["file"].ID].HasFilename,
 				"the binary part is still detected through the alias")
@@ -273,12 +264,10 @@ func TestContent_ArrayMultipartPartMulti(t *testing.T) {
                 tags: {type: array, items: {type: string}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 	tagsProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/bulk", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "tags"))
-	enc, ok := content.Encoding[tagsProperty]
-	require.True(t, ok, "array part gets a synthesized PartEncoding; got keys %v", content.Encoding)
+	enc := openapitest.RequireEntry(t, content.Encoding, tagsProperty, "array part gets a synthesized PartEncoding; got keys")
 	assert.True(t, enc.RepeatsPerArrayItem, "array-typed part repeats per item")
 }
 
@@ -334,13 +323,11 @@ components:
       type: object
       properties: {note: {type: string}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	enc := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 
 	want := ir.PropertyID(jsonpointer.Append("property/openapi", "components", "schemas", "Extra", "properties", "note"))
-	pe, ok := enc[want]
-	require.True(t, ok, "a mixin's part is keyed on the mixin that declares it; got %v", enc)
+	pe := openapitest.RequireEntry(t, enc, want, "a mixin's part is keyed on the mixin that declares it")
 	assert.Equal(t, []string{"text/plain"}, pe.ContentTypes)
 }
 
@@ -391,8 +378,7 @@ components:
 			body := jsonpointer.Append("", "paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema")
 			want := ir.PropertyID(jsonpointer.Append("property/composed"+body, "allOf", "properties", "file"))
 			require.Len(t, enc, 1, "one part is one entry: %v", enc)
-			pe, ok := enc[want]
-			require.True(t, ok, "the part is keyed on the member the body declares; got %v", enc)
+			pe := openapitest.RequireEntry(t, enc, want, "the part is keyed on the member the body declares")
 			assert.Equal(t, []string{"image/png"}, pe.ContentTypes)
 			assert.Equal(t, tc.multi, pe.RepeatsPerArrayItem, "the flags are read off the type the member keeps")
 			assert.True(t, pe.HasFilename, "a file and a list of files are both files")
@@ -423,8 +409,7 @@ func TestBodyParts_RedeclaredNameIsOnePart(t *testing.T) {
               note: {contentType: text/plain}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	enc := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 	assert.Len(t, enc, 1, "one wire part is one encoding entry; got %v", enc)
 }
@@ -437,7 +422,7 @@ func TestBodyParts_RedeclaredNameIsOnePart(t *testing.T) {
 // silently drop the encoding.
 func TestPartEncoding_NamesAPropertyInheritedFromTheBase(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
+	doc := parseClean(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /u:
@@ -457,7 +442,6 @@ components:
       type: object
       properties: {file: {type: string, format: binary}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	body := openapitest.FindOperation(t, doc, "upload").Request
 	require.NotNil(t, body)
@@ -470,8 +454,8 @@ components:
 	// node's own pointer — and that ID names a property declared nowhere. The
 	// encoding reads as present either way; only the key tells the two apart.
 	// An allOf of the one $ref, saying nothing else, is the referenced model.
-	inherited, isModel := doc.Types[content.Type.Target].(*ir.Model)
-	require.True(t, isModel, "the multipart body is the referenced model")
+	inherited := openapitest.RequireKind[*ir.Model](t, doc.Types[content.Type.Target],
+		"the multipart body is the referenced model")
 	want := openapitest.PropertiesByWire(inherited.Properties)["file"].ID
 	require.NotEmpty(t, want, "the base declares the part this encoding names")
 
@@ -601,8 +585,7 @@ func TestPartEncoding_ADecidedTypeNeverFallsBack(t *testing.T) {
 		`{type: object, properties: {file: {type: integer}}}]}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	enc := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 	require.Len(t, enc, 1)
 	for _, pe := range enc {
@@ -1001,8 +984,7 @@ components:
   schemas:
     Blob: {type: string, format: binary}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	enc := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 	var found []ir.PartEncoding
 	for id, pe := range enc {
@@ -1891,8 +1873,8 @@ func TestPartEncodings_AContentTypeWrittenTakesNoDefault(t *testing.T) {
 	_, svc, diags := compileService(t, formDoc("", multipartForm,
 		"{type: object, properties: {a: {type: string}}}", `{a: {contentType: "", headers: {X-A: {schema: {type: string}}}}}`, ""))
 	openapitest.AssertHasCode(t, diags, "openapi/validation/empty-value", ir.SeverityError)
-	pe, ok := formContent(t, svc, false).Encoding[partProperty(requestMedia(multipartForm), "a")]
-	require.True(t, ok, "the part keeps its header")
+	pe := openapitest.RequireEntry(t, formContent(t, svc, false).Encoding, partProperty(requestMedia(multipartForm), "a"),
+		"the part keeps its header")
 	assert.Empty(t, pe.ContentTypes)
 }
 
@@ -1942,8 +1924,7 @@ func TestPartEncodings_KeptEntriesDoNotDependOnDeclarationOrder(t *testing.T) {
 	t.Parallel()
 	contents := func(t *testing.T, src string) map[string]ir.Content {
 		t.Helper()
-		doc, diags := parseFull(t, src)
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, src)
 		out := map[string]ir.Content{}
 		for _, operationGroup := range doc.Services[0].Groups {
 			for _, irOperation := range operationGroup.Operations {
@@ -2025,9 +2006,8 @@ func TestPartEncodings_KeptEntriesDoNotDependOnDeclarationOrder(t *testing.T) {
 // record.
 func TestPartEncodings_AKeptEntryNeverTakesAPartsRecord(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, formDoc("", multipartForm, "{type: object, properties: {a: {type: string}}}",
+	_, svc := compileCleanService(t, formDoc("", multipartForm, "{type: object, properties: {a: {type: string}}}",
 		"{a: {contentType: text/plain, x-k: 1}, a/x-k: "+pngSource+"}", ""))
-	openapitest.RequireNoErrorDiags(t, diags)
 	got := map[string]string{}
 	for key, rec := range formContent(t, svc, false).Unmodeled {
 		got[key] = string(rec.Value)
@@ -2149,10 +2129,9 @@ components:
 // dropped with the entry is recorded for post-settlement pruning.
 func TestPartEncodings_KeptWholeAtSettlementDiscardsHeaderTypesAndUnmodeled(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, formDoc("", multipartForm,
+	_, svc := compileCleanService(t, formDoc("", multipartForm,
 		"{type: string, properties: {part: {type: string}}}",
 		"{part: {headers: {X-Meta: {x-note: 1, schema: {type: object, properties: {k: {type: string}}}}}}}", ""))
-	openapitest.RequireNoErrorDiags(t, diags)
 	content := formContent(t, svc, false)
 	assert.Empty(t, content.Encoding)
 	assert.Contains(t, content.Unmodeled, "openapi:encoding/part")

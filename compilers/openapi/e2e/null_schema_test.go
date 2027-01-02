@@ -50,16 +50,11 @@ func TestCompile_ANullWhereASchemaBelongsIsNoSchema(t *testing.T) {
 
 	t.Run("in component schemas", func(t *testing.T) {
 		t.Parallel()
-		doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {type: object, properties: {p: null}}
+		doc, diags := parseFull(t, openapitest.ComponentSpec(`    A: {type: object, properties: {p: null}}
     B: {allOf: [null, {type: object}]}
     C: null
     L: {type: array, items: null}
-`)
+`))
 		entries := []jsontext.Pointer{
 			"/components/schemas/A/properties/p", "/components/schemas/B/allOf/0", "/components/schemas/C",
 		}
@@ -70,31 +65,24 @@ components:
 		assertOnlyLoadReportsNull(t, diags, "/components/schemas/L/items", ir.SeverityWarning)
 
 		top := ir.TypeRef{Target: "type/primitive/any"}
-		a, ok := typeByName(doc, "A").(*ir.Model)
-		require.True(t, ok)
+		a := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "A"))
 		require.Len(t, a.Properties, 1)
 		assert.Equal(t, top, a.Properties[0].Type, "a property written null is the top type")
 
-		b, ok := typeByName(doc, "B").(*ir.Model)
-		require.True(t, ok)
+		b := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "B"))
 		assert.Empty(t, b.AdditionalPropertiesMode, "a null branch closes nothing")
 		assert.NotContains(t, b.Unmodeled, "openapi:allOf/0", "and keeps nothing")
 
-		scalar, ok := typeByName(doc, "C").(*ir.Scalar)
-		require.True(t, ok)
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "C"))
 		assert.Equal(t, &top, scalar.Base, "a component written null is a scalar alias over the top type")
 
-		list, ok := typeByName(doc, "L").(*ir.List)
-		require.True(t, ok)
+		list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "L"))
 		assert.Equal(t, top, list.ElementType, "items written null is an absent items")
 	})
 
 	t.Run("in a parameter, a header and a media type", func(t *testing.T) {
 		t.Parallel()
-		const operation = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x:
+		operation := openapitest.PathsSpec(`  /x:
     get:
       parameters:
         - {name: q, in: query, schema: %s}
@@ -106,7 +94,7 @@ paths:
           content:
             application/json:
               schema: %s
-`
+`)
 		doc, diags := parseFull(t, strings.ReplaceAll(operation, "%s", "null"))
 		twin, twinDiags := parseFull(t, strings.ReplaceAll(operation, "%s", "{}"))
 		pointers := []jsontext.Pointer{

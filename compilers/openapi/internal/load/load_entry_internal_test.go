@@ -207,13 +207,8 @@ func overlayOptions(body string) Options {
 // it. Applying it after the parse would leave the model describing the file.
 func TestLoad_AppliesAnOverlayBeforeBuildingTheModel(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Pet: {type: object}
-`
+	spec := openapitest.ComponentSpec(`    Pet: {type: object}
+`)
 	got, diags, err := Load(t.Context(), 0, openapitest.SourceOf(spec),
 		overlayOptions("  - target: $.components.schemas\n    update:\n      Owner: {type: object}\n"))
 
@@ -247,14 +242,9 @@ func TestLoad_RefusesToLowerAfterAnOverlayFails(t *testing.T) {
 // member.
 func TestLoad_ACycleAnOverlayIntroducedIsReportedOnce(t *testing.T) {
 	t.Parallel()
-	const acyclic = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: '#/components/schemas/B'}
+	acyclic := openapitest.ComponentSpec(`    A: {$ref: '#/components/schemas/B'}
     B: {type: string}
-`
+`)
 	clean, cleanDiags, err := Load(t.Context(), 0, openapitest.SourceOf(acyclic), Options{})
 	require.NoError(t, err)
 	require.NotNil(t, clean, "the source alone gives the binder nothing to find")

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -232,16 +233,13 @@ func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
 // states, as its schema's statement sits beside the same key.
 func TestParameter_AContentEntrysRedactionIsSingleSided(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       parameters:
         - {name: c, in: query, x-sensitive: false, content: {application/json: {x-sensitive: true, schema: {type: string}}}}
       responses: {"204": {description: ok}}
-`)
+`))
 	assert.Empty(t, diags)
 	c := namedItem(t, valueAtPath(operationTree(t, doc, "a"), "params"), "c")
 	assert.Equal(t, true, valueAtPath(c, "secret"))
@@ -255,10 +253,7 @@ paths:
 // path item's behind each of two operations, reported once.
 func TestPromotion_AMisfitBehindANearerKeyIsReported(t *testing.T) {
 	t.Parallel()
-	_, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	_, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     x-stability: 13
     get:
       operationId: a
@@ -276,7 +271,7 @@ paths:
       operationId: b
       x-stability: beta
       responses: {"204": {description: ok}}
-`)
+`))
 	const operation = "/paths/~1a/get/"
 	assert.Equal(t, []string{
 		"openapi/degraded-construct info " + operation + "parameters/0/content/application~1json/schema/x-sensitive",
@@ -325,10 +320,7 @@ paths:
 // reported at the schema's key, which the nearest reading does.
 func TestHeader_FallbackAndCarriedReadApart(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       responses:
@@ -337,7 +329,7 @@ paths:
           headers:
             Lent: {x-sensitive: false, schema: {type: string, x-sensitive: true}}
             Carried: {schema: {type: string, x-sensitive: 5}}
-`)
+`))
 	headers := valueAtPath(operationTree(t, doc, "a"), "responses", "0", "headers")
 	assert.Equal(t, true, valueAtPath(namedItem(t, headers, "Lent"), "secret"))
 	assert.Equal(t, []string{

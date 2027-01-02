@@ -19,6 +19,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -232,10 +233,7 @@ func TestModelItem_HandsTheModelToAnyAlone(t *testing.T) {
 // position.
 func TestIndexWalk_ReportsAMediaTypeUseTheParserFaultsOnOnce(t *testing.T) {
 	t.Parallel()
-	doc := modelOf(t, `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	doc := modelOf(t, openapitest.PathsSpecVer("3.2.0", `  /a:
     get:
       responses:
         "200":
@@ -256,7 +254,7 @@ paths:
           description: ok
           content:
             application/json: {$ref: '#/components/mediaTypes/Y'}
-`)
+`))
 	media, _ := mediaTypesFrom(t.Context(), doc, provenance.NodeLocator{}, faulting)
 	bd := refmodel.NewBuilder(reftable.Build(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
 	faults := mediaFaults{}

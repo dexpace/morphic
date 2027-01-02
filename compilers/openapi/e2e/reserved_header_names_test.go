@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -91,7 +92,7 @@ func TestReservedHeaderNames_ReportedOnceWhereverWritten(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			_, diags := compileAnnotationSpec(t, "reserved", "openapi: "+version+"\n"+reservedNamesBody)
-			requireNoErrorDiagnostics(t, diags)
+			openapitest.RequireNoErrorDiags(t, diags)
 
 			assert.Equal(t, want, findingsOf(diags, diag.ReservedHeaderName), "each name once, and no other")
 			for _, p := range pointers {
@@ -131,12 +132,12 @@ components:
   responses:
     Unused: {description: ok, headers: {Content-Type: {schema: {type: string}}}}
 `)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.NotContains(t, doc.Unmodeled, "openapi:components/parameters/Used", "an operation lowers it")
 	assert.Contains(t, doc.Unmodeled, "openapi:components/parameters/Unused", "nothing lowers it")
 	assert.Contains(t, doc.Unmodeled, "openapi:components/responses/Unused", "nothing lowers it")
-	operation := operationByID(t, doc, "operation/openapi/paths/~1a/get")
+	operation := operationWithID(t, doc, "operation/openapi/paths/~1a/get")
 	require.Len(t, operation.Params, 1, "the operation's Accept overrides its path item's")
 	assert.Equal(t, "used", operation.Params[0].Docs.Description)
 	require.Len(t, operation.Responses, 1)
@@ -176,13 +177,13 @@ components:
   parameters:
     PathAccept: {name: Accept, in: header, description: path-level, schema: {type: string}}
 `)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
-	params := operationByID(t, doc, "operation/openapi/paths/~1a/get").Params
+	params := operationWithID(t, doc, "operation/openapi/paths/~1a/get").Params
 	require.Len(t, params, 1, "the operation's Accept overrides its path item's")
 	assert.Equal(t, "op-level", params[0].Docs.Description)
-	kept, ok := doc.Unmodeled["openapi:components/parameters/PathAccept"]
-	require.True(t, ok, "the overridden component is kept: %v", doc.Unmodeled)
+	kept := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:components/parameters/PathAccept",
+		"the overridden component is kept")
 	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 	assert.Contains(t, string(kept.Value), "path-level")
 

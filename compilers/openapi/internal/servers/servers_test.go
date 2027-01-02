@@ -48,8 +48,7 @@ func resolve(t *testing.T, doc *ir.Document, ids []ir.ServerID) []ir.Server {
 	t.Helper()
 	out := make([]ir.Server, 0, len(ids))
 	for _, id := range ids {
-		server, ok := doc.Servers[id]
-		require.True(t, ok, "%s names no registered server", id)
+		server := openapitest.RequireEntry(t, doc.Servers, id, "%s names no registered server", id)
 		out = append(out, server)
 	}
 	return out
@@ -351,13 +350,10 @@ paths: {}
 // registered and reports nothing, without lowering the declaration again.
 func TestRegistry_DeclaredSecondReachLowersNothing(t *testing.T) {
 	t.Parallel()
-	serviceContext := servicectxtest.Context(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	serviceContext := servicectxtest.Context(t, openapitest.PathsSpec(`  /a:
     servers: [{url: https://a.example, x-n: .nan}]
     get: {responses: {"200": {description: ok}}}
-`, servicectx.Policy{Grouping: servicectx.GroupByTags})
+`), servicectx.Policy{Grouping: servicectx.GroupByTags})
 	item, ok := serviceContext.Doc.GetPaths().Get("/a")
 	require.True(t, ok)
 	list := item.GetObject().GetServers()
@@ -457,8 +453,7 @@ paths:
 		"server/openapi/servers/2":           {ir.Naming{Hint: "https_c_example"}, false},
 		"server/openapi/paths/~1x/servers/0": {ir.NamingFor("stream"), true},
 	} {
-		server, ok := doc.Servers[id]
-		require.True(t, ok, id)
+		server := openapitest.RequireEntry(t, doc.Servers, id)
 		assert.Equal(t, want.name, server.Name, id)
 		assert.Equal(t, want.marked, server.Provenance.Inferred == promotion.ExtensionPromotionHeuristic, id)
 		assert.Contains(t, server.Unmodeled, "openapi:x-fern-server-name", "%s keeps the key it read", id)

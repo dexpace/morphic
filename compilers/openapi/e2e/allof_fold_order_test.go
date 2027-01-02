@@ -117,10 +117,8 @@ func foldedField(t *testing.T, first, second string) (string, []string) {
 		"        - {type: object, properties: {b: "+first+"}}\n"+
 		"        - {type: object, properties: {b: "+second+"}}\n"))
 	assertNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Sub")].(*ir.Model)
-	require.True(t, ok, "the allOf composes a model")
-	property, ok := propertyByWire(model, "b")
-	require.True(t, ok, "the field folds into one property")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Sub")], "the allOf composes a model")
+	property := requireProperty(t, model, "b", "the field folds into one property")
 	var codes []string
 	for _, diagnostic := range diags {
 		if diagnostic.Provenance.Pointer == "/components/schemas/Sub/allOf/0/properties/b" {
@@ -148,7 +146,6 @@ func foldedField(t *testing.T, first, second string) (string, []string) {
 // primitiveAt returns the primitive ref names, which it must.
 func primitiveAt(t *testing.T, doc *ir.Document, ref ir.TypeRef) ir.PrimitiveKind {
 	t.Helper()
-	primitive, ok := doc.Types[ref.Target].(*ir.Primitive)
-	require.True(t, ok, "%s is a primitive", ref.Target)
+	primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[ref.Target], "%s is a primitive", ref.Target)
 	return primitive.PrimitiveKind
 }

@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -61,15 +61,13 @@ func TestUnionNullVariant_ADistributedUnionLiftsItsNullBranch(t *testing.T) {
 					inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 						doc, diags := compileKindInference(t, "null-branch", admissionSpec("3.1.0", "", schemas...), off)
 						requireErrorsAndWarnings(t, diags, nil)
-						holderModel, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
-						require.True(t, ok)
+						holderModel := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Holder")))
 						for _, b := range distributedBodies {
 							variants := distributedOver(t, doc, componentID(b.name))
 							assert.ElementsMatch(t, []ir.TypeID{componentID("A"), componentID("B")},
 								keysOf(variants), "%s: one model per branch but the null", b.name)
 							assert.Empty(t, keptUnder(doc, jsontext.Pointer("/components/schemas/"+b.name)), b.name)
-							property, ok := propertyByWire(holderModel, strings.ToLower(b.name))
-							require.True(t, ok, b.name)
+							property := requireProperty(t, holderModel, strings.ToLower(b.name), b.name)
 							assert.Equal(t, componentID(b.name), property.Type.Target, b.name)
 							assert.Equal(t, b.nullable, property.Type.Nullable, "%s: the reference admits null as the body does", b.name)
 						}
@@ -104,12 +102,9 @@ func TestUnionNullVariant_AUnionAloneOnAnEntryIsTheReferenceItsBareSpellingIs(t 
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileKindInference(t, "branch", admissionSpec("3.1.0", "", schemas...), false)
 		requireErrorsAndWarnings(t, diags, nil)
-		model, ok := kindNode(t, doc, componentID("H")).(*ir.Model)
-		require.True(t, ok)
-		property, ok := propertyByWire(model, "p")
-		require.True(t, ok)
-		irProperty, ok := propertyByWire(model, "q")
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("H")))
+		property := requireProperty(t, model, "p")
+		irProperty := requireProperty(t, model, "q")
 		assert.Equal(t, ir.TypeRef{Target: componentID("X"), Nullable: true}, irProperty.Type, "the bare union is X, nullable")
 		assert.Equal(t, irProperty.Type, property.Type, "the union on an entry is what the bare union is")
 		for id := range doc.Types {

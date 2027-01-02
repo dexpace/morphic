@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -55,8 +56,8 @@ func requireModelsNameModels(t *testing.T, doc *ir.Document) {
 			parents = append(parents, *model.Base)
 		}
 		for _, parent := range parents {
-			target, held := doc.Types[parent.Target]
-			require.True(t, held, "%s names %s, which the document holds", id, parent.Target)
+			target := openapitest.RequireEntry(t, doc.Types, parent.Target,
+				"%s names %s, which the document holds", id, parent.Target)
 			assert.Equal(t, ir.KindModel, target.Kind(), "%s composes %s, which is no model", id, parent.Target)
 		}
 	}
@@ -66,8 +67,8 @@ func requireModelsNameModels(t *testing.T, doc *ir.Document) {
 // and returns it.
 func requireScalarOver(t *testing.T, doc *ir.Document, name string, target ir.TypeID) *ir.Scalar {
 	t.Helper()
-	scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-	require.True(t, ok, "%s is a use of its target, not a model", name)
+	scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(name)),
+		"%s is a use of its target, not a model", name)
 	require.NotNil(t, scalar.Base, name)
 	assert.Equal(t, target, scalar.Base.Target, name)
 	return scalar
@@ -76,8 +77,7 @@ func requireScalarOver(t *testing.T, doc *ir.Document, name string, target ir.Ty
 // requireModelOf holds the node named to be a Model and returns it.
 func requireModelOf(t *testing.T, doc *ir.Document, name string) *ir.Model {
 	t.Helper()
-	model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
-	require.True(t, ok, "%s is a model", name)
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID(name)), name)
 	return model
 }
 

@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -65,8 +65,8 @@ func checkUnsatisfiedPair(t *testing.T, site bothKeywordsSite, version string, s
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
 	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 		contains: []string{"no value satisfies", "; lowered as "}}})
-	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
-	require.True(t, ok, "the position is the Model its body gives")
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, entryPositionID(site.at)),
+		"the position is the Model its body gives")
 	assert.Equal(t, map[string]ir.UnmodeledReason{
 		"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
 	}, keptOn(model), "it keeps both unions")

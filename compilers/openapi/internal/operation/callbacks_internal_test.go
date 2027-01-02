@@ -128,10 +128,8 @@ webhooks:
 	group := svc.Groups[0]
 	assert.Equal(t, "webhooks", group.Name.Hint)
 	byName := openapitest.IndexBy(group.Operations, func(operation ir.Operation) string { return operation.Name.Source })
-	hook, ok := byName["onNewPet"]
-	require.True(t, ok)
-	ack, ok := byName["ackPost"]
-	require.True(t, ok, "the callback operation joins the webhook in its group")
+	hook := openapitest.RequireEntry(t, byName, "onNewPet")
+	ack := openapitest.RequireEntry(t, byName, "ackPost", "the callback operation joins the webhook in its group")
 	require.Len(t, hook.Bindings.HTTP, 1)
 	require.Len(t, hook.Bindings.HTTP[0].Callbacks, 1)
 	assert.Equal(t, []ir.OperationID{ack.ID}, hook.Bindings.HTTP[0].Callbacks[0].Operations)
@@ -160,10 +158,8 @@ func TestCallbacks_RegisteredAndBound(t *testing.T) {
 	group := svc.Groups[0]
 	require.Len(t, group.Operations, 2, "parent op and callback op both registered")
 	byName := openapitest.IndexBy(group.Operations, func(operation ir.Operation) string { return operation.Name.Source })
-	sub, ok := byName["sub"]
-	require.True(t, ok)
-	cb, ok := byName["cbPost"]
-	require.True(t, ok)
+	sub := openapitest.RequireEntry(t, byName, "sub")
+	cb := openapitest.RequireEntry(t, byName, "cbPost")
 	require.Len(t, sub.Bindings.HTTP, 1)
 	require.Len(t, sub.Bindings.HTTP[0].Callbacks, 1)
 	call := sub.Bindings.HTTP[0].Callbacks[0]

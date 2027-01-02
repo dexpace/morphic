@@ -167,29 +167,6 @@ func TestBind_AnIdentifierIsNoLocationToFetch(t *testing.T) {
 	assert.Equal(t, reftable.Resolved, entryAt(t, table, "/components/schemas/A").Hop.Status)
 }
 
-// TestBind_AHeldDocumentMayDeclareAnothersURI pins documents held together:
-// both are read, as neither is read before the other, the URI one of them
-// declares names its schema, and the other, read for nothing, is reached by no
-// pass that remains, in either declaration order.
-func TestBind_AHeldDocumentMayDeclareAnothersURI(t *testing.T) {
-	t.Parallel()
-	docs := map[string]string{
-		"https://x.test/u1": "S: {$id: 'https://x.test/u2', type: string}\n",
-		"https://x.test/u2": "type: integer\n",
-	}
-	for _, schemas := range []string{
-		"    A: {$ref: 'https://x.test/u1#/S'}\n    B: {$ref: 'https://x.test/u2'}\n",
-		"    B: {$ref: 'https://x.test/u2'}\n    A: {$ref: 'https://x.test/u1#/S'}\n",
-	} {
-		cfg, reads := recordingDocuments(t, docs)
-		table := bound(t, head+"components:\n  schemas:\n"+schemas, cfg)
-		assert.Equal(t, []string{"https://x.test/u1", "https://x.test/u2"}, *reads)
-		u1 := docNamed(t, table, "https://x.test/u1")
-		assert.Equal(t, reftable.DocumentPointer{Doc: u1, Pointer: "/S"}, entryAt(t, table, "/components/schemas/B").Hop.Target)
-		assert.True(t, table.Document(docNamed(t, table, "https://x.test/u2")).Unreached)
-	}
-}
-
 // TestBind_ARefusedURIADocumentDeclaresIsAnIdentifier pins the same for a URI
 // the refusal would answer first: it is judged only once no document declares it.
 func TestBind_ARefusedURIADocumentDeclaresIsAnIdentifier(t *testing.T) {

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -41,8 +40,7 @@ func widenedNulls(t *testing.T, version string, spellings map[string]string) (ma
 	out := map[string]refNull{}
 	properties := holderProperties(t, doc)
 	for name := range spellings {
-		property, ok := properties[name]
-		require.True(t, ok, name)
+		property := openapitest.RequireEntry(t, properties, name)
 		out[name] = nullOf(property.Type)
 	}
 	return out, diags
@@ -71,8 +69,7 @@ func TestNullAnswer_ThePolicyWidensAReferenceAlikeInEverySpelling(t *testing.T) 
 			doc, diags := compileNullableVerified(t, widenedHolder(tc.version, spellings), false)
 			properties := holderProperties(t, doc)
 			for spelling := range spellings {
-				property, ok := properties[spelling]
-				require.True(t, ok, spelling)
+				property := openapitest.RequireEntry(t, properties, spelling)
 				assert.Equal(t, inferredNull, nullOf(property.Type), spelling)
 				assert.Empty(t, property.Unmodeled, "%s: the reference says the null", spelling)
 			}
@@ -122,16 +119,15 @@ func TestNullAnswer_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites(t *
 	for _, name := range []string{"const", "enum"} {
 		typeRef := properties[name].Type
 		assert.False(t, typeRef.Nullable, name)
-		enum, ok := doc.Types[typeRef.Target].(*ir.Enum)
-		require.True(t, ok, "%s lowers to an Enum", name)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[typeRef.Target], name)
 		assert.True(t, enum.Closed, name)
 		assert.Empty(t, enum.Members, name)
 		assert.Contains(t, enum.Unmodeled, "openapi:$ref", name)
 	}
 	typed := properties["type"].Type
 	assert.False(t, typed.Nullable)
-	model, ok := doc.Types[typed.Target].(*ir.Model)
-	require.True(t, ok, "a type of null beside an object is the bottom Model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[typed.Target],
+		"a type of null beside an object is the bottom Model")
 	assert.NotEqual(t, componentID("T"), typed.Target)
 	assert.Empty(t, model.Properties)
 	assert.Nil(t, model.Base)

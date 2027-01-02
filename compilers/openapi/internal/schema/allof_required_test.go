@@ -101,12 +101,10 @@ func TestAllOf_CompositionRequiredAttaches(t *testing.T) {
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, testCase.spec)
-			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID(testCase.model)].(*ir.Model)
-			require.True(t, ok, "%s should be a model", testCase.model)
-			property, ok := openapitest.PropertiesByWire(model.Properties)[testCase.wire]
-			require.True(t, ok, "%s should have a %q property", testCase.model, testCase.wire)
+			doc := schema.LowerClean(t, testCase.spec)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID(testCase.model)], testCase.model)
+			property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), testCase.wire,
+				"%s should have a %q property", testCase.model, testCase.wire)
 			assert.True(t, property.Required, "%s.%s should be required via composition-scope required", testCase.model, testCase.wire)
 			assert.Empty(t, model.RequiredProperties, "every required name matches an own property, so none is listed beside them")
 		})
@@ -134,15 +132,14 @@ func TestAllOf_RequiredOnlyEntryNamingBaseOwnedPropertyLandsInRequiredProperties
             gender: {type: string}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
-	model, ok := doc.Types[componentID("SuperBaby")].(*ir.Model)
-	require.True(t, ok, "SuperBaby should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("SuperBaby")])
 	require.NotNil(t, model.Base, "the sole $ref still becomes Base")
 	assert.Equal(t, componentID("Human"), model.Base.Target)
 
 	_, hasLevel := openapitest.PropertiesByWire(model.Properties)["level"]
 	assert.False(t, hasLevel, "level belongs to the base, not to SuperBaby's own properties")
-	gender, hasGender := openapitest.PropertiesByWire(model.Properties)["gender"]
-	require.True(t, hasGender, "gender is SuperBaby's own property")
+	gender := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "gender",
+		"gender is SuperBaby's own property")
 	assert.False(t, gender.Required, "level's requiredness never misattaches to gender")
 	assert.Equal(t, []string{"level"}, model.RequiredProperties, "SuperBaby makes the level Human declares required")
 	assert.Empty(t, diags, "the requirement is carried, so nothing is reported")
@@ -164,13 +161,12 @@ func TestAllOf_RequiredNameNothingDeclaresLandsInRequiredProperties(t *testing.T
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Thing")].(*ir.Model)
-	require.True(t, ok, "Thing should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Thing")])
 	assert.Nil(t, model.Base, "no $ref entry at all: no Base")
 	assert.Empty(t, model.Mixins, "no $ref entry at all: no Mixins")
 
-	id, hasID := openapitest.PropertiesByWire(model.Properties)["id"]
-	require.True(t, hasID, "the entry's own id property still lowers")
+	id := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "id",
+		"the entry's own id property still lowers")
 	assert.False(t, id.Required, "ghost's requiredness never misattaches to id")
 	_, hasGhost := openapitest.PropertiesByWire(model.Properties)["ghost"]
 	assert.False(t, hasGhost, "ghost is never invented as a property")
@@ -199,14 +195,12 @@ func TestAllOf_RefEntryWithSiblingRequired31(t *testing.T) {
           properties:
             level: {type: integer}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("SuperBoyLike")].(*ir.Model)
-	require.True(t, ok, "SuperBoyLike should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("SuperBoyLike")])
 	require.NotNil(t, model.Base, "the sole $ref still becomes Base despite the sibling required")
 
-	level, ok := openapitest.PropertiesByWire(model.Properties)["level"]
-	require.True(t, ok, "level is declared by the inline entry")
+	level := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "level",
+		"level is declared by the inline entry")
 	assert.True(t, level.Required,
 		"a required sibling on a $ref entry is read off the entry's own local schema and attaches to level")
 }
@@ -229,10 +223,8 @@ func TestAllOf_RequiredPropertiesIsTheSameInEitherComponentOrder(t *testing.T) {
 	)
 	nodes := make([]*ir.Model, 0, 2)
 	for _, src := range []string{user + created, created + user} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(src))
-		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := typeByName(doc, "CreatedUser").(*ir.Model)
-		require.True(t, ok, "CreatedUser is a model")
+		doc := schema.LowerClean(t, openapitest.ComponentSpec(src))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "CreatedUser"))
 		nodes = append(nodes, model)
 	}
 
@@ -264,8 +256,7 @@ func TestAllOf_ARequiredNameWrittenInSeveralListsIsListedOnce(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, diags, "no list repeats a name, so nothing is reported")
 
-	model, ok := typeByName(doc, "CreatedUser").(*ir.Model)
-	require.True(t, ok, "CreatedUser is a model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "CreatedUser"))
 	assert.Equal(t, []string{"id", "extra", "other"}, model.RequiredProperties, "once each, in the order first written")
 }
 
@@ -284,15 +275,13 @@ func TestAllOf_BoolEntryContributesNoRequiredNames(t *testing.T) {
             id: {type: integer}
         - true
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Thing")].(*ir.Model)
-	require.True(t, ok, "Thing should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Thing")])
 	assert.Nil(t, model.Base, "a bare boolean entry is never a $ref, so no Base")
 	assert.Empty(t, model.Mixins)
 
-	id, hasID := openapitest.PropertiesByWire(model.Properties)["id"]
-	require.True(t, hasID, "the object entry's own property still lowers despite the sibling bool entry")
+	id := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "id",
+		"the object entry's own property still lowers despite the sibling bool entry")
 	assert.True(t, id.Required, "the object entry's own required still attaches to its own property")
 	assert.Empty(t, model.RequiredProperties, "the boolean entry contributes no required names, so nothing goes unattached")
 }

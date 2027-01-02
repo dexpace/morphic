@@ -58,8 +58,7 @@ func TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written.String()))
 		openapitest.RequireNoErrorDiags(t, diags)
 		for name, spelling := range spellings {
-			enum, ok := typeByName(doc, name).(*ir.Enum)
-			require.True(t, ok, "%s %s is the null type; got %T", version, name, typeByName(doc, name))
+			enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s %s is the null type", version, name)
 			assert.Empty(t, enum.Members, name)
 			assert.Equal(t, ir.ReasonDegradedLowering, enum.Unmodeled["openapi:anyOf"].Reason, "%s %s", version, name)
 			warned := warningsUnder(diags, name)
@@ -145,8 +144,7 @@ func TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			for name := range spellings {
 				label := fmt.Sprintf("%s %s off=%t", version, name, off)
-				enum, ok := typeByName(doc, name).(*ir.Enum)
-				require.True(t, ok, "%s: got %T", label, typeByName(doc, name))
+				enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s", label)
 				assert.Empty(t, enum.Members, label)
 				assert.Equal(t, ir.PrimitiveAny, enum.ValueType, label)
 				assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(enum.Unmodeled)), label)
@@ -181,14 +179,12 @@ func TestUnion_AOneOfRefusesANullItsBranchesShare(t *testing.T) {
 			doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpecVer(version, schemas.String()+holder),
 				schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 			openapitest.RequireNoErrorDiags(t, diags)
-			holderModel, ok := typeByName(doc, "Holder").(*ir.Model)
-			require.True(t, ok)
+			holderModel := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 			properties := openapitest.PropertiesByWire(holderModel.Properties)
 			widened := version == "3.0.3" && !off
 			for name := range spellings {
 				label := fmt.Sprintf("%s %s off=%t", version, name, off)
-				union, ok := typeByName(doc, name).(*ir.Union)
-				require.True(t, ok, "%s: got %T", label, typeByName(doc, name))
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s", label)
 				assert.Len(t, union.Variants, 2, label)
 				assert.Equal(t, widened, properties["p"+name].Type.Nullable, label)
 				warned := warningsUnder(diags, name)
@@ -222,8 +218,7 @@ func TestUnion_AOneOfReadsALongBranchToItsEnd(t *testing.T) {
 	written.WriteString("    B300: {type: string}\n")
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	openapitest.RequireNoErrorDiags(t, diags)
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	assert.False(t, openapitest.PropertiesByWire(holder.Properties)["p"].Type.Nullable, "the oneOf refuses the null")
 	warned := warningsUnder(diags, "Past")
 	require.Len(t, warned, 1)
@@ -249,12 +244,11 @@ func TestUnionBeside_ADeadBranchBesideAnObjectOrAStringIsNamedByWhatTheBodyAdmit
 // union reading, so no reading enters itself again.
 func TestUnion_AOneOfLeadingRoundToItselfIsReadOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    S: {type: [string, 'null'], oneOf: [{format: uuid}, {$ref: '#/components/schemas/S'}]}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    S: {type: [string, 'null'], oneOf: [{format: uuid}, {$ref: '#/components/schemas/S'}]}
     A: {type: [string, 'null'], oneOf: [{format: uuid}, {$ref: '#/components/schemas/B'}]}
     B: {type: [string, 'null'], oneOf: [{format: date}, {$ref: '#/components/schemas/A'}]}
     C: {type: [string, 'null'], oneOf: [{format: uuid}, {allOf: [{$ref: '#/components/schemas/C'}]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"S", "A", "B", "C"} {
 		assert.NotNil(t, typeByName(doc, name), name)
 	}
@@ -275,8 +269,7 @@ func TestUnion_ANullBranchBesideALiveOneIsDeadWithThePolicyOff(t *testing.T) {
 	doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: true}})
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Flat", "Beside"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s", name)
 		assert.Len(t, union.Variants, 1, name)
 		assert.Contains(t, union.Unmodeled, "openapi:oneOf/0", "%s keeps the null branch", name)
 		warned := warningsUnder(diags, name)

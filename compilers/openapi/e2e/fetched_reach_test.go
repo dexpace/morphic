@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -119,8 +120,7 @@ func TestCompile_AnAddressOneDocumentCannotReachIsStillReadForAnother(t *testing
 
 		target := fetchedTypeNamed(doc, "secret.yaml/S")
 		require.NotEmpty(t, target, "%s: the source's reference resolves", name)
-		sc, ok := doc.Types[componentID("B")].(*ir.Scalar)
-		require.True(t, ok, name)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("B")], name)
 		require.NotNil(t, sc.Base, name)
 		assert.Equal(t, target, sc.Base.Target, name)
 
@@ -210,8 +210,7 @@ func TestCompile_ADeclarationOfAFileAnswersNoFetchedDocument(t *testing.T) {
 		assert.Contains(t, failed[0].Message, "external document "+idURL+" refused: it is at a private address, "+
 			"which a reference in a document read from a public one does not reach", name)
 
-		mm, ok := doc.Types[componentID("M")].(*ir.Scalar)
-		require.True(t, ok, name)
+		mm := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("M")], name)
 		require.NotNil(t, mm.Base, name)
 		assert.Equal(t, fetchedTypeNamed(doc, "lib.yaml/Z"), mm.Base.Target, "%s: the source is answered by the declaration", name)
 		assert.Equal(t, []compilers.AddressSpace{compilers.AddressSpaceUnset}, reads.servedAt(idURL),
@@ -248,8 +247,7 @@ func TestCompile_AReaderThatCannotBoundAReadFailsOnlyTheAsker(t *testing.T) {
 		}}
 		doc, diags := compileFetched(t, reads, reachSource(tc.schemas), "")
 
-		resolved, ok := doc.Types[componentID("B")].(*ir.Scalar)
-		require.True(t, ok, "%s: B resolves", name)
+		resolved := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("B")], "%s: B resolves", name)
 		require.NotNil(t, resolved.Base, name)
 		assert.NotEqual(t, ir.TypeID("type/primitive/any"), resolved.Base.Target, name)
 		failed := byCode(diags, "openapi/unresolved-ref")

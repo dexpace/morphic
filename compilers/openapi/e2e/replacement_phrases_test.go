@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -22,15 +23,13 @@ import (
 func assertReplacementPhrases(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	for _, name := range []string{"listZonesOld", "createZoneOld"} {
-		operation, ok := operationByName(doc, name)
-		require.True(t, ok, name)
+		operation := openapitest.FindOperation(t, doc, name)
 		require.NotNil(t, operation.Deprecation, name)
 		assert.Empty(t, operation.Deprecation.ReplacedBy, "%s: its message names a route without saying it replaces it", name)
 		assert.Equal(t, ir.Inferred("extension-promotion"), operation.Provenance.Inferred, "%s: marked for its message alone", name)
 	}
 
-	things, ok := operationByName(doc, "listThings")
-	require.True(t, ok)
+	things := openapitest.FindOperation(t, doc, "listThings")
 	members := map[string]ir.Property{}
 	for _, content := range things.Responses[0].Payload.Contents {
 		for _, property := range propertiesOfBody(t, doc, content) {
@@ -52,8 +51,7 @@ func assertReplacementPhrases(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	off, _ := corpusWith(t, "replacement-inference",
 		openapi.Options{ReplacementInference: openapi.ReplacementInference{Disabled: true}})
 	for _, name := range []string{"listZonesV1", "listZonesOld", "listThings"} {
-		operation, ok := operationByName(off, name)
-		require.True(t, ok, name)
+		operation := openapitest.FindOperation(t, off, name)
 		if operation.Deprecation != nil {
 			assert.Empty(t, operation.Deprecation.ReplacedBy, name)
 			assert.NotEmpty(t, operation.Deprecation.Message, "%s keeps the message", name)
@@ -65,7 +63,6 @@ func assertReplacementPhrases(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // propertiesOfBody returns the members of the model content's body is.
 func propertiesOfBody(t *testing.T, doc *ir.Document, content ir.Content) []ir.Property {
 	t.Helper()
-	model, ok := doc.Types[content.Type.Target].(*ir.Model)
-	require.True(t, ok, "the body is a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[content.Type.Target], "the body is a model")
 	return model.Properties
 }

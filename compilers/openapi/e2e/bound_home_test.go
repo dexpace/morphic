@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -293,8 +294,7 @@ func TestCompile_AMemberTheRedeclaredPropertyFoldComposesKeepsItsBounds(t *testi
 				t.Parallel()
 				inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 					doc, _ := compileAnnotationSpec(t, "fold", admissionSpec(version, "", schemas...))
-					model, ok := doc.Types["type/openapi/components/schemas/LogRule"].(*ir.Model)
-					require.True(t, ok)
+					model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/LogRule"])
 					require.Len(t, model.Properties, 1)
 					property := model.Properties[0]
 					require.NotNil(t, property.Constraints, "the property keeps the folded bounds")
@@ -303,8 +303,7 @@ func TestCompile_AMemberTheRedeclaredPropertyFoldComposesKeepsItsBounds(t *testi
 					assert.EqualValues(t, 1, *property.Constraints.MinProperties)
 					assert.EqualValues(t, 5, *property.Constraints.MaxProperties)
 
-					composed, ok := doc.Types[property.Type.Target].(*ir.Model)
-					require.True(t, ok, "the property names a model")
+					composed := openapitest.RequireKind[*ir.Model](t, doc.Types[property.Type.Target], "the property names a model")
 					assert.True(t, strings.HasPrefix(string(composed.ID), "type/composed/"),
 						"%s is the composed node", composed.ID)
 					assert.Nil(t, composed.Constraints, "the composed node holds none of them")

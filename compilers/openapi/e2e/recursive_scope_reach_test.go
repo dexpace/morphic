@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -49,8 +50,7 @@ func recKept(diags []ir.Diagnostic, pointer string) []ir.Diagnostic {
 // recElement returns the type the list at id names as its element.
 func recElement(t *testing.T, doc *ir.Document, list ir.TypeID) ir.TypeID {
 	t.Helper()
-	irList, ok := doc.Types[list].(*ir.List)
-	require.True(t, ok, "%s is a list, not %T", list, doc.Types[list])
+	irList := openapitest.RequireKind[*ir.List](t, doc.Types[list], list)
 	return irList.ElementType.Target
 }
 

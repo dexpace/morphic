@@ -21,18 +21,15 @@ import (
 // (docs/compilers/openapi.md#allof-refinement).
 func TestPlacement_AUnionKeptBesideAPrincipalsBodySitsAtThePosition(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Beside: {description: d, type: string, oneOf: [{minLength: 1}, {maxLength: 3}]}\n"+
 			"    Entry: {allOf: [{description: d}, {type: string, oneOf: [{minLength: 1}, {maxLength: 3}]}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, at := range map[string]string{"Beside": "/components/schemas/Beside/oneOf", "Entry": "/components/schemas/Entry/allOf/1/oneOf"} {
-		alias, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is the alias keeping the union, not %T", name, typeByName(doc, name))
+		alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is the alias keeping the union", name)
 		require.NotNil(t, alias.Base)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), alias.Base.Target, name)
 		assert.Equal(t, "d", alias.Docs.Description, name)
-		kept, held := alias.Unmodeled["openapi:oneOf"]
-		require.True(t, held, name)
+		kept := openapitest.RequireEntry(t, alias.Unmodeled, "openapi:oneOf", name)
 		assert.Equal(t, ir.ReasonValidationOnly, kept.Reason, name)
 		assert.Equal(t, at, string(kept.Provenance.Pointer), "%s: kept where it is written", name)
 	}
@@ -47,24 +44,20 @@ func TestPlacement_AUnionKeptBesideAPrincipalsBodySitsAtThePosition(t *testing.T
 // each other do.
 func TestPlacement_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    ScalarBeside: {description: d, type: string, contentEncoding: base64}\n"+
 			"    ScalarEntry: {allOf: [{description: d}, {type: string, contentEncoding: base64}]}\n"+
 			"    SetBeside: {description: d, type: string, contentEncoding: base64, enum: [a]}\n"+
 			"    SetEntry: {allOf: [{description: d}, {type: string, contentEncoding: base64, enum: [a]}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"ScalarBeside", "ScalarEntry"} {
-		sc, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is the scalar, not %T", name, typeByName(doc, name))
+		sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is the scalar", name)
 		require.NotNil(t, sc.Encoding, name)
 		assert.Equal(t, "base64", sc.Encoding.Name, name)
 		assert.Empty(t, sc.Unmodeled, "%s keeps nothing", name)
 	}
 	for _, name := range []string{"SetBeside", "SetEntry"} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s is the enum, not %T", name, typeByName(doc, name))
-		kept, held := enum.Unmodeled["openapi:contentEncoding"]
-		require.True(t, held, "%s keeps what no Encoding holds", name)
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s is the enum", name)
+		kept := openapitest.RequireEntry(t, enum.Unmodeled, "openapi:contentEncoding", "%s keeps what no Encoding holds", name)
 		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, name)
 	}
 }
@@ -76,12 +69,11 @@ func TestPlacement_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt(t *testi
 // (docs/compilers/openapi.md#content-vocabulary).
 func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    UnionBeside: {description: d, oneOf: [{type: string}, {type: integer}], contentMediaType: text/plain}\n"+
 			"    UnionEntry: {allOf: [{description: d}, {oneOf: [{type: string}, {type: integer}], contentMediaType: text/plain}]}\n"+
 			"    NullEntry: {allOf: [{description: d}, {oneOf: [{type: 'null'}], contentMediaType: text/plain}]}\n"+
 			"    ListEntry: {allOf: [{description: d}, {items: {type: string}, contentMediaType: text/plain}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, at := range map[string]string{
 		"UnionBeside": "/components/schemas/UnionBeside/contentMediaType",
 		"UnionEntry":  "/components/schemas/UnionEntry/allOf/1/contentMediaType",
@@ -90,8 +82,8 @@ func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 	} {
 		typeDef := typeByName(doc, name)
 		require.NotNil(t, typeDef, name)
-		kept, held := typeDef.Common().Unmodeled["openapi:contentMediaType"]
-		require.True(t, held, "%s keeps what no Encoding holds, on %T", name, typeDef)
+		kept := openapitest.RequireEntry(t, typeDef.Common().Unmodeled, "openapi:contentMediaType",
+			"%s keeps what no Encoding holds, on %T", name, typeDef)
 		assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, name)
 		assert.Equal(t, at, string(kept.Provenance.Pointer), "%s: kept where it is written", name)
 	}
@@ -106,17 +98,14 @@ func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 // (docs/compilers/openapi.md#content-vocabulary).
 func TestPlacement_ContentBesideTheAllOfReachesThePrincipalsEncoding(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Beside: {allOf: [{type: string, contentEncoding: base64}], contentMediaType: text/plain}\n"+
 			"    Own: {type: string, contentEncoding: base64, allOf: [{minLength: 1}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	own, ok := typeByName(doc, "Own").(*ir.Scalar)
-	require.True(t, ok, "Own is the scalar, not %T", typeByName(doc, "Own"))
+	own := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Own"), "Own is the scalar")
 	require.NotNil(t, own.Encoding)
 	assert.Equal(t, "base64", own.Encoding.Name)
 	assert.NotContains(t, own.Unmodeled, "openapi:contentEncoding", "Own's Encoding holds what it writes")
-	sc, ok := typeByName(doc, "Beside").(*ir.Scalar)
-	require.True(t, ok, "Beside is the scalar, not %T", typeByName(doc, "Beside"))
+	sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Beside"), "Beside is the scalar")
 	require.NotNil(t, sc.Encoding)
 	assert.Equal(t, "base64", sc.Encoding.Name, "the entry's name remains")
 	assert.Equal(t, "text/plain", sc.Encoding.MediaType, "beside the position's media type")

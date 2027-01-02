@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -71,8 +72,7 @@ func TestAllOfEntryKeptKeyword_ARelativeReferenceMergedInPlaceKeepsTheEntryApart
 		finds:   []keptFinding{keptDegraded("/allOf/{i}/$id", "$id")},
 		check: func(t *testing.T, doc *ir.Document, name string) {
 			t.Helper()
-			property, ok := propertyByWire(requireModelOf(t, doc, name), "x")
-			require.True(t, ok, "%s: the member the entry writes is typed", name)
+			property := requireProperty(t, requireModelOf(t, doc, name), "x", "%s: the member the entry writes is typed", name)
 			_, isString := doc.Types[property.Type.Target].(*ir.Primitive)
 			alias, isAlias := doc.Types[property.Type.Target].(*ir.Scalar)
 			assert.True(t, isString || isAlias && alias.Base != nil, "%s: x is the string its entry's base names", name)
@@ -141,8 +141,7 @@ func TestAllOfEntryKeptKeyword_ABoundTheTypeTakesIsTypedAndKeptNowhere(t *testin
 		name: "string-bound-on-a-string", principal: keptString, keyword: "minLength: 2", twin: true,
 		check: func(t *testing.T, doc *ir.Document, name string) {
 			t.Helper()
-			scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-			require.True(t, ok, name)
+			scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(name)), name)
 			require.NotNil(t, scalar.Constraints, name)
 			require.NotNil(t, scalar.Constraints.MinLength, name)
 			assert.Equal(t, int64(2), *scalar.Constraints.MinLength, name)
@@ -548,14 +547,12 @@ func TestAllOfEntryKeptKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKe
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileAnnotationSpec(t, "spellings", admissionSpec("3.1.0", "", schemas...))
 		for _, name := range []string{"Beside", "Wrapped", "Entry", "BesideUnknown", "EntryUnknown", "EntryMixed"} {
-			scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-			require.True(t, ok, "%s is a use of Text", name)
+			scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(name)), "%s is a use of Text", name)
 			require.NotNil(t, scalar.Base, name)
 			assert.Equal(t, componentID("Text"), scalar.Base.Target, name)
 		}
 		for _, name := range []string{"Beside", "Wrapped", "Entry"} {
-			scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-			require.True(t, ok, name)
+			scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(name)), name)
 			assert.Equal(t, &ir.Encoding{MediaType: "text/html"}, scalar.Encoding, "%s restricts the reference", name)
 			assert.Empty(t, keptKeywordsOf(doc, name), name)
 			keptFindingsUnder(t, diags, name, nil)
@@ -571,11 +568,9 @@ func TestAllOfEntryKeptKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKe
 		keptFindingsUnder(t, diags, "EntryMixed", []keptFinding{
 			keptInfo(diag.UnknownSchemaKeyword, "/allOf/1/unknownKeyword", "unknownKeyword"),
 		})
-		mixed, ok := kindNode(t, doc, componentID("EntryMixed")).(*ir.Scalar)
-		require.True(t, ok)
+		mixed := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("EntryMixed")))
 		require.NotNil(t, mixed.Constraints)
-		require.NotNil(t, mixed.Constraints.MinLength)
-		assert.Equal(t, int64(2), *mixed.Constraints.MinLength)
+		assert.Equal(t, new(int64(2)), mixed.Constraints.MinLength)
 		assert.Equal(t, "d", mixed.Docs.Description)
 	})
 }
@@ -658,8 +653,7 @@ func TestAllOfEntryKeptKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellin
 					"openapi:x-note": ir.ReasonVendorExtension, "openapi:fancy": ir.ReasonOutOfScope,
 				}
 				for _, name := range []string{"Entry", "Beside"} {
-					enum, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
-					require.True(t, ok, "%s is the value set", name)
+					enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID(name)), "%s is the value set", name)
 					assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, "%s holds the pattern of its kind (GitHub #2004)", name)
 					got := keptKeywordsOf(doc, name)
 					assert.Equal(t, want, keptKeywordReasons(got), name)

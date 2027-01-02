@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,8 +48,7 @@ func TestCompile_NamesAHeaderSchemaBeneathEveryEncodingByTheHeader(t *testing.T)
 	assertNoErrorDiags(t, diags)
 	for key, ref := range headers {
 		id := ir.TypeID("type/anonymous/" + ref[len("#/"):])
-		def, ok := doc.Types[id]
-		require.True(t, ok, "a node at %s", ref)
+		def := openapitest.RequireEntry(t, doc.Types, id, "a node at %s", ref)
 		assert.Equal(t, compilerkit.SubHint(key, "item"), def.Common().Name.Hint, ref)
 	}
 }
@@ -168,8 +168,7 @@ components:
 	} {
 		require.NotNil(t, got.doc, at)
 		assertNoErrorDiags(t, got.diags)
-		def, ok := got.doc.Types[at]
-		require.True(t, ok, "a node at %s", at)
+		def := openapitest.RequireEntry(t, got.doc.Types, at, "a node at %s", at)
 		assert.Equal(t, compilerkit.SubHint("H", "item"), def.Common().Name.Hint, at)
 	}
 }

@@ -30,8 +30,7 @@ func TestParams_LocationsAndSerializationDefaults(t *testing.T) {
         - {name: session, in: cookie, schema: {type: string}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 5)
 	require.Len(t, operation.Bindings.HTTP, 1)
@@ -71,8 +70,7 @@ func TestParams_ContentStyleParameter(t *testing.T) {
               schema: {type: object, properties: {kind: {type: string}}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Bindings.HTTP, 1)
 	require.Len(t, operation.Bindings.HTTP[0].ParamBindings, 1)
@@ -194,8 +192,7 @@ components:
 // use-site position.
 func TestParams_ComponentRefSharedAcrossOperationsInternsOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, componentParamRefSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, componentParamRefSpec)
 	getA := openapitest.FindOperation(t, doc, "getA")
 	getB := openapitest.FindOperation(t, doc, "getB")
 	require.Len(t, getA.Params, 1)
@@ -243,8 +240,7 @@ components:
 // site is not recorded.
 func TestParams_ProvenanceIsTheDeclaringPosition(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, paramProvenanceSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, paramProvenanceSpec)
 	getPet := openapitest.FindOperation(t, doc, "getPet")
 	deletePet := openapitest.FindOperation(t, doc, "deletePet")
 	byName := openapitest.IndexBy(getPet.Params, func(parameter ir.Parameter) string { return parameter.Name.Source })
@@ -299,8 +295,7 @@ components:
 // is the component's declaration and not the referencing operation (issue #107).
 func TestParams_ContentStyleComponentRefInternsOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, componentContentParamRefSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, componentContentParamRefSpec)
 	getA := openapitest.FindOperation(t, doc, "getA")
 	getB := openapitest.FindOperation(t, doc, "getB")
 	require.Len(t, getA.Params, 1)
@@ -459,8 +454,7 @@ func TestParams_ExplodeLowersAsDeclared(t *testing.T) {
         - {name: p, in: `+tc.in+`, style: `+tc.style+tc.explode+`, schema: {type: object, properties: {a: {type: string}}}}
       responses: {"200": {description: ok}}
 `)
-			_, svc, diags := compileService(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			_, svc := compileCleanService(t, spec)
 			operation := openapitest.FirstOperation(t, svc)
 			require.Len(t, operation.Bindings.HTTP, 1)
 			require.Len(t, operation.Bindings.HTTP[0].ParamBindings, 1)
@@ -477,10 +471,7 @@ func TestParams_ExplodeLowersAsDeclared(t *testing.T) {
 // that writes the keyword decides, whatever the key says.
 func TestLowerParameter_AKeyAsksForReservedExpansion(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /x/{path}:
+	spec := openapitest.PathsSpecVer("3.2.0", `  /x/{path}:
     get:
       operationId: x
       parameters:
@@ -488,7 +479,7 @@ paths:
         - {name: written, in: query, allowReserved: false, x-raw: true, schema: {type: string}}
         - {name: plain, in: query, schema: {type: string}}
       responses: {"200": {description: ok}}
-`
+`)
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(spec)},
 		compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
 			Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{openapi.TargetAllowReserved: {{Key: "x-raw"}}},

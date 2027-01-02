@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -91,8 +92,7 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 		got := stubbed.fold(declsOf(targets...))
 
 		require.Equal(t, composedAt(foldKey), got.Type.Target, "reversed %v", reversed)
-		node, ok := reg[got.Type.Target].(*ir.Scalar)
-		require.True(t, ok)
+		node := openapitest.RequireKind[*ir.Scalar](t, reg[got.Type.Target])
 		assert.Empty(t, cmp.Diff(map[string]entryRow{
 			"openapi:maximum":                 {"9", ir.ReasonDegradedLowering, declaredAt(0) + "/maximum"},
 			"openapi:readOnly":                {"true", ir.ReasonUnimplemented, declaredAt(1) + "/readOnly"},
@@ -172,8 +172,7 @@ func TestFold_KeptTextBoundsIntersectByKeyword(t *testing.T) {
 
 			got := stubbed.fold(declsOf(targets...))
 
-			node, ok := reg[got.Type.Target].(*ir.Scalar)
-			require.True(t, ok, "%s, reversed %v", tc.name, reversed)
+			node := openapitest.RequireKind[*ir.Scalar](t, reg[got.Type.Target], "%s, reversed %v", tc.name, reversed)
 			from := slices.Index(values[:], tc.plain)
 			want := map[string]entryRow{"openapi:" + tc.keyword: {tc.plain, ir.ReasonUnimplemented, declaredAt(from) + jsontext.Pointer("/"+tc.keyword)}}
 			var reports []string
@@ -286,7 +285,6 @@ func TestFold_LengthsSayingNothingAreKeptUnderEachDeclaration(t *testing.T) {
 
 	got := stubbed.fold(declsOf("type/i0", "type/i1"))
 
-	node, ok := reg[got.Type.Target].(*ir.Scalar)
-	require.True(t, ok)
+	node := openapitest.RequireKind[*ir.Scalar](t, reg[got.Type.Target])
 	assert.Equal(t, []string{"openapi:allOf/0/properties/data", "openapi:allOf/1/properties/data"}, slices.Sorted(maps.Keys(node.Unmodeled)))
 }

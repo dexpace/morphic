@@ -41,9 +41,8 @@ func TestEntryKeptOnce_AKeywordAnEntryKeptWholeSharesIsKeptInsideItAlone(t *test
 			written := []string{ref, keptOnceCaseValue.whole, keptOnceCaseValue.apart}
 			order := []string{written[perm[0]], written[perm[1]], written[perm[2]]}
 			name := strings.Join(order, ", ")
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
 				"    S: {allOf: ["+name+"]}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 			at := "/components/schemas/S/allOf/"
 			kept := typeByName(doc, "S").Common().Unmodeled
 			whole, apart := indexOf(order, keptOnceCaseValue.whole), indexOf(order, keptOnceCaseValue.apart)
@@ -70,7 +69,7 @@ func TestEntryKeptOnce_AtACarrierTheEntryKeptWholeHoldsItsOwn(t *testing.T) {
 	t.Parallel()
 	const schema = "{allOf: [{$ref: '#/components/schemas/Str'}, {additionalProperties: false, x-a: 1, readOnly: true}, " +
 		"{x-a: 1, readOnly: true}]}"
-	doc, diags := parseFull(t, `openapi: 3.1.0
+	doc := parseClean(t, `openapi: 3.1.0
 info: {title: t, version: "1"}
 paths:
   /p:
@@ -84,12 +83,10 @@ components:
     Str: {type: string}
     P: {type: object, properties: {a: `+schema+`}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	property := propertyOf(t, doc, "P", "a")
 	assert.Equal(t, []string{"openapi:allOf/1", "openapi:x-a"}, unmodeledKeys(property.Unmodeled))
 	assert.Equal(t, jsontext.Pointer("/components/schemas/P/properties/a/allOf/2/x-a"), property.Unmodeled["openapi:x-a"].Provenance.Pointer)
-	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
-	require.True(t, ok)
+	parameter := openapitest.RequireParam(t, openapitest.FirstOperation(t, doc.Services[0]), "q")
 	assert.Equal(t, []string{"openapi:schema/allOf/1", "openapi:schema/readOnly", "openapi:schema/x-a"}, unmodeledKeys(parameter.Unmodeled))
 	for _, key := range []string{"openapi:schema/readOnly", "openapi:schema/x-a"} {
 		assert.Equal(t, jsontext.Pointer("/paths/~1p/get/parameters/0/schema/allOf/2/"+strings.TrimPrefix(key, "openapi:schema/")),
@@ -103,10 +100,9 @@ components:
 // entry writes alike is that entry's.
 func TestEntryKeptOnce_APromotedKeyStaysBesideTheEntryKeptWhole(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
 		"    Alone: {allOf: [{$ref: '#/components/schemas/Str'}, {additionalProperties: false, x-stability: beta}]}\n"+
 		"    Shared: {allOf: [{$ref: '#/components/schemas/Str'}, {additionalProperties: false, x-stability: beta}, {x-stability: beta}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, at := range map[string]string{"Alone": "/allOf/1/x-stability", "Shared": "/allOf/2/x-stability"} {
 		kept := typeByName(doc, name).Common().Unmodeled
 		assert.Equal(t, []string{"openapi:allOf/1", "openapi:x-stability"}, unmodeledKeys(kept), name)
@@ -152,8 +148,7 @@ func TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce(t *testing.T) {
 			}
 		}
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
 	for n, name := range names {
 		typeDef := typeByName(doc, name)
 		require.NotNil(t, typeDef, name)

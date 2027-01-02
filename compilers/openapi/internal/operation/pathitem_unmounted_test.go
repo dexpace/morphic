@@ -128,8 +128,7 @@ func TestPathItem_WithNoOperationKeepsItsDocs(t *testing.T) {
 // its name escaped as one token.
 func TestPathItem_WithNoOperationKeepsItsParameters(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, unmountedRoutesSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, unmountedRoutesSpec)
 
 	const callback = "/paths/~1q/post/callbacks/onEvent/{$request.body#~1url}"
 	assertKept(t, doc.Services[0].Unmodeled, []keptEntry{
@@ -188,11 +187,8 @@ func TestPathItem_WithNoOperationReportsARepeatInAnotherDocument(t *testing.T) {
     - {name: limit, in: query, schema: {type: integer}}
     - {name: limit, in: query, schema: {type: string}}
 `
-	const root = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x: {$ref: "./other.yaml#/X"}
-`
+	root := openapitest.PathsSpec(`  /x: {$ref: "./other.yaml#/X"}
+`)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
 	path := filepath.Join(dir, "root.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
@@ -249,7 +245,7 @@ func TestPathItem_WithNoOperationKeepsNoUnresolvedParameter(t *testing.T) {
 // pointer, so neither copy overwrites the other on the one carrier both reach.
 func TestPathItem_WithNoOperationKeepsEachMountApart(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
+	doc := parseClean(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /a: {$ref: '#/components/pathItems/Reserved'}
@@ -261,7 +257,6 @@ components:
       parameters:
         - {name: q, in: query, schema: {type: string}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	const decl = "/components/pathItems/Reserved"
 	const param = `{"name": "q", "in": "query", "schema": {"type": "string"}}`

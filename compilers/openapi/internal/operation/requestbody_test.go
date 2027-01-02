@@ -55,8 +55,7 @@ func TestContent_RequiredRequestBody(t *testing.T) {
           application/json: {schema: {type: object, properties: {n: {type: string}}}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.Request)
 	require.NotNil(t, operation.Request.Required)
@@ -77,8 +76,7 @@ func TestContent_ResponsePayloadStatesNoOptionality(t *testing.T) {
           content:
             application/json: {schema: {type: object, properties: {n: {type: string}}}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Responses, 1)
 	require.NotNil(t, operation.Responses[0].Payload)
@@ -99,8 +97,7 @@ func TestContent_RequestBodyDocsReachThePayload(t *testing.T) {
           application/json: {schema: {type: object, properties: {n: {type: string}}}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.Request)
 	assert.Equal(t, "The thing to create.", operation.Request.Docs.Description,
@@ -120,8 +117,7 @@ func TestContent_ResponsePayloadStatesNoDocs(t *testing.T) {
           content:
             application/json: {schema: {type: object, properties: {n: {type: string}}}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Responses, 1)
 	require.NotNil(t, operation.Responses[0].Payload)
@@ -166,8 +162,7 @@ paths:
         application/json:
           schema: {type: object, properties: {sku: {type: string}}}
 `
-		doc, _, diags := compileService(t, spec)
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc, _ := compileCleanService(t, spec)
 		out := map[string]string{}
 		for _, name := range []string{"createOrder", "replaceOrder"} {
 			operation := openapitest.FindOperation(t, doc, name)
@@ -253,8 +248,7 @@ components:
 // content schema once, at the component's own declaration pointer.
 func TestContent_RequestBodyRefSharedAcrossOperationsInternsOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, componentBodyRefSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, componentBodyRefSpec)
 	postA := openapitest.FindOperation(t, doc, "postA")
 	postB := openapitest.FindOperation(t, doc, "postB")
 	require.NotNil(t, postA.Request)
@@ -291,8 +285,7 @@ components:
       content:
         application/json: {schema: {type: object, properties: {n: {type: string}}}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.Request)
 	assert.Equal(t, "the use site", operation.Request.Docs.Description)

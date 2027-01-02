@@ -10,14 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
 func assertExtensionsX(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
-	raw, ok := model.Unmodeled["openapi:x-rate-limit"]
-	require.True(t, ok, "x-* extensions are namespaced under openapi:")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+	raw := openapitest.RequireEntry(t, model.Unmodeled, "openapi:x-rate-limit", "x-* extensions are namespaced under openapi:")
 	assert.JSONEq(t, "100", string(raw.Value))
 	assert.Equal(t, ir.ReasonVendorExtension, raw.Reason)
 
@@ -138,8 +137,7 @@ func assertRawPreservedBinary(t *testing.T, model *ir.Model) {
 		{"openapi:x-raw", `"/w=="`},
 		{"openapi:x-wrapped", `"aGVs\nbG8=\n"`},
 	} {
-		entry, found := model.Unmodeled[tc.key]
-		require.True(t, found, "%s is preserved; got %v", tc.key, model.Unmodeled)
+		entry := openapitest.RequireEntry(t, model.Unmodeled, tc.key, "%s is preserved", tc.key)
 		assert.Equal(t, tc.want, string(entry.Value),
 			"%s keeps its base64 text, not the bytes it names", tc.key)
 	}
@@ -159,13 +157,11 @@ func assertInlineAnnotations(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 	assertAnnotatedScalar(t, doc,
 		"type/anonymous/paths/~1codes/get/responses/200/content/application~1json/schema", 8192)
 
-	bare, ok := doc.Types[componentID("Bare")].(*ir.List)
-	require.True(t, ok)
+	bare := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("Bare")])
 	assert.Equal(t, ir.TypeID("type/primitive/string"), bare.ElementType.Target,
 		"an element declaring nothing must not grow a node of its own")
 
-	operation, ok := operationByName(doc, "listCodes")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "listCodes")
 	require.Len(t, operation.Params, 1)
 	assertCarriedAnnotations(t, operation.Params[0].Docs, operation.Params[0].Constraints, operation.Params[0].Unmodeled, 4)
 	require.Len(t, operation.Responses[0].Headers, 1)
@@ -177,12 +173,10 @@ func assertInlineAnnotations(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 // description and the given maxLength.
 func assertAnnotatedScalar(t *testing.T, doc *ir.Document, id ir.TypeID, maxLength int64) *ir.Scalar {
 	t.Helper()
-	sc, ok := doc.Types[id].(*ir.Scalar)
-	require.True(t, ok, "%s must own a Scalar; got %v", id, doc.Types[id])
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id], "%s must own a Scalar", id)
 	assert.NotEmpty(t, sc.Docs.Description)
 	require.NotNil(t, sc.Constraints)
-	require.NotNil(t, sc.Constraints.MaxLength)
-	assert.Equal(t, maxLength, *sc.Constraints.MaxLength)
+	assert.Equal(t, new(maxLength), sc.Constraints.MaxLength)
 	return sc
 }
 
@@ -192,7 +186,6 @@ func assertCarriedAnnotations(t *testing.T, docs ir.Docs, constraints *ir.Constr
 	t.Helper()
 	assert.NotEmpty(t, docs.Description)
 	require.NotNil(t, constraints)
-	require.NotNil(t, constraints.MaxLength)
-	assert.Equal(t, maxLength, *constraints.MaxLength)
+	assert.Equal(t, new(maxLength), constraints.MaxLength)
 	assert.NotEmpty(t, unmodeled, "the schema's x-* rides on the carrier too")
 }

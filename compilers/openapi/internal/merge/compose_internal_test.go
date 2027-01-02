@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -142,8 +143,7 @@ func TestFold_RedeclaredModelsCompose(t *testing.T) {
 			got := stubbed.fold(declsOf(tc.targets...))
 
 			require.Equal(t, composedAt(foldKey), got.Type.Target, "the field takes the minted model")
-			model, ok := reg[got.Type.Target].(*ir.Model)
-			require.True(t, ok, "the minted model is registered")
+			model := openapitest.RequireKind[*ir.Model](t, reg[got.Type.Target], "the minted model is registered")
 			assert.Empty(t, cmp.Diff(tc.mixins, targetsOf(model.Mixins)), "mixins")
 			if tc.base == "" {
 				assert.Nil(t, model.Base)
@@ -236,8 +236,7 @@ func TestFold_AComposedFieldIntersectsNull(t *testing.T) {
 		got := stubbed.fold(decls)
 
 		assert.Equal(t, tc.want, got.Type.Nullable, tc.name)
-		model, ok := reg[got.Type.Target].(*ir.Model)
-		require.True(t, ok, tc.name)
+		model := openapitest.RequireKind[*ir.Model](t, reg[got.Type.Target], tc.name)
 		require.NotNil(t, model.Base, tc.name)
 		assert.False(t, model.Base.Nullable, "%s: the base carries no bit", tc.name)
 		assert.False(t, model.Mixins[0].Nullable, "%s: nor does a mixin", tc.name)
@@ -285,8 +284,7 @@ func TestFold_AComposedFieldHoldsTheBoundsOfEachDeclarationsOwnNode(t *testing.T
 	got := stubbed.fold(decls)
 
 	assert.Equal(t, &ir.Constraints{MinProperties: new(int64(1)), MaxProperties: new(int64(5))}, got.Constraints)
-	composed, ok := reg[got.Type.Target].(*ir.Model)
-	require.True(t, ok, "the field's type is the composition")
+	composed := openapitest.RequireKind[*ir.Model](t, reg[got.Type.Target], "the field's type is the composition")
 	assert.Nil(t, composed.Constraints)
 	assert.Empty(t, *recorded)
 }
@@ -336,8 +334,7 @@ func TestFold_AliasesOfOneModelComposeThoughTheirBoundsIntersect(t *testing.T) {
 
 	got := stubbed.fold(declsOf("type/min", "type/max"))
 
-	composed, ok := reg[got.Type.Target].(*ir.Model)
-	require.True(t, ok, "the field's type is the composition")
+	composed := openapitest.RequireKind[*ir.Model](t, reg[got.Type.Target], "the field's type is the composition")
 	assert.Equal(t, []ir.TypeRef{{Target: "type/min"}, {Target: "type/max"}}, composed.Mixins)
 	assert.Equal(t, 1, stubbed.walk.minted, "one pointer takes one node, which Register would otherwise refuse")
 	assert.Empty(t, *recorded)
@@ -416,8 +413,7 @@ func TestFold_ComposesOnlyTheDeclarationsItJudges(t *testing.T) {
 
 	got := stubbed.fold(decls)
 
-	model, ok := reg[got.Type.Target].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, reg[got.Type.Target])
 	assert.Empty(t, cmp.Diff([]ir.TypeID{"type/B", "type/A"}, targetsOf(model.Mixins)),
 		"the declaration past the bound composes nothing, and the last of one type is the one it takes (-want +got)")
 	require.Len(t, *recorded, 1)

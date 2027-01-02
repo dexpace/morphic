@@ -160,8 +160,7 @@ func TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel(t *testing.T) 
 			t.Parallel()
 			for _, doc := range discriminatedOrders(t, "3.1.0", outside, testCase.pet+cat+dog) {
 				node := doc.Types["type/anonymous"+pointer]
-				model, ok := node.(*ir.Model)
-				require.True(t, ok, "a required name keeps the body a Model; got %T", node)
+				model := openapitest.RequireKind[*ir.Model](t, node, "a required name keeps the body a Model")
 				assert.Nil(t, model.Discriminator, "the discriminator is kept whole")
 				assert.Contains(t, model.Unmodeled, "openapi:discriminator")
 				assert.Equal(t, []string{"a"}, model.RequiredProperties)
@@ -320,8 +319,7 @@ func TestDiscriminatorBesideUnion_KeepsWholeOnlyWhatItCopied(t *testing.T) {
 	}
 	at := "type/anonymous" + anonymousPetPointer
 	written, _ := parseFull(t, openapitest.ComponentSpec(cat+dog+holder("          discriminator: "+disc+"}\n")))
-	merged, diags := parseFull(t, openapitest.ComponentSpec(cat+dog+holder("          <<: {discriminator: "+disc+"}}\n")))
-	openapitest.RequireNoErrorDiags(t, diags)
+	merged := parseClean(t, openapitest.ComponentSpec(cat+dog+holder("          <<: {discriminator: "+disc+"}}\n")))
 	assert.Empty(t, cmp.Diff(written.Types[ir.TypeID(at)], merged.Types[ir.TypeID(at)]),
 		"a merged discriminator lowers as a written one (-written +merged)")
 
@@ -411,8 +409,7 @@ func TestDiscriminatorBesideUnion_SubtypeKeepsItsTag(t *testing.T) {
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, rest) {
 		assertEntryKept(t, doc, "dog", "#/components/schemas/Dog")
 		assert.Equal(t, map[string]string{"cat": "Cat", "Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
-		sub, ok := typeByName(doc, "Cat").(*ir.Model)
-		require.True(t, ok)
+		sub := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Cat"))
 		assert.Equal(t, "cat", sub.DiscriminatorValue)
 	}
 }
@@ -465,8 +462,7 @@ func TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst(t *testin
 		"          discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}\n" +
 		"          oneOf: [{required: [kind]}, {required: [x]}]\n"
 	for _, doc := range discriminatedOrders(t, "3.1.0", outside, holder+cat+dog) {
-		pet, ok := doc.Types["type/anonymous"+at].(*ir.Model)
-		require.True(t, ok)
+		pet := openapitest.RequireKind[*ir.Model](t, doc.Types["type/anonymous"+at])
 		assert.Nil(t, pet.Discriminator)
 		assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/cat": componentID("Cat")}, pet.Unmodeled["openapi:discriminator"].Targets,
 			"kept whole, its entry naming the type it lowered to")
@@ -498,8 +494,7 @@ func discriminatedOrdersTold(t *testing.T, version, pet, rest string, told []str
 	t.Helper()
 	docs := make([]*ir.Document, 0, 2)
 	for _, src := range []string{pet + rest, rest + pet} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, src))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpecVer(version, src))
 		assert.ElementsMatch(t, told, irtest.DiagnosticCodes(validated(t, doc)), "the document must validate")
 		docs = append(docs, doc)
 	}
@@ -556,8 +551,7 @@ func unreadReports(diags []ir.Diagnostic, pointer jsontext.Pointer) []string {
 // discriminator has moved, holding the union and the discriminator verbatim.
 func assertMovedToMap(t *testing.T, typeDef ir.TypeDef) {
 	t.Helper()
-	mt, ok := typeDef.(*ir.Map)
-	require.True(t, ok, "got %T", typeDef)
+	mt := openapitest.RequireKind[*ir.Map](t, typeDef, "got")
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, mt.Value)
 	assert.Contains(t, mt.Unmodeled, "openapi:oneOf", "the union is kept beside it")
 	assert.Contains(t, mt.Unmodeled, "openapi:discriminator", "and the discriminator with it")
@@ -584,8 +578,7 @@ func degradedPet(branches string) string {
 // petModel returns Pet, which lowers to a model beside its kept union.
 func petModel(t *testing.T, doc *ir.Document) *ir.Model {
 	t.Helper()
-	pet, ok := typeByName(doc, "Pet").(*ir.Model)
-	require.True(t, ok, "Pet lowers to a model beside its union")
+	pet := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Pet"), "Pet lowers to a model beside its union")
 	assert.Contains(t, pet.Unmodeled, "openapi:oneOf", "the union is kept beside it")
 	return pet
 }

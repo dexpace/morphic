@@ -173,14 +173,12 @@ func compileSpellingsAlike(
 // and keep nothing.
 func requireDistributedOneOf(t *testing.T, doc *ir.Document, at jsontext.Pointer, ref bool, reason ir.UnmodeledReason) {
 	t.Helper()
-	union, ok := kindNode(t, doc, entryPositionID(at)).(*ir.Union)
-	require.True(t, ok, "the oneOf distributes")
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, entryPositionID(at)), "the oneOf distributes")
 	assert.True(t, union.Exclusive)
 	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": reason}, keptOn(union), "the Union keeps the anyOf once")
 	require.Len(t, union.Variants, 2)
 	for i, irVariant := range union.Variants {
-		variant, isModel := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
-		require.True(t, isModel, "variant %d is a model", i)
+		variant := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, irVariant.Type.Target), "variant %d is a model", i)
 		assert.Empty(t, keptOn(variant), "variant %d keeps nothing", i)
 		composed := slices.Clone(variant.Mixins)
 		if variant.Base != nil {
@@ -231,13 +229,11 @@ func TestChoice_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf(t *testing.
 				requireErrorsAndWarnings(t, diags, slices.Clone(tc.want))
 				node := kindNode(t, doc, componentID("P"))
 				if tc.union {
-					union, ok := node.(*ir.Union)
-					require.True(t, ok, "the oneOf distributes")
+					union := openapitest.RequireKind[*ir.Union](t, node, "the oneOf distributes")
 					assert.Len(t, union.Variants, 2)
 					return
 				}
-				model, ok := node.(*ir.Model)
-				require.True(t, ok, "the position is a model of the $ref")
+				model := openapitest.RequireKind[*ir.Model](t, node, "the position is a model of the $ref")
 				require.NotNil(t, model.Base)
 				assert.Equal(t, componentID("T"), model.Base.Target)
 				assert.Equal(t, degradedKept("openapi:anyOf", "openapi:oneOf"), keptOn(model), "both unions are kept whole")
@@ -301,12 +297,10 @@ func TestChoice_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *te
 				spellings := pairPlacements(ref, "oneOf: "+bothKeywordsOneOf, "anyOf: "+anyOf.schema)
 				doc, diags := compileSpellingsAlike(t, site, version, spellings)
 				requireErrorsAndWarnings(t, diags, nil)
-				model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
-				require.True(t, ok, "the subtype stays a model")
+				model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("P")), "the subtype stays a model")
 				assert.Empty(t, keptOn(model), "the model keeps nothing of either union")
 				require.Len(t, model.Mixins, 1)
-				union, isUnion := kindNode(t, doc, model.Mixins[0].Target).(*ir.Union)
-				require.True(t, isUnion, "the model composes the oneOf")
+				union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, model.Mixins[0].Target), "the model composes the oneOf")
 				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": anyOf.reason}, keptOn(union))
 			})
 		}
@@ -357,8 +351,8 @@ func TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten(t *testing.T) {
 				t.Helper()
 				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(at),
 					contains: []string{"no value satisfies", "string or integer"}}})
-				model, ok := kindNode(t, doc, entryPositionID(at)).(*ir.Model)
-				require.True(t, ok, "no instance satisfies the two, so the position is the Model its body gives")
+				model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, entryPositionID(at)),
+					"no instance satisfies the two, so the position is the Model its body gives")
 				assert.Equal(t, map[string]ir.UnmodeledReason{
 					"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
 				}, keptOn(model), "it keeps both unions")
@@ -382,8 +376,7 @@ func TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten(t *testing.T) {
 // requireUnionOf holds the node at the position at to a Union of n variants.
 func requireUnionOf(t *testing.T, doc *ir.Document, at jsontext.Pointer, n int) *ir.Union {
 	t.Helper()
-	union, ok := kindNode(t, doc, entryPositionID(at)).(*ir.Union)
-	require.True(t, ok, "the position is a Union")
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, entryPositionID(at)), "the position is a Union")
 	require.Len(t, union.Variants, n)
 	return union
 }

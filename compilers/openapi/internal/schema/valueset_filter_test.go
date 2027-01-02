@@ -46,8 +46,7 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 		"Any": {"a", "b", "c", "d", "e"}, "One": {"1", "3"}, "Refused": {"a"}, "Entry": {"1", "2"}, "Pattern": {"ab"}, "PatternUnread": {"ab", "b"},
 		"EntryBound": {"a"}, "None": nil, "Null": {"a"},
 	} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s is the Enum of its members; got %T", name, typeByName(doc, name))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s is the Enum of its members", name)
 		var got []string
 		for _, member := range enum.Members {
 			got = append(got, member.Value.String+string(member.Value.Number))
@@ -64,8 +63,7 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Refused/oneOf/1/enum/0"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Pattern/anyOf/1/enum/0"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Entry/anyOf/0/enum/1"))
-	mixed, ok := typeByName(doc, "Mixed").(*ir.Union)
-	require.True(t, ok, "members of two kinds are a Union of literals; got %T", typeByName(doc, "Mixed"))
+	mixed := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Mixed"), "members of two kinds are a Union of literals")
 	require.Len(t, mixed.Variants, 2)
 	for i, at := range []string{"/components/schemas/Mixed/anyOf/0/enum/0", "/components/schemas/Mixed/anyOf/1/enum/0"} {
 		assert.Equal(t, ir.TypeID("type/composed"+at), mixed.Variants[i].Type.Target, "the Literal is minted apart from its branch")
@@ -87,13 +85,11 @@ func TestValueSetUnion_ANullMemberIsTheFlatEnumsNull(t *testing.T) {
     Holder: {type: object, properties: {listed: {$ref: '#/components/schemas/Listed'}}}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	require.Len(t, holder.Properties, 1)
 	assert.True(t, holder.Properties[0].Type.Nullable, "the null member is the reference's")
 	assert.False(t, openapitest.HasDiag(diags, diag.InferredNullable), "no branch is lifted for the null")
-	alone, ok := typeByName(doc, "Alone").(*ir.Enum)
-	require.True(t, ok, "null alone is the closed empty Enum; got %T", typeByName(doc, "Alone"))
+	alone := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Alone"), "null alone is the closed empty Enum")
 	assert.Empty(t, alone.Members)
 	assert.Equal(t, ir.ReasonDegradedLowering, alone.Unmodeled["openapi:oneOf"].Reason, "kept as a union of null branches keeps it")
 }
@@ -187,8 +183,7 @@ func TestValueSetUnion_AMemberHoldsWhatItsBranchSaysOfIt(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			keyword, _, _ := strings.Cut(row.union, ":")
 			for spelling := range spellings {
-				enum, ok := typeByName(doc, spelling).(*ir.Enum)
-				require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+				enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, spelling), "%s", spelling)
 				for _, member := range enum.Members {
 					assert.Equal(t, row.docs[member.Value.String], member.Docs, "%s: %s", spelling, member.Value.String)
 					assert.Equal(t, name == "Consts" && member.Value.String == "a", member.Deprecation != nil, "%s: %s", spelling, member.Value.String)
@@ -219,11 +214,9 @@ func TestValueSetUnion_ALiteralHoldsWhatItsBranchSaysOfIt(t *testing.T) {
 	for spelling, text := range spellings {
 		written.WriteString("    " + spelling + ": " + text + "\n")
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	for spelling := range spellings {
-		node, ok := typeByName(doc, spelling).(*ir.Union)
-		require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+		node := openapitest.RequireKind[*ir.Union](t, typeByName(doc, spelling), "%s", spelling)
 		var described []string
 		var deprecated []bool
 		for _, variant := range node.Variants {
@@ -267,13 +260,11 @@ func TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing(t
 			doc, diags := parseFull(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			filtered, ok := typeByName(doc, "Filtered").(*ir.Enum)
-			require.True(t, ok)
+			filtered := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Filtered"))
 			assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1", "openapi:oneOf"}, unmodeledKeys(filtered.Unmodeled))
 			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, filtered.Constraints)
 
-			allAdmitted, ok := typeByName(doc, "AllAdmitted").(*ir.Enum)
-			require.True(t, ok)
+			allAdmitted := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "AllAdmitted"))
 			assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(allAdmitted.Unmodeled))
 			assert.Equal(t, &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(5))}, allAdmitted.Constraints)
 
@@ -299,8 +290,7 @@ func TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing(t
 		diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 		doc := lowerer.Document(t)
 
-		node, ok := typeByName(doc, "OverBudget").(*ir.Any)
-		require.True(t, ok, "got %T", typeByName(doc, "OverBudget"))
+		node := openapitest.RequireKind[*ir.Any](t, typeByName(doc, "OverBudget"), "got")
 		assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(node.Unmodeled))
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.BudgetExceeded, "/components/schemas/OverBudget"))
 		for _, entry := range []string{"/allOf/0", "/allOf/1"} {
@@ -319,8 +309,7 @@ func TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing(t
 		spec := openapitest.ComponentSpecVer("3.1.0", targets+
 			"    Partial: {allOf: [{$ref: '#/components/schemas/Missing'}, {$ref: '#/components/schemas/RefC'}], oneOf: [{const: ab}, {const: a1}]}\n")
 		doc, diags := parseFull(t, spec)
-		partial, ok := typeByName(doc, "Partial").(*ir.Enum)
-		require.True(t, ok, "got %T", typeByName(doc, "Partial"))
+		partial := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Partial"), "got")
 		assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(partial.Unmodeled))
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Partial/allOf/0"),
 			"unresolved $ref draws no narrowing diagnostic")
@@ -382,16 +371,16 @@ func TestValueSetFilter_BudgetExhaustionIsAllOfOrderInvariant(t *testing.T) {
 		// Budget exhaustion bails out of readMembersFilteredByRest to the union
 		// rather than emitting a partially filtered Enum in either order.
 		for _, name := range []string{"HeavyAndMin", "TwoHeavy"} {
-			forwardUnion, ok := typeByName(forwardDoc, name).(*ir.Union)
-			require.True(t, ok, "%s forward must bail out to *ir.Union", name)
-			reversedUnion, ok := typeByName(reversedDoc, name).(*ir.Union)
-			require.True(t, ok, "%s reversed must bail out to *ir.Union", name)
+			forwardUnion := openapitest.RequireKind[*ir.Union](t, typeByName(forwardDoc, name),
+				"%s forward must bail out to *ir.Union", name)
+			reversedUnion := openapitest.RequireKind[*ir.Union](t, typeByName(reversedDoc, name),
+				"%s reversed must bail out to *ir.Union", name)
 			assert.Len(t, reversedUnion.Variants, len(forwardUnion.Variants), name)
 		}
 		// Cheap maxLength: 5 sorts ahead of heavyPatternA in both orders,
 		// rejecting every member cleanly before the heavy regex runs.
-		cheapEnum, ok := typeByName(forwardDoc, "CheapAndHeavy").(*ir.Enum)
-		require.True(t, ok, "cheap conjunct sorts before heavy pattern in both orders")
+		cheapEnum := openapitest.RequireKind[*ir.Enum](t, typeByName(forwardDoc, "CheapAndHeavy"),
+			"cheap conjunct sorts before heavy pattern in both orders")
 		assert.Empty(t, cheapEnum.Members)
 		assert.NotNil(t, typeByName(forwardDoc, "ObjAndStr"))
 	})
@@ -418,10 +407,8 @@ func TestValueSetFilter_BudgetExhaustionIsAllOfOrderInvariant(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, forwardDiags)
 		openapitest.RequireNoErrorDiags(t, reversedDiags)
 
-		forwardEnum, ok := typeByName(forwardDoc, "BesideUnion").(*ir.Enum)
-		require.True(t, ok)
-		reversedEnum, ok := typeByName(reversedDoc, "BesideUnion").(*ir.Enum)
-		require.True(t, ok)
+		forwardEnum := openapitest.RequireKind[*ir.Enum](t, typeByName(forwardDoc, "BesideUnion"))
+		reversedEnum := openapitest.RequireKind[*ir.Enum](t, typeByName(reversedDoc, "BesideUnion"))
 		assert.Equal(t, valueSetView(forwardEnum), valueSetView(reversedEnum))
 		assert.Len(t, forwardEnum.Members, 20, "budget bailout leaves all shared members intact")
 	})

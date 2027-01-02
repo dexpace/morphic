@@ -49,14 +49,22 @@ const reproducerDir = "../../../testdata/openapi"
 // package.
 const corpusRoot = "../../../testdata"
 
+// compileUnder compiles source under options and returns the document, nil for a
+// refusal, and every finding. What a spec gets wrong is a finding, so a Go error
+// fails the test.
+func compileUnder(t *testing.T, source compilers.Source, options compilers.Options, msgAndArgs ...any) (*ir.Document, []ir.Diagnostic) {
+	t.Helper()
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{source}, options)
+	require.NoError(t, err, msgAndArgs...)
+	return doc, diags
+}
+
 // parseFull runs the whole public compiler pipeline over src. That reach back
 // through openapi is also why openapitest cannot hold it — see that package's
 // doc comment.
 func parseFull(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 	require.NotNil(t, doc)
 	return doc, diags
 }
@@ -89,9 +97,7 @@ func parseVerified(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 // separately, against what its own cell expects.
 func compileAnnotationSpec(t *testing.T, name, spec string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: name + ".yaml", Data: []byte(spec)}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: name + ".yaml", Data: []byte(spec)}, compilers.Options{})
 	requireVerifies(t, doc, diags)
 	return doc, diags
 }
@@ -115,10 +121,8 @@ func compileBesideExpectingErrors(t *testing.T, ext, root string) []ir.Diagnosti
 	t.Helper()
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(ext), 0o600))
-	_, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
-		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-	require.NoError(t, err, "a refused external document is a diagnostic, not a Go error")
+	_, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)},
+		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}, "a refused external document is a diagnostic, not a Go error")
 	return diags
 }
 
@@ -126,9 +130,8 @@ func compileBesideExpectingErrors(t *testing.T, ext, root string) []ir.Diagnosti
 // external references allowed or not.
 func compileOnDisk(t *testing.T, path, source string, allow bool) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(source)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(source)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow}})
-	require.NoError(t, err)
 	requireVerifies(t, doc, diags)
 	return doc, diags
 }
@@ -244,15 +247,9 @@ func allOperations(doc *ir.Document) []ir.Operation {
 	return out
 }
 
-// operationByName finds an operation by its source operationId.
-func operationByName(doc *ir.Document, source string) (ir.Operation, bool) {
-	for _, operation := range allOperations(doc) {
-		if operation.Name.Source == source {
-			return operation, true
-		}
-	}
-	return ir.Operation{}, false
-}
+// hasOperation reports whether doc holds an operation whose source operationId is
+// name.
+func hasOperation(doc *ir.Document, name string) bool { return len(operationsNamed(doc, name)) > 0 }
 
 // operationAt finds the operation bound to one HTTP method and URI template.
 // Operations reached through a shared path item have no distinguishing name of
@@ -274,21 +271,7 @@ func operationAt(t *testing.T, doc *ir.Document, method, uri string) ir.Operatio
 // operationsNamed returns every operation whose source operationId is name, in
 // any group of any service, in the order the groups are walked.
 func operationsNamed(doc *ir.Document, name string) []ir.Operation {
-	groups := make([]ir.OperationGroup, 0, len(doc.Services))
-	for _, svc := range doc.Services {
-		groups = append(groups, svc.Groups...)
-	}
-	var operations []ir.Operation
-	for len(groups) > 0 {
-		operationGroup := groups[0]
-		groups = append(groups[1:], operationGroup.Groups...)
-		for _, operation := range operationGroup.Operations {
-			if operation.Name.Source == name {
-				operations = append(operations, operation)
-			}
-		}
-	}
-	return operations
+	return slices.DeleteFunc(allOperations(doc), func(operation ir.Operation) bool { return operation.Name.Source != name })
 }
 
 // propertyByWire returns the property of model with the given wire name.
@@ -301,14 +284,19 @@ func propertyByWire(model *ir.Model, wire string) (ir.Property, bool) {
 	return ir.Property{}, false
 }
 
-// headerByWire returns the response header with the given wire name.
-func headerByWire(headers []ir.Header, wire string) (ir.Header, bool) {
-	for _, header := range headers {
-		if header.WireName == wire {
-			return header, true
-		}
-	}
-	return ir.Header{}, false
+// requireProperty returns the property of model with the given wire name, failing
+// the test where it declares none.
+func requireProperty(t *testing.T, model *ir.Model, wire string, msgAndArgs ...any) ir.Property {
+	t.Helper()
+	return openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), wire, msgAndArgs...)
+}
+
+// requireHeader returns the response header with the given wire name, failing the
+// test where there is none.
+func requireHeader(t *testing.T, headers []ir.Header, wire string, msgAndArgs ...any) ir.Header {
+	t.Helper()
+	byWire := openapitest.IndexBy(headers, func(header ir.Header) string { return header.WireName })
+	return openapitest.RequireEntry(t, byWire, wire, msgAndArgs...)
 }
 
 // firstContent returns an operation's single success-response content.
@@ -385,14 +373,6 @@ func findUnmodeled(sites []unmodeledSite, key, wantJSON string) (unmodeledSite, 
 	return unmodeledSite{}, false
 }
 
-// unmodeledEntry returns the Unmodeled entry at key, failing when absent.
-func unmodeledEntry(t *testing.T, unmodeled ir.Unmodeled, key string) ir.UnmodeledEntry {
-	t.Helper()
-	entry, ok := unmodeled[key]
-	require.True(t, ok, "%s kept verbatim; got %v", key, unmodeled)
-	return entry
-}
-
 // assertNoErrorDiags fails when any diagnostic has error severity.
 func assertNoErrorDiags(t *testing.T, diags []ir.Diagnostic) {
 	t.Helper()
@@ -420,22 +400,14 @@ func hasErrorRef(diags []ir.Diagnostic) bool {
 
 // unresolvedRefs returns the unresolved-ref findings among diags.
 func unresolvedRefs(diags []ir.Diagnostic) []ir.Diagnostic {
-	var out []ir.Diagnostic
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UnresolvedRef {
-			out = append(out, diagnostic)
-		}
-	}
-	return out
+	return byCode(diags, diag.UnresolvedRef)
 }
 
 // compileClean compiles src with opts and requires no error diagnostic.
 func compileClean(t *testing.T, src string, opts openapi.Options) *ir.Document {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(src)}},
+	doc, diags := compileUnder(t, openapitest.SourceOf(src),
 		compilers.Options{FormatOptions: opts})
-	require.NoError(t, err)
 	requireVerifies(t, doc, diags)
 	assertNoErrorDiags(t, diags)
 	return doc

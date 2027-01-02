@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -176,8 +177,7 @@ func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, 
 		assert.Contains(t, node.Common().Unmodeled, "openapi:"+keyword, "and keeps the union whole")
 		return
 	}
-	union, ok := node.(*ir.Union)
-	require.True(t, ok, "the position is the union of its live branches")
+	union := openapitest.RequireKind[*ir.Union](t, node, "the position is the union of its live branches")
 	require.Len(t, union.Variants, live)
 	v := 0
 	for i, b := range branches {
@@ -244,8 +244,7 @@ func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped(t *testin
 			for _, at := range conjunctionPositions {
 				union := variantUnionAt(t, doc, string(at), 1)
 				assert.Equal(t, ir.ReasonDegradedLowering, keptOn(union)["openapi:oneOf/1"], "the dead branch kept at %s", at)
-				variant, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
-				require.True(t, ok, at)
+				variant := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, union.Variants[0].Type.Target), at)
 				assert.Equal(t, ir.AdditionalClosed, variant.AdditionalPropertiesMode, "closed at %s", at)
 				keyword := string(at) + "/allOf/1/additionalProperties"
 				assert.Len(t, messagesBeneath(diags, diag.DegradedConstruct, keyword), 1, "one info at %s", keyword)
@@ -273,8 +272,7 @@ func TestCompile_TwoUnionsOnEntriesKeepTheirBranchesApart(t *testing.T) {
 	require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 	inBothMappingOrders(t, spec, func(t *testing.T, spec string) {
 		doc, _ := compileAnnotationSpec(t, "entries", spec)
-		union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)
-		require.True(t, ok, "the oneOf on the entry distributes")
+		union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("P")), "the oneOf on the entry distributes")
 		require.Len(t, union.Variants, 2)
 		const entry = "/components/schemas/P/allOf/"
 		want := map[ir.TypeID]map[string]string{

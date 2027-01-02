@@ -94,12 +94,7 @@ func TestUseOf_FallsBackToEachHopAcrossTwoDocuments(t *testing.T) {
     Fine: {$ref: '#/components/schemas/Leaf', description: from-fine, default: f}
     Docs: {$ref: '#/components/schemas/Leaf', description: from-docs}
 `
-	const root = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Bare: {$ref: 'other.yaml#/components/schemas/Fine'}
+	root := openapitest.ComponentSpec(`    Bare: {$ref: 'other.yaml#/components/schemas/Fine'}
     Holder:
       type: object
       properties:
@@ -107,7 +102,7 @@ components:
         b: {$ref: '#/components/schemas/Bare'}
         d: {$ref: 'other.yaml#/components/schemas/Docs'}
         own: {$ref: 'other.yaml#/components/schemas/Fine', description: from-use}
-`
+`)
 	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": other}, root)
 	openapitest.RequireNoErrorDiags(t, diags)
 
@@ -146,18 +141,15 @@ func TestUseOf_AnAliasHopIsNoReadThrough(t *testing.T) {
 	for _, n := range []int{1, 2, 63, 64, 65, 70, 200} {
 		t.Run(fmt.Sprintf("%d aliases", n), func(t *testing.T) {
 			t.Parallel()
-			bare, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", aliasChain(n, -1)))
-			openapitest.RequireNoErrorDiags(t, diags)
+			bare := parseClean(t, openapitest.ComponentSpecVer("3.1.0", aliasChain(n, -1)))
 			property := propertyOf(t, bare, "Holder", "p")
 			require.NotNil(t, property.Default)
 			assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "deep"}, *property.Default, "the end's default")
 			assert.Equal(t, "from-end", property.Docs.Description, "the end's description")
 
-			written, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", aliasChain(n, n/2)))
-			openapitest.RequireNoErrorDiags(t, diags)
+			written := parseClean(t, openapitest.ComponentSpecVer("3.1.0", aliasChain(n, n/2)))
 			property = propertyOf(t, written, "Holder", "p")
-			require.NotNil(t, property.Default)
-			assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "deep"}, *property.Default, "no alias writes a default")
+			assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "deep"}, property.Default, "no alias writes a default")
 			assert.Equal(t, "from-alias", property.Docs.Description, "the nearest hop that writes a description")
 		})
 	}
@@ -196,8 +188,7 @@ func TestUseOf_AnAliasHopIsNoReadThroughAcrossTwoDocuments(t *testing.T) {
 			doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": other.String()}, root.String())
 			openapitest.RequireNoErrorDiags(t, diags)
 			property := propertyOf(t, doc, "Holder", "p")
-			require.NotNil(t, property.Default)
-			assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "deep"}, *property.Default)
+			assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "deep"}, property.Default)
 			assert.Equal(t, "from-alias", property.Docs.Description)
 		})
 	}
@@ -236,8 +227,7 @@ func TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone(t *testing.T) {
 		for _, n := range []int{1, 2, readThroughs - 1, readThroughs, readThroughs + 1} {
 			t.Run(fmt.Sprintf("%d hops, %d aliases between", n, aliases), func(t *testing.T) {
 				t.Parallel()
-				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", readThroughChainSpec(n, aliases)))
-				openapitest.RequireNoErrorDiags(t, diags)
+				doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", readThroughChainSpec(n, aliases)))
 				want := ""
 				if n < readThroughs {
 					want = "from-end"
@@ -370,19 +360,14 @@ func countCode(diags []ir.Diagnostic, code, pointer string) int {
 // and one that converts reaches each referencing carrier.
 func TestUseDefault_ADeclarationsUnheldDefaultReachesNoCarrier(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    K: {type: string, default: !acme x}
+	doc, diags := parseFull(t, openapitest.ComponentSpec(`    K: {type: string, default: !acme x}
     G: {type: string, default: g}
     H:
       type: object
       properties:
         k: {$ref: '#/components/schemas/K'}
         g: {$ref: '#/components/schemas/G'}
-`)
+`))
 	for _, testCase := range []struct{ name, reach string }{
 		{"K", "applied to no carrier, as no IR value holds it"},
 		{"G", "applied to a referencing property, header or parameter wherever that carrier has a field for it"},

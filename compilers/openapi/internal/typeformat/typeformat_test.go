@@ -77,8 +77,7 @@ func TestFormatTable_EveryRowDistinguishesTheBareType(t *testing.T) {
 		if !paired {
 			continue // the bare type's own row, which no format selects
 		}
-		bare, ok := typeformat.FormatTable[typ]
-		require.True(t, ok, "row %q names a type with no row of its own", key)
+		bare := openapitest.RequireEntry(t, typeformat.FormatTable, typ, "row %q names a type with no row of its own", key)
 		assert.NotEqual(t, bare, primitive,
 			"row %q maps to the same kind (%s) as the bare type %q, so the pairing "+
 				"reaches no field once the position resolves to the shared primitive; "+
@@ -123,11 +122,10 @@ func loweredStringFormat(t *testing.T, format string) ir.PrimitiveKind {
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	require.Empty(t, diags, "the format is homed, so nothing is reported")
-	model, ok := doc.Types["type/openapi/components/schemas/H"].(*ir.Model)
-	require.True(t, ok, "H lowers to a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/H"])
 	require.Len(t, model.Properties, 1)
-	primitive, ok := doc.Types[model.Properties[0].Type.Target].(*ir.Primitive)
-	require.True(t, ok, "%s resolves to a shared primitive", format)
+	primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[model.Properties[0].Type.Target],
+		"%s resolves to a shared primitive", format)
 	return primitive.PrimitiveKind
 }
 
@@ -143,8 +141,7 @@ func TestFormatTable_EveryRowNarrowsItsBareType(t *testing.T) {
 		if !paired {
 			continue
 		}
-		bare, ok := typeformat.FormatTable[typ]
-		require.True(t, ok, "row %q names a type with no row of its own", key)
+		bare := openapitest.RequireEntry(t, typeformat.FormatTable, typ, "row %q names a type with no row of its own", key)
 		assert.True(t, typeformat.Narrows(primitive, bare),
 			"row %q lowers to %s, which does not narrow the bare %q kind %s", key, primitive, typ, bare)
 		if typ != "string" {
@@ -374,8 +371,7 @@ func TestEncodedTable_IsApartFromTheFormatTable(t *testing.T) {
 		assert.False(t, inBoth, "%s is a row of both tables", key)
 		typ, format, paired := strings.Cut(key, "/")
 		require.True(t, paired && format != "", "%s pairs a type with a format", key)
-		bare, typed := typeformat.FormatTable[typ]
-		require.True(t, typed, "%s names a type the format table has", key)
+		bare := openapitest.RequireEntry(t, typeformat.FormatTable, typ, "%s names a type the format table has", key)
 
 		assert.True(t, row.Primitive.Valid(), "%s: %q is a primitive ir declares", key, row.Primitive)
 		if row.Wire == "" {

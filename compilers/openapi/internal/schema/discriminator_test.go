@@ -66,12 +66,7 @@ func TestOneOf_DiscriminatorWithDefault(t *testing.T) {
 // null branch, and that a component a variant names itself stays the target.
 func TestDiscriminatorMapping_RoutesToTheVariantAliasingItsTarget(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Cat: {type: object, properties: {kind: {type: string}}}
+	doc := parseClean(t, openapitest.ComponentSpec(`    Cat: {type: object, properties: {kind: {type: string}}}
     Dog: {type: object, properties: {kind: {type: string}}}
     Pet:
       oneOf:
@@ -86,18 +81,15 @@ components:
         - {$ref: '#/components/schemas/Cat'}
         - {$ref: '#/components/schemas/Cat', description: an alias beside the type itself}
       discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}
-`)
-	openapitest.RequireNoErrorDiags(t, diags)
+`))
 	assert.Empty(t, routeFindings(t, doc))
-	pet, ok := typeByName(doc, "Pet").(*ir.Union)
-	require.True(t, ok)
+	pet := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Pet"))
 	alias := pet.Variants[0].Type.Target
 	assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/Cat"), alias)
 	assert.Empty(t, cmp.Diff(map[string]ir.TypeID{
 		"cat": alias, "tom": alias, "dog": "type/openapi/components/schemas/Dog",
 	}, pet.Discriminator.Mapping))
-	pair, ok := typeByName(doc, "Pair").(*ir.Union)
-	require.True(t, ok)
+	pair := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Pair"))
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Cat"), pair.Discriminator.Mapping["cat"],
 		"the type itself is a variant, so the mapping stays on it")
 }
@@ -154,15 +146,13 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 				"    Dog: {type: object, properties: {kind: {type: string}}}\n"
 			var docs []*ir.Document
 			for _, src := range []string{union + rest, rest + union} {
-				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.ver, src))
-				openapitest.RequireNoErrorDiags(t, diags)
+				doc := parseClean(t, openapitest.ComponentSpecVer(c.ver, src))
 				assert.Equal(t, slices.Repeat([]string{"pass/discriminator-unmapped-variant"}, c.unrouted),
 					irtest.DiagnosticCodes(validated(t, doc)), "the document validates, each variant no route reaches noted")
 				docs = append(docs, doc)
 			}
 			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "(-first +second)")
-			irUnion, ok := typeByName(docs[0], "U").(*ir.Union)
-			require.True(t, ok)
+			irUnion := openapitest.RequireKind[*ir.Union](t, typeByName(docs[0], "U"))
 			require.NotNil(t, irUnion.Discriminator)
 			assert.Empty(t, irUnion.Provenance.Inferred, "the routes are the document's")
 			assert.Empty(t, cmp.Diff(c.decodeOnly, spelledRoutes(irUnion.Discriminator.DecodeOnlyRoutes)), "decode-only routes (-want +got)")
@@ -187,23 +177,16 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 // where a keyword beside the branch's $ref gave the branch an alias.
 func TestDiscriminatorDefault_RoutesToTheVariantAliasingItsTarget(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.2.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Cat: {type: object, properties: {kind: {type: string}}}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.2.0", `    Cat: {type: object, properties: {kind: {type: string}}}
     Dog: {type: object, properties: {kind: {type: string}}}
     Pet:
       oneOf:
         - {$ref: '#/components/schemas/Cat', description: a cat}
         - {$ref: '#/components/schemas/Dog'}
       discriminator: {propertyName: kind, defaultMapping: '#/components/schemas/Cat'}
-`)
-	openapitest.RequireNoErrorDiags(t, diags)
+`))
 	assert.Empty(t, routeFindings(t, doc))
-	pet, ok := typeByName(doc, "Pet").(*ir.Union)
-	require.True(t, ok)
+	pet := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Pet"))
 	assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/Cat"), pet.Variants[0].Type.Target)
 	assert.Equal(t, pet.Variants[0].Type.Target, pet.Discriminator.Default)
 }
@@ -255,8 +238,7 @@ func TestDiscriminatorMapping_ATypeSeveralVariantsAliasRoutesToTheFirst(t *testi
 				assert.Equal(t, []string{info("green_apple"), info("red_apple")}, reported(withCode(diags, diag.DegradedConstruct)))
 				openapitest.RequireNoErrorDiags(t, diags)
 				assert.Empty(t, routeFindings(t, doc), "every tag routes to a variant")
-				union, ok := typeByName(doc, "Fruit").(*ir.Union)
-				require.True(t, ok)
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Fruit"))
 				first := ir.TypeID("type/anonymous" + branch(c.first))
 				assert.Equal(t, map[string]ir.TypeID{"green_apple": first, "red_apple": first, "banana": componentID("Banana")},
 					union.Discriminator.Mapping)
@@ -300,12 +282,7 @@ func TestDiscriminatorMapping_ReadsThroughWhateverIsBesideAPositionsRef(t *testi
 	for _, beside := range []string{"description: d", "k-beside: 1", "minLength: 1"} {
 		t.Run(beside, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Cat: {type: object, properties: {kind: {type: string}}}
+			doc := parseClean(t, openapitest.ComponentSpec(`    Cat: {type: object, properties: {kind: {type: string}}}
     Dog: {type: object, properties: {kind: {type: string}}}
     Holder: {type: object, properties: {p: {$ref: '#/components/schemas/Cat', `+beside+`}}}
     Dogs: {type: array, items: {$ref: '#/components/schemas/Dog', `+beside+`}}
@@ -322,19 +299,15 @@ components:
         mapping: {s: '#/components/schemas/Subs/items'}
     Sub: {allOf: [{$ref: '#/components/schemas/Base'}]}
     Subs: {type: array, items: {$ref: '#/components/schemas/Sub', `+beside+`}}
-`)
-			openapitest.RequireNoErrorDiags(t, diags)
+`))
 			assert.Empty(t, routeFindings(t, doc))
-			pet, ok := typeByName(doc, "Pet").(*ir.Union)
-			require.True(t, ok)
+			pet := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Pet"))
 			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{
 				"c": "type/openapi/components/schemas/Cat", "d": "type/openapi/components/schemas/Dog",
 			}, pet.Discriminator.Mapping))
-			base, ok := typeByName(doc, "Base").(*ir.Model)
-			require.True(t, ok)
+			base := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Base"))
 			assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Sub"), base.Discriminator.Mapping["s"])
-			sub, ok := typeByName(doc, "Sub").(*ir.Model)
-			require.True(t, ok)
+			sub := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Sub"))
 			assert.Equal(t, "s", sub.DiscriminatorValue)
 		})
 	}
@@ -388,15 +361,13 @@ func TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim(t *testing.T) {
 			slices.Sort(kept)
 			assert.Equal(t, kept, reported(withCode(diags, diag.DegradedConstruct)), "%s, reversed %t", version, reversed)
 			for _, name := range []string{"Mapped", "Union", "Beside"} {
-				union, ok := typeByName(doc, name).(*ir.Union)
-				require.True(t, ok)
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name))
 				assert.False(t, union.WireTagged, "%s is untagged", name)
 			}
-			minted, ok := doc.Types["type/composed/components/schemas/Routed/oneOf"].(*ir.Union)
-			require.True(t, ok, "Routed composes its union as a mixin")
+			minted := openapitest.RequireKind[*ir.Union](t, doc.Types["type/composed/components/schemas/Routed/oneOf"],
+				"Routed composes its union as a mixin")
 			assert.Nil(t, minted.Discriminator, "the union Routed mints holds none")
-			own, ok := typeByName(doc, "Own").(*ir.Model)
-			require.True(t, ok)
+			own := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Own"))
 			require.NotNil(t, own.Discriminator)
 			assert.Equal(t, own.Properties[0].ID, own.Discriminator.Property, "the tag is the property Own declares")
 		}

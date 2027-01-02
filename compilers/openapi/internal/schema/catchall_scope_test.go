@@ -70,18 +70,16 @@ func TestCatchAllScope_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
 // bound and the integer its own primitive.
 func TestUnionByKind_ATypeListBranchSplitsOverItsKinds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
     U: {properties: {p: {type: string}}, minLength: 2, oneOf: [{$ref: '#/components/schemas/Obj'}, {type: [string, integer]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok, "U distributes by kind; got %T", typeByName(doc, "U"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"), "U distributes by kind")
 	require.Len(t, union.Variants, 2)
-	split, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Union)
-	require.True(t, ok, "the type list's variant is a Union of its kinds; got %T", doc.Types[union.Variants[1].Type.Target])
+	split := openapitest.RequireKind[*ir.Union](t, doc.Types[union.Variants[1].Type.Target],
+		"the type list's variant is a Union of its kinds")
 	require.Len(t, split.Variants, 2)
-	text, ok := doc.Types[split.Variants[0].Type.Target].(*ir.Scalar)
-	require.True(t, ok, "the string kind holds the body's string bound")
+	text := openapitest.RequireKind[*ir.Scalar](t, doc.Types[split.Variants[0].Type.Target],
+		"the string kind holds the body's string bound")
 	require.NotNil(t, text.Constraints)
 	assert.Equal(t, int64(2), *text.Constraints.MinLength)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), split.Variants[1].Type.Target, "no body keyword applies to the integer")
@@ -96,38 +94,36 @@ func TestUnionByKind_ATypeListBranchSplitsOverItsKinds(t *testing.T) {
 // to the branch lowers it apart, read whole, keeping none of its bounds.
 func TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    R: {$ref: '#/components/schemas/U/oneOf/0'}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    R: {$ref: '#/components/schemas/U/oneOf/0'}
     U:
       properties: {a: {type: string}}
       minLength: 3
       oneOf: [{type: [object, string], maxLength: 9, description: listed}, {type: integer}]
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	branch, ok := doc.Types["type/anonymous/components/schemas/U/oneOf/0"].(*ir.Union)
-	require.True(t, ok, "the $ref'd branch lowers at its own pointer")
+	branch := openapitest.RequireKind[*ir.Union](t, doc.Types["type/anonymous/components/schemas/U/oneOf/0"],
+		"the $ref'd branch lowers at its own pointer")
 	assert.Empty(t, branch.Unmodeled, "and reads its bounds there")
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok, "U distributes by kind; got %T", typeByName(doc, "U"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"), "U distributes by kind")
 	require.Len(t, union.Variants, 2)
 	assert.Empty(t, union.Unmodeled, "every keyword of the body has its kind's variant")
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), union.Variants[1].Type.Target)
-	split, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Union)
-	require.True(t, ok, "the type list's variant is a Union of its kinds; got %T", doc.Types[union.Variants[0].Type.Target])
+	split := openapitest.RequireKind[*ir.Union](t, doc.Types[union.Variants[0].Type.Target],
+		"the type list's variant is a Union of its kinds")
 	assert.Equal(t, "listed", split.Docs.Description, "the Union says what the list says")
 	require.Len(t, split.Variants, 2)
-	object, ok := doc.Types[split.Variants[0].Type.Target].(*ir.Model)
-	require.True(t, ok, "the object kind composes the body; got %T", doc.Types[split.Variants[0].Type.Target])
+	object := openapitest.RequireKind[*ir.Model](t, doc.Types[split.Variants[0].Type.Target],
+		"the object kind composes the body")
 	require.Len(t, object.Properties, 1)
 	assert.Equal(t, "a", object.Properties[0].Name.Source)
 	require.NotNil(t, object.Base, "over the list's own object")
 	assert.Nil(t, object.Constraints, "the body's string bound is no object's")
-	text, ok := doc.Types[split.Variants[1].Type.Target].(*ir.Scalar)
-	require.True(t, ok, "the string kind holds the body's string bound")
+	text := openapitest.RequireKind[*ir.Scalar](t, doc.Types[split.Variants[1].Type.Target],
+		"the string kind holds the body's string bound")
 	require.NotNil(t, text.Constraints)
 	assert.Equal(t, int64(3), *text.Constraints.MinLength)
 	require.NotNil(t, text.Base)
-	own, ok := doc.Types[text.Base.Target].(*ir.Scalar)
-	require.True(t, ok, "over the list's own string, which keeps its bound; got %T", doc.Types[text.Base.Target])
+	own := openapitest.RequireKind[*ir.Scalar](t, doc.Types[text.Base.Target],
+		"over the list's own string, which keeps its bound")
 	require.NotNil(t, own.Constraints)
 	assert.Equal(t, int64(9), *own.Constraints.MaxLength)
 }
@@ -151,8 +147,7 @@ func TestUnionByKind_NoSourcePointerNamesATypesNode(t *testing.T) {
 	for _, at := range []string{"/components/schemas/R", "/components/schemas/H/properties/r"} {
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, at), "%s names nothing", at)
 	}
-	holder, ok := typeByName(doc, "H").(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "H"))
 	require.Len(t, holder.Properties, 1)
 	assert.NotEqual(t, ir.TypeID("type/anonymous/components/schemas/U/oneOf/0/type/-/0"), holder.Properties[0].Type.Target,
 		"no reference reaches the split's node")
@@ -170,8 +165,7 @@ func TestCatchAllScope_EveryBranchRefusedLeavesTheModel(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Flat", "Beside"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s is the closed model; got %T", name, typeByName(doc, name))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s is the closed model", name)
 		assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled["openapi:oneOf"].Reason, name)
 		warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
 		require.Len(t, warned, 1, name)
@@ -186,29 +180,25 @@ func TestCatchAllScope_EveryBranchRefusedLeavesTheModel(t *testing.T) {
 // (docs/compilers/openapi.md#union-beside-structure).
 func TestUnionBeside_WhatAnEntryWritesSitsWithTheUnion(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
     Null: {type: 'null'}
     Routed: {allOf: [{discriminator: {propertyName: k}}], oneOf: [{$ref: '#/components/schemas/Obj'}]}
     Split: {allOf: [{minLength: 2}], properties: {p: {type: string}}, oneOf: [{$ref: '#/components/schemas/Obj'}, {type: string}]}
     NullLeft: {allOf: [{type: ['null']}], oneOf: [{$ref: '#/components/schemas/Null'}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	routed, ok := typeByName(doc, "Routed").(*ir.Union)
-	require.True(t, ok, "Routed is its union; got %T", typeByName(doc, "Routed"))
+	routed := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Routed"), "Routed is its union")
 	require.NotNil(t, routed.Discriminator)
 	assert.Equal(t, "k", routed.Discriminator.PropertyName)
 
-	split, ok := typeByName(doc, "Split").(*ir.Union)
-	require.True(t, ok, "Split distributes by kind; got %T", typeByName(doc, "Split"))
+	split := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Split"), "Split distributes by kind")
 	require.Len(t, split.Variants, 2)
-	text, ok := doc.Types[split.Variants[1].Type.Target].(*ir.Scalar)
-	require.True(t, ok, "the string kind holds the entry's bound")
+	text := openapitest.RequireKind[*ir.Scalar](t, doc.Types[split.Variants[1].Type.Target],
+		"the string kind holds the entry's bound")
 	require.NotNil(t, text.Constraints)
 	assert.Equal(t, int64(2), *text.Constraints.MinLength)
 	assert.Empty(t, split.Unmodeled, "the bound is read, so nothing is kept")
 
-	nullLeft, ok := typeByName(doc, "NullLeft").(*ir.Enum)
-	require.True(t, ok, "NullLeft is null alone; got %T", typeByName(doc, "NullLeft"))
+	nullLeft := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "NullLeft"), "NullLeft is null alone")
 	assert.Empty(t, nullLeft.Members)
 	assert.Contains(t, nullLeft.Unmodeled, "openapi:oneOf")
 }

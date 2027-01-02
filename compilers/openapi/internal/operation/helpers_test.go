@@ -42,6 +42,14 @@ func parseFull(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 	return doc, diags
 }
 
+// parseClean is parseFull of a spec no error diagnostic is drawn on.
+func parseClean(t *testing.T, src string) *ir.Document {
+	t.Helper()
+	doc, diags := parseFull(t, src)
+	openapitest.RequireNoErrorDiags(t, diags)
+	return doc
+}
+
 // compileService compiles src and returns the document, its single service,
 // and every diagnostic.
 func compileService(t *testing.T, src string) (*ir.Document, ir.Service, []ir.Diagnostic) {
@@ -49,6 +57,14 @@ func compileService(t *testing.T, src string) (*ir.Document, ir.Service, []ir.Di
 	doc, diags := parseFull(t, src)
 	require.Len(t, doc.Services, 1)
 	return doc, doc.Services[0], diags
+}
+
+// compileCleanService is compileService of a spec no error diagnostic is drawn on.
+func compileCleanService(t *testing.T, src string) (*ir.Document, ir.Service) {
+	t.Helper()
+	doc, service, diags := compileService(t, src)
+	openapitest.RequireNoErrorDiags(t, diags)
+	return doc, service
 }
 
 // typeByName returns the named component schema's lowered TypeDef. It stays a

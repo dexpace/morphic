@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -93,15 +94,12 @@ func TestBeside_AnAliasInAnotherDocumentKeepsItsKeyThere(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	layout(t, dir, map[string]string{
-		"root.yaml": `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+		"root.yaml": openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       parameters: [{$ref: 'other.yaml#/components/parameters/Alias', x-use: 1}]
       responses: {"200": {description: ok}}
-`,
+`),
 		"other.yaml": `openapi: 3.1.0
 info: {title: O, version: "1"}
 paths: {}

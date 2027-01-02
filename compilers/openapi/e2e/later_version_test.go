@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
@@ -36,14 +35,11 @@ func assertLaterVersionConstructs(t *testing.T, doc *ir.Document, diags []ir.Dia
 	require.NotEmpty(t, doc.TagDefs)
 	assert.Equal(t, "catalog", doc.TagDefs[0].Parent)
 
-	search, ok := operationByName(doc, "searchBooks")
-	require.True(t, ok)
+	search := openapitest.FindOperation(t, doc, "searchBooks")
 	assert.Equal(t, "QUERY", search.Bindings.HTTP[0].Method)
-	purge, ok := operationByName(doc, "purgeBooks")
-	require.True(t, ok)
+	purge := openapitest.FindOperation(t, doc, "purgeBooks")
 	assert.Equal(t, "PURGE", purge.Bindings.HTTP[0].Method)
-	list, ok := operationByName(doc, "listBooks")
-	require.True(t, ok)
+	list := openapitest.FindOperation(t, doc, "listBooks")
 	assert.Equal(t, ir.HTTPLocationQuerystring, list.Bindings.HTTP[0].ParamBindings[0].Location)
 	assert.Equal(t, "The books.", list.Responses[0].Docs.Summary)
 	require.Len(t, list.Errors, 1)
@@ -51,14 +47,13 @@ func assertLaterVersionConstructs(t *testing.T, doc *ir.Document, diags []ir.Dia
 		"a Reference Object's summary folds over the target's docs, as in 3.1")
 	assert.Equal(t, ir.ReasonOutOfScope, doc.Unmodeled["openapi:jsonSchemaDialect"].Reason)
 
-	item, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/Item")].(*ir.Model)
-	require.True(t, ok)
+	item := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/openapi/components/schemas/Item")])
 	require.NotNil(t, item.XML)
 	assert.Equal(t, "element", item.XML.NodeType)
 	require.NotNil(t, item.Discriminator)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Novel"), item.Discriminator.Default)
 
-	_, ok = doc.Types[ir.TypeID("type/anonymous/components/schemas/Edition/properties/number")].(*ir.Literal)
+	_, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Edition/properties/number")].(*ir.Literal)
 	assert.True(t, ok, "a const a 3.0 schema writes lowers as in 3.1")
 	assert.Contains(t, openapitest.PointersOf(diags, diag.LaterVersionConstruct),
 		jsontext.Pointer("/components/schemas/Edition/properties/number/const"), "and is a later minor's construct")
@@ -84,9 +79,7 @@ func TestLaterVersionConstructs_LowerAsInTheVersionThatAddedThem(t *testing.T) {
 	compile := func(version string) (string, []string, []string) {
 		t.Helper()
 		src := strings.Replace(string(data), "openapi: 3.0.3", "openapi: "+version, 1)
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Data: []byte(src)}}, compilers.Options{})
-		require.NoError(t, err)
+		doc, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 		require.NotNil(t, doc)
 		var later, others []string
 		for _, diagnostic := range diags {
@@ -137,10 +130,8 @@ func TestXML_NodeTypeIsReadAtEveryVersion(t *testing.T) {
 			doc, diags := parseFull(t, "openapi: "+version+
 				"\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n"+body)
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/S")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := openapitest.PropertiesByWire(model.Properties)["n"]
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/openapi/components/schemas/S")])
+			property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "n")
 			require.NotNil(t, property.XML)
 			assert.Equal(t, "text", property.XML.NodeType)
 			assert.False(t, openapitest.HasDiag(diags, diag.UnknownObjectKey))

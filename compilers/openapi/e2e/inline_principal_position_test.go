@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -148,8 +149,7 @@ var boundedPrincipals = []boundedPrincipal{
 	{name: "union", principal: "{oneOf: [{$ref: '#/components/schemas/S'}]}", bound: "{type: string, minLength: 1}",
 		check: func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 			t.Helper()
-			union, ok := node.(*ir.Union)
-			require.True(t, ok, "a union")
+			union := openapitest.RequireKind[*ir.Union](t, node, "a union")
 			require.NotNil(t, union.Constraints)
 			require.NotNil(t, union.Constraints.MinLength)
 			assert.EqualValues(t, 1, *union.Constraints.MinLength)
@@ -157,8 +157,7 @@ var boundedPrincipals = []boundedPrincipal{
 	{name: "list", principal: "{type: array, items: {type: string}}", bound: "{minItems: 1}",
 		check: func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 			t.Helper()
-			list, ok := node.(*ir.List)
-			require.True(t, ok, "a list")
+			list := openapitest.RequireKind[*ir.List](t, node, "a list")
 			require.NotNil(t, list.Constraints)
 			require.NotNil(t, list.Constraints.MinItems)
 			assert.EqualValues(t, 1, *list.Constraints.MinItems)
@@ -166,12 +165,11 @@ var boundedPrincipals = []boundedPrincipal{
 	{name: "type list", principal: "{type: [string, integer]}", bound: "{minLength: 2}",
 		check: func(t *testing.T, doc *ir.Document, node ir.TypeDef) {
 			t.Helper()
-			union, ok := node.(*ir.Union)
-			require.True(t, ok, "a union")
+			union := openapitest.RequireKind[*ir.Union](t, node, "a union")
 			assert.Nil(t, union.Constraints, "the union holds no bound its variants hold")
 			require.Len(t, union.Variants, 2)
-			stringType, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Scalar)
-			require.True(t, ok, "the string variant is a scalar of its own")
+			stringType := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, union.Variants[0].Type.Target),
+				"the string variant is a scalar of its own")
 			require.NotNil(t, stringType.Constraints)
 			require.NotNil(t, stringType.Constraints.MinLength)
 			assert.EqualValues(t, 2, *stringType.Constraints.MinLength)
@@ -204,8 +202,7 @@ func TestInlinePrincipal_TheNodeHoldsTheBoundsOfTheConjunction(t *testing.T) {
 			property := requireModelOf(t, doc, "Prop").Properties[0]
 			assert.Nil(t, property.Constraints, "%s: the property holds no bound", b.name)
 			assert.Empty(t, property.Unmodeled, "%s: nor keeps one", b.name)
-			list, ok := kindNode(t, doc, componentID("Items")).(*ir.List)
-			require.True(t, ok)
+			list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID("Items")))
 			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Items/items"), list.ElementType.Target, "%s: the element is the node", b.name)
 		}
 	}
@@ -226,8 +223,7 @@ func TestInlinePrincipal_AReferenceToTheEntryNamesTheEntryAlone(t *testing.T) {
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, nil)
-		whole, ok := kindNode(t, doc, componentID("ArrE")).(*ir.List)
-		require.True(t, ok, "the position is the list")
+		whole := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID("ArrE")), "the position is the list")
 		require.NotNil(t, whole.Constraints)
 		require.NotNil(t, whole.Constraints.MinItems)
 		require.NotNil(t, whole.Constraints.MaxItems)
@@ -235,8 +231,8 @@ func TestInlinePrincipal_AReferenceToTheEntryNamesTheEntryAlone(t *testing.T) {
 		assert.EqualValues(t, 9, *whole.Constraints.MaxItems)
 		assert.Equal(t, "d", whole.Docs.Description, "the position's description")
 
-		entry, ok := kindNode(t, doc, "type/anonymous/components/schemas/ArrE/allOf/1").(*ir.List)
-		require.True(t, ok, "the entry a $ref names is a list of its own")
+		entry := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, "type/anonymous/components/schemas/ArrE/allOf/1"),
+			"the entry a $ref names is a list of its own")
 		require.NotNil(t, entry.Constraints)
 		assert.Nil(t, entry.Constraints.MinItems, "the entry alone writes no minItems")
 		require.NotNil(t, entry.Constraints.MaxItems)
@@ -264,20 +260,17 @@ func TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt(t *testing.T) {
 		"U: {allOf: [{description: d}, {oneOf: [{type: object, properties: {a: {}}}, {type: integer}]}]}")
 	doc, _ := compileUnrefused(t, spec)
 	const at = "type/anonymous/components/schemas/"
-	list, ok := kindNode(t, doc, componentID("L")).(*ir.List)
-	require.True(t, ok, "L is the list")
+	list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID("L")), "L is the list")
 	assert.Equal(t, ir.TypeID(at+"L/allOf/0/items"), list.ElementType.Target, "the element where it is written")
 	assert.Contains(t, keptOn(list), "openapi:items", "the position's own items is kept")
 	_, own := doc.Types[at+"L/items"]
 	assert.False(t, own, "and builds no node")
 
-	tl, ok := kindNode(t, doc, componentID("Tl")).(*ir.Union)
-	require.True(t, ok, "Tl is the union of its types")
+	tl := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Tl")), "Tl is the union of its types")
 	require.Len(t, tl.Variants, 2)
 	assert.Equal(t, ir.TypeID(at+"Tl/type/0"), tl.Variants[0].Type.Target)
 
-	union, ok := kindNode(t, doc, componentID("U")).(*ir.Union)
-	require.True(t, ok, "U is the union")
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("U")), "U is the union")
 	require.Len(t, union.Variants, 2)
 	assert.Equal(t, ir.TypeID(at+"U/allOf/1/oneOf/0"), union.Variants[0].Type.Target)
 }
@@ -294,8 +287,7 @@ func TestInlinePrincipal_AWrapperHoldsEachBoundOnce(t *testing.T) {
 			"Use: "+schema, "H: {type: object, properties: {p: "+schema+"}}"))
 		requireErrorsAndWarnings(t, diags, nil)
 		for _, id := range []ir.TypeID{componentID("Use"), "type/anonymous/components/schemas/H/properties/p"} {
-			list, ok := kindNode(t, doc, id).(*ir.List)
-			require.True(t, ok, "%s: %s is the list", schema, id)
+			list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, id), "%s: %s is the list", schema, id)
 			require.NotNil(t, list.Constraints)
 			require.NotNil(t, list.Constraints.MinItems)
 			assert.EqualValues(t, 1, *list.Constraints.MinItems)

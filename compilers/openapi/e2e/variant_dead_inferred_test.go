@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -33,8 +34,8 @@ func TestCompile_ABranchBesideABodyThePolicyMadeAnObjectLives(t *testing.T) {
 				require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 				doc, diags := compileAnnotationSpec(t, "inferred", spec)
 				requireErrorsAndWarnings(t, diags, nil)
-				union, ok := typeByName(doc, "P").(*ir.Union)
-				require.True(t, ok, "the union distributes over the body the policy made an object")
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "P"),
+					"the union distributes over the body the policy made an object")
 				assert.Len(t, union.Variants, 2, "the string branch is a variant")
 				assert.Empty(t, keptOn(union), "the union keeps no branch")
 			})

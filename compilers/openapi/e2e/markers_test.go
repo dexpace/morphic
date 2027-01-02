@@ -67,9 +67,7 @@ func compileMarkers(t *testing.T, settings map[string]string) (map[string]int, [
 	t.Helper()
 	opts, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: settings})
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{openapitest.SourceOf(markersSpec)}, compilers.Options{FormatOptions: opts})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(markersSpec), compilers.Options{FormatOptions: opts})
 	encoded, err := json.Marshal(doc)
 	require.NoError(t, err)
 	counts := map[string]int{}

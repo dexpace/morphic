@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -44,13 +45,11 @@ func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *te
 				{string(componentID("C")), "/components/schemas/C"},
 				{"type/anonymous/components/schemas/H/properties/p", "/components/schemas/H/properties/p"},
 			} {
-				scalar, ok := kindNode(t, doc, ir.TypeID(at.id)).(*ir.Scalar)
-				require.True(t, ok, "%s is a scalar", at.id)
+				scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, ir.TypeID(at.id)), at.id)
 				require.NotNil(t, scalar.Base, at.id)
 				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target, "%s: the base is the text", at.id)
 				assert.Equal(t, &ir.Encoding{Name: "base64"}, scalar.Encoding, "%s: contentEncoding names the encoding, with no WireType", at.id)
-				entry, kept := scalar.Unmodeled["openapi:format"]
-				require.True(t, kept, "%s keeps the format", at.id)
+				entry := openapitest.RequireEntry(t, scalar.Unmodeled, "openapi:format", "%s keeps the format", at.id)
 				assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, at.id)
 				assert.JSONEq(t, `"`+format+`"`, string(entry.Value), at.id)
 				assert.Equal(t, []string{unhomedConstruct}, infoCodesAt(diags, at.pointer+"/format"), "%s: one info for the kept format", at.id)
@@ -78,10 +77,10 @@ func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 	for name, base := range map[string]ir.PrimitiveKind{
 		"Byte": ir.PrimitiveBytes, "Bin": ir.PrimitiveBytes, "Url": ir.PrimitiveBytes, "Stamp": ir.PrimitiveDatetimeOffset,
 	} {
-		scalar := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(base))
+		scalar := requireScalarOver(t, doc, name, ir.PrimitiveTypeID(base))
 		assert.NotContains(t, scalar.Unmodeled, "openapi:format", name)
 	}
-	other := requireComponentScalar(t, doc, "Other", ir.PrimitiveTypeID(ir.PrimitiveBytes))
+	other := requireScalarOver(t, doc, "Other", ir.PrimitiveTypeID(ir.PrimitiveBytes))
 	assert.Equal(t, ir.ReasonUnimplemented, other.Unmodeled["openapi:format"].Reason)
 	assert.Equal(t, []string{unhomedConstruct}, infoCodesAt(diags, "/components/schemas/Other/format"))
 }
@@ -109,7 +108,7 @@ func TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin(t 
 		for name, refAt := range map[string]string{
 			"Beside": "/components/schemas/Beside", "Entry": "/components/schemas/Entry/allOf/0",
 		} {
-			scalar := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveString))
+			scalar := requireScalarOver(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveString))
 			assert.Equal(t, &ir.Encoding{Name: "base64"}, scalar.Encoding, name)
 			assert.Equal(t, degradedKept("openapi:$ref"), keptOn(scalar), "%s keeps the passed-over $ref alone", name)
 			assert.Equal(t, []string{diag.DegradedConstruct}, infoCodesAt(diags, refAt), "%s: one info for the kept $ref", name)

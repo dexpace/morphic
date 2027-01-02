@@ -66,8 +66,7 @@ func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 				}
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
-				enum, ok := typeByName(doc, "S").(*ir.Enum)
-				require.True(t, ok, "the empty principal: got %T", typeByName(doc, "S"))
+				enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "the empty principal")
 				assert.Empty(t, enum.Members)
 				assert.True(t, enum.Closed)
 				assert.Len(t, keptHolding(enum.Unmodeled, testCase.keyword, testCase.value), 1, "kept once, as written: %v", enum.Unmodeled)
@@ -105,8 +104,7 @@ func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 	for _, entries := range []string{"{enum: []}, {description: d}", "{description: d}, {enum: []}"} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"], enum: [1]}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "S"))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s", entries)
 		assert.Empty(t, enum.Members, entries)
 		assert.Equal(t, ir.PrimitiveNumber, enum.ValueType, entries)
 		assert.Equal(t, []string{"openapi:enum"}, unmodeledKeys(enum.Unmodeled), "%s: kept once, as written", entries)

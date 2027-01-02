@@ -88,14 +88,12 @@ func TestPathItemRefSiblings_CollisionIsLoudAndUseSiteWins(t *testing.T) {
 	assert.Equal(t, "use summary", getA.Bindings.HTTP[0].PathDocs.Summary, "the use site's summary survives")
 	assert.Equal(t, []string{"https://use.example"}, serversNamed(t, doc, getA.Servers),
 		"the use site's servers win the collision")
-	ext, ok := getA.Unmodeled["openapi:pathItem/x-shared"]
-	require.True(t, ok)
+	ext := openapitest.RequireEntry(t, getA.Unmodeled, "openapi:pathItem/x-shared")
 	assert.JSONEq(t, `"use"`, string(ext.Value))
-	only, ok := getA.Unmodeled["openapi:pathItem/x-refOnly"]
-	require.True(t, ok, "an extension only the referent declares is kept beside the one it cedes")
+	only := openapitest.RequireEntry(t, getA.Unmodeled, "openapi:pathItem/x-refOnly",
+		"an extension only the referent declares is kept beside the one it cedes")
 	assert.Equal(t, jsontext.Pointer("/paths/~1b/x-refOnly"), only.Provenance.Pointer)
-	bogus, ok := getA.Unmodeled["openapi:pathItem/bogusBoth"]
-	require.True(t, ok)
+	bogus := openapitest.RequireEntry(t, getA.Unmodeled, "openapi:pathItem/bogusBoth")
 	assert.JSONEq(t, `{"responses":{"200":{"description":"USE"}}}`, string(bogus.Value),
 		"an undeclared key is the use site's too, as every other construct is")
 	assert.Equal(t, jsontext.Pointer("/paths/~1a/bogusBoth"), bogus.Provenance.Pointer)
@@ -211,10 +209,7 @@ func collisionFindings(t *testing.T, diags []ir.Diagnostic) []string {
 // and the collision is reported at it.
 func TestPathItemRefSiblings_AHeaderCollidesInAnyCase(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     $ref: '#/paths/~1b'
     parameters:
       - {name: x-dup, in: header, schema: {type: string}}
@@ -224,7 +219,7 @@ paths:
     get:
       operationId: refGet
       responses: {"200": {description: OK}}
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.PathItemRefCollision, "/paths/~1a/parameters/0"))
 	getA := operationByPath(t, doc, "GET", "/a")

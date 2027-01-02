@@ -41,8 +41,7 @@ func TestAllOf_AnInadmissibleBroadValueIsKeptInEitherOrder(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Ranged:\n      allOf:\n"+
 				entry+testCase.first+entry+testCase.second))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID("Ranged")].(*ir.Model)
-			require.True(t, ok, "Ranged should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Ranged")])
 			require.Len(t, model.Properties, 1)
 
 			property := model.Properties[0]
@@ -52,8 +51,8 @@ func TestAllOf_AnInadmissibleBroadValueIsKeptInEitherOrder(t *testing.T) {
 			assert.Equal(t, ir.SeverityInfo, diags[0].Severity)
 			assert.Equal(t, diag.DegradedConstruct, diags[0].Code)
 			assert.Equal(t, jsontext.Pointer(testCase.broadPtr), diags[0].Provenance.Pointer)
-			entry, ok := property.Unmodeled["openapi:conflicting-redeclaration"+testCase.broadPtr]
-			require.True(t, ok, "the broad entry is kept at its own pointer; got %v", property.Unmodeled)
+			entry := openapitest.RequireEntry(t, property.Unmodeled, "openapi:conflicting-redeclaration"+testCase.broadPtr,
+				"the broad entry is kept at its own pointer")
 			assert.JSONEq(t, `{"type":"number","default":1.5}`, string(entry.Value))
 			assert.Len(t, property.Unmodeled, 1)
 		})
@@ -78,8 +77,7 @@ func TestAllOf_ANullOnARefOverTheTopTypeIsKept(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Y: {description: free}\n    Held:\n      allOf:\n"+
 				entry+testCase.first+entry+testCase.second))
 			assert.Empty(t, diags, "nothing is refused")
-			model, ok := doc.Types[componentID("Held")].(*ir.Model)
-			require.True(t, ok, "Held should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Held")])
 			require.Len(t, model.Properties, 1)
 			property := model.Properties[0]
 			require.NotNil(t, property.Default, "the null default lands")
@@ -116,8 +114,7 @@ func TestAllOf_NonBareNarrowingIsOrderInvariant(t *testing.T) {
 			for _, order := range [][2]string{{testCase.narrow, testCase.broad}, {testCase.broad, testCase.narrow}} {
 				doc, diags := schema.LowerSpec(t, nonBareSpec(testCase.extra, order[0], order[1]))
 				openapitest.RequireNoErrorDiags(t, diags)
-				model, ok := doc.Types[componentID("T")].(*ir.Model)
-				require.True(t, ok)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 				require.Len(t, model.Properties, 1)
 				property := model.Properties[0]
 				types = append(types, doc.Types[property.Type.Target])
@@ -146,8 +143,7 @@ func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 	for i, order := range [][2]string{{plain, formatted}, {formatted, plain}} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", order[0], order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 		require.Len(t, model.Properties, 1)
 		property := model.Properties[0]
 
@@ -155,8 +151,7 @@ func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 		require.NotNil(t, property.Default, "order %d", i)
 		assert.Equal(t, "deadbeef", property.Default.String, "order %d", i)
 		assert.Nil(t, property.Constraints, "order %d", i)
-		sc, ok := doc.Types[property.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "order %d", i)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[property.Type.Target], "order %d", i)
 		require.NotNil(t, sc.Constraints, "order %d", i)
 		require.NotNil(t, sc.Constraints.MinLength, "order %d", i)
 		assert.Equal(t, int64(8), *sc.Constraints.MinLength, "order %d", i)
@@ -175,8 +170,7 @@ func TestAllOf_TheTopTypeAndANullableKindIntersectAsNullableInEitherOrder(t *tes
 	for i, order := range [][2]string{{top, nullable}, {nullable, top}} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", order[0], order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 		require.Len(t, model.Properties, 1)
 		property := model.Properties[0]
 
@@ -202,8 +196,7 @@ func TestAllOf_ADefaultTheNarrowerNodeRefusesIsKeptInEitherOrder(t *testing.T) {
 	} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", testCase.order[0], testCase.order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 		require.Len(t, model.Properties, 1)
 		property := model.Properties[0]
 
@@ -245,8 +238,7 @@ func TestAllOf_AChosenDeclarationsConstraintsRefuseADefaultInEitherOrder(t *test
 				doc, diags := lower(testCase.component, order.a, order.b)
 				at := testCase.name + ", " + where + ", kept " + order.kept
 				openapitest.RequireNoErrorDiags(t, diags)
-				model, ok := doc.Types[componentID("T")].(*ir.Model)
-				require.True(t, ok, at)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], at)
 				require.Len(t, model.Properties, 1, at)
 				property := model.Properties[0]
 
@@ -279,8 +271,7 @@ func TestAllOf_TwoEqualListsRefuseANullTheMergeDoesNotAdmit(t *testing.T) {
 	} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", testCase.order[0], testCase.order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 		require.Len(t, model.Properties, 1)
 		property := model.Properties[0]
 
@@ -327,8 +318,7 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 				{[2]string{q, p}, componentID("P"), false},
 			} {
 				doc, diags := schema.LowerSpec(t, nonBareSpec(extra, testCase.order[0], testCase.order[1]))
-				model, ok := doc.Types[componentID("T")].(*ir.Model)
-				require.True(t, ok, "order %d", i)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "order %d", i)
 				require.Len(t, model.Properties, 1, "order %d", i)
 				property := model.Properties[0]
 				assert.Equal(t, testCase.win, property.Type.Target, "order %d", i)
@@ -341,8 +331,7 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 					assert.Len(t, property.Unmodeled, 1, "the other $ref is kept (order %d)", i)
 				}
 				for _, name := range []string{"P", "Q"} {
-					typeDef, ok := doc.Types[componentID(name)]
-					require.True(t, ok, "%s (order %d)", name, i)
+					typeDef := openapitest.RequireEntry(t, doc.Types, componentID(name), "%s (order %d)", name, i)
 					for key, unmodeledEntry := range typeDef.Common().Unmodeled {
 						assert.True(t, strings.HasPrefix(string(unmodeledEntry.Provenance.Pointer), "/components/schemas/"+name+"/"),
 							"%s keeps where its %s came from, got %q (order %d)", name, key, unmodeledEntry.Provenance.Pointer, i)
@@ -376,8 +365,7 @@ func TestAllOf_ARefToAnInlineNodeIsDeclaredApart(t *testing.T) {
 		{[2]string{d, c}, at("c"), false},
 	} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec(extra, testCase.order[0], testCase.order[1]))
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok, "order %d", i)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "order %d", i)
 		require.Len(t, model.Properties, 1, "order %d", i)
 		property := model.Properties[0]
 		assert.Equal(t, testCase.win, property.Type.Target, "order %d", i)
@@ -414,8 +402,7 @@ func TestAllOf_ACopyANarrowingKeptIsStillACopy(t *testing.T) {
 				schemas = composed + color
 			}
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(schemas))
-			model, ok := doc.Types[componentID("T")].(*ir.Model)
-			require.True(t, ok, "order %v, Color last %t", order, colorLast)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "order %v, Color last %t", order, colorLast)
 			require.Len(t, model.Properties, 1, "order %v, Color last %t", order, colorLast)
 			assert.Equal(t, componentID("Color"), model.Properties[0].Type.Target, "order %v, Color last %t", order, colorLast)
 			assert.Empty(t, diags, "order %v, Color last %t", order, colorLast)
@@ -434,11 +421,10 @@ func TestAllOf_AListOfAComponentWinsOverAListOfItsCopy(t *testing.T) {
 	ofRef, ofCopy := "{type: array, items: {$ref: '#/components/schemas/Color'}}", "{type: array, items: "+enum+"}"
 	for i, order := range [][2]string{{ofRef, ofCopy}, {ofCopy, ofRef}} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("    Color: "+enum+"\n", order[0], order[1]))
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok, "order %d", i)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "order %d", i)
 		require.Len(t, model.Properties, 1, "order %d", i)
-		list, ok := doc.Types[model.Properties[0].Type.Target].(*ir.List)
-		require.True(t, ok, "the field is a list (order %d)", i)
+		list := openapitest.RequireKind[*ir.List](t, doc.Types[model.Properties[0].Type.Target],
+			"the field is a list (order %d)", i)
 		assert.Equal(t, componentID("Color"), list.ElementType.Target, "order %d", i)
 		assert.Empty(t, diags, "order %d", i)
 		assert.Empty(t, model.Properties[0].Unmodeled, "order %d", i)
@@ -462,8 +448,7 @@ func TestAllOf_ARefToASiblingFieldIsDeclaredApart(t *testing.T) {
 			entries[0], entries[1] = entries[1], entries[0]
 		}
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    T:\n      allOf:\n"+entries[0]+entries[1]))
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok, "order %d", i)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "order %d", i)
 		var property *ir.Property
 		for k := range model.Properties {
 			if model.Properties[k].WireName == "v" {
@@ -507,8 +492,7 @@ func TestAllOf_ATimeIsJudgedByItsGrammar(t *testing.T) {
 			t.Parallel()
 			for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 				doc, diags := schema.LowerSpec(t, nonBareSpec("", order[0], order[1]))
-				model, ok := doc.Types[componentID("T")].(*ir.Model)
-				require.True(t, ok, "%v", order)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "%v", order)
 				require.Len(t, model.Properties, 1, "%v", order)
 				property := model.Properties[0]
 
@@ -567,8 +551,7 @@ func TestAllOf_ARedeclarationIsJudgedOnceTheComponentsHaveLowered(t *testing.T) 
 				func() (*ir.Document, []ir.Diagnostic) { return settledSpec(t, qp, a, b) },
 			} {
 				doc, diags := lower()
-				model, ok := doc.Types[componentID("T")].(*ir.Model)
-				require.True(t, ok, "order %d", i)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")], "order %d", i)
 				require.Len(t, model.Properties, 1, "order %d", i)
 				property := model.Properties[0]
 
@@ -598,8 +581,7 @@ func TestAllOf_WhatAFieldKeepsOfItsDetailIsOrderFree(t *testing.T) {
 	b := "{type: number, default: 1.0, x-foo: 2, x-same: s, deprecated: true, x-deprecated-reason: use q}"
 	for _, order := range [][2]string{{a, b}, {b, a}} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", order[0], order[1]))
-		model, ok := doc.Types[componentID("T")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 		require.Len(t, model.Properties, 1)
 		property := model.Properties[0]
 		later := "2"
@@ -675,8 +657,7 @@ func TestAllOf_PrimitiveNarrowingIsLosslessInEitherOrder(t *testing.T) {
 				doc, diags := schema.LowerSpec(t, spec)
 				openapitest.RequireNoErrorDiags(t, diags)
 				assert.Empty(t, diags, "a narrowing draws no diagnostic (order %d)", i)
-				model, ok := doc.Types[componentID("T")].(*ir.Model)
-				require.True(t, ok)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 				require.Len(t, model.Properties, 1)
 				property := model.Properties[0]
 				assert.Equal(t, testCase.want, property.Type.Target, "the narrower target wins (order %d)", i)
@@ -716,8 +697,7 @@ func TestAllOf_EnumsAndListsNarrowToWhatTheyShare(t *testing.T) {
 		{"an enum within another", "{type: string, enum: [a, b]}", "{type: string, enum: [a]}",
 			func(t *testing.T, doc *ir.Document, target ir.TypeID) {
 				t.Helper()
-				enum, ok := doc.Types[target].(*ir.Enum)
-				require.True(t, ok)
+				enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[target])
 				require.Len(t, enum.Members, 1)
 				assert.Equal(t, "a", enum.Members[0].Value.String)
 			}},
@@ -725,8 +705,7 @@ func TestAllOf_EnumsAndListsNarrowToWhatTheyShare(t *testing.T) {
 			"{type: array, items: {type: integer, format: int32}}",
 			func(t *testing.T, doc *ir.Document, target ir.TypeID) {
 				t.Helper()
-				list, ok := doc.Types[target].(*ir.List)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[target])
 				assert.Equal(t, ir.TypeID("type/primitive/int32"), list.ElementType.Target)
 				assert.Equal(t, "d", list.Docs.Description)
 			}},
@@ -734,8 +713,7 @@ func TestAllOf_EnumsAndListsNarrowToWhatTheyShare(t *testing.T) {
 			"{type: array, items: {type: integer, format: int32}}",
 			func(t *testing.T, doc *ir.Document, target ir.TypeID) {
 				t.Helper()
-				list, ok := doc.Types[target].(*ir.List)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[target])
 				assert.Equal(t, ir.TypeID("type/primitive/int32"), list.ElementType.Target)
 				assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints)
 			}},
@@ -743,8 +721,7 @@ func TestAllOf_EnumsAndListsNarrowToWhatTheyShare(t *testing.T) {
 			"{type: array, items: {type: integer, format: int32}}",
 			func(t *testing.T, doc *ir.Document, target ir.TypeID) {
 				t.Helper()
-				list, ok := doc.Types[target].(*ir.List)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[target])
 				assert.Equal(t, ir.TypeID("type/primitive/int32"), list.ElementType.Target)
 				assert.Contains(t, list.Unmodeled, "openapi:x-kept")
 			}},
@@ -770,14 +747,12 @@ func TestAllOf_EnumsSharingSomeValuesIntersectInAnEnumOfThem(t *testing.T) {
 
 	assert.Empty(t, diags)
 	require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target)
-	enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
-	require.True(t, ok)
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[property.Type.Target])
 	require.Len(t, enum.Members, 1)
 	assert.Equal(t, "b", enum.Members[0].Value.String)
 	assert.Equal(t, ir.EnumMemberID("enum-member/composed/components/schemas/T/allOf/properties/v/string:b"), enum.Members[0].ID)
 	assert.Empty(t, validated(t, doc), "the minted enum's members live where irverify holds them")
-	declared, ok := doc.Types["type/anonymous/components/schemas/T/allOf/0/properties/v"].(*ir.Enum)
-	require.True(t, ok)
+	declared := openapitest.RequireKind[*ir.Enum](t, doc.Types["type/anonymous/components/schemas/T/allOf/0/properties/v"])
 	assert.Equal(t, ir.EnumMemberID("enum-member/anonymous/components/schemas/T/allOf/0/properties/v/string:b"), declared.Members[1].ID,
 		"the declared enum's members are as they were")
 }
@@ -846,8 +821,7 @@ func TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 		property, doc, diags := redeclared(t, order[0], order[1])
 		assert.Empty(t, diags, "%v", order)
 		require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
-		enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
-		require.True(t, ok, "%v", order)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[property.Type.Target], "%v", order)
 		assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v", order)
 		require.Len(t, enum.Members, 1, "%v", order)
 		assert.Equal(t, ir.DecimalLiteral("1"), enum.Members[0].Value.Number, "%v", order)
@@ -890,12 +864,10 @@ func TestAllOf_AnAliasIntersectsAsTheNodeItNames(t *testing.T) {
 			require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 			target := property.Type.Target
 			if testCase.list {
-				list, ok := doc.Types[target].(*ir.List)
-				require.True(t, ok, "%v", order)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[target], "%v", order)
 				target = list.ElementType.Target
 			}
-			enum, ok := doc.Types[target].(*ir.Enum)
-			require.True(t, ok, "%v", order)
+			enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[target], "%v", order)
 			assert.Equal(t, []string{"b", "c"}, []string{enum.Members[0].Value.String, enum.Members[1].Value.String}, "%v", order)
 			assert.Equal(t, testCase.docs, doc.Types[property.Type.Target].Common().Docs.Description, "%v", order)
 			assert.Empty(t, validated(t, doc), "%v", order)
@@ -961,8 +933,7 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 				assert.Equal(t, testCase.docs, doc.Types[property.Type.Target].Common().Docs, "%v", order)
 			}
 			if testCase.maxLength > 0 {
-				enum, isEnum := doc.Types[property.Type.Target].(*ir.Enum)
-				require.True(t, isEnum, "%v", order)
+				enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[property.Type.Target], "%v", order)
 				assert.False(t, enum.Closed, "%v", order)
 				require.NotNil(t, enum.Constraints, "%v", order)
 				require.NotNil(t, enum.Constraints.MaxLength, "%v", order)

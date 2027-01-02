@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -143,12 +144,10 @@ func patternChain(t *testing.T, count int) ir.TypeRegistry {
 	t.Helper()
 	types := irtest.AliasChain(count)
 	for i := range count {
-		scalar, ok := types[irtest.ChainAlias(i)].(*ir.Scalar)
-		require.True(t, ok)
+		scalar := openapitest.RequireKind[*ir.Scalar](t, types[irtest.ChainAlias(i)])
 		scalar.Constraints = &ir.Constraints{Pattern: fmt.Sprintf("^p%d", i)}
 	}
-	far, ok := types[irtest.ChainAlias(0)].(*ir.Scalar)
-	require.True(t, ok)
+	far := openapitest.RequireKind[*ir.Scalar](t, types[irtest.ChainAlias(0)])
 	far.Constraints.MaxLength = new(int64(2))
 	return types
 }

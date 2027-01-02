@@ -8,9 +8,9 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -20,8 +20,7 @@ import (
 func TestLiteralUnion_ATypeAMemberLacksIsKept(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", "Count: {type: integer, enum: [1, two]}"))
-	union, ok := kindNode(t, doc, componentID("Count")).(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Count")))
 	assert.Equal(t, degradedKept("openapi:type"), keptOn(union))
 	assert.Contains(t, infoCodesAt(diags, "/components/schemas/Count"), diag.DegradedConstruct)
 }
@@ -39,8 +38,7 @@ func TestLiteralUnion_ANullableTypeAt30LowersAsItsTypeListAt31(t *testing.T) {
 		"3.1.0": "{type: [array, 'null'], enum: [[1], null]}",
 	} {
 		doc, _ := compileUnrefused(t, admissionSpec(version, "", "N: "+schema))
-		union, ok := kindNode(t, doc, componentID("N")).(*ir.Union)
-		require.True(t, ok, version)
+		union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("N")), version)
 		assert.Empty(t, keptOn(union), "%s keeps no type", version)
 		unions[version] = union
 	}

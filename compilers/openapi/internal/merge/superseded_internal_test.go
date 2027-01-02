@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -44,8 +45,8 @@ func TestKeepPassedOverDeclaration_RecordsTheDiscardedDeclaration(t *testing.T) 
 	assert.Equal(t, ir.TypeID("type/str"), dst.Type.Target, "the later declaration is chosen for the shape")
 
 	key := "openapi:conflicting-redeclaration/components/schemas/S/allOf/0/properties/id"
-	entry, ok := dst.Unmodeled[key]
-	require.True(t, ok, "the passed-over declaration is kept under a pointer-namespaced key; got %v", dst.Unmodeled)
+	entry := openapitest.RequireEntry(t, dst.Unmodeled, key,
+		"the passed-over declaration is kept under a pointer-namespaced key")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, `{"type":"integer","nullable":true}`, string(entry.Value),
 		"the declaration is kept as the document wrote it, nullability included")

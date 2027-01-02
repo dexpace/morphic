@@ -49,8 +49,7 @@ func TestPathItemRefSiblings_UnmountedKeepsSiblings(t *testing.T) {
 	require.Contains(t, doc.Servers, use, "the use site's servers are registered")
 	assert.Equal(t, "https://use.example", doc.Servers[use].URLTemplate)
 	assert.NotContains(t, svc.Servers, use, "and serve nothing, the service included")
-	ext, ok := svc.Unmodeled["openapi:pathItem/paths/~1a/x-beside"]
-	require.True(t, ok)
+	ext := openapitest.RequireEntry(t, svc.Unmodeled, "openapi:pathItem/paths/~1a/x-beside")
 	assert.JSONEq(t, `"use"`, string(ext.Value))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/paths/~1a"),
 		"the preservation is announced at the use site's own pointer")
@@ -62,15 +61,12 @@ func TestPathItemRefSiblings_UnmountedKeepsSiblings(t *testing.T) {
 // the servers, and one finding says both.
 func TestPathItemRefSiblings_UnmountedSaysOnceWhatEveryLayerKept(t *testing.T) {
 	t.Parallel()
-	_, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	_, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     $ref: '#/paths/~1b'
     x-beside: use
   /b:
     servers: [{url: https://far.example}]
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	var said []string
@@ -108,8 +104,8 @@ func TestPathItemRefSiblings_UnmountedWebhookKeepsSiblings(t *testing.T) {
 	doc, diags := parseFull(t, pathItemRefUnmountedWebhookSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	entry, ok := doc.Services[0].Unmodeled["openapi:pathItem/webhooks/hooked/x-beside"]
-	require.True(t, ok, "the webhook's sibling x-* is kept on the service")
+	entry := openapitest.RequireEntry(t, doc.Services[0].Unmodeled, "openapi:pathItem/webhooks/hooked/x-beside",
+		"the webhook's sibling x-* is kept on the service")
 	assert.JSONEq(t, `"use"`, string(entry.Value))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/webhooks/hooked"),
 		"the preservation is announced at the use site's own pointer")
@@ -145,8 +141,8 @@ func TestPathItemRefSiblings_UnmountedCallbackKeepsSiblings(t *testing.T) {
 
 	const expr = "{$request.body#~1url}"
 	parent := openapitest.FindOperation(t, doc, "parent")
-	entry, ok := parent.Bindings.HTTP[0].Unmodeled["openapi:pathItem/paths/~1p/post/callbacks/onEvent/"+expr+"/x-beside"]
-	require.True(t, ok, "the expression's sibling x-* is kept on the parent's binding")
+	entry := openapitest.RequireEntry(t, parent.Bindings.HTTP[0].Unmodeled, "openapi:pathItem/paths/~1p/post/callbacks/onEvent/"+expr+"/x-beside",
+		"the expression's sibling x-* is kept on the parent's binding")
 	assert.JSONEq(t, `"use"`, string(entry.Value))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct,
 		"/paths/~1p/post/callbacks/onEvent/"+expr),
@@ -197,8 +193,7 @@ func TestPathItemRefSiblings_UnmountedCollisionKeepsTheUseSite(t *testing.T) {
 		"openapi:pathItem/paths/~1a/parameters/far/query": {
 			`{"name":"far","in":"query","description":"REF","schema":{"type":"string"}}`, "/paths/~1b/parameters/1"},
 	} {
-		entry, ok := svc.Unmodeled[key]
-		require.True(t, ok, key)
+		entry := openapitest.RequireEntry(t, svc.Unmodeled, key)
 		assert.JSONEq(t, want.value, string(entry.Value), key)
 		assert.Equal(t, ir.Provenance{Pointer: jsontext.Pointer(want.at)}, entry.Provenance, key)
 	}
@@ -229,10 +224,7 @@ components:
       '{$request.body#/u}': {$ref: '#/components/pathItems/P'}
 `), 0o600))
 	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(openapitest.PathsSpec(`  /a:
     $ref: './other.yaml#/components/pathItems/P'
     x-near: 1
   /b:
@@ -240,7 +232,7 @@ paths:
       responses: {"200": {description: ok}}
       callbacks:
         cb: {$ref: './other.yaml#/components/callbacks/C'}
-`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+`))}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 

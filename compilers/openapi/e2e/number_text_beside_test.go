@@ -190,10 +190,9 @@ func TestNumberText_TwoConjunctsIntersectingInAValueNoneWritesKeepIt(t *testing.
 	for name, node := range map[string]ir.TypeID{
 		"S": componentID("S"), "O": componentID("O"), "L": "type/anonymous/components/schemas/L/type/0",
 	} {
-		td, ok := doc.Types[node]
-		require.True(t, ok, name)
+		td := openapitest.RequireEntry(t, doc.Types, node, name)
 		kept := td.Common().Unmodeled
-		assert.Equal(t, "6", string(unmodeledEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
+		assert.Equal(t, "6", string(openapitest.RequireEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
 		assert.Equal(t, ir.ReasonUnimplemented, kept["openapi:multipleOf"].Reason, name)
 		assert.Len(t, kept, 1, "%s keeps no conjunct apart", name)
 		message := openapitest.DiagMessageAt(t, diags, diag.UnmodeledConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))

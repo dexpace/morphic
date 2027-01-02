@@ -49,10 +49,8 @@ func TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses(t *testing.T) {
 				for _, grouping := range []openapi.GroupingStrategy{
 					openapi.GroupByTags, openapi.GroupByPathPrefix, openapi.GroupByExtension,
 				} {
-					doc, _, err := openapi.New().Compile(t.Context(),
-						[]compilers.Source{{Path: filepath.Base(spec), Data: data}},
-						compilers.Options{FormatOptions: openapi.Options{Grouping: grouping}})
-					require.NoError(t, err, spec)
+					doc, _ := compileUnder(t, compilers.Source{Path: filepath.Base(spec), Data: data},
+						compilers.Options{FormatOptions: openapi.Options{Grouping: grouping}}, spec)
 					if doc == nil {
 						continue // a spec refused outright has no IDs to hold anything to
 					}

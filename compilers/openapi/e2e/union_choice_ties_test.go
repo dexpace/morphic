@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -32,8 +33,7 @@ func TestChoice_AUnionTyingWithTheWordsIsThePrincipal(t *testing.T) {
 			requireErrorsAndWarnings(t, diags, nil)
 			assert.Zero(t, degradedInfosAt(diags, "N"))
 			property := requireModelOf(t, doc, "N").Properties[0]
-			irUnion, ok := kindNode(t, doc, property.Type.Target).(*ir.Union)
-			require.True(t, ok, "the property names the union")
+			irUnion := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, property.Type.Target), "the property names the union")
 			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/N/properties/p"), property.Type.Target, "at the property")
 			require.NotNil(t, irUnion.Constraints)
 			require.NotNil(t, irUnion.Constraints.MinLength)
@@ -44,8 +44,7 @@ func TestChoice_AUnionTyingWithTheWordsIsThePrincipal(t *testing.T) {
 			beside, besideDiags := compileAnnotationSpec(t, "beside",
 				admissionSpec(version, "", simple, "B: {type: string, minLength: 1, allOf: ["+union+"]}"))
 			assert.Zero(t, degradedInfosAt(besideDiags, "B"))
-			use, ok := kindNode(t, beside, componentID("B")).(*ir.Union)
-			require.True(t, ok, "the union, not the words beside it")
+			use := openapitest.RequireKind[*ir.Union](t, kindNode(t, beside, componentID("B")), "the union, not the words beside it")
 			require.NotNil(t, use.Constraints)
 			require.NotNil(t, use.Constraints.MinLength)
 			assert.EqualValues(t, 1, *use.Constraints.MinLength)
@@ -144,8 +143,7 @@ func TestChoice_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 			requireErrorsAndWarnings(t, diags, nil)
 			use := kindNode(t, doc, componentID(tc.name))
 			if tc.chosen == ir.KindPrimitive {
-				alias, ok := use.(*ir.Scalar)
-				require.True(t, ok)
+				alias := openapitest.RequireKind[*ir.Scalar](t, use)
 				require.NotNil(t, alias.Base)
 				assert.Equal(t, primitive(tc.primitive), alias.Base.Target, "neither is chosen")
 			} else {
@@ -172,8 +170,7 @@ func TestChoice_ValueSetsAlikeGoByTheirText(t *testing.T) {
 				return pairSchemas(swapped, "Sets", "{enum: [a, b]}", "{enum: [b, a], description: d}", "")
 			})
 			requireErrorsAndWarnings(t, diags, nil)
-			enum, ok := kindNode(t, doc, componentID("Sets")).(*ir.Enum)
-			require.True(t, ok, "the value set sits at the position")
+			enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("Sets")), "the value set sits at the position")
 			require.Len(t, enum.Members, 2)
 			assert.Equal(t, "b", enum.Members[0].Value.String, "the entry writing the description is the least text")
 			assert.Zero(t, degradedInfosAt(diags, "Sets"))

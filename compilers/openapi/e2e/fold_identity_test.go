@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -50,8 +51,7 @@ func TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations(t *tes
 		doc, _ := compiledAndValidated(t, spec)
 		const minted = "type/composed/components/schemas/S/allOf/properties/r"
 		require.Equal(t, ir.TypeID(minted), componentMemberOf(t, doc, "S", "r").Type.Target)
-		model, ok := doc.Types[minted].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[minted])
 		settled := make([]ir.PropertyID, 0, len(model.Properties))
 		for _, property := range model.Properties {
 			settled = append(settled, property.ID)
@@ -60,8 +60,7 @@ func TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations(t *tes
 
 		const list = "type/composed/components/schemas/L/allOf/properties/data"
 		require.Equal(t, ir.TypeID(list), componentMemberOf(t, doc, "L", "data").Type.Target)
-		listNode, ok := doc.Types[list].(*ir.List)
-		require.True(t, ok)
+		listNode := openapitest.RequireKind[*ir.List](t, doc.Types[list])
 		assert.Equal(t, ir.TypeID(list+"/items"), listNode.ElementType.Target)
 		for id := range doc.Types {
 			assert.NotRegexp(t, `^type/composed/components/schemas/[SL]/allOf/[0-9]`, string(id), "no node carries an entry's index")

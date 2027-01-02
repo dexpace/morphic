@@ -74,7 +74,7 @@ components:
 // each needs its own case, since a fix at one can leave the other in place.
 func TestCallbacks_NameWithSlashKeepsItsOwnKey(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+	doc := parseClean(t, openapitest.PathsSpec(`  /p:
     post:
       operationId: postP
       responses: {"200": {description: ok}}
@@ -88,15 +88,14 @@ func TestCallbacks_NameWithSlashKeepsItsOwnKey(t *testing.T) {
           '{$request.body#/v}':
             post: {operationId: cbB, responses: {"200": {description: ok}}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	kept := openapitest.FindOperation(t, doc, "postP").Bindings.HTTP[0].Unmodeled
 
-	plain, ok := kept["openapi:callbacks/a/x-b/x-c"]
-	require.True(t, ok, `the callback named "a" keeps its own x-b/x-c; got %v`, kept)
+	plain := openapitest.RequireEntry(t, kept, "openapi:callbacks/a/x-b/x-c",
+		`the callback named "a" keeps its own x-b/x-c; got %v`, kept)
 	assert.JSONEq(t, `"FROM_A"`, string(plain.Value))
 
-	slashed, ok := kept["openapi:callbacks/a~1x-b/x-c"]
-	require.True(t, ok, `the callback named "a/x-b" keeps its own x-c escaped; got %v`, kept)
+	slashed := openapitest.RequireEntry(t, kept, "openapi:callbacks/a~1x-b/x-c",
+		`the callback named "a/x-b" keeps its own x-c escaped; got %v`, kept)
 	assert.JSONEq(t, `"FROM_A_SLASH_XB"`, string(slashed.Value))
 
 	callbacks := openapitest.FindOperation(t, doc, "postP").Bindings.HTTP[0].Callbacks
@@ -118,8 +117,7 @@ func TestCallbacks_NameWithSlashKeepsItsOwnKey(t *testing.T) {
 // at the shared component's own pointer.
 func TestCallbacks_RefSharedAcrossParentsKeepsDistinctOperationIDs(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, sharedCallbackSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, sharedCallbackSpec)
 	parentC := openapitest.FindOperation(t, doc, "parentC")
 	parentD := openapitest.FindOperation(t, doc, "parentD")
 	require.Len(t, parentC.Bindings.HTTP[0].Callbacks, 1)
@@ -193,8 +191,7 @@ components:
 // schemas intern once, at the component's own pointer.
 func TestWebhooks_RefdPathItemSharedAcrossHooksKeepsDistinctOperationIDs(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, refdWebhookPathItemSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, refdWebhookPathItemSpec)
 
 	idA := ir.OperationID("operation/openapi/webhooks/onA/post")
 	idB := ir.OperationID("operation/openapi/webhooks/onB/post")
@@ -259,8 +256,7 @@ components:
 // the callback operations stay distinct per parent (issue #107).
 func TestCallbacks_RefdPathItemInternsAtDeclaration(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, refdCallbackPathItemSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, refdCallbackPathItemSpec)
 	parentC := openapitest.FindOperation(t, doc, "parentC")
 	parentD := openapitest.FindOperation(t, doc, "parentD")
 	require.Len(t, parentC.Bindings.HTTP[0].Callbacks[0].Operations, 1)

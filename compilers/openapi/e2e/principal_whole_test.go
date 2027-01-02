@@ -134,7 +134,7 @@ func TestPrincipalWhole_TheWholeEntrysReasonReadsEveryKeywordItHolds(t *testing.
 			openapitest.RequireNoErrorDiags(t, diags)
 			held := doc.Types[componentID("X")].Common().Unmodeled
 			for key, want := range tc.want {
-				assert.Equal(t, want, unmodeledEntry(t, held, key).Reason, key)
+				assert.Equal(t, want, openapitest.RequireEntry(t, held, key).Reason, key)
 				at := "/components/schemas/X/" + strings.TrimPrefix(key, "openapi:")
 				code := diag.DegradedConstruct
 				if want == ir.ReasonValidationOnly {

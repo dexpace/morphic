@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -30,27 +31,24 @@ var variantEntrySchemas = []string{
 	"RI: {$ref: '#/components/schemas/I/allOf/0'}",
 }
 
-// requireVariants returns the Union at id, which keeps nothing verbatim,
-// holding its variants at the IDs want names in order.
-func requireVariants(t *testing.T, doc *ir.Document, id ir.TypeID, want ...ir.TypeID) *ir.Union {
+// requireVariants holds the node at id to be a Union keeping nothing verbatim
+// whose variants are at the IDs want names, in order.
+func requireVariants(t *testing.T, doc *ir.Document, id ir.TypeID, want ...ir.TypeID) {
 	t.Helper()
-	union, ok := kindNode(t, doc, id).(*ir.Union)
-	require.True(t, ok, "%s is a union", id)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, id), id)
 	got := make([]ir.TypeID, 0, len(union.Variants))
 	for _, variant := range union.Variants {
 		got = append(got, variant.Type.Target)
 	}
 	require.Equal(t, want, got, "the variants of %s", id)
 	assert.Empty(t, keptOn(union), "%s keeps nothing its variants hold", id)
-	return union
 }
 
 // requireStringLengths holds the Scalar at id to the string lengths given, a
 // nil bound being one it holds none of.
 func requireStringLengths(t *testing.T, doc *ir.Document, id ir.TypeID, minLength, maxLength *int64) {
 	t.Helper()
-	sc, ok := kindNode(t, doc, id).(*ir.Scalar)
-	require.True(t, ok, "%s is a scalar of its own", id)
+	sc := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, id), "%s is a scalar of its own", id)
 	require.NotNil(t, sc.Constraints, "%s holds a bound", id)
 	assert.Equal(t, minLength, sc.Constraints.MinLength, "the minLength %s holds", id)
 	assert.Equal(t, maxLength, sc.Constraints.MaxLength, "the maxLength %s holds", id)
@@ -82,8 +80,7 @@ func TestInlinePrincipal_AReferenceToAVariantEntryNamesWhatTheEntryWrites(t *tes
 		requireVariants(t, doc, componentID("Y"), "type/primitive/string", at+"Y/type/1")
 		requireVariants(t, doc, at+"Y/allOf/1", "type/primitive/string", at+"Y/allOf/1/type/1")
 		for _, id := range []ir.TypeID{at + "Y/type/1", at + "Y/allOf/1/type/1"} {
-			model, ok := kindNode(t, doc, id).(*ir.Model)
-			require.True(t, ok, "%s is the object variant", id)
+			model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, id), "%s is the object variant", id)
 			require.Len(t, model.Properties, 1, "%s declares the entry's member", id)
 		}
 

@@ -68,8 +68,7 @@ func TestNullAnswer_ReadsGrowLinearlyWithTheSchemasRead(t *testing.T) {
 				doc, diags, count := schema.LowerSpecCountingNullReads(t, shape.spec(n))
 				require.Empty(t, diags, "n=%d", n)
 				require.GreaterOrEqual(t, count, n, "n=%d: every hop is read", n)
-				first, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/C0")].(*ir.Scalar)
-				require.True(t, ok, "n=%d", n)
+				first := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID("type/openapi/components/schemas/C0")], "n=%d", n)
 				require.NotNil(t, first.Base, "n=%d", n)
 				assert.True(t, first.Base.Nullable, "n=%d: the first hop admits the null the chain ends on", n)
 				reads[n] = count

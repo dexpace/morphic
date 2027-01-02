@@ -41,7 +41,7 @@ func TestEntryValueSet_AValueSetTheTargetAlreadySaysIsPlacedNowhere(t *testing.T
 							assert.Equal(t, componentID("Level"), usedAt(t, doc, at), "the use at %s", at)
 							assert.Empty(t, entryKeptUnder(doc, at), "nothing is kept at %s", at)
 							assert.Empty(t, degradedUnder(diags, at), "nothing is reported at %s", at)
-							assert.Equal(t, entryKept(), keptOn(kindNode(t, doc, componentID("Level"))), "the target keeps nothing")
+							assert.Equal(t, degradedKept(), keptOn(kindNode(t, doc, componentID("Level"))), "the target keeps nothing")
 						}
 					})
 				})

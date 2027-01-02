@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -36,8 +37,7 @@ func TestEntryValueSet_AKeywordBesideTheAllOfLandsAsTheWrapLandsIt(t *testing.T)
 					node := kindNode(t, entryDoc, usedAt(t, entryDoc, at))
 					_, kept := node.Common().Unmodeled["openapi:"+keyword]
 					if bounds, isHeld := held[keyword]; isHeld {
-						enum, isEnum := node.(*ir.Enum)
-						require.True(t, isEnum, "the node at %s is the Enum", at)
+						enum := openapitest.RequireKind[*ir.Enum](t, node, "the node at %s is the Enum", at)
 						assert.Equal(t, bounds, enum.Constraints, "the Enum at %s holds %s", at, keyword)
 						assert.False(t, kept, "the node at %s keeps no %s", at, keyword)
 						continue

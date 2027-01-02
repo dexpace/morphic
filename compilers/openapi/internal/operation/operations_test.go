@@ -39,8 +39,7 @@ func TestOperation_ExplicitlyPublicSecurity(t *testing.T) {
       operationId: inherits
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operations := map[string]ir.Operation{}
 	for _, operationGroup := range svc.Groups {
 		for _, irOperation := range operationGroup.Operations {
@@ -58,8 +57,7 @@ func TestOperation_NoOperationIdHint(t *testing.T) {
     get:
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	irOperation := openapitest.FirstOperation(t, svc)
 	assert.Empty(t, irOperation.Name.Source, "no operationId leaves an empty source name")
 	assert.Equal(t, "get_ping", irOperation.Name.Hint, "the hint is canonicalized, not the raw method and template")
@@ -248,8 +246,7 @@ components:
 // under a path whose only key is $ref) that the document has no node at.
 func TestProvenance_EveryPointerResolvesInSource(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, provenanceSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, provenanceSpec)
 
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(provenanceSpec), &root))
@@ -560,11 +557,10 @@ func TestGhostRefs_AllResolversDegradeGracefully(t *testing.T) {
 // has nothing else to read.
 func TestOperation_DeprecatedIsCarried(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
+	doc := parseClean(t, openapitest.PathsSpec(`  /a:
     get: {operationId: getA, deprecated: true, responses: {"200": {description: ok}}}
     post: {operationId: postA, responses: {"200": {description: ok}}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.NotNil(t, openapitest.FindOperation(t, doc, "getA").Deprecation, "the declared flag is carried")
 	assert.Nil(t, openapitest.FindOperation(t, doc, "postA").Deprecation, "and an operation that declares none has none")
@@ -616,8 +612,7 @@ func serversNamed(t *testing.T, doc *ir.Document, serverIDs []ir.ServerID) []str
 	t.Helper()
 	urls := make([]string, 0, len(serverIDs))
 	for _, id := range serverIDs {
-		server, ok := doc.Servers[id]
-		require.True(t, ok, "%s names no registered server", id)
+		server := openapitest.RequireEntry(t, doc.Servers, id, "%s names no registered server", id)
 		urls = append(urls, server.URLTemplate)
 	}
 	return urls
@@ -670,7 +665,7 @@ func TestOperations_OwnServersOverrideThePathItems(t *testing.T) {
 // path item and itself declare none names none, so its service's apply.
 func TestOperations_ServersEachLevelAlone(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /operationOnly:
+	doc := parseClean(t, openapitest.PathsSpec(`  /operationOnly:
     get:
       operationId: getOperationOnly
       servers: [{url: 'https://only.example'}]
@@ -685,7 +680,6 @@ func TestOperations_ServersEachLevelAlone(t *testing.T) {
       operationId: getNeither
       responses: {"200": {description: ok}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.Equal(t, []string{"https://only.example"},
 		serversNamed(t, doc, openapitest.FindOperation(t, doc, "getOperationOnly").Servers))
@@ -743,7 +737,7 @@ paths:
 // none of them, since those are where the API is sent requests.
 func TestOperations_InboundOperationsNameOnlyTheServersTheyState(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
+	doc := parseClean(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 servers: [{url: 'https://api.example'}]
 paths:
@@ -762,7 +756,6 @@ webhooks:
     servers: [{url: 'https://receiver.example'}]
     post: {operationId: stated, responses: {"200": {description: ok}}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Nil(t, openapitest.FindOperation(t, doc, "onEvent").Servers)
 	assert.Nil(t, openapitest.FindOperation(t, doc, "created").Servers)
 	assert.Equal(t, []string{"https://receiver.example"}, serversNamed(t, doc, openapitest.FindOperation(t, doc, "stated").Servers))
@@ -773,12 +766,11 @@ webhooks:
 // one path item hold a list each, so a pass changing one's leaves the others'.
 func TestOperations_PathItemServersAreEachOperationsOwn(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
+	doc := parseClean(t, openapitest.PathsSpec(`  /x:
     servers: [{url: 'https://x.example'}]
     get: {operationId: getX, responses: {"200": {description: ok}}}
     put: {operationId: putX, responses: {"200": {description: ok}}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	get, put := openapitest.FindOperation(t, doc, "getX"), openapitest.FindOperation(t, doc, "putX")
 	require.Equal(t, []ir.ServerID{"server/openapi/paths/~1x/servers/0"}, put.Servers)
 	require.Equal(t, put.Servers, get.Servers, "both name the one declaration")
@@ -810,14 +802,13 @@ func TestOperations_OwnServerKeepsAndReportsAnUndeclaredKey(t *testing.T) {
 // servers on Servers, the extension in Unmodeled, neither written over.
 func TestOperations_OwnServersSurviveBesideExtensions(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
+	doc := parseClean(t, openapitest.PathsSpec(`  /x:
     get:
       operationId: getX
       servers: [{url: 'https://operation.example'}]
       x-vendor: kept
       responses: {"200": {description: ok}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	irOperation := openapitest.FindOperation(t, doc, "getX")
 	assert.Equal(t, []string{"https://operation.example"}, serversNamed(t, doc, irOperation.Servers))
@@ -832,7 +823,7 @@ func TestOperations_OwnServersSurviveBesideExtensions(t *testing.T) {
 // encoding — here the response's own content schema.
 func TestLowerService_PercentEncodedEntryRefKeepsTheDeclaredCoordinate(t *testing.T) {
 	t.Parallel()
-	doc, _, diags := compileService(t, `openapi: 3.1.0
+	doc, _ := compileCleanService(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /a:
@@ -847,7 +838,6 @@ components:
         application/json:
           schema: {type: object, properties: {q: {type: string}}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	const want = ir.TypeID("type/anonymous/components/responses/My-Resp/content/application~1json/schema")
 	assert.Contains(t, doc.Types, want,
@@ -934,8 +924,7 @@ components:
 	byID := map[ir.OperationID]ir.Operation{}
 	ir.ForEachOperation(doc, func(irOperation ir.Operation) { byID[irOperation.ID] = irOperation })
 	for _, mount := range []ir.OperationID{"operation/openapi/paths/~1once/get", "operation/openapi/paths/~1twice/get"} {
-		irOperation, ok := byID[mount]
-		require.True(t, ok, "a mount of the path item lowers: %s", mount)
+		irOperation := openapitest.RequireEntry(t, byID, mount, "a mount of the path item lowers: %s", mount)
 		assert.Equal(t, want, irOperation.Tags, mount)
 	}
 	assert.Equal(t, []string{"b", "a", "B"}, openapitest.FindOperation(t, doc, "clean").Tags, "a list repeating nothing")
@@ -968,15 +957,12 @@ func TestOperation_ALongTagListFoldsAsAShortOne(t *testing.T) {
 	for i := range 17 {
 		written = append(written, "t"+strconv.Itoa(i))
 	}
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
     get:
       operationId: x
       tags: [`+strings.Join(written, ", ")+`, t5]
       responses: {"200": {description: ok}}
-`)
+`))
 	assert.Equal(t, written, openapitest.FindOperation(t, doc, "x").Tags)
 	assert.Equal(t, []jsontext.Pointer{"/paths/~1x/get/tags/17"}, openapitest.PointersOf(diags, diag.RepeatedEntry))
 }

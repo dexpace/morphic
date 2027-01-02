@@ -139,11 +139,9 @@ func TestDocumentDialect_AParameterReadsItsSchemasDialect(t *testing.T) {
 		"        - {name: q, in: query, schema: {$schema: "+draft04+", type: integer, minimum: 5, exclusiveMinimum: true}}\n"+
 		"      responses: {'200': {description: ok}}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
-	require.True(t, ok)
+	parameter := openapitest.RequireParam(t, openapitest.FirstOperation(t, doc.Services[0]), "q")
 	require.NotNil(t, parameter.Constraints)
-	require.NotNil(t, parameter.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.DecimalLiteral("5"), *parameter.Constraints.ExclusiveMin)
+	assert.Equal(t, new(ir.DecimalLiteral("5")), parameter.Constraints.ExclusiveMin)
 	assert.Nil(t, parameter.Constraints.Min)
 }
 
@@ -246,9 +244,8 @@ func TestDocumentDialect_ASchemaIsReadInItsOwnDocumentsDialect(t *testing.T) {
 		doc := compile(t, "paths: {}\ncomponents:\n  schemas:\n    G: {$ref: './other.yaml#/components/schemas/F'}\n",
 			"jsonSchemaDialect: "+draft07+"\npaths: {}\ncomponents:\n  schemas:\n"+
 				"    F: {type: object, allOf: [{dependencies: {a: [b]}}]}\n")
-		model, ok := doc.Types[ir.TypeID("type/openapi@other.yaml/components/schemas/F")].(*ir.Model)
-		require.True(t, ok)
-		assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, model.Unmodeled, "openapi:dependencies").Reason)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/openapi@other.yaml/components/schemas/F")])
+		assert.Equal(t, ir.ReasonValidationOnly, openapitest.RequireEntry(t, model.Unmodeled, "openapi:dependencies").Reason)
 		assert.NotContains(t, model.Unmodeled, "openapi:allOf/0", "the entry folds")
 	})
 	t.Run("from another document into a draft's", func(t *testing.T) {
@@ -276,7 +273,7 @@ func TestDocumentDialect_ASchemaIsReadInItsOwnDocumentsDialect(t *testing.T) {
 		reason := func(at, key string) ir.UnmodeledReason {
 			td := doc.Types[ir.TypeID("type/anonymous@other.yaml/components/schemas/"+at+"/properties/p")]
 			require.NotNil(t, td, at)
-			return unmodeledEntry(t, td.Common().Unmodeled, key).Reason
+			return openapitest.RequireEntry(t, td.Common().Unmodeled, key).Reason
 		}
 		assert.Equal(t, ir.ReasonValidationOnly, reason("D4", "openapi:dependencies"))
 		assert.Equal(t, ir.ReasonOutOfScope, reason("Now", "openapi:dependencies"),
@@ -315,8 +312,7 @@ func TestDocumentDialect_AnAllOfIsDecidedInItsOwnDocumentsDialect(t *testing.T) 
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(head+"    W: "+spelling+"\n"), 0o600))
 		doc := compileSource(t, filepath.Join(dir, "root.yaml"), root+more)
-		node, ok := doc.Types[ir.TypeID("type/openapi@other.yaml/components/schemas/W")]
-		require.True(t, ok)
+		node := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/openapi@other.yaml/components/schemas/W"))
 		return node
 	}
 	const policy = "{allOf: [{type: string, nullable: true}, {type: 'null'}]}"

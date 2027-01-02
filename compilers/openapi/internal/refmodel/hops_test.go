@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/engine/docloader"
@@ -63,18 +64,12 @@ func TestHops_AHopAnotherDocumentHoldsIsPlacedThere(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	mainPath := filepath.Join(dir, "main.yaml")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(`openapi: 3.1.0
-info: {title: O, version: "1"}
-paths:
-  /x: {$ref: 'main.yaml#/paths/~1b'}
-`), 0o600))
-	src := compilers.Source{Path: mainPath, Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: {$ref: './other.yaml#/paths/~1x'}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(openapitest.PathsSpec(`  /x: {$ref: 'main.yaml#/paths/~1b'}
+`)), 0o600))
+	src := compilers.Source{Path: mainPath, Data: []byte(openapitest.PathsSpec(`  /a: {$ref: './other.yaml#/paths/~1x'}
   /b: {$ref: '#/paths/~1c'}
   /c: {get: {responses: {"200": {description: OK}}}}
-`)}
+`))}
 	doc, _, err := load.Load(t.Context(), 0, src, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)

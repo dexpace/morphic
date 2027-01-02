@@ -321,8 +321,8 @@ func TestComponentMediaTypes_AnUnreferencedEntryIsKept(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, "openapi: "+tc.version+"\ninfo: {title: T, version: \"1\"}\n"+tc.body)
-			kept, ok := doc.Unmodeled["openapi:components/mediaTypes/Event"]
-			require.True(t, ok, "an entry nothing reaches is kept")
+			kept := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:components/mediaTypes/Event",
+				"an entry nothing reaches is kept")
 			assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 			assert.Equal(t, "/components/mediaTypes/Event", string(kept.Provenance.Pointer))
 			assert.NotContains(t, doc.Unmodeled, "openapi:components/mediaTypes/Used")

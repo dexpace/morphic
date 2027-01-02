@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -35,8 +36,7 @@ func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
 		stubbed, recorded := stubMerger(reg)
 		decls := declsOf("type/x", "type/y")
 		got := stubbed.fold(decls)
-		irEnum, ok := reg[got.Type.Target].(*ir.Enum)
-		require.True(t, ok)
+		irEnum := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target])
 		require.Len(t, irEnum.Members, count/2, "the two intersect in the values they share")
 		require.Empty(t, *recorded)
 		least := testing.AllocsPerRun(1, func() { stubbed.fold(decls) })
@@ -133,8 +133,7 @@ func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 				assert.Zero(t, stubbed.walk.minted, "%v: nothing is minted", order)
 				continue
 			}
-			enum, ok := reg[got.Type.Target].(*ir.Enum)
-			require.True(t, ok, "%v", order)
+			enum := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target], "%v", order)
 			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 			assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v: of the narrower value type", order)
 			assert.Equal(t, tc.values, valuesOf(enum), "%v", order)
@@ -177,8 +176,7 @@ func TestFold_ThreeEnumsIntersectInTheNarrowestValueType(t *testing.T) {
 				assert.Len(t, got.Unmodeled, 2, "%s: %v: each other is kept", tc.name, order)
 				continue
 			}
-			enum, ok := reg[got.Type.Target].(*ir.Enum)
-			require.True(t, ok, "%s: %v", tc.name, order)
+			enum := openapitest.RequireKind[*ir.Enum](t, reg[got.Type.Target], "%s: %v", tc.name, order)
 			assert.Equal(t, ir.PrimitiveInt32, enum.ValueType, "%s: %v", tc.name, order)
 			assert.Equal(t, []ir.Value{number("2")}, valuesOf(enum), "%s: %v", tc.name, order)
 			assert.Empty(t, *recorded, "%s: %v", tc.name, order)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,17 +28,6 @@ func compileAtLimit(t *testing.T, src []byte, limit int) (*ir.Document, []string
 	doc, diags := compileVerified(t, compilers.Source{Path: "spec.yaml", Data: src},
 		openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
 	return doc, findingsAt(diags)
-}
-
-// holderProperty returns the property of wire name wire on the component
-// model Holder of doc.
-func holderProperty(t *testing.T, doc *ir.Document, wire string) ir.Property {
-	t.Helper()
-	model, ok := doc.Types[componentID("Holder")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(model, wire)
-	require.True(t, ok, "no property %s", wire)
-	return property
 }
 
 // assertOneReadingInEitherOrder compiles head followed by the blocks, then by
@@ -80,12 +70,11 @@ func TestUseSites_AnAliasChainFallsBackAlikeInEitherOrder(t *testing.T) {
 			"        own: {$ref: '#/components/schemas/Bare', description: from-use}\n",
 	}, -1)
 	assert.Contains(t, found, "warning openapi/unlowered-construct /components/schemas/Bad/default")
-	b := holderProperty(t, doc, "b")
-	require.NotNil(t, b.Default)
-	assert.Equal(t, ir.Value{Kind: ir.ValueNumber, Number: "2"}, *b.Default)
+	b := componentMemberOf(t, doc, "Holder", "b")
+	assert.Equal(t, &ir.Value{Kind: ir.ValueNumber, Number: "2"}, b.Default)
 	assert.Equal(t, "from-fine", b.Docs.Description)
-	assert.Nil(t, holderProperty(t, doc, "bad").Default)
-	assert.Equal(t, "from-use", holderProperty(t, doc, "own").Docs.Description)
+	assert.Nil(t, componentMemberOf(t, doc, "Holder", "bad").Default)
+	assert.Equal(t, "from-use", componentMemberOf(t, doc, "Holder", "own").Docs.Description)
 }
 
 // TestUseSites_APositionTwoReadersReachLowersAlikeInEitherOrder pins the node at
@@ -103,8 +92,8 @@ func TestUseSites_APositionTwoReadersReachLowersAlikeInEitherOrder(t *testing.T)
 			"        Sub: {type: object, properties: {s: {type: string}}}\n" +
 			"      properties:\n        a: {$ref: '#/components/schemas/Typed/$defs/Sub'}\n",
 	}, -1)
-	mid, ok := doc.Types["type/anonymous/components/schemas/Typed/$defs/Mid"]
-	require.True(t, ok, "the alias only the kept keyword reaches is lowered")
+	mid := openapitest.RequireEntry(t, doc.Types, "type/anonymous/components/schemas/Typed/$defs/Mid",
+		"the alias only the kept keyword reaches is lowered")
 	assert.Equal(t, "mid", mid.Common().Docs.Description)
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Typed/$defs/Sub"))
 }

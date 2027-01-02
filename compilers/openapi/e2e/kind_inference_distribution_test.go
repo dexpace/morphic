@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -38,12 +39,11 @@ func unionOver(names ...string) string {
 // target its Base names, failing where id is no union of models over a base.
 func distributedOver(t *testing.T, doc *ir.Document, id ir.TypeID) map[ir.TypeID]*ir.Model {
 	t.Helper()
-	union, ok := kindNode(t, doc, id).(*ir.Union)
-	require.True(t, ok, "%s is a union", id)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, id), id)
 	out := map[ir.TypeID]*ir.Model{}
 	for _, variant := range union.Variants {
-		model, isModel := kindNode(t, doc, variant.Type.Target).(*ir.Model)
-		require.True(t, isModel, "%s: variant %s", id, variant.Type.Target)
+		model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, variant.Type.Target),
+			"%s: variant %s", id, variant.Type.Target)
 		require.NotNil(t, model.Base, "%s: variant %s", id, variant.Type.Target)
 		out[model.Base.Target] = model
 	}
@@ -88,8 +88,7 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 						}
 						requireErrorsAndWarnings(t, diags, findings)
 						for _, name := range closed {
-							model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
-							require.True(t, ok, "%s is its closed body", name)
+							model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID(name)), "%s is its closed body", name)
 							assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 							assert.Empty(t, model.Properties, name)
 							assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(model), name)
@@ -106,8 +105,8 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 // null alone: the closed Enum with no member keeping the union.
 func requirePolicyNullAlone(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	enum, ok := kindNode(t, doc, componentID("Nullable")).(*ir.Enum)
-	require.True(t, ok, "Nullable admits the policy's null alone")
+	enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("Nullable")),
+		"Nullable admits the policy's null alone")
 	assert.True(t, enum.Closed)
 	assert.Empty(t, enum.Members)
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])

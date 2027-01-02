@@ -152,8 +152,7 @@ func TestDialectAt_KeepsEachKeywordOutOfScope(t *testing.T) {
 
 	require.Len(t, got, 2, "one entry per keyword written")
 	for _, keyword := range []string{"$id", "$schema"} {
-		entry, ok := got["openapi:"+keyword]
-		require.True(t, ok, "%s must be kept", keyword)
+		entry := openapitest.RequireEntry(t, got, "openapi:"+keyword, "%s must be kept", keyword)
 		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason)
 	}
 	assert.Len(t, diags, 2, "each exclusion is announced where it was written")
@@ -223,8 +222,7 @@ func TestDialectAt_AttributesTheKeywordRatherThanTheSchema(t *testing.T) {
 	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/$id"), unmodeled.Dialect{})
 	diags := diagsReports.Diagnostics()
 
-	entry, ok := got["openapi:$id"]
-	require.True(t, ok)
+	entry := openapitest.RequireEntry(t, got, "openapi:$id")
 	assert.Equal(t, ir.Provenance{Pointer: "/components/schemas/S/$id", WrittenBy: 1}, entry.Provenance)
 
 	require.Len(t, diags, 1)

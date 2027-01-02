@@ -21,8 +21,7 @@ import (
 )
 
 func assertMultiContent(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "getData")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getData")
 	require.Len(t, operation.Responses, 1)
 	require.NotNil(t, operation.Responses[0].Payload)
 	require.Len(t, operation.Responses[0].Payload.Contents, 2, "both media types kept, no primary selection")
@@ -31,8 +30,7 @@ func assertMultiContent(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 }
 
 func assertMultipartEncoding(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "upload")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "upload")
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
 	enc := operation.Request.Contents[0].Encoding
@@ -70,8 +68,7 @@ func assertMultipartEncoding(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 // property that exists nowhere.
 func assertComposedPartEncoding(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	operation, ok := operationByName(doc, "uploadComposed")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "uploadComposed")
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
 
@@ -79,8 +76,7 @@ func assertComposedPartEncoding(t *testing.T, doc *ir.Document) {
 	require.NotEmpty(t, enc, "a composed body keeps the encoding a declared one does")
 
 	inherited := ir.PropertyID("property/openapi/components/schemas/UploadForm/properties/file")
-	file, ok := enc[inherited]
-	require.True(t, ok, "the inherited part is keyed on the Base that holds it; got keys %v", enc)
+	file := openapitest.RequireEntry(t, enc, inherited, "the inherited part is keyed on the Base that holds it; got keys")
 	assert.Equal(t, []string{"image/png"}, file.ContentTypes)
 	assert.True(t, file.HasFilename, "the structural flag is read off the merged type of the inherited part")
 
@@ -112,8 +108,7 @@ func propertyIDExists(doc *ir.Document, id ir.PropertyID) bool {
 // does, on the part rather than on any binding.
 func assertFormPartStyle(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	operation, ok := operationByName(doc, "submitForm")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "submitForm")
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
 	assert.Equal(t, "application/x-www-form-urlencoded", operation.Request.Contents[0].MediaType)
@@ -139,8 +134,7 @@ func assertFormPartStyle(t *testing.T, doc *ir.Document) {
 // and a string schema naming its dialect on octet-stream, which leaves the media
 // type to say.
 func assertFileBody(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "putBlob")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "putBlob")
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
 	req := operation.Request.Contents[0]
@@ -153,8 +147,7 @@ func assertFileBody(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, []string{"image/png"}, resp.File.ContentTypes)
 	assert.Equal(t, ir.TypeID("type/primitive/bytes"), resp.Type.Target)
 
-	documented, ok := operationByName(doc, "putDocumented")
-	require.True(t, ok)
+	documented := openapitest.FindOperation(t, doc, "putDocumented")
 	require.NotNil(t, documented.Request)
 	require.Len(t, documented.Request.Contents, 1)
 	blob := documented.Request.Contents[0]
@@ -163,12 +156,10 @@ func assertFileBody(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 
 	stored := firstContent(t, documented)
 	require.NotNil(t, stored.File, "an inline binary schema is a file body")
-	node, ok := doc.Types[stored.Type.Target]
-	require.True(t, ok)
+	node := openapitest.RequireEntry(t, doc.Types, stored.Type.Target)
 	assert.Equal(t, "The stored object.", node.Common().Docs.Description, "and keeps its docs")
 
-	dialect, ok := operationByName(doc, "putDialect")
-	require.True(t, ok)
+	dialect := openapitest.FindOperation(t, doc, "putDialect")
 	require.NotNil(t, dialect.Request)
 	require.Len(t, dialect.Request.Contents, 1)
 	named := dialect.Request.Contents[0]
@@ -185,8 +176,7 @@ func assertFileBody(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // octet-stream where its encoding names no content type, and a string naming
 // its media type is text.
 func assertFileMedia(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	render, ok := operationByName(doc, "render")
-	require.True(t, ok)
+	render := openapitest.FindOperation(t, doc, "render")
 	assert.Equal(t, &ir.FileInfo{ContentTypes: []string{"application/octet-stream"}}, requestContent(t, render).File)
 	assert.Equal(t, ir.TypeID("type/primitive/bytes"), requestContent(t, render).Type.Target)
 	require.Len(t, render.Responses, 1)
@@ -200,12 +190,10 @@ func assertFileMedia(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, ir.TypeID("type/primitive/any"), out[0].Type.Target, "a file the policy reads keeps its type")
 	assert.Nil(t, out[2].File, "an SVG is text")
 
-	value, ok := operationByName(doc, "putValue")
-	require.True(t, ok)
+	value := openapitest.FindOperation(t, doc, "putValue")
 	assert.Equal(t, &ir.FileInfo{ContentTypes: []string{"application/octet-stream"}}, requestContent(t, value).File)
 
-	upload, ok := operationByName(doc, "upload")
-	require.True(t, ok)
+	upload := openapitest.FindOperation(t, doc, "upload")
 	parts := map[string]ir.PartEncoding{}
 	for id, pe := range requestContent(t, upload).Encoding {
 		parts[string(id)[strings.LastIndex(string(id), "/")+1:]] = pe
@@ -235,8 +223,7 @@ func assertFileItems32(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 		{"listThumbnails", ir.PartEncoding{ContentTypes: []string{"image/webp"}, RepeatsPerArrayItem: true, HasFilename: true,
 			Inferred: "binary-inference"}},
 	} {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation)
 		item := firstContent(t, operation).ItemEncoding
 		require.NotNil(t, item, tc.operation)
 		assert.Equal(t, tc.want, *item, tc.operation)
@@ -248,8 +235,7 @@ func assertFileItems32(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // multipart body, a form-urlencoded body and a file body with no schema, the
 // last on both sides of an operation.
 func assertMediaTypeSpelling(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	upload, ok := operationByName(doc, "upload")
-	require.True(t, ok)
+	upload := openapitest.FindOperation(t, doc, "upload")
 	multipart := requestContent(t, upload)
 	assert.Equal(t, "Multipart/Form-Data", multipart.MediaType)
 	require.Len(t, multipart.Encoding, 1, "a mixed-case multipart key keeps its part encoding")
@@ -258,8 +244,7 @@ func assertMediaTypeSpelling(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 		assert.True(t, pe.HasFilename)
 	}
 
-	submit, ok := operationByName(doc, "submit")
-	require.True(t, ok)
+	submit := openapitest.FindOperation(t, doc, "submit")
 	form := requestContent(t, submit)
 	assert.Equal(t, "Application/X-WWW-Form-Urlencoded; charset=utf-8", form.MediaType)
 	require.Len(t, form.Encoding, 1, "a parameterized form-urlencoded key keeps its part encoding")
@@ -267,8 +252,7 @@ func assertMediaTypeSpelling(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) 
 		assert.True(t, pe.RepeatsPerArrayItem)
 	}
 
-	blob, ok := operationByName(doc, "putBlob")
-	require.True(t, ok)
+	blob := openapitest.FindOperation(t, doc, "putBlob")
 	req := requestContent(t, blob)
 	require.NotNil(t, req.File, "a mixed-case octet-stream key with no schema is a file body")
 	assert.Equal(t, []string{"Application/Octet-Stream"}, req.File.ContentTypes)
@@ -294,14 +278,12 @@ func assertPartHeaders(t *testing.T, doc *ir.Document, headers []ir.Header) {
 		byWire[header.WireName] = header
 	}
 
-	id, ok := byWire["X-Part-Id"]
-	require.True(t, ok, "inline part header lowered; got %v", byWire)
+	id := openapitest.RequireEntry(t, byWire, "X-Part-Id", "inline part header lowered")
 	assert.Equal(t, ir.TypeID("type/primitive/uuid"), id.Type.Target)
 	assert.True(t, id.Required, "a required part header keeps its presence bit")
 	assert.Equal(t, "per-part correlation id", id.Docs.Description)
 
-	sum, ok := byWire["X-Part-Checksum"]
-	require.True(t, ok, "$ref'd part header lowered; got %v", byWire)
+	sum := openapitest.RequireEntry(t, byWire, "X-Part-Checksum", "$ref'd part header lowered")
 	assert.Equal(t, componentID("Digest"), sum.Type.Target, "a $ref'd header takes the referent's schema")
 	assert.Equal(t, "sha-256 digest of this part", sum.Docs.Description)
 	for _, header := range headers {
@@ -320,8 +302,7 @@ func assertPartHeaders(t *testing.T, doc *ir.Document, headers []ir.Header) {
 // operation streams, and it says so itself rather than being guessed at from
 // the media type — multipart/mixed is in no streaming media-type list.
 func assertSequentialMedia(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	events, ok := operationByName(doc, "streamEvents")
-	require.True(t, ok)
+	events := openapitest.FindOperation(t, doc, "streamEvents")
 	content := firstContent(t, events)
 	require.NotNil(t, content.Item, "itemSchema becomes the element type")
 	assert.Equal(t, &ir.ContentStream{}, content.Stream, "and declares the content a stream, no heuristic marking it")
@@ -337,13 +318,11 @@ func assertSequentialMedia(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 		"the declared item schema is the stream element type")
 	assert.Empty(t, events.Provenance.Inferred, "a declared sequence is not a heuristic")
 
-	parts, ok := operationByName(doc, "streamParts")
-	require.True(t, ok)
+	parts := openapitest.FindOperation(t, doc, "streamParts")
 	pc := firstContent(t, parts)
 	assert.Nil(t, pc.ItemEncoding, "positional prefixes have no every-item form")
 	for _, key := range []string{"openapi:prefixEncoding", "openapi:itemEncoding"} {
-		entry, ok := pc.Unmodeled[key]
-		require.True(t, ok, "%s kept verbatim; got %v", key, pc.Unmodeled)
+		entry := openapitest.RequireEntry(t, pc.Unmodeled, key, "%s kept verbatim", key)
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	}
 }
@@ -360,8 +339,7 @@ func assertComponentMediaTypes32(t *testing.T, doc *ir.Document, diags []ir.Diag
 		"getEvent":   {Description: "One event."},
 	}
 	for name, docs := range want {
-		operation, ok := operationByName(doc, name)
-		require.True(t, ok)
+		operation := openapitest.FindOperation(t, doc, name)
 		content := operation.Responses[0].Payload.Contents[0]
 		assert.Equal(t, "application/json", content.MediaType)
 		assert.Equal(t, componentID("Event"), content.Type.Target, name)
@@ -381,13 +359,12 @@ func assertComponentMediaTypes32(t *testing.T, doc *ir.Document, diags []ir.Diag
 // verbatim under the part's own scope with one info, rather than drawing an
 // unknown-object-key warning and reaching no entry at all.
 func assertNestedEncoding32(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "upload")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "upload")
 	require.NotNil(t, operation.Request)
 	content := operation.Request.Contents[0]
 	for _, keyword := range []string{"encoding", "prefixEncoding"} {
-		entry, ok := content.Unmodeled["openapi:encoding/note/"+keyword]
-		require.True(t, ok, "%s is kept verbatim; got %v", keyword, slices.Sorted(maps.Keys(content.Unmodeled)))
+		entry := openapitest.RequireEntry(t, content.Unmodeled, "openapi:encoding/note/"+keyword,
+			"%s is kept verbatim; got %v", keyword, slices.Sorted(maps.Keys(content.Unmodeled)))
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	}
 	assert.False(t, openapitest.HasDiag(diags, diag.UnknownObjectKey),
@@ -419,8 +396,7 @@ func assertUnkeyedEncoding(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 		{"form", "ghost", formPtr + "ghost", `{"explode":false,"style":"form"}`, 1, true},
 	}
 	for _, tc := range cases {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation)
 		require.NotNil(t, operation.Request, tc.operation)
 		content := operation.Request.Contents[0]
 

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -24,12 +25,10 @@ func TestRefConjunction_KeysSayingNothingBesideARefLeaveItTheReference(t *testin
 			"Use: {$ref: '#/components/schemas/Str', "+key+"}",
 			"H: {type: object, properties: {p: {$ref: '#/components/schemas/Obj', "+key+"}}}")
 		doc, _ := compileUnrefused(t, spec)
-		model, ok := kindNode(t, doc, componentID("H")).(*ir.Model)
-		require.True(t, ok, key)
+		model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("H")), key)
 		require.Len(t, model.Properties, 1, key)
 		assert.Equal(t, componentID("Obj"), model.Properties[0].Type.Target, "%s: the property names the target", key)
-		use, ok := kindNode(t, doc, componentID("Use")).(*ir.Scalar)
-		require.True(t, ok, "%s: the component is the alias", key)
+		use := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("Use")), "%s: the component is the alias", key)
 		assert.Equal(t, componentID("Str"), use.Base.Target, key)
 	}
 }

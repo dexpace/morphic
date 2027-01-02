@@ -26,10 +26,7 @@ const (
 // parameters params and answering 200 with a JSON object holding the members
 // properties, each written in YAML flow form.
 func changesDoc(params, properties string) string {
-	return `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /changes:
+	return openapitest.PathsSpec(`  /changes:
     get:
       operationId: listChanges
       parameters: [` + params + `]
@@ -41,7 +38,7 @@ paths:
               schema:
                 type: object
                 properties: {` + properties + `}
-`
+`)
 }
 
 // resultInfo is the member result_info, an object holding members.

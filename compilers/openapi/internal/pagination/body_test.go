@@ -30,10 +30,7 @@ const (
 // query parameters params, a JSON request body holding the members body and
 // the response entries responses, each written in YAML flow form.
 func searchDoc(method, params, body, responses string) string {
-	return fmt.Sprintf(`openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /search:
+	return openapitest.PathsSpec(fmt.Sprintf(`  /search:
     %s:
       operationId: search
       parameters: [%s]
@@ -42,7 +39,7 @@ paths:
           application/json:
             schema: {type: object, properties: {%s}}
       responses: {%s}
-`, method, params, body, responses)
+`, method, params, body, responses))
 }
 
 // TestInferWalks_ReadsAPostThatSearches holds a POST whose request body
@@ -203,10 +200,7 @@ func TestInferWalks_ReadsAnObjectParameter(t *testing.T) {
 	t.Parallel()
 	const members = `page: {type: integer}, per_page: {type: integer}`
 	list := `{type: object, properties: {items: ` + stringList + `}}`
-	querystring := `openapi: 3.2.0
-info: {title: t, version: "1"}
-paths:
-  /things:
+	querystring := openapitest.PathsSpecVer("3.2.0", `  /things:
     get:
       operationId: listThings
       parameters:
@@ -214,10 +208,10 @@ paths:
           in: querystring
           content:
             application/x-www-form-urlencoded:
-              schema: {type: object, properties: {` + members + `}}
+              schema: {type: object, properties: {`+members+`}}
       responses:
-        "200": {description: ok, content: {application/json: {schema: ` + list + `}}}
-`
+        "200": {description: ok, content: {application/json: {schema: `+list+`}}}
+`)
 	for name, tc := range map[string]struct{ src, param, schema string }{
 		"a deepObject parameter": {listing(`[`+objectParam("paging", members)+`]`, list),
 			"parameter/openapi/paths/~1things/get/parameters/paging/query",
@@ -259,10 +253,7 @@ paths:
 func TestInferWalks_ReadsAnObjectParameterNamedForARole(t *testing.T) {
 	t.Parallel()
 	article := func(members string) string {
-		return `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /articles:
+		return openapitest.PathsSpec(`  /articles:
     get:
       operationId: listArticles
       parameters:
@@ -273,7 +264,7 @@ paths:
           content:
             application/vnd.api+json:
               schema: {type: object, properties: {data: {type: array, items: {type: string}}}}
-`
+`)
 	}
 	for _, src := range inEitherOrder(t, article(`offset: {type: integer}, limit: {type: integer}`)) {
 		doc, diags := compile(t, src, openapi.Options{})

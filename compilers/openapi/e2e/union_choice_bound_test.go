@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -38,8 +39,7 @@ func TestChoice_AUnionAndTheWordsItTiesWithAreTheUnionHoldingTheBound(t *testing
 			property := requireModelOf(t, doc, "N").Properties[0]
 			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/N/properties/p"), property.Type.Target, "the union sits at the property")
 			for _, id := range []ir.TypeID{property.Type.Target, componentID("C")} {
-				union, ok := kindNode(t, doc, id).(*ir.Union)
-				require.True(t, ok, "%s is the union, not the string beside it", id)
+				union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, id), "%s is the union, not the string beside it", id)
 				require.NotNil(t, union.Constraints, id)
 				require.NotNil(t, union.Constraints.MinLength, id)
 				assert.EqualValues(t, 1, *union.Constraints.MinLength, "%s holds the bound", id)

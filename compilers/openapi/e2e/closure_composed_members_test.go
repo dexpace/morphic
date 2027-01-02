@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -71,7 +72,7 @@ func TestAdditionalProperties_AClosureOverComposedMembersIsTypedKeptAndSaid(t *t
 					for _, at := range conjunctionPositions {
 						model := closureModelAt(t, doc, at)
 						tc.check(t, model, at)
-						kept := unmodeledEntry(t, model.Unmodeled, "openapi:additionalProperties")
+						kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:additionalProperties")
 						assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, "the closure is kept at %s", at)
 						keyword := string(at) + tc.keyword
 						messages := messagesBeneath(diags, diag.DegradedConstruct, keyword)
@@ -129,15 +130,15 @@ func TestAdditionalProperties_AClosureRefusingARequiredMemberIsUnsatisfiable(t *
 				"Plain: {type: object, additionalProperties: false, "+branches+"}",
 				"Refd: {type: object, additionalProperties: false, "+refd+"}")...))
 			const keyword = "/components/schemas/Required/additionalProperties"
-			assert.Equal(t, 1, unsatisfiableAt(diags, keyword), "the closure admits no instance")
+			assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, keyword), "the closure admits no instance")
 			assert.Empty(t, messagesBeneath(diags, diag.DegradedConstruct, keyword), "no info beside the finding")
 			for _, name := range []string{"Plain", "Refd"} {
-				model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
-				require.True(t, ok, "%s is the model the rest gives", name)
+				model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID(name)),
+					"%s is the model the rest gives", name)
 				assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 				assert.Equal(t, ir.ReasonDegradedLowering, keptOn(model)["openapi:oneOf"], name)
 				assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/"+name), name)
-				assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/"+name), "%s: at the schema", name)
+				assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), "%s: at the schema", name)
 			}
 		})
 	}
@@ -183,7 +184,7 @@ func TestAdditionalProperties_AClosedModelComposedBesideARequiredMemberIsReporte
 				_, diags := compileAnnotationSpec(t, "golden", bothKeywordsDoc(version, "", reversed, schemas...))
 				for name := range reported {
 					for _, at := range []string{"/components/schemas/" + name, "/components/schemas/List" + name + "/items"} {
-						assert.Equal(t, 1, unsatisfiableAt(diags, at), "one finding at %s", at)
+						assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, at), "one finding at %s", at)
 						assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at), "and no other at %s", at)
 					}
 				}

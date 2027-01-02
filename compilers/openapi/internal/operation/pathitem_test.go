@@ -52,8 +52,7 @@ components:
 // pointer.
 func TestPathItem_RefSharedAcrossMountsKeepsDistinctOperationIDs(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, sharedPathItemSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, sharedPathItemSpec)
 	operationA := operationByPath(t, doc, "GET", "/a")
 	operationB := operationByPath(t, doc, "GET", "/b")
 
@@ -217,8 +216,8 @@ func TestOperations_PathItemUnknownKeyKeptOnEveryRoute(t *testing.T) {
 		{"onEvent", "openapi:pathItem/onCallbackAnchored", "CALLBACKANCHORED",
 			"/paths/~1p/post/callbacks/onEvent/{$request.body#~1url}/onCallbackAnchored"},
 	} {
-		entry, ok := openapitest.FindOperation(t, doc, tc.operation).Unmodeled[tc.key]
-		require.True(t, ok, "%s keeps the key its own path item wrote", tc.operation)
+		entry := openapitest.RequireEntry(t, openapitest.FindOperation(t, doc, tc.operation).Unmodeled, tc.key,
+			"%s keeps the key its own path item wrote", tc.operation)
 		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason)
 		assert.JSONEq(t, `{"responses":{"200":{"description":"`+tc.marker+`"}}}`, string(entry.Value),
 			"%s keeps the value its own path item declared", tc.operation)
@@ -354,8 +353,7 @@ webhooks:
 // fix scoped to the paths walk leaves the other two exactly as they were.
 func TestPathItem_AdditionalOperationsLowerOnEveryRoute(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, pathItemOperationsSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, pathItemOperationsSpec)
 
 	for _, tc := range []struct{ operation, method, id string }{
 		{"queryP", "QUERY", "operation/openapi/paths/~1p/query"},
@@ -394,8 +392,7 @@ func TestPathItem_AdditionalOperationsLowerOnEveryRoute(t *testing.T) {
 // holding an empty operation list.
 func TestPathItem_AdditionalOperationsBindCallbacks(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, pathItemOperationsSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, pathItemOperationsSpec)
 
 	parent := openapitest.FindOperation(t, doc, "postP")
 	require.Len(t, parent.Bindings.HTTP, 1)
@@ -414,15 +411,12 @@ func TestPathItem_AdditionalOperationsBindCallbacks(t *testing.T) {
 // accepts this one, so the compiler is the only thing that can report it.
 func TestPathItem_EmptyAdditionalOperationsKeyReported(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /p:
+	doc, diags := parseFull(t, openapitest.PathsSpecVer("3.2.0", `  /p:
     additionalOperations:
       "":
         operationId: nameless
         responses: {"204": {description: done}}
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	operation := openapitest.FindOperation(t, doc, "nameless")
@@ -496,12 +490,9 @@ webhooks:
 // input that can see it; one passes either way.
 func TestPathItem_UnmountedItemsAreAnnouncedApart(t *testing.T) {
 	t.Parallel()
-	_, diags := serviceWithGrouping(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: {servers: [{url: 'https://a.example'}]}
+	_, diags := serviceWithGrouping(t, openapitest.PathsSpec(`  /a: {servers: [{url: 'https://a.example'}]}
   /b: {servers: [{url: 'https://b.example'}]}
-`, servicectx.GroupByTags)
+`), servicectx.GroupByTags)
 
 	var at []string
 	for _, diagnostic := range diags {
@@ -593,10 +584,7 @@ func TestPathItem_UnmountedAnnouncementSaysWhatLanded(t *testing.T) {
 // extensions already go. The item's servers go into the registry.
 func TestPathItem_CallbackWithNoOperationKeepsWhatItWrote(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /p:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
     post:
       operationId: postP
       responses: {"200": {description: ok}}
@@ -605,7 +593,7 @@ paths:
           '{$request.body#/url}':
             servers: [{url: 'https://cb.example'}]
             x-cb-kept: {a: 1}
-`)
+`))
 
 	operation := openapitest.FindOperation(t, doc, "postP")
 	require.Len(t, operation.Bindings.HTTP, 1)
@@ -635,12 +623,9 @@ paths:
 // summary and description document nothing either.
 func TestPathItem_WithNoOperationAndNothingToKeepReportsNothing(t *testing.T) {
 	t.Parallel()
-	svc, diags := serviceWithGrouping(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /empty: {}
+	svc, diags := serviceWithGrouping(t, openapitest.PathsSpec(`  /empty: {}
   /blank: {summary: "", description: ""}
-`, servicectx.GroupByTags)
+`), servicectx.GroupByTags)
 
 	assert.Empty(t, svc.Unmodeled)
 	for _, diagnostic := range diags {
@@ -726,8 +711,8 @@ func TestPathItem_KeepsWhatItDeclaresOncePerMount(t *testing.T) {
 			ir.Docs{Summary: "the other shared item", Description: "the use site at length"}},
 	} {
 		for _, method := range tc.methods {
-			operation, ok := operations[ir.OperationID("operation/openapi"+tc.mount+"/"+method)]
-			require.True(t, ok, "%s mounts %s", tc.mount, method)
+			operation := openapitest.RequireEntry(t, operations, ir.OperationID("operation/openapi"+tc.mount+"/"+method),
+				"%s mounts %s", tc.mount, method)
 			assert.Equal(t, tc.docs, operation.Bindings.HTTP[0].PathDocs, "%s %s documents its path", tc.mount, method)
 			for _, key := range tc.keys {
 				assert.Contains(t, operation.Unmodeled, "openapi:"+key, "%s %s holds %s", tc.mount, method, key)

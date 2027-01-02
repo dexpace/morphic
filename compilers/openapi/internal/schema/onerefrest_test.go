@@ -111,10 +111,9 @@ func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 		{"allOf: [{" + ref + "}], type: string", "allOf: [{" + ref + "}], type: string"},
 		{ref + ", maxLength: 9", ref},
 	} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", equivalentSpec(row.body, row.equivalent)))
-		openapitest.RequireNoErrorDiags(t, diags)
-		union, ok := typeByName(doc, "P").(*ir.Union)
-		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", row.body, typeByName(doc, "P"))
+		doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", equivalentSpec(row.body, row.equivalent)))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "P"),
+			"%s: P is a Union of its conjoined branches", row.body)
 		require.Len(t, union.Variants, len(oneRefRestBranches), row.body)
 		assert.Nil(t, union.Constraints, "%s: neither B's bound nor the body's is the Union's", row.body)
 		if row.body != row.equivalent {
@@ -141,18 +140,15 @@ func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 func TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{format: email}, {format: hostname}]"
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
     Inline: {type: string, maxLength: 5, `+union+`}
     Entry: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}], `+union+`}
     Sibling: {$ref: '#/components/schemas/B', maxLength: 5, `+union+`}
     UnionEntry: {allOf: [{$ref: '#/components/schemas/B', maxLength: 5}, {`+union+`}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	inline, ok := typeByName(doc, "Inline").(*ir.Union)
-	require.True(t, ok)
+	inline := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Inline"))
 	for _, name := range []string{"Entry", "Sibling", "UnionEntry"} {
-		spelled, isUnion := typeByName(doc, name).(*ir.Union)
-		require.True(t, isUnion, "%s; got %T", name, typeByName(doc, name))
+		spelled := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s", name)
 		assert.Equal(t, inline.Constraints, spelled.Constraints, name)
 		assert.Len(t, spelled.Variants, len(inline.Variants), name)
 		assert.Empty(t, spelled.Unmodeled, "%s keeps nothing", name)
@@ -167,14 +163,12 @@ func TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline(t *testing.T) {
 // lowers to, each once, and a branch's to the variant conjoining it.
 func TestUnionBeside_ARefBodysNotesStayThePositions(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
     Own: {allOf: [{$ref: '#/components/schemas/B'}], description: d, oneOf: [{format: uuid}, {format: date, description: b}]}
     Entry: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5, description: e}], oneOf: [{format: uuid}, {format: date}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]string{"Own": "d", "Entry": "e"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s; got %T", name, typeByName(doc, name))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s", name)
 		assert.Equal(t, want, union.Docs.Description, name)
 		require.Len(t, union.Variants, 2, name)
 		assert.Empty(t, doc.Types[union.Variants[0].Type.Target].Common().Docs.Description, "%s: the body's notes are no variant's", name)
@@ -189,22 +183,17 @@ func TestUnionBeside_ARefBodysNotesStayThePositions(t *testing.T) {
 // allOf is a conjunct of: the Union keeps its bound, as written beside it.
 func TestUnionBeside_AHolderWritingMoreIsReadAsTheBody(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string, maxLength: 40}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string, maxLength: 40}
     X: {type: string, pattern: '^x'}
     Two: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/X', oneOf: [{format: uuid}, {format: date}]}]}
     Wrap: {allOf: [{$ref: '#/components/schemas/B'}, {oneOf: [{format: uuid}, {format: date}], allOf: [{maxLength: 5}]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	two, ok := typeByName(doc, "Two").(*ir.Scalar)
-	require.True(t, ok, "Two; got %T", typeByName(doc, "Two"))
-	kept, isKept := two.Unmodeled["openapi:$ref"]
-	require.True(t, isKept, "the entry's $ref is kept")
+	two := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Two"), "Two")
+	kept := openapitest.RequireEntry(t, two.Unmodeled, "openapi:$ref", "the entry's $ref is kept")
 	assert.JSONEq(t, `"#/components/schemas/X"`, string(kept.Value))
-	wrap, ok := typeByName(doc, "Wrap").(*ir.Union)
-	require.True(t, ok, "Wrap; got %T", typeByName(doc, "Wrap"))
+	wrap := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Wrap"), "Wrap")
 	assert.Len(t, wrap.Variants, 2)
-	kept, isKept = wrap.Unmodeled["openapi:maxLength"]
-	require.True(t, isKept, "the entry's own allOf is read")
+	kept = openapitest.RequireEntry(t, wrap.Unmodeled, "openapi:maxLength", "the entry's own allOf is read")
 	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason, "a length binds no uuid's or date's value")
 }
 

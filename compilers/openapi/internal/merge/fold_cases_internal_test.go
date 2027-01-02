@@ -550,8 +550,7 @@ func TestFold_ALowerCaseDateTimeIsAdopted(t *testing.T) {
 	got, diags := mergeDecls(t,
 		decl{ptr: "/a", kind: ir.PrimitiveString, def: &lower, raw: `{}`},
 		decl{ptr: "/b", kind: ir.PrimitiveDatetimeOffset, raw: `{}`})
-	require.NotNil(t, got.Default)
-	assert.Equal(t, lower, *got.Default)
+	assert.Equal(t, new(lower), got.Default)
 	assert.Empty(t, diags)
 	assert.Empty(t, got.Unmodeled)
 }

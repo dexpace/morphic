@@ -21,22 +21,6 @@ func componentsSpec(schemas string) string {
 	return "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" + schemas
 }
 
-// modelNamed returns the component schema name, lowered to a model.
-func modelNamed(t *testing.T, doc *ir.Document, name string) *ir.Model {
-	t.Helper()
-	model, ok := typeByName(doc, name).(*ir.Model)
-	require.True(t, ok, "%s lowers to a model", name)
-	return model
-}
-
-// memberOf returns model's member wire.
-func memberOf(t *testing.T, model *ir.Model, wire string) ir.Property {
-	t.Helper()
-	property, ok := propertyByWire(model, wire)
-	require.True(t, ok, "%s declares %s", model.ID, wire)
-	return property
-}
-
 // manyUsesOfOneChain is n aliases of integer, each with a description of its
 // own, and one model per alias folding a field typed by it beside one typed
 // number: each fold reads its alias's chain.
@@ -63,7 +47,7 @@ func TestAliasChains_ManyUsesOfOneChainFoldAlikePastSixtyFour(t *testing.T) {
 
 	assertNoErrorDiags(t, diags)
 	for i := range 70 {
-		field := memberOf(t, modelNamed(t, doc, fmt.Sprintf("W%d", i)), "f")
+		field := requireProperty(t, requireModelOf(t, doc, fmt.Sprintf("W%d", i)), "f")
 		assert.Equal(t, componentID(fmt.Sprintf("I%d", i)), field.Type.Target, "W%d keeps its alias", i)
 		assert.Zero(t, countCode(diags, "openapi/degraded-construct", fmt.Sprintf("/components/schemas/W%d/allOf/0/properties/f", i)),
 			"W%d reports no types the merge does not compare", i)
@@ -217,7 +201,7 @@ func TestAliasChains_ASharedAliasIsReadAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/W/allOf/1/properties/f"
 	control, controlDiags := parseVerified(t, sharedAliasPastSixtyFour(60, 0))
-	want := memberOf(t, modelNamed(t, control, "W"), "f")
+	want := requireProperty(t, requireModelOf(t, control, "W"), "f")
 	require.Equal(t, componentID("I59"), want.Type.Target, "the head at 60 aliases")
 	wantReports := foldReports(controlDiags, at, componentID("I59"))
 	require.NotEmpty(t, wantReports, "the fold reports at 60 aliases")
@@ -225,7 +209,7 @@ func TestAliasChains_ASharedAliasIsReadAtAnyDepth(t *testing.T) {
 		doc, diags := parseVerified(t, sharedAliasPastSixtyFour(n, 0))
 
 		head := componentID(fmt.Sprintf("I%d", n-1))
-		assert.Equal(t, head, memberOf(t, modelNamed(t, doc, "W"), "f").Type.Target, "%d aliases take the head, as 60 do", n)
+		assert.Equal(t, head, requireProperty(t, requireModelOf(t, doc, "W"), "f").Type.Target, "%d aliases take the head, as 60 do", n)
 		assert.Equal(t, wantReports, foldReports(diags, at, head), "%d aliases report what 60 do", n)
 	}
 }

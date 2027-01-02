@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -60,15 +61,10 @@ func TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt(t 
 // the body's node keeps such a union at a property in every spelling.
 func TestRefConjunction_KeywordsAnOverlayWritesBesideARefConjoinAsWritten(t *testing.T) {
 	t.Parallel()
-	doc, diags := compileWithPatch(t, `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    T: {type: string}
+	doc, diags := compileWithPatch(t, openapitest.ComponentSpec(`    T: {type: string}
     U: {$ref: '#/components/schemas/T'}
     H: {type: object, properties: {p: {$ref: '#/components/schemas/T'}}}
-`, `overlay: 1.0.0
+`), `overlay: 1.0.0
 info: {title: p, version: '1'}
 actions:
   - target: $.components.schemas.U
@@ -77,25 +73,22 @@ actions:
     update: {description: e, oneOf: [{minLength: 1}, {maxLength: 5}]}
 `)
 	requireErrorsAndWarnings(t, diags, nil)
-	scalar, ok := kindNode(t, doc, componentID("U")).(*ir.Scalar)
-	require.True(t, ok)
+	scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("U")))
 	require.NotNil(t, scalar.Base)
 	assert.Equal(t, componentID("T"), scalar.Base.Target)
 	assert.Equal(t, "d", scalar.Docs.Description)
 	require.NotNil(t, scalar.Constraints)
-	require.NotNil(t, scalar.Constraints.MinLength)
-	assert.Equal(t, int64(2), *scalar.Constraints.MinLength)
+	assert.Equal(t, new(int64(2)), scalar.Constraints.MinLength)
 	assert.Empty(t, scalar.Unmodeled)
 
 	model := requireModelNode(t, doc, componentID("H"))
-	property, ok := propertyByWire(model, "p")
-	require.True(t, ok)
-	node, ok := kindNode(t, doc, property.Type.Target).(*ir.Scalar)
-	require.True(t, ok, "the property names a node of its own")
+	property := requireProperty(t, model, "p")
+	node := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, property.Type.Target),
+		"the property names a node of its own")
 	require.NotNil(t, node.Base)
 	assert.Equal(t, componentID("T"), node.Base.Target, "over the target")
 	assert.Equal(t, "e", node.Docs.Description)
-	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, node.Unmodeled, "openapi:oneOf").Reason)
+	assert.Equal(t, ir.ReasonValidationOnly, openapitest.RequireEntry(t, node.Unmodeled, "openapi:oneOf").Reason)
 	assert.Len(t, node.Unmodeled, 1)
 	assert.Empty(t, property.Unmodeled, "the property keeps nothing of its own")
 }
@@ -114,8 +107,7 @@ func TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs(t *testing.
 			"Doc: {type: object, description: the target's own, properties: {a: {type: string}}}",
 			"Holder: {type: object, properties: {p: "+schema+"}}"))
 		requireErrorsAndWarnings(t, diags, nil)
-		property, ok := propertyByWire(requireModelNode(t, doc, componentID("Holder")), "p")
-		require.True(t, ok)
+		property := requireProperty(t, requireModelNode(t, doc, componentID("Holder")), "p")
 		assert.Equal(t, componentID("Doc"), property.Type.Target, schema)
 		assert.Equal(t, "the target's own", property.Docs.Description, schema)
 		operation := operationAt(t, doc, "GET", "/a")
@@ -147,8 +139,7 @@ func TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode(t *testing.T) {
 			if site.name == "component" {
 				id = componentID("Use")
 			}
-			enum, ok := kindNode(t, doc, id).(*ir.Enum)
-			require.True(t, ok, at)
+			enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, id), at)
 			assert.ElementsMatch(t, []string{"openapi:$ref"}, slices.Collect(maps.Keys(enum.Unmodeled)), at)
 			assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, at)
 			assert.Equal(t, 1, degradedInfosUnder(diags, site.pointer), "%s: one report, for the $ref kept", at)
@@ -201,8 +192,7 @@ func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T)
 		assert.Equal(t, ownKeys, got, name)
 		assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept["openapi:$ref"].Value), "%s: the reference's text alone", name)
 		assert.Equal(t, "d", node.Common().Docs.Description, "%s: the note is the node's", name)
-		enum, isEnum := node.(*ir.Enum)
-		require.True(t, isEnum, name)
+		enum := openapitest.RequireKind[*ir.Enum](t, node, name)
 		assert.Equal(t, &ir.Constraints{MaxLength: new(int64(9))}, enum.Constraints, "%s: the bound is the Enum's", name)
 	}
 }
@@ -224,8 +214,7 @@ func TestRefConjunction_AFailedRefBesideKeywordsIsKeptAsBesideAnAllOfOfIt(t *tes
 			at := version + ", " + name
 			doc := requireLowersWithoutRefs(t, version, []string{"Use: " + schema},
 				[]string{"$ref: '#/components/schemas/Ghost', ", "allOf: [{$ref: '#/components/schemas/Ghost'}], "}, 1)
-			use, ok := doc.Types[componentID("Use")].(*ir.Scalar)
-			require.True(t, ok, "%s: the keywords alone are a scalar, got %T", at, doc.Types[componentID("Use")])
+			use := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Use")], "%s: the keywords alone are a scalar", at)
 			assert.Equal(t, "why", use.Docs.Description, at)
 			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2))}, use.Constraints, at)
 			assert.JSONEq(t, `"#/components/schemas/Ghost"`, string(use.Unmodeled["openapi:$ref"].Value), at)

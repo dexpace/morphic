@@ -20,13 +20,12 @@ import (
 )
 
 func assertNamedTypes(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	user, ok := doc.Types[componentID("User")].(*ir.Model)
-	require.True(t, ok, "named schema User present under its pointer-derived ID")
+	user := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("User")],
+		"named schema User present under its pointer-derived ID")
 	assert.False(t, user.Anonymous)
-	addr, ok := propertyByWire(user, "address")
-	require.True(t, ok)
+	addr := requireProperty(t, user, "address")
 	assert.Equal(t, componentID("Address"), addr.Type.Target)
-	_, ok = doc.Types[componentID("Address")].(*ir.Model)
+	_, ok := doc.Types[componentID("Address")].(*ir.Model)
 	assert.True(t, ok, "referenced Address resolves in the registry")
 }
 
@@ -44,8 +43,7 @@ func assertNeutralNaming(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.Len(t, svc.Groups, 1)
 	assert.Equal(t, "inventory_core", svc.Groups[0].Name.Canonical, "tag")
 
-	operation, ok := operationByName(doc, "widgets.list")
-	require.True(t, ok, "operation present under its source operationId")
+	operation := openapitest.FindOperation(t, doc, "widgets.list", "operation present under its source operationId")
 	assert.Equal(t, "widgets_list", operation.Name.Canonical, "operationId")
 	byParam := map[string]string{}
 	for _, parameter := range operation.Params {
@@ -54,15 +52,13 @@ func assertNeutralNaming(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, "widget_id", byParam["widget.id"], "path parameter")
 	assert.Equal(t, "filter_name", byParam["filter[name]"], "bracketed query parameter")
 
-	widget, ok := doc.Types[componentID("com.example.Widget")].(*ir.Model)
-	require.True(t, ok, "namespaced component keeps its pointer-derived ID")
+	widget := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("com.example.Widget")],
+		"namespaced component keeps its pointer-derived ID")
 	assert.Equal(t, "com_example_widget", widget.Name.Canonical, "component name")
 	assert.Equal(t, "com.example.Widget", widget.Name.Source, "the source spelling is kept beside it")
-	name, ok := propertyByWire(widget, "widget.name")
-	require.True(t, ok)
+	name := requireProperty(t, widget, "widget.name")
 	assert.Equal(t, "widget_name", name.Name.Canonical, "property name")
-	version, ok := propertyByWire(widget, "api.version.v2")
-	require.True(t, ok)
+	version := requireProperty(t, widget, "api.version.v2")
 	assert.Equal(t, "api_version_v_2", version.Name.Canonical,
 		"the letter/digit boundary still splits inside a dotted segment")
 
@@ -74,10 +70,8 @@ func assertNeutralNaming(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // header under a response, a scheme in the auth registry.
 func assertNeutralNamingLeaves(t *testing.T, doc *ir.Document, widget *ir.Model, operation ir.Operation) {
 	t.Helper()
-	state, ok := propertyByWire(widget, "rollout.state")
-	require.True(t, ok)
-	rollout, ok := doc.Types[state.Type.Target].(*ir.Enum)
-	require.True(t, ok, "the enum property hoists an Enum node")
+	state := requireProperty(t, widget, "rollout.state")
+	rollout := openapitest.RequireKind[*ir.Enum](t, doc.Types[state.Type.Target], "the enum property hoists an Enum node")
 	require.NotEmpty(t, rollout.Members)
 	assert.Equal(t, "in_progress", rollout.Members[0].Name.Canonical, "enum member")
 	assert.Equal(t, "rollout_state", rollout.Name.Hint,
@@ -110,8 +104,8 @@ func assertEmptyNames(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 		assert.Equal(t, "empty", scheme.Name.Hint, "security scheme keyed \"\"")
 	}
 
-	blank, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/")]
-	require.True(t, ok, "a component schema keyed \"\" stays in the declared component space")
+	blank := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/openapi/components/schemas/"),
+		"a component schema keyed \"\" stays in the declared component space")
 	assert.False(t, blank.Common().Anonymous, "component schema keyed \"\" is a declared component")
 	assert.Equal(t, "empty", blank.Common().Name.Hint, "component schema keyed \"\"")
 
@@ -131,8 +125,7 @@ func assertEmptyNames(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // collision the IR is answerable for.
 func assertEmptyEnumMember(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	rollout, ok := doc.Types[componentID("Rollout")].(*ir.Enum)
-	require.True(t, ok)
+	rollout := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID("Rollout")])
 	require.Len(t, rollout.Members, 3, "no member is merged away by the shared word")
 
 	assert.Equal(t, "empty", rollout.Members[0].Name.Hint, "enum member whose value is \"\"")
@@ -152,15 +145,13 @@ func assertEmptyEnumMember(t *testing.T, doc *ir.Document) {
 // hint is derived from the same empty name.
 func assertEmptyNamedProperty(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	widget, ok := doc.Types[componentID("Widget")].(*ir.Model)
-	require.True(t, ok)
+	widget := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Widget")])
 	require.Len(t, widget.Properties, 1)
 	property := widget.Properties[0]
 	assert.Equal(t, "empty", property.Name.Hint, "property keyed \"\"")
 	assert.Empty(t, property.WireName, "the wire key itself is still the empty string")
 
-	inline, ok := doc.Types[property.Type.Target]
-	require.True(t, ok, "the property's inline object is hoisted")
+	inline := openapitest.RequireEntry(t, doc.Types, property.Type.Target, "the property's inline object is hoisted")
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Widget/properties/"), property.Type.Target)
 	assert.Equal(t, "empty", inline.Common().Name.Hint,
 		"a hint derived from an empty position is minted, not passed through empty")
@@ -206,19 +197,17 @@ var composedHints = []struct {
 // keyed "" has none: it is no header name, so header-name-syntax holds those.
 func assertEmptyDerivedHints(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Model)
-	require.True(t, ok)
+	mixed := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Mixed")])
 	require.Len(t, mixed.Properties, 1)
-	union, ok := doc.Types[mixed.Properties[0].Type.Target].(*ir.Union)
-	require.True(t, ok, "a heterogeneous enum lowers to a union of literals")
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[mixed.Properties[0].Type.Target],
+		"a heterogeneous enum lowers to a union of literals")
 	assert.Equal(t, "empty", union.Name.Hint, "the enclosing node keeps the plain minted hint")
 	require.Len(t, union.Variants, 2)
 	assert.Equal(t, "empty_0", union.Variants[0].Name.Hint, "a variant is named as its literal")
 	assert.Equal(t, "empty_1", union.Variants[1].Name.Hint, "a variant is named as its literal")
 
 	for _, tc := range composedHints {
-		node, found := doc.Types[tc.id]
-		require.True(t, found, "no node at %s; the composition site moved", tc.id)
+		node := openapitest.RequireEntry(t, doc.Types, tc.id, "no node at %s; the composition site moved", tc.id)
 		assert.Equal(t, tc.hint, node.Common().Name.Hint, "composed hint at %s", tc.id)
 	}
 
@@ -234,15 +223,14 @@ func assertEmptyDerivedHints(t *testing.T, doc *ir.Document) {
 }
 
 func assertInlineTypes(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	order, ok := doc.Types[componentID("Order")].(*ir.Model)
-	require.True(t, ok)
+	order := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Order")])
 	require.Len(t, order.Properties, 1)
 	shipping := order.Properties[0]
 	// hoisted exactly once, under its pointer-derived anonymous ID.
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Order/properties/shipping"),
 		shipping.Type.Target)
-	inline, ok := doc.Types[shipping.Type.Target].(*ir.Model)
-	require.True(t, ok, "the inline object was hoisted as its own type")
+	inline := openapitest.RequireKind[*ir.Model](t, doc.Types[shipping.Type.Target],
+		"the inline object was hoisted as its own type")
 	assert.True(t, inline.Anonymous)
 	assert.Equal(t, "shipping", inline.Name.Hint)
 }
@@ -270,10 +258,8 @@ func assertInlineHoistPositions(t *testing.T, doc *ir.Document, _ []ir.Diagnosti
 			"the %s and %s positions share one node, %s", owner[id], position, id)
 		owner[id] = position
 
-		node, found := doc.Types[id]
-		require.True(t, found, "%s: nothing is interned at %s", position, id)
-		model, ok := node.(*ir.Model)
-		require.True(t, ok, "%s: the inline object hoisted as a model", position)
+		node := openapitest.RequireEntry(t, doc.Types, id, "%s: nothing is interned at %s", position, id)
+		model := openapitest.RequireKind[*ir.Model](t, node, "%s: the inline object hoisted as a model", position)
 		assert.True(t, model.Anonymous, "%s: a minted node is anonymous", position)
 		assert.Len(t, model.Properties, 1, "%s: it kept the body it was declared with", position)
 	}
@@ -300,16 +286,12 @@ func inlineHoistPositionIDs() map[string]ir.TypeID {
 // at the right ID but wired to nothing still fails.
 func inlineHoistPositionRefs(t *testing.T, doc *ir.Document) map[string]ir.TypeID {
 	t.Helper()
-	order, ok := operationByName(doc, "placeOrder")
-	require.True(t, ok)
-	audit, ok := openapitest.ParamBySource(order, "audit")
-	require.True(t, ok, "the operation declares its inline-schema parameter")
+	order := openapitest.FindOperation(t, doc, "placeOrder")
+	audit := openapitest.RequireParam(t, order, "audit", "the operation declares its inline-schema parameter")
 	require.Len(t, order.Responses, 1)
 	require.Len(t, order.Responses[0].Headers, 1, "the response declares its inline-schema header")
-	webhook, ok := operationByName(doc, "onShipped")
-	require.True(t, ok, "the webhook operation is registered")
-	callback, ok := operationByName(doc, "onProgress")
-	require.True(t, ok, "the callback operation is registered")
+	webhook := openapitest.FindOperation(t, doc, "onShipped", "the webhook operation is registered")
+	callback := openapitest.FindOperation(t, doc, "onProgress", "the callback operation is registered")
 
 	return map[string]ir.TypeID{
 		"parameter schema":       audit.Type.Target,
@@ -325,10 +307,8 @@ func inlineHoistPositionRefs(t *testing.T, doc *ir.Document) map[string]ir.TypeI
 // refers to — the body-property positions, one level inside a body root.
 func inlinePropertyTarget(t *testing.T, doc *ir.Document, id ir.TypeID, wire string) ir.TypeID {
 	t.Helper()
-	model, ok := doc.Types[id].(*ir.Model)
-	require.True(t, ok, "the body at %s hoisted as a model", id)
-	property, ok := propertyByWire(model, wire)
-	require.True(t, ok, "the body declares the property %q", wire)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], "the body at %s hoisted as a model", id)
+	property := requireProperty(t, model, wire, "the body declares the property %q", wire)
 	return property.Type.Target
 }
 
@@ -349,16 +329,14 @@ func assertSharedResponseAcrossStatus(t *testing.T, doc *ir.Document, _ []ir.Dia
 	failure := operation.Errors[0].Payload.Contents[0].Type.Target
 	assert.Equal(t, success, failure, "one declaration is one type, reached from either status")
 
-	td, ok := doc.Types[success]
-	require.True(t, ok)
+	td := openapitest.RequireEntry(t, doc.Types, success)
 	assert.Equal(t, "envelope", td.Common().Name.Hint,
 		"the hint comes from the declaration, not from whichever status class minted it first")
 
 	created := operationAt(t, doc, "POST", "/widgets").Responses[0].Payload.Contents[0].Type.Target
 	rejected := operationAt(t, doc, "POST", "/gadgets").Errors[0].Payload.Contents[0].Type.Target
 	assert.Equal(t, created, rejected, "a path-pointer $ref reaches the same one type")
-	td, ok = doc.Types[created]
-	require.True(t, ok)
+	td = openapitest.RequireEntry(t, doc.Types, created)
 	assert.Equal(t, "response", td.Common().Name.Hint,
 		"with no component to name it, both sides fall back to the one word")
 }
@@ -412,30 +390,24 @@ func assertComponentReuse(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 
 	require.Len(t, order.Bindings.HTTP[0].Callbacks, 1)
 	assert.Equal(t, "{$request.body#/callbackUrl}", order.Bindings.HTTP[0].Callbacks[0].Expression)
-	_, ok := operationByName(doc, "onShipped")
+	ok := hasOperation(doc, "onShipped")
 	assert.True(t, ok, "the shared callback's operation is registered alongside its parent")
 }
 
 func assertReadOnlyWriteOnly(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(model, "r")
-	require.True(t, ok)
-	irProperty, ok := propertyByWire(model, "w")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+	property := requireProperty(t, model, "r")
+	irProperty := requireProperty(t, model, "w")
 	assert.Equal(t, ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery}}, property.Visibility)
 	assert.Equal(t, ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleCreate, ir.LifecycleUpdate}}, irProperty.Visibility)
 
 	// A declaration-site readOnly reaches the referencing property, and the
 	// declaration keeps it verbatim because the type node has no field for it.
-	viaRef, ok := propertyByWire(model, "viaRef")
-	require.True(t, ok)
+	viaRef := requireProperty(t, model, "viaRef")
 	assert.Equal(t, property.Visibility, viaRef.Visibility, "the referent's readOnly binds the reference site")
 
-	decl, ok := doc.Types[componentID("DeclaredReadOnly")].(*ir.Scalar)
-	require.True(t, ok)
-	entry, ok := decl.Unmodeled["openapi:readOnly"]
-	require.True(t, ok, "the declaration's own readOnly is kept")
+	decl := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("DeclaredReadOnly")])
+	entry := openapitest.RequireEntry(t, decl.Unmodeled, "openapi:readOnly", "the declaration's own readOnly is kept")
 	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `true`, string(entry.Value))
 
@@ -450,8 +422,7 @@ func assertReadOnlyWriteOnly(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 func assertBothFlagsAreVisibleNowhere(t *testing.T, model *ir.Model, diags []ir.Diagnostic) {
 	t.Helper()
 	for _, wire := range []string{"both", "bothViaRef"} {
-		property, ok := propertyByWire(model, wire)
-		require.True(t, ok)
+		property := requireProperty(t, model, wire)
 		assert.Equal(t, ir.Visibility{None: true}, property.Visibility,
 			"readOnly and writeOnly both in force admit no lifecycle: %s", wire)
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning},
@@ -461,10 +432,8 @@ func assertBothFlagsAreVisibleNowhere(t *testing.T, model *ir.Model, diags []ir.
 }
 
 func assertRecursive(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	model, ok := doc.Types[componentID("Node")].(*ir.Model)
-	require.True(t, ok)
-	next, ok := propertyByWire(model, "next")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Node")])
+	next := requireProperty(t, model, "next")
 	assert.Equal(t, componentID("Node"), next.Type.Target, "self-reference terminates on the interned ID")
 }
 
@@ -482,38 +451,31 @@ func assertMaps(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 		"AnyMap":     {Value: ir.TypeRef{Target: "type/primitive/any"}},
 		"BoundedMap": {Value: ir.TypeRef{Target: "type/primitive/string"}, Constraints: &ir.Constraints{MinProperties: i64(1), MaxProperties: i64(10)}},
 	} {
-		mt, ok := doc.Types[componentID(name)].(*ir.Map)
-		require.True(t, ok, "%s is a map and nothing else; got %T", name, doc.Types[componentID(name)])
+		mt := openapitest.RequireKind[*ir.Map](t, doc.Types[componentID(name)], "%s is a map and nothing else", name)
 		assert.Nil(t, mt.Key, "%s has string keys", name)
 		assert.Equal(t, want.Value, mt.Value, name)
 		assert.Empty(t, cmp.Diff(want.Constraints, mt.Constraints), name)
 	}
-	pm, ok := doc.Types[componentID("PatternMap")].(*ir.Model)
-	require.True(t, ok)
+	pm := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("PatternMap")])
 	require.NotNil(t, pm.AdditionalProperties)
 	require.Len(t, pm.AdditionalProperties.Patterns, 1)
 	assert.Equal(t, "^x-", pm.AdditionalProperties.Patterns[0].Pattern)
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/any"}, pm.AdditionalProperties.Value,
 		"a key no pattern matches is unconstrained, so the top type")
-	cpm, ok := doc.Types[componentID("ClosedPatternMap")].(*ir.Model)
-	require.True(t, ok)
+	cpm := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("ClosedPatternMap")])
 	require.NotNil(t, cpm.AdditionalProperties)
 	assert.Nil(t, cpm.AdditionalProperties.Value, "a closure beside patterns admits no other key, so nothing types one")
 	assert.Len(t, cpm.AdditionalProperties.Patterns, 1)
 	assert.Equal(t, ir.AdditionalClosed, cpm.AdditionalPropertiesMode)
-	rec, ok := doc.Types[componentID("OpenRecord")].(*ir.Model)
-	require.True(t, ok)
+	rec := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("OpenRecord")])
 	require.NotNil(t, rec.AdditionalProperties, "an explicit true is a catch-all, not an unwritten keyword")
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/any"}, rec.AdditionalProperties.Value)
-	cr, ok := doc.Types[componentID("ClosedRecord")].(*ir.Model)
-	require.True(t, ok)
+	cr := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("ClosedRecord")])
 	assert.Equal(t, ir.AdditionalClosed, cr.AdditionalPropertiesMode)
-	ca, ok := doc.Types[componentID("ClosedAfter")].(*ir.Model)
-	require.True(t, ok)
+	ca := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("ClosedAfter")])
 	assert.Equal(t, ir.AdditionalClosedAfterComposition, ca.AdditionalPropertiesMode)
 	assert.Empty(t, ca.Unmodeled, "the model holds the closure, so nothing keeps it")
-	cp, ok := doc.Types[componentID("ClosedAfterPatterns")].(*ir.Model)
-	require.True(t, ok)
+	cp := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("ClosedAfterPatterns")])
 	assert.Equal(t, ir.AdditionalClosedAfterComposition, cp.AdditionalPropertiesMode)
 	require.NotNil(t, cp.AdditionalProperties)
 	assert.Nil(t, cp.AdditionalProperties.Value, "the source types no key the patterns miss")
@@ -533,20 +495,18 @@ func assertClosuresSayingNothing(t *testing.T, doc *ir.Document) {
 		"ClosedTwice":        `{"additionalProperties":false,"unevaluatedProperties":false}`,
 	}
 	for name, want := range sayingNothing {
-		entry := unmodeledEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated")
+		entry := openapitest.RequireEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated")
 		assert.Equal(t, ir.ReasonValidationOnly, entry.Reason, name)
 		assert.Equal(t, want, string(entry.Value), name)
 	}
-	mt, ok := typeByName(doc, "InertBesideAMap").(*ir.Map)
-	require.True(t, ok, "a closure saying nothing leaves a map a map; got %T", typeByName(doc, "InertBesideAMap"))
+	mt := openapitest.RequireKind[*ir.Map](t, typeByName(doc, "InertBesideAMap"),
+		"a closure saying nothing leaves a map a map")
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/integer"}, mt.Value)
-	rec, ok := typeByName(doc, "InertBesideARecord").(*ir.Model)
-	require.True(t, ok)
+	rec := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "InertBesideARecord"))
 	assert.Empty(t, rec.AdditionalPropertiesMode, "open: its catch-all evaluates every other key")
 	require.NotNil(t, rec.AdditionalProperties)
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/any"}, rec.AdditionalProperties.Value)
-	twice, ok := typeByName(doc, "ClosedTwice").(*ir.Model)
-	require.True(t, ok)
+	twice := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "ClosedTwice"))
 	assert.Equal(t, ir.AdditionalClosed, twice.AdditionalPropertiesMode, "the stronger closure is kept")
 }
 
@@ -574,8 +534,7 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		{"ExactPair", pair, "", &ir.Constraints{MinItems: i64(2)}},
 		{"BoundedClosedPair", pair, "", &ir.Constraints{MinItems: i64(1), MaxItems: i64(2), UniqueItems: true}},
 	} {
-		tup, ok := doc.Types[componentID(tc.name)].(*ir.Tuple)
-		require.True(t, ok, "%s: prefixItems hoists a Tuple; got %T", tc.name, doc.Types[componentID(tc.name)])
+		tup := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID(tc.name)], "%s: prefixItems hoists a Tuple", tc.name)
 		assert.Equal(t, tc.elements, tup.ElementTypes, tc.name)
 		if tc.rest == "" {
 			assert.Nil(t, tup.Rest, "%s: no element may follow the head", tc.name)
@@ -587,10 +546,9 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+tc.name), tc.name)
 	}
 
-	rest, ok := doc.Types[restID].(*ir.Model)
-	require.True(t, ok, "the inline rest is hoisted at its own pointer; got %T", doc.Types[restID])
+	rest := openapitest.RequireKind[*ir.Model](t, doc.Types[restID], "the inline rest is hoisted at its own pointer")
 	assert.Equal(t, "pair_with_rest_item", rest.Name.Hint, "named as a List's items would be")
-	_, ok = propertyByWire(rest, "flag")
+	_, ok := propertyByWire(rest, "flag")
 	assert.True(t, ok, "the rest's own properties reach the IR")
 
 	for name, want := range map[string]string{
@@ -598,35 +556,32 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		"InertList": `{"items":{"type":"string"},"unevaluatedItems":{"type":"integer"}}`,
 		"LiveList":  `{"unevaluatedItems":false}`,
 	} {
-		entry := unmodeledEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated")
+		entry := openapitest.RequireEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated")
 		assert.Equal(t, ir.ReasonValidationOnly, entry.Reason, name)
 		assert.Equal(t, want, string(entry.Value), name)
 		assert.Contains(t, diagsAt(diags, "openapi/validation-only-keyword", "/components/schemas/"+name),
 			ir.SeverityInfo, name)
 	}
-	sayingNothing, ok := typeByName(doc, "InertPair").(*ir.Tuple)
-	require.True(t, ok)
+	sayingNothing := openapitest.RequireKind[*ir.Tuple](t, typeByName(doc, "InertPair"))
 	if assert.NotNil(t, sayingNothing.Rest) {
 		assert.Equal(t, ir.TypeID("type/primitive/any"), sayingNothing.Rest.Target, "items, not the entry saying nothing, says what may follow")
 	}
 	// Nothing beside a live unevaluatedItems false evaluates an element past
 	// the head, so it is typed as items false is, and kept nowhere (GitHub
 	// #1883); beside contains, which the IR does not type, it stays kept.
-	live, ok := typeByName(doc, "LivePair").(*ir.Tuple)
-	require.True(t, ok)
+	live := openapitest.RequireKind[*ir.Tuple](t, typeByName(doc, "LivePair"))
 	assert.Nil(t, live.Rest, "no element follows the head")
 	assert.NotContains(t, live.Unmodeled, "openapi:unevaluated")
 }
 
 func assertLiteralConst(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	literal, ok := doc.Types[componentID("Version")].(*ir.Literal)
-	require.True(t, ok, "const hoists a Literal")
+	literal := openapitest.RequireKind[*ir.Literal](t, doc.Types[componentID("Version")], "const hoists a Literal")
 	assert.Equal(t, ir.ValueString, literal.Value.Kind)
 	assert.Equal(t, "v1", literal.Value.String)
 
 	// An unrepresentable const still hoists a node, and a node that admits any
 	// value is the only honest one: a Literal here would have to invent a value.
-	_, ok = doc.Types[componentID("Opaque")].(*ir.Any)
+	_, ok := doc.Types[componentID("Opaque")].(*ir.Any)
 	assert.True(t, ok, "an unconvertible const hoists the top type; got %T", doc.Types[componentID("Opaque")])
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Opaque"),
@@ -644,8 +599,8 @@ func assertUnreferencedComponents(t *testing.T, doc *ir.Document, diags []ir.Dia
 		"headers", "links", "callbacks", "pathItems", "mediaTypes",
 	} {
 		key := "openapi:components/" + section + "/Unused"
-		entry, ok := doc.Unmodeled[key]
-		require.True(t, ok, "%s is kept verbatim; got %v", section, slices.Sorted(maps.Keys(doc.Unmodeled)))
+		entry := openapitest.RequireEntry(t, doc.Unmodeled, key,
+			"%s is kept verbatim; got %v", section, slices.Sorted(maps.Keys(doc.Unmodeled)))
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 		assert.Equal(t, "/components/"+section+"/Unused", string(entry.Provenance.Pointer),
 			"the entry is located at its own declaration, not at the carrier holding it")
@@ -655,8 +610,7 @@ func assertUnreferencedComponents(t *testing.T, doc *ir.Document, diags []ir.Dia
 	assert.NotContains(t, doc.Unmodeled, "openapi:components/links/Next",
 		"a link the lowered response's links map names is followed, so it lowers rather than being kept")
 
-	operation, ok := operationByName(doc, "getA")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getA")
 	require.Len(t, operation.Responses, 1)
 	assert.Equal(t, "reached from the paths", operation.Responses[0].Docs.Description)
 	require.Len(t, operation.Responses[0].Links, 1, "the link the response names lowers onto it")
@@ -671,8 +625,7 @@ func assertUnreferencedComponents(t *testing.T, doc *ir.Document, diags []ir.Dia
 // branch whose title another branch's or a component's name shares keeps its
 // position.
 func assertTitleHints(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	lookup, ok := doc.Types[componentID("Lookup")].(*ir.Union)
-	require.True(t, ok)
+	lookup := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Lookup")])
 	variants := make([]string, 0, len(lookup.Variants))
 	for _, variant := range lookup.Variants {
 		variants = append(variants, variant.Name.Hint)
@@ -680,8 +633,7 @@ func assertTitleHints(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, []string{"by_name", "by_id", "variant_2", "variant_3", "variant_4", "indoor_pet", "premium_pet"},
 		variants)
 
-	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Holder")])
 	assert.Equal(t, "holder", holder.Name.Canonical, "a component keeps its key")
 	assert.Equal(t, "Not The Name", holder.Docs.Summary, "the title stays the summary")
 
@@ -696,8 +648,7 @@ func assertTitleHints(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 		"type/anonymous/components/schemas/Holder/$defs/Local":                               "local",
 		"type/anonymous/paths/~1lookups/post/requestBody/content/application~1json/schema":   "new_lookup",
 	} {
-		node, found := doc.Types[id]
-		require.True(t, found, "no node at %s", id)
+		node := openapitest.RequireEntry(t, doc.Types, id, "no node at %s", id)
 		assert.Equal(t, hint, node.Common().Name.Hint, "%s", id)
 	}
 	address := doc.Types["type/anonymous/components/schemas/Holder/properties/address"]

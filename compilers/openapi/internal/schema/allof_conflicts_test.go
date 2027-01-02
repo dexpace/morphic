@@ -37,10 +37,8 @@ func TestAllOf_OverlappingInlineEntriesReconcile(t *testing.T) {
             id: {type: integer}
             url: {type: string}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Forkish")].(*ir.Model)
-	require.True(t, ok, "Forkish should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Forkish")])
 
 	byWire := map[string]int{}
 	for _, property := range model.Properties {
@@ -85,10 +83,8 @@ func TestAllOf_ReconcileAccumulatesRicherDetailWhateverTheOrder(t *testing.T) {
               examples: [abc]
               xml: {name: tok}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Tokenish")].(*ir.Model)
-	require.True(t, ok, "Tokenish should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Tokenish")])
 	require.Len(t, model.Properties, 1, "token reconciles to a single property")
 
 	tok := model.Properties[0]
@@ -123,8 +119,7 @@ func TestAllOf_RedeclarationOrsSecret(t *testing.T) {
 				entry + testCase.first + entry + testCase.second)
 			doc, diags := schema.LowerSpec(t, spec)
 			assert.Empty(t, diags, "nothing conflicts")
-			model, ok := doc.Types[componentID("Tokenish")].(*ir.Model)
-			require.True(t, ok, "Tokenish should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Tokenish")])
 			require.Len(t, model.Properties, 1, "token reconciles to a single property")
 			tok := model.Properties[0]
 			assert.True(t, tok.Secret, "either entry's redaction makes the merged field secret")
@@ -163,8 +158,7 @@ func TestAllOf_RedeclarationMarksAPromotedSecretOnly(t *testing.T) {
 			spec := openapitest.ComponentSpec("    Tokenish:\n      allOf:\n" +
 				entry + testCase.first + entry + testCase.second)
 			doc, _ := schema.LowerSpec(t, spec)
-			model, ok := doc.Types[componentID("Tokenish")].(*ir.Model)
-			require.True(t, ok, "Tokenish should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Tokenish")])
 			require.Len(t, model.Properties, 1, "token reconciles to a single property")
 			assert.True(t, model.Properties[0].Secret)
 			assert.Equal(t, testCase.want, model.Properties[0].Provenance.Inferred)
@@ -188,8 +182,7 @@ func TestAllOf_ConflictingRedeclaredDescriptionDiagnosed(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags) // a description clash is info-level, never an error
-	model, ok := doc.Types[componentID("Clashish")].(*ir.Model)
-	require.True(t, ok, "Clashish should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Clashish")])
 	require.Len(t, model.Properties, 1, "id still reconciles to one property")
 	assert.Equal(t, "a different meaning", model.Properties[0].Docs.Description,
 		"the later declaration in source order wins the description")
@@ -215,8 +208,7 @@ func TestAllOf_ConflictingRedeclaredTypeDiagnosedAndKept(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags) // a redeclaration conflict is a warning, not a refusal
-	model, ok := doc.Types[componentID("Conflictish")].(*ir.Model)
-	require.True(t, ok, "Conflictish should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Conflictish")])
 	require.Len(t, model.Properties, 1, "id still reconciles to one property")
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), model.Properties[0].Type.Target,
 		"the later declaration in source order wins the shape")
@@ -231,10 +223,8 @@ func TestAllOf_ConflictingRedeclaredTypeDiagnosedAndKept(t *testing.T) {
 
 	// A diagnostic is not part of the document, so the losing declaration is
 	// also kept where a consumer reading the IR will reach it (GitHub #424).
-	passedOver, ok := model.Properties[0].Unmodeled["openapi:conflicting-redeclaration"+
-		"/components/schemas/Conflictish/allOf/0/properties/id"]
-	require.True(t, ok,
-		"the discarded type is kept beside the chosen one; got %v", model.Properties[0].Unmodeled)
+	passedOver := openapitest.RequireEntry(t, model.Properties[0].Unmodeled, "openapi:conflicting-redeclaration"+
+		"/components/schemas/Conflictish/allOf/0/properties/id", "the discarded type is kept beside the chosen one")
 	assert.Equal(t, ir.ReasonDegradedLowering, passedOver.Reason)
 	assert.JSONEq(t, `{"type":"string"}`, string(passedOver.Value),
 		"and it is the declaration the first entry wrote, not the one that won")
@@ -266,8 +256,7 @@ func TestAllOf_OverlappingPrimitivesAreReportedNotConflicting(t *testing.T) {
 `, order[0], bounds[0], order[1], bounds[1]))
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID("Overlapish")].(*ir.Model)
-			require.True(t, ok, "Overlapish should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Overlapish")])
 			require.Len(t, model.Properties, 1)
 			assert.Equal(t, ir.TypeID("type/primitive/"+order[1]), model.Properties[0].Type.Target, "the later declaration's kind stays")
 
@@ -357,19 +346,17 @@ func TestAllOf_APassedOverRedeclarationIsKeptAsWritten(t *testing.T) {
           properties:
             id: {type: integer}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 
 	for _, testCase := range []struct{ model, want string }{
 		{"Referred", `{"$ref":"#/components/schemas/Str"}`},
 		{"Nothing", `false`},
 	} {
-		model, ok := doc.Types[componentID(testCase.model)].(*ir.Model)
-		require.True(t, ok, "%s should be a model", testCase.model)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID(testCase.model)], testCase.model)
 		require.Len(t, model.Properties, 1)
 		key := "openapi:conflicting-redeclaration/components/schemas/" + testCase.model + "/allOf/0/properties/id"
-		passedOver, ok := model.Properties[0].Unmodeled[key]
-		require.True(t, ok, "%s keeps its losing declaration; got %v", testCase.model, model.Properties[0].Unmodeled)
+		passedOver := openapitest.RequireEntry(t, model.Properties[0].Unmodeled, key,
+			"%s keeps its losing declaration", testCase.model)
 		assert.JSONEq(t, testCase.want, string(passedOver.Value))
 	}
 }
@@ -390,8 +377,7 @@ func TestAllOf_ConflictingRedeclaredConstraintDiagnosed(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Boundish")].(*ir.Model)
-	require.True(t, ok, "Boundish should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Boundish")])
 	require.Len(t, model.Properties, 1, "code reconciles to one property")
 	require.NotNil(t, model.Properties[0].Constraints, "the later declaration's constraints are kept")
 	assert.Equal(t, "^b$", model.Properties[0].Constraints.Pattern,
@@ -423,8 +409,7 @@ func TestAllOf_CompatibleRedeclarationReportsNothing(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Compatish")].(*ir.Model)
-	require.True(t, ok, "Compatish should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Compatish")])
 	require.Len(t, model.Properties, 1, "id reconciles to one property")
 	assert.True(t, model.Properties[0].Required, "required from the second entry is OR-ed in")
 
@@ -447,10 +432,8 @@ func TestAllOf_PropertyAlongsideAllOfReconciles(t *testing.T) {
             id: {type: integer, description: the identifier}
             name: {type: string}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Mixish")].(*ir.Model)
-	require.True(t, ok, "Mixish should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Mixish")])
 	require.Len(t, model.Properties, 2, "id (entry + sibling) reconciles to one; name stays its own")
 
 	var id ir.Property
@@ -487,25 +470,21 @@ func TestAllOf_ReconcileAccumulatesRicherDetailForAnUnknownFormat(t *testing.T) 
               examples: [abc]
               xml: {name: tok}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("Tokenish")].(*ir.Model)
-	require.True(t, ok, "Tokenish should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Tokenish")])
 	require.Len(t, model.Properties, 1, "token reconciles to a single property")
 
 	tok := model.Properties[0]
 	assert.Equal(t, ir.KindScalar, doc.Types[tok.Type.Target].Kind(), "the format's scalar types the field")
 	assert.True(t, tok.Required)
-	sc, ok := doc.Types[tok.Type.Target].(*ir.Scalar)
-	require.True(t, ok)
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[tok.Type.Target])
 	assert.Equal(t, "the access token", sc.Docs.Description, "the description stays on the scalar that wrote it")
 	assert.NotNil(t, sc.Deprecation, "so does the deprecation")
 	assert.Len(t, sc.Examples, 1, "and the examples")
 	require.NotNil(t, tok.Default)
 	assert.Nil(t, tok.Constraints, "the field leaves its bound to the scalar it names")
 	require.NotNil(t, sc.Constraints)
-	require.NotNil(t, sc.Constraints.MinLength)
-	assert.Equal(t, int64(1), *sc.Constraints.MinLength)
+	assert.Equal(t, new(int64(1)), sc.Constraints.MinLength)
 	require.NotNil(t, sc.XML)
 	assert.Empty(t, tok.Unmodeled)
 }
@@ -529,48 +508,6 @@ func TestObject_MapRedeclaredAsAModelIsNoConflict(t *testing.T) {
 	}
 }
 
-func TestAllOf_UntypedRedeclarationDoesNotConflict(t *testing.T) {
-	t.Parallel()
-	// One entry leaves the field schemaless (the top type), the other types it.
-	// `any` intersects with everything under allOf, so this is a narrowing, not a
-	// contradiction — it must not be reported.
-	spec := openapitest.ComponentSpec(`    Anyish:
-      allOf:
-        - type: object
-          properties:
-            id: {description: the identifier}
-        - type: object
-          properties:
-            id: {type: integer}
-`)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "Anyish").(*ir.Model)
-	require.True(t, ok, "Anyish should be a model")
-	require.Len(t, model.Properties, 1, "id reconciles to one property")
-	assert.Empty(t, conflictDiags(diags),
-		"the schemaless top type never conflicts with a sibling redeclaration")
-}
-
-func TestAllOf_EquivalentNumericBoundsDoNotConflict(t *testing.T) {
-	t.Parallel()
-	// The same bound spelled two ways (10 and 10.0) denotes one value, so it must
-	// compare equal by magnitude and report nothing.
-	spec := openapitest.ComponentSpec(`    Boundish:
-      allOf:
-        - type: object
-          properties:
-            n: {type: number, minimum: 10}
-        - type: object
-          properties:
-            n: {type: number, minimum: 10.0}
-`)
-	_, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, conflictDiags(diags),
-		"10 and 10.0 are the same numeric bound, not a conflict")
-}
-
 func TestAllOf_ScalarVersusObjectRedeclarationConflicts(t *testing.T) {
 	t.Parallel()
 	// A scalar in one entry and a structural type in the other cannot both hold.
@@ -591,33 +528,6 @@ func TestAllOf_ScalarVersusObjectRedeclarationConflicts(t *testing.T) {
 	conflicts := conflictDiags(diags)
 	require.Len(t, conflicts, 1, "a scalar against an object is diagnosed once")
 	assert.Contains(t, conflicts[0].Message, `"f"`)
-}
-
-func TestAllOf_DistinctInlineObjectsDoNotConflict(t *testing.T) {
-	t.Parallel()
-	// Two entries redeclare the field as distinct inline objects. Each hoists its
-	// own model at its own pointer, so the targets differ — but two objects of the
-	// same kind are not provably contradictory, and conflict detection never
-	// guesses.
-	spec := openapitest.ComponentSpec(`    Objish:
-      allOf:
-        - type: object
-          properties:
-            f:
-              type: object
-              properties:
-                x: {type: string}
-        - type: object
-          properties:
-            f:
-              type: object
-              properties:
-                x: {type: string}
-`)
-	_, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, conflictDiags(diags),
-		"two distinct inline objects for one field are not a provable conflict")
 }
 
 func TestAllOf_ConstraintAndFormatConflictsDiagnosed(t *testing.T) {
@@ -698,8 +608,7 @@ func TestAllOf_CompatibleConstraintRedeclarationsReportNothing(t *testing.T) {
 			assertMerged: func(t *testing.T, constraints *ir.Constraints) {
 				t.Helper()
 				require.NotNil(t, constraints)
-				require.NotNil(t, constraints.MaxLength, "the first entry's maxLength is kept")
-				assert.Equal(t, int64(10), *constraints.MaxLength)
+				assert.Equal(t, new(int64(10)), constraints.MaxLength, "the first entry's maxLength is kept")
 				assert.Equal(t, "^a", constraints.Pattern, "the second entry's pattern is adopted, not dropped")
 			},
 		},
@@ -744,32 +653,11 @@ func TestAllOf_CompatibleConstraintRedeclarationsReportNothing(t *testing.T) {
 			if testCase.assertMerged == nil {
 				return
 			}
-			model, ok := typeByName(doc, "T").(*ir.Model)
-			require.True(t, ok, "T should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "T"))
 			require.Len(t, model.Properties, 1, "v reconciles to one property")
 			testCase.assertMerged(t, model.Properties[0].Constraints)
 		})
 	}
-}
-
-func TestAllOf_OpaqueScalarVsPrimitiveNoConflict(t *testing.T) {
-	t.Parallel()
-	// An opaque scalar (format without a base type) is unknown, not structural,
-	// so it's not provably incompatible with a primitive. The "never guess"
-	// principle means we don't flag this as a conflict.
-	spec := openapitest.ComponentSpec(`    OpaqueTest:
-      allOf:
-        - type: object
-          properties:
-            id: {type: string}
-        - type: object
-          properties:
-            id: {format: custom}
-`)
-	_, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, conflictDiags(diags),
-		"opaque scalar vs primitive is not flagged as a conflict")
 }
 
 func TestAllOf_ThreeWayRedeclarationProducesTwoDiagnostics(t *testing.T) {
@@ -821,22 +709,30 @@ func TestAllOf_SatisfiableNarrowingsReportNothing(t *testing.T) {
 	t.Parallel()
 	// Each case narrows a base type to a stricter but satisfiable shape under
 	// allOf intersection (enum of the base's own primitive, const pinning a
-	// legal value, a union narrowed to one of its own members) — none is a
-	// provable contradiction, so a bare scalar sibling against any of these must
-	// not be flagged.
+	// legal value, a union narrowed to one of its own members), or says what the
+	// other does not rule out — none is a provable contradiction, and the
+	// detection never guesses, so none is flagged.
 	cases := []struct {
 		name, a, b string
 	}{
 		{"enum narrows base type", "{type: string}", "{type: string, enum: [active, inactive]}"},
 		{"const narrows base type", "{type: string}", "{type: string, const: dog}"},
 		{"union narrowed to one member", "{type: [string, integer]}", "{type: string}"},
+		{"the top type narrowed to a primitive", "{description: the identifier}", "{type: integer}"},
+		{"one bound spelled two ways", "{type: number, minimum: 10}", "{type: number, minimum: 10.0}"},
+		// Each object hoists a model at its own pointer, so the targets differ.
+		{"distinct inline objects", "{type: object, properties: {x: {type: string}}}", "{type: object, properties: {x: {type: string}}}"},
+		// A format without a base type is unknown, not structural.
+		{"opaque scalar beside a primitive", "{type: string}", "{format: custom}"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			_, diags := schema.LowerSpec(t, allOfConflictSpec(testCase.a, testCase.b))
+			doc, diags := schema.LowerSpec(t, allOfConflictSpec(testCase.a, testCase.b))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, conflictDiags(diags), "%s must not be reported as a conflict", testCase.name)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "T"))
+			assert.Len(t, model.Properties, 1, "v reconciles to one property")
 		})
 	}
 }
@@ -926,8 +822,7 @@ func composedField(t *testing.T, doc *ir.Document, name, wire string) *ir.Model 
 	field := "/components/schemas/" + name + "/allOf/properties/" + wire
 	want := ir.TypeID("type/composed" + field)
 	require.Equal(t, want, property.Type.Target)
-	model, ok := doc.Types[want].(*ir.Model)
-	require.True(t, ok, "%s should hold a registered model", want)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[want], "%s should hold a registered model", want)
 	assert.Equal(t, field, string(model.Provenance.Pointer), "it points back at the declaration")
 	assert.True(t, model.Anonymous)
 	return model
@@ -958,8 +853,7 @@ func TestAllOf_AFieldRedeclaredAsTwoModelsComposesThem(t *testing.T) {
 		assert.Empty(t, model.Properties, "%s: the composition stays in source form", testCase.name)
 		assert.Empty(t, propertyOf(t, doc, testCase.name, "data").Unmodeled, "%s: nothing is kept", testCase.name)
 
-		inline, ok := doc.Types[ir.TypeID(testCase.inline)].(*ir.Model)
-		require.True(t, ok, testCase.name)
+		inline := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(testCase.inline)], testCase.name)
 		require.Len(t, inline.Properties, 1, testCase.name)
 		assert.Equal(t, "ai", inline.Properties[0].WireName, testCase.name)
 	}
@@ -1022,8 +916,7 @@ func TestAllOf_AComposedFieldChoosesTheBaseAWrittenAllOfDoes(t *testing.T) {
     FieldUnder: {allOf: [`+field("Plain")+`, `+field("Under")+`]}
 `) {
 		for written, declared := range map[string]string{"WrittenRefund": "FieldRefund", "WrittenUnder": "FieldUnder"} {
-			model, ok := typeByName(doc, written).(*ir.Model)
-			require.True(t, ok, written)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, written), written)
 			require.NotNil(t, model.Base, written)
 			irModel := composedField(t, doc, declared, "f")
 			require.NotNil(t, irModel.Base, declared)
@@ -1038,7 +931,7 @@ func TestAllOf_AComposedFieldChoosesTheBaseAWrittenAllOfDoes(t *testing.T) {
 // and each keeps the field's one PropertyID, so each names the one node.
 func TestAllOf_EveryDistributedVariantSharesOneComposedField(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    A:
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(`    A:
       type: object
       properties:
         a: {type: string}
@@ -1062,19 +955,16 @@ func TestAllOf_EveryDistributedVariantSharesOneComposedField(t *testing.T) {
         - {$ref: '#/components/schemas/C'}
         - {$ref: '#/components/schemas/D'}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	const shared = ir.TypeID("type/composed/components/schemas/S/allOf/properties/data")
 	for _, variant := range []ir.TypeID{
 		"type/composed/components/schemas/S/oneOf/0",
 		"type/composed/components/schemas/S/oneOf/1",
 	} {
-		model, ok := doc.Types[variant].(*ir.Model)
-		require.True(t, ok, variant)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[variant], variant)
 		require.Len(t, model.Properties, 1, variant)
 		assert.Equal(t, shared, model.Properties[0].Type.Target, variant)
 	}
-	body, ok := doc.Types[shared].(*ir.Model)
-	require.True(t, ok)
+	body := openapitest.RequireKind[*ir.Model](t, doc.Types[shared])
 	assert.Nil(t, body.Base)
 	require.Len(t, body.Mixins, 2)
 	assert.Equal(t, componentID("A"), body.Mixins[0].Target)
@@ -1323,10 +1213,8 @@ func TestAllOf_RedeclarationsUnderAnotherBaseStayApart(t *testing.T) {
         - {type: object, properties: {x: `+x+`}}
 `))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
-			property, ok := openapitest.PropertiesByWire(model.Properties)["x"]
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
+			property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "x")
 			assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration/components/schemas/S/allOf/0/properties/x",
 				"the earlier declaration is kept")
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/S/allOf/0/properties/x"),
@@ -1373,10 +1261,8 @@ func TestAllOf_ACopyOfAComponentUnderAnotherBaseStaysApart(t *testing.T) {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0",
 			"    A: {$anchor: n, type: string, maxLength: 1}\n"+fmt.Sprintf(testCase.schemas, x)))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := typeByName(doc, "S").(*ir.Model)
-		require.True(t, ok, testCase.name)
-		got, ok := openapitest.PropertiesByWire(model.Properties)["x"]
-		require.True(t, ok, testCase.name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), testCase.name)
+		got := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "x", testCase.name)
 		assert.NotContains(t, got.Type.Target, "/allOf/", "%s %s: the named schema is the type", testCase.name, testCase.not)
 		_, kept := got.Unmodeled["openapi:conflicting-redeclaration/components/schemas/S/allOf/0/properties/x"]
 		assert.Equal(t, testCase.kept, kept, "%s %s", testCase.name, testCase.not)
@@ -1409,10 +1295,8 @@ func TestAllOf_RedeclarationsWritingNoRelativeReferenceFoldUnderAnyBase(t *testi
         - {type: object, properties: {x: `+x+`}}
 `))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
-			property, ok := openapitest.PropertiesByWire(model.Properties)["x"]
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
+			property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "x")
 			assert.NotContains(t, property.Unmodeled, "openapi:conflicting-redeclaration/components/schemas/S/allOf/1/properties/x")
 			assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/S/allOf/1/properties/x"),
 				"%+v", diags)
@@ -1699,17 +1583,12 @@ func TestAllOf_ASourceIsReadOnlyInItsOwnDocument(t *testing.T) {
 	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": `components:
   schemas:
     Props: {type: object, properties: {a: {type: string}}}
-`}, `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    Props: {properties: {a: {type: string}}}
+`}, openapitest.ComponentSpec(`    Props: {properties: {a: {type: string}}}
     T:
       allOf:
         - {properties: {f: {$ref: 'other.yaml#/components/schemas/Props'}}}
         - {properties: {f: {type: integer}}}
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Len(t, withCode(diags, diag.ConflictingRedeclaration), 1, "the other document's object conflicts with an integer")
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), propertyOf(t, doc, "T", "f").Type.Target, "the later declaration wins")
@@ -1831,8 +1710,7 @@ func TestAllOf_ContainersOfDifferentModelsComposeTheirMembers(t *testing.T) {
 			require.Equal(t, ir.TypeID(field), property.Type.Target, order[0])
 			member := testCase.member(doc.Types[property.Type.Target])
 			require.Equal(t, ir.TypeID(field+testCase.at), member.Target, order[0])
-			model, ok := doc.Types[member.Target].(*ir.Model)
-			require.True(t, ok, order[0])
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[member.Target], order[0])
 			assert.ElementsMatch(t, []ir.TypeID{componentID("A"), componentID("B")}, refTargets(model.Mixins), order[0])
 		}
 	}
@@ -1891,8 +1769,7 @@ func TestAllOf_ANullNotOrIfIsTheKeywordLeftOut(t *testing.T) {
 `))
 			assert.Empty(t, findingsOf(diags, diag.ConflictingRedeclaration), "%s, %s first", testCase.name, order[0])
 			for _, name := range []string{"M", "N"} {
-				model, ok := typeByName(doc, name).(*ir.Model)
-				require.True(t, ok, name)
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 				require.Len(t, model.Properties, 1, name)
 				assert.Equal(t, ir.TypeID("type/primitive/integer"), model.Properties[0].Type.Target, "%s: %s, %s first", name, testCase.name, order[0])
 			}
@@ -1915,8 +1792,7 @@ func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 	}
 	for _, order := range [][]string{schemas, {schemas[1], schemas[0]}} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", order[0]+order[1]))
-		model, ok := typeByName(doc, "Coll").(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Coll"))
 		require.Len(t, model.Properties, 1)
 		assert.True(t, model.Properties[0].Type.Nullable, "the list's null remains")
 		assert.Empty(t, findingsOf(diags, diag.ConflictingRedeclaration))
@@ -1940,15 +1816,14 @@ func TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration(t *testing.T) {
 	for _, entries := range [][2]string{{restriction, plain}, {plain, restriction}} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.0.3", "    C: {allOf: ["+entries[0]+", "+entries[1]+"]}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := typeByName(doc, "C").(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "C"))
 		email := openapitest.PropertiesByWire(model.Properties)["email"]
 		assert.False(t, email.Type.Nullable, "the intersection admits no null")
 		assert.Empty(t, email.Unmodeled, "no declaration is kept")
-		scalar, ok := doc.Types[email.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "the email restriction wins; got %v", email.Type.Target)
-		require.NotNil(t, scalar.Base)
-		assert.Equal(t, ir.TypeRef{Target: "type/primitive/string", Nullable: true}, *scalar.Base, "its Base keeps its schema's null")
+		scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[email.Type.Target],
+			"the email restriction wins; got %v", email.Type.Target)
+		assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string", Nullable: true}, scalar.Base,
+			"its Base keeps its schema's null")
 		require.NotNil(t, scalar.Encoding)
 		assert.Equal(t, "email", scalar.Encoding.Name, "the format is kept")
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/C"), "nothing is reported")

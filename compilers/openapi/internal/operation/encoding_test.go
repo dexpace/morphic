@@ -42,8 +42,7 @@ func TestEncoding_AllowReservedAndExtensionsReachTheIR(t *testing.T) {
 	assert.False(t, openapitest.HasDiag(diags, diag.DegradedConstruct), "nothing is degraded: %+v", diags)
 
 	at := "/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/encoding/q"
-	ext, ok := kept["openapi:encoding/q/x-vendor"]
-	require.True(t, ok, "the encoding's own x-* is kept; got %v", kept)
+	ext := openapitest.RequireEntry(t, kept, "openapi:encoding/q/x-vendor", "the encoding's own x-* is kept")
 	assert.Equal(t, ir.ReasonVendorExtension, ext.Reason)
 	assert.Equal(t, jsontext.Pointer(at+"/x-vendor"), ext.Provenance.Pointer)
 }
@@ -86,7 +85,7 @@ func TestEncoding_AbsentAllowReservedRecordsNothing(t *testing.T) {
 // r's, which would route around the check, as a declared one does.
 func TestEncoding_OnlyUnhomedFieldsOutliveTheEmptyPartEncoding(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpecVer("3.1.0", `  /form:
+	_, svc := compileCleanService(t, openapitest.PathsSpecVer("3.1.0", `  /form:
     post:
       operationId: postForm
       requestBody:
@@ -99,7 +98,6 @@ func TestEncoding_OnlyUnhomedFieldsOutliveTheEmptyPartEncoding(t *testing.T) {
               r: {allowReserved: true}
       responses: {"200": {description: ok}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.Request)
 	require.Len(t, operation.Request.Contents, 1)
@@ -125,7 +123,7 @@ func TestEncoding_OnlyUnhomedFieldsOutliveTheEmptyPartEncoding(t *testing.T) {
 // them.
 func TestEncoding_PartNameWithSlashKeepsItsOwnKey(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpecVer("3.1.0", `  /form:
+	_, svc := compileCleanService(t, openapitest.PathsSpecVer("3.1.0", `  /form:
     post:
       operationId: postForm
       requestBody:
@@ -142,15 +140,14 @@ func TestEncoding_PartNameWithSlashKeepsItsOwnKey(t *testing.T) {
               "q/x-a": {style: form, x-b: FROM_Q_SLASH_XA}
       responses: {"200": {description: ok}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	kept := openapitest.FirstOperation(t, svc).Request.Contents[0].Unmodeled
 
-	plain, ok := kept["openapi:encoding/q/x-a/x-b"]
-	require.True(t, ok, `the part named "q" keeps its own x-a/x-b; got %v`, kept)
+	plain := openapitest.RequireEntry(t, kept, "openapi:encoding/q/x-a/x-b",
+		`the part named "q" keeps its own x-a/x-b; got %v`, kept)
 	assert.JSONEq(t, `"FROM_Q"`, string(plain.Value))
 
-	slashed, ok := kept["openapi:encoding/q~1x-a/x-b"]
-	require.True(t, ok, `the part named "q/x-a" keeps its own x-b under an escaped scope; got %v`, kept)
+	slashed := openapitest.RequireEntry(t, kept, "openapi:encoding/q~1x-a/x-b",
+		`the part named "q/x-a" keeps its own x-b under an escaped scope; got %v`, kept)
 	assert.JSONEq(t, `"FROM_Q_SLASH_XA"`, string(slashed.Value))
 }
 
@@ -160,7 +157,7 @@ func TestEncoding_PartNameWithSlashKeepsItsOwnKey(t *testing.T) {
 // tell them apart.
 func TestEncoding_ItemEncodingKeepsItsOwnUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpecVer("3.2.0", `  /stream:
+	_, svc := compileCleanService(t, openapitest.PathsSpecVer("3.2.0", `  /stream:
     get:
       operationId: streamEvents
       responses:
@@ -171,7 +168,6 @@ func TestEncoding_ItemEncodingKeepsItsOwnUnderItsOwnKey(t *testing.T) {
               itemSchema: {type: object, properties: {n: {type: string}}}
               itemEncoding: {contentType: application/json, allowReserved: true, x-vendor: vvv}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotEmpty(t, operation.Responses)
 	require.NotNil(t, operation.Responses[0].Payload)
@@ -246,9 +242,8 @@ func TestEncoding_ArrangingFieldsLowerWhereTheyTakeEffect(t *testing.T) {
 // under any multipart media type a part's headers lower onto it.
 func TestEncoding_MultipartHeadersLower(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, formDoc("3.0.3", "multipart/mixed",
+	_, svc := compileCleanService(t, formDoc("3.0.3", "multipart/mixed",
 		"{type: object, properties: {v: {type: string}}}", "{v: {headers: {X-A: {schema: {type: string}}}}}", ""))
-	openapitest.RequireNoErrorDiags(t, diags)
 	content := formContent(t, svc, false)
 	pe := content.Encoding[partProperty(requestMedia("multipart/mixed"), "v")]
 	require.Len(t, pe.Headers, 1)
@@ -288,9 +283,8 @@ func TestEncoding_NestedEncodingsAreKeptAtEveryVersion(t *testing.T) {
 			_, svc, diags := compileService(t, "openapi: "+version+"\ninfo: {title: T, version: \"1\"}\npaths:\n"+body)
 			openapitest.RequireNoErrorDiags(t, diags)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
-			kept, ok := content.Unmodeled["openapi:encoding/note/prefixEncoding"]
-			require.True(t, ok, "the nested prefixEncoding is kept under the part's own scope; got %v",
-				slices.Sorted(maps.Keys(content.Unmodeled)))
+			kept := openapitest.RequireEntry(t, content.Unmodeled, "openapi:encoding/note/prefixEncoding",
+				"the nested prefixEncoding is kept under the part's own scope; got %v", slices.Sorted(maps.Keys(content.Unmodeled)))
 			assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 			openapitest.AssertInfoDiagAt(t, diags, at)
 			assert.False(t, openapitest.HasDiag(diags, diag.UnknownObjectKey),

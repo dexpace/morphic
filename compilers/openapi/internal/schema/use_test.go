@@ -19,14 +19,13 @@ import (
 // the walk stops, and what it read remains.
 func TestUse_ALoopOfNarrowingEnumsEnds(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
       type: object
       properties:
         f: {$ref: '#/components/schemas/A'}
     A: {enum: [a], allOf: [{$ref: '#/components/schemas/B'}]}
     B: {enum: [a], description: from b, allOf: [{$ref: '#/components/schemas/A'}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, "from b", propertyOf(t, doc, "Holder", "f").Docs.Description)
 }
 
@@ -34,7 +33,7 @@ func TestUse_ALoopOfNarrowingEnumsEnds(t *testing.T) {
 // narrowing at each spelling, by value and, with no value set, by kind.
 func TestUse_ADefaultReadsOnlyWhereThePositionTakesIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
       type: object
       properties:
         kept: {allOf: [{$ref: '#/components/schemas/Num'}], type: number}
@@ -44,7 +43,6 @@ func TestUse_ADefaultReadsOnlyWhereThePositionTakesIt(t *testing.T) {
     Narrow: {allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [b]}]}
     Mode: {type: string, default: a}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.NotNil(t, propertyOf(t, doc, "Holder", "kept").Default)
 	assert.Nil(t, propertyOf(t, doc, "Holder", "dropped").Default, "an integer takes no 1.5")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "viaRef").Default, "the enum a $ref lands on takes no a")
@@ -64,7 +62,7 @@ func TestUse_ADefaultReadsOnlyWhereThePositionTakesIt(t *testing.T) {
 func TestUse_APassedOverRefSpeaksWithWhatIsBesideIt(t *testing.T) {
 	t.Parallel()
 	const passedOverRef = "{$ref: '#/components/schemas/Mode', description: beside, deprecated: true}"
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Mode: {type: string, enum: [a, b], description: target}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Mode: {type: string, enum: [a, b], description: target}
     Narrow: {allOf: [`+passedOverRef+`, {enum: [a]}]}
     Passed: {enum: [a], allOf: [`+passedOverRef+`]}
     Holder:
@@ -72,7 +70,6 @@ func TestUse_APassedOverRefSpeaksWithWhatIsBesideIt(t *testing.T) {
       properties:
         f: {allOf: [`+passedOverRef+`, {enum: [a]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	typeCommon := doc.Types[propertyOf(t, doc, "Holder", "f").Type.Target].Common()
 	assert.Equal(t, "beside", typeCommon.Docs.Description, "the node sitting at the property")
 	assert.NotNil(t, typeCommon.Deprecation)
@@ -90,7 +87,7 @@ func TestUse_APassedOverRefSpeaksWithWhatIsBesideIt(t *testing.T) {
 // but beside a conjunct excluding null, which the policy widens nothing past.
 func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Bare: {type: string, default: null}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", `    Bare: {type: string, default: null}
     Nullable: {type: string, nullable: true, default: null}
     Untyped: {default: null}
     Holder:
@@ -111,7 +108,6 @@ func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
     Narrow: {allOf: [{$ref: '#/components/schemas/Nullable'}, {type: string}]}
     Mode: {type: string, enum: [a, b], default: b}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, wire := range []string{"plain", "wrapped", "widened", "viaRef", "viaNarrow", "nullBeside"} {
 		assert.NotNil(t, propertyOf(t, doc, "Holder", wire).Default, wire)
 	}
@@ -129,7 +125,7 @@ func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
 // the $ref says.
 func TestUse_ADefaultBesideItsValueSetRemains(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Mode: {type: string, enum: [a, b], default: a}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", `    Mode: {type: string, enum: [a, b], default: a}
     Plain: {enum: [a], default: other}
     OnBranch: {allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [a], default: other}]}
     Beside: {allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [a]}], default: other}
@@ -144,7 +140,6 @@ func TestUse_ADefaultBesideItsValueSetRemains(t *testing.T) {
         viaBeside: {$ref: '#/components/schemas/Beside'}
         viaLost: {$ref: '#/components/schemas/Lost'}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, wire := range []string{"plain", "onBranch", "beside", "viaOnBranch", "viaBeside", "viaLost"} {
 		got := propertyOf(t, doc, "Holder", wire).Default
 		if assert.NotNil(t, got, wire) {
@@ -160,7 +155,7 @@ func TestUse_ADefaultBesideItsValueSetRemains(t *testing.T) {
 // through it.
 func TestUse_ACarrierReadsThroughADecorator(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Stamp:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", `    Stamp:
       type: object
       readOnly: true
       default: {at: 1}
@@ -179,7 +174,6 @@ func TestUse_ACarrierReadsThroughADecorator(t *testing.T) {
         requires: {allOf: [{$ref: '#/components/schemas/Stamp'}], required: [at]}
     Wrap: {allOf: [{$ref: '#/components/schemas/Stamp'}], description: wrapper}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, wire := range []string{"wrapped", "branch", "bound", "viaRef"} {
 		property := propertyOf(t, doc, "Holder", wire)
 		assert.NotEmpty(t, property.Visibility.Only, wire)
@@ -196,14 +190,13 @@ func TestUse_ACarrierReadsThroughADecorator(t *testing.T) {
 // allOf of two $refs reads neither: no precedence chooses one.
 func TestUse_ANarrowingOfTwoRefsFallsBackToNothing(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: string, description: a}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: string, description: a}
     B: {type: string, description: b}
     Holder:
       type: object
       properties:
         f: {enum: [x], allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	property := propertyOf(t, doc, "Holder", "f")
 	assert.Empty(t, firstDocs(doc, property).Description)
 }
@@ -217,18 +210,16 @@ func TestUse_ANarrowingOfTwoRefsFallsBackToNothing(t *testing.T) {
 func TestUse_ADraftsTupleRestLeavesUnevaluatedItemsSayingNothing(t *testing.T) {
 	t.Parallel()
 	const draft = "$schema: 'https://json-schema.org/draft/2019-09/schema', type: array, "
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Rest: {"+draft+"items: [{type: string}], additionalItems: {type: integer}, unevaluatedItems: false}\n"+
 			"    NoRest: {"+draft+"items: [{type: string}], unevaluatedItems: false}\n"+
 			"    Schema: {"+draft+"items: {type: string}, unevaluatedItems: false}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]string{
 		"Rest":   `{"additionalItems":{"type":"integer"},"unevaluatedItems":false}`,
 		"NoRest": `{"unevaluatedItems":false}`,
 		"Schema": `{"items":{"type":"string"},"unevaluatedItems":false}`,
 	} {
-		kept, ok := typeByName(doc, name).Common().Unmodeled["openapi:unevaluated"]
-		require.True(t, ok, name)
+		kept := openapitest.RequireEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated", name)
 		assert.Equal(t, want, string(kept.Value), name)
 	}
 }
@@ -241,7 +232,7 @@ func TestUse_ADraftsTupleRestLeavesUnevaluatedItemsSayingNothing(t *testing.T) {
 // takes no Deprecation.
 func TestUse_ADecoratorOverADeprecatedBaseReadsItsMembers(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Old: {type: object, deprecated: true, properties: {a: {type: string}}}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Old: {type: object, deprecated: true, properties: {a: {type: string}}}
     Stated: {type: object, x-stability: deprecated, properties: {a: {type: string}}}
     Live: {type: object, properties: {a: {type: string}}}
     Holder:
@@ -254,7 +245,6 @@ func TestUse_ADecoratorOverADeprecatedBaseReadsItsMembers(t *testing.T) {
         live: {allOf: [{$ref: '#/components/schemas/Live'}], x-sunset: "2099-01-01"}
         bare: {allOf: [{$ref: '#/components/schemas/Old'}], description: d}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	want := &ir.Deprecation{RemovalDate: "2099-01-01"}
 	// Beside a $ref as beside an allOf of it, the decorator holds the deprecation
 	// and the carrier none (docs/ir/unmodeled.md#promotion).

@@ -117,10 +117,8 @@ func (f *fetchedReader) refusedAt(location string) []compilers.AddressSpace {
 // references allowed.
 func compileFetched(t *testing.T, reads *fetchedReader, src, location string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Location: location, Data: []byte(src)}},
-		compilers.Options{Reader: reads, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-	require.NoError(t, err, "a spec problem is a diagnostic, not a Go error")
+	doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Location: location, Data: []byte(src)},
+		compilers.Options{Reader: reads, FormatOptions: openapi.Options{AllowExternalRefs: true}}, "a spec problem is a diagnostic, not a Go error")
 	require.NotNil(t, doc)
 	return doc, diags
 }

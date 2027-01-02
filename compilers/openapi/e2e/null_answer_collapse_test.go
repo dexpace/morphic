@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -47,13 +46,12 @@ func TestNullAnswer_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt(t *
 			}
 			doc, diags := compileNullableVerified(t, openapitest.ComponentSpecVer(row.version,
 				schemas.String()+"    Holder:\n      type: object\n      properties:\n"+properties.String()), false)
-			holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
-			require.True(t, ok)
+			holder := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Holder")])
 			references := openapitest.PropertiesByWire(holder.Properties)
 			for _, name := range names {
 				assert.Equal(t, row.want, nullOf(references["p"+name].Type), "%s: a $ref to it", name)
-				scalar, isScalar := doc.Types[componentID(name)].(*ir.Scalar)
-				require.True(t, isScalar, "%s is the Scalar over its one non-null branch", name)
+				scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID(name)],
+					"%s is the Scalar over its one non-null branch", name)
 				assert.Equal(t, row.want, nullOf(*scalar.Base), "%s: its Base", name)
 				assert.Equal(t, 1, countBeneath(diags, diag.InferredNullable, ir.SeverityInfo, "/components/schemas/"+name),
 					"%s: the nullable the policy reads is reported once", name)
@@ -76,8 +74,7 @@ func TestNullAnswer_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference(t *
 `)
 	for _, off := range []bool{false, true} {
 		doc, _ := compileNullableVerified(t, src, off)
-		holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
-		require.True(t, ok)
+		holder := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Holder")])
 		references := openapitest.PropertiesByWire(holder.Properties)
 		assert.Equal(t, refNull{}, nullOf(references["two"].Type), "policy off %t: the variant holds its null", off)
 		lifting := inferredNull

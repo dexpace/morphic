@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -52,9 +52,7 @@ paths:
 // whether it is read as JSON or as YAML.
 func compileNamed(t *testing.T, path, src string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: path, Data: []byte(src)}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(src)}, compilers.Options{})
 	requireVerifies(t, doc, diags)
 	return doc, diags
 }
@@ -77,7 +75,7 @@ func duplicateWarnings(diags []ir.Diagnostic) []ir.Diagnostic {
 // as unserializable, as it was before a repeat was kept as its last copy.
 func requireNoRefusal(t *testing.T, diags []ir.Diagnostic) {
 	t.Helper()
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.UnpreservableConstruct, diagnostic.Code, "a repeated key is not unpreservable: %+v", diagnostic)
 		assert.NotContains(t, diagnostic.Message, "could not be serialized", "an extension with a repeated key converts: %+v", diagnostic)
@@ -106,7 +104,7 @@ func TestCompile_ARepeatedKeyIsKeptAsItsLastCopy(t *testing.T) {
 	assert.Equal(t, 14, warnings[0].Provenance.Position.Line, "the later copy of bogus.k")
 	assert.Equal(t, 3, warnings[2].Provenance.Position.Line, "the later copy of x-limits.rate")
 
-	limits := unmodeledEntry(t, doc.Unmodeled, "openapi:x-limits")
+	limits := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:x-limits")
 	assert.JSONEq(t, `{"rate":2}`, string(limits.Value))
 	assert.Equal(t, ir.ReasonVendorExtension, limits.Reason)
 
@@ -114,9 +112,9 @@ func TestCompile_ARepeatedKeyIsKeptAsItsLastCopy(t *testing.T) {
 	require.Len(t, operations, 1)
 	require.NotNil(t, operations[0].Request)
 	kept := operations[0].Request.Contents[0].Unmodeled
-	assert.JSONEq(t, `{"k":2}`, string(unmodeledEntry(t, kept, "openapi:encoding/a/bogus").Value))
+	assert.JSONEq(t, `{"k":2}`, string(openapitest.RequireEntry(t, kept, "openapi:encoding/a/bogus").Value))
 	assert.JSONEq(t, `{"x":{"contentType":"image/png"}}`,
-		string(unmodeledEntry(t, kept, "openapi:encoding/a/encoding").Value))
+		string(openapitest.RequireEntry(t, kept, "openapi:encoding/a/encoding").Value))
 }
 
 // TestCompile_ARepeatedDefaultIsKeptAsItsLastCopy holds a repeat inside a value
@@ -128,7 +126,7 @@ func TestCompile_ARepeatedDefaultIsKeptAsItsLastCopy(t *testing.T) {
 	requireNoRefusal(t, diags)
 
 	assert.Empty(t, diagsAt(diags, diag.UnpreservableConstruct, "/components/schemas/D/default"))
-	entry := unmodeledEntry(t, typeByName(doc, "D").Common().Unmodeled, "openapi:default")
+	entry := openapitest.RequireEntry(t, typeByName(doc, "D").Common().Unmodeled, "openapi:default")
 	assert.JSONEq(t, `{"a":2}`, string(entry.Value))
 	warnings := duplicateWarnings(diags)
 	require.Len(t, warnings, 1, "%+v", warnings)
@@ -194,11 +192,11 @@ func TestCompile_ARepeatedKeyIsReadAsItsLastCopyInEverySpelling(t *testing.T) {
 				assert.Equal(t, []string{duplicateKeyCode}, codesAt(diags, string(tc.warned)), "no second code about the key")
 			}
 			if tc.root != "" {
-				assert.JSONEq(t, tc.root, string(unmodeledEntry(t, doc.Unmodeled, "openapi:x-limits").Value))
+				assert.JSONEq(t, tc.root, string(openapitest.RequireEntry(t, doc.Unmodeled, "openapi:x-limits").Value))
 			}
 			if tc.schema != "" {
 				assert.JSONEq(t, tc.schema,
-					string(unmodeledEntry(t, typeByName(doc, "D").Common().Unmodeled, "openapi:default").Value))
+					string(openapitest.RequireEntry(t, typeByName(doc, "D").Common().Unmodeled, "openapi:default").Value))
 			}
 		})
 	}

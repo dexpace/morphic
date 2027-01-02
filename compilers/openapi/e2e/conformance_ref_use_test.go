@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -20,8 +21,7 @@ import (
 // field from the nearest hop of its chain that writes it.
 func assertRefChainAnnotations(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok, "Holder lowers to a model")
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	want := map[string]struct{ def, desc string }{
 		"f":   {"f", "from-fine"},
 		"b":   {"f", "from-fine"},
@@ -29,8 +29,7 @@ func assertRefChainAnnotations(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		"own": {"f", "from-use"},
 	}
 	for wire, w := range want {
-		property, found := propertyByWire(holder, wire)
-		require.True(t, found, wire)
+		property := requireProperty(t, holder, wire)
 		require.NotNil(t, property.Default, wire)
 		assert.Equal(t, ir.Value{Kind: ir.ValueString, String: w.def}, *property.Default, "%s: the nearest default", wire)
 		assert.Equal(t, w.desc, property.Docs.Description, "%s: the nearest description", wire)
@@ -47,8 +46,8 @@ func assertRefChainAnnotations(t *testing.T, doc *ir.Document, diags []ir.Diagno
 // is still kept whole.
 func assertKeptRefLandings(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
-	sub, ok := doc.Types["type/anonymous/components/schemas/Kept/$defs/Sub"].(*ir.Model)
-	require.True(t, ok, "the landing of a kept not is lowered")
+	sub := openapitest.RequireKind[*ir.Model](t, doc.Types["type/anonymous/components/schemas/Kept/$defs/Sub"],
+		"the landing of a kept not is lowered")
 	require.Len(t, sub.Properties, 1)
 	assert.Equal(t, "kept", sub.Properties[0].WireName)
 
@@ -58,9 +57,8 @@ func assertKeptRefLandings(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.NotNil(t, doc.Types["type/anonymous/components/schemas/Through/$defs/End"], "and so is the end")
 	assert.NotNil(t, doc.Types["type/anonymous/components/schemas/Typed/$defs/Sub"], "as is a landing a lowered keyword names")
 
-	kept, ok := typeByName(doc, "Kept").(*ir.Model)
-	require.True(t, ok)
-	entry := unmodeledEntry(t, kept.Unmodeled, "openapi:not")
+	kept := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Kept"))
+	entry := openapitest.RequireEntry(t, kept.Unmodeled, "openapi:not")
 	assert.JSONEq(t, `{"$ref":"#/components/schemas/Kept/$defs/Sub"}`, string(entry.Value))
 
 	assert.Equal(t, []string{
@@ -108,14 +106,13 @@ func assertKeptRefUnrenderable(t *testing.T, doc *ir.Document, diags []ir.Diagno
 			{"openapi:$ref/1", "#/components/schemas/A", "/components/schemas/Twice/allOf/1"}},
 		"Same": {{"openapi:$ref", "#/components/schemas/A", "/components/schemas/Same"}},
 	} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s lowers as its value set", name)
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s lowers as its value set", name)
 		var got []kept
 		for _, key := range slices.Sorted(maps.Keys(enum.Unmodeled)) {
 			if !strings.HasPrefix(key, "openapi:$ref") {
 				continue
 			}
-			entry := unmodeledEntry(t, enum.Unmodeled, key)
+			entry := openapitest.RequireEntry(t, enum.Unmodeled, key)
 			var ref string
 			require.NoError(t, json.Unmarshal(entry.Value, &ref), name)
 			got = append(got, kept{key, ref, string(entry.Provenance.Pointer)})

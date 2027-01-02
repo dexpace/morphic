@@ -21,6 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -113,7 +114,7 @@ components:
 func TestUnknownKeys_UnreferencedComponents(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "unreferenced", unreferencedComponentsSpec)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	pointers := []string{
 		"/components/responses/R/bogus",
@@ -222,7 +223,7 @@ components:
 func TestUnknownKeys_ObjectsKeptWhole(t *testing.T) {
 	t.Parallel()
 	_, diags := compileAnnotationSpec(t, "kept-whole", keptWholeSpec)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	const (
 		media  = "/paths/~1u/post/requestBody/content/"
@@ -268,17 +269,12 @@ func TestUnknownKeys_ObjectsKeptWhole(t *testing.T) {
 // kept inside a validation-only keyword is the dialect's, not the table's.
 func TestUnknownKeys_InsideAKeptSchema(t *testing.T) {
 	t.Parallel()
-	_, diags := compileAnnotationSpec(t, "kept-schema", `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Lowered: {type: string, xml: {name: s, bogusXml: 1}, externalDocs: {url: 'https://example.com', bogusDocs: 1}}
+	_, diags := compileAnnotationSpec(t, "kept-schema", openapitest.ComponentSpec(`    Lowered: {type: string, xml: {name: s, bogusXml: 1}, externalDocs: {url: 'https://example.com', bogusDocs: 1}}
     Kept:
       type: string
       not: {type: integer, xml: {name: s, bogusXml: 1}, externalDocs: {url: 'https://example.com', bogusDocs: 1}}
-`)
-	requireNoErrorDiagnostics(t, diags)
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	pointers := []string{
 		"/components/schemas/Lowered/xml/bogusXml",
@@ -357,7 +353,7 @@ func TestUnknownKeys_ReportedOnceInEveryObjectAndMinor(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			_, diags := compileAnnotationSpec(t, "kinds", "openapi: "+version+"\n"+objectKinds)
-			requireNoErrorDiagnostics(t, diags)
+			openapitest.RequireNoErrorDiags(t, diags)
 
 			assert.Equal(t, want, findingsOf(diags, diag.UnknownObjectKey), "each key once, nothing more")
 			for _, p := range pointers {
@@ -397,7 +393,7 @@ paths:
           headers:
             X-H: {schema: {type: string}, x-header: 1}
 `)
-			requireNoErrorDiagnostics(t, diags)
+			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, findingsOf(diags, diag.UnknownObjectKey, diag.UnknownSchemaKeyword))
 		})
 	}
@@ -422,7 +418,7 @@ components:
   examples:
     E: {dataValue: 1, serializedValue: "1"}
 `)
-	requireNoErrorDiagnostics(t, diags)
+	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, p := range []string{
 		"/tags/0/summary", "/tags/0/kind", "/tags/0/parent", "/paths/~1a/query",
@@ -455,9 +451,8 @@ func TestUnknownKeys_MergedKeyIsPlacedWhereItIsWritten(t *testing.T) {
 	assert.True(t, strings.HasSuffix(found[0].Message, "read at /paths/~1merged/mergedBogus"),
 		"the message names where the path item reads it: %s", found[0].Message)
 
-	operation, ok := operationByName(doc, "m")
-	require.True(t, ok)
-	entry := unmodeledEntry(t, operation.Unmodeled, "openapi:pathItem/mergedBogus")
+	operation := openapitest.FindOperation(t, doc, "m")
+	entry := openapitest.RequireEntry(t, operation.Unmodeled, "openapi:pathItem/mergedBogus")
 	assert.JSONEq(t, `1`, string(entry.Value))
 	assert.Equal(t, ir.ReasonOutOfScope, entry.Reason)
 }

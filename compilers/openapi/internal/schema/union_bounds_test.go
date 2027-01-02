@@ -134,18 +134,17 @@ func TestValueSetFilter_AllMembersRefusedDerivesFallbackValueType(t *testing.T) 
 `)
 	doc, _ := parseFull(t, spec)
 
-	homogeneous, ok := typeByName(doc, "Homogeneous").(*ir.Enum)
-	require.True(t, ok, "Homogeneous should lower as *ir.Enum")
+	homogeneous := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Homogeneous"), "Homogeneous should lower as *ir.Enum")
 	assert.Empty(t, homogeneous.Members)
 	assert.Equal(t, ir.PrimitiveString, homogeneous.ValueType)
 
-	kindFiltered, ok := typeByName(doc, "KindFiltered").(*ir.Enum)
-	require.True(t, ok, "KindFiltered should lower as *ir.Enum")
+	kindFiltered := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "KindFiltered"),
+		"KindFiltered should lower as *ir.Enum")
 	assert.Empty(t, kindFiltered.Members)
 	assert.Equal(t, ir.PrimitiveString, kindFiltered.ValueType)
 
-	heterogeneous, ok := typeByName(doc, "Heterogeneous").(*ir.Enum)
-	require.True(t, ok, "Heterogeneous should lower as *ir.Enum")
+	heterogeneous := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Heterogeneous"),
+		"Heterogeneous should lower as *ir.Enum")
 	assert.Empty(t, heterogeneous.Members)
 	assert.Equal(t, ir.PrimitiveAny, heterogeneous.ValueType)
 }
@@ -176,10 +175,8 @@ func TestEntryDiscriminator_DisagreeingAgreeingAndOuterPrecedence(t *testing.T) 
 `)
 	forwardDoc, _ := parseFull(t, forwardSpec)
 	reverseDoc, _ := parseFull(t, reverseSpec)
-	forwardModel, ok := typeByName(forwardDoc, "Model").(*ir.Model)
-	require.True(t, ok)
-	reverseModel, ok := typeByName(reverseDoc, "Model").(*ir.Model)
-	require.True(t, ok)
+	forwardModel := openapitest.RequireKind[*ir.Model](t, typeByName(forwardDoc, "Model"))
+	reverseModel := openapitest.RequireKind[*ir.Model](t, typeByName(reverseDoc, "Model"))
 	assert.Nil(t, forwardModel.Discriminator)
 	assert.Nil(t, reverseModel.Discriminator)
 	assert.Len(t, forwardModel.Unmodeled, 2)
@@ -195,8 +192,7 @@ func TestEntryDiscriminator_DisagreeingAgreeingAndOuterPrecedence(t *testing.T) 
           properties: {extra: {type: string}}
 `)
 	agreeingDoc, agreeingDiags := parseFull(t, agreeingSpec)
-	agreeingModel, ok := typeByName(agreeingDoc, "Model").(*ir.Model)
-	require.True(t, ok)
+	agreeingModel := openapitest.RequireKind[*ir.Model](t, typeByName(agreeingDoc, "Model"))
 	require.NotNil(t, agreeingModel.Discriminator)
 	assert.NotEmpty(t, agreeingModel.Discriminator.Property)
 	assert.Empty(t, openapitest.PointersOf(agreeingDiags, diag.DegradedConstruct))
@@ -211,8 +207,7 @@ func TestEntryDiscriminator_DisagreeingAgreeingAndOuterPrecedence(t *testing.T) 
           properties: {tag: {type: string}}
 `)
 	outerDoc, outerDiags := parseFull(t, outerSpec)
-	outerModel, ok := typeByName(outerDoc, "Model").(*ir.Model)
-	require.True(t, ok)
+	outerModel := openapitest.RequireKind[*ir.Model](t, typeByName(outerDoc, "Model"))
 	require.NotNil(t, outerModel.Discriminator)
 	assert.NotEmpty(t, outerModel.Discriminator.Property)
 	foundNodeReason := false
@@ -252,8 +247,8 @@ func TestAllOf_NonObjectBesideFalseSchemaLowersAsBottom(t *testing.T) {
         - false
 `)
 	doc, diags := parseFull(t, spec)
-	model, ok := typeByName(doc, "Impossible").(*ir.Model)
-	require.True(t, ok, "Impossible should lower as closed empty bottom *ir.Model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Impossible"),
+		"Impossible should lower as closed empty bottom *ir.Model")
 	assert.Empty(t, model.Properties)
 	assert.Contains(t, openapitest.PointersOf(diags, diag.UnsatisfiableSchema), jsontext.Pointer("/components/schemas/Impossible"))
 	assert.Contains(t, openapitest.PointersOf(diags, diag.FalseSchema), jsontext.Pointer("/components/schemas/Impossible/allOf/1"))
@@ -292,8 +287,7 @@ func TestDiscriminatorRoutes_ConstrainedStringTagRefusesComponentName(t *testing
             kind: {type: object, properties: {code: {type: string}}}
 `)
 	doc, _ := parseFull(t, spec)
-	pet, ok := typeByName(doc, "Pet").(*ir.Model)
-	require.True(t, ok)
+	pet := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Pet"))
 	require.NotNil(t, pet.Discriminator)
 	assert.Equal(t, map[string]ir.TypeID{
 		"Pet":  componentID("Pet"),

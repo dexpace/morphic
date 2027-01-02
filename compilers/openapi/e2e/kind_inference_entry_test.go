@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -187,8 +188,7 @@ func TestKindInference_ABoundBesideARefToAnInferredListIsPlacedByTheList(t *test
 			" n: {$ref: '#/components/schemas/F', minItems: 2}}}")
 	on, onDiags := compileKindInference(t, "bound", spec, false)
 	requireErrorsAndWarnings(t, onDiags, nil)
-	list, ok := kindNode(t, on, componentID("F")).(*ir.List)
-	require.True(t, ok, "F is the list its entry builds")
+	list := openapitest.RequireKind[*ir.List](t, kindNode(t, on, componentID("F")), "F is the list its entry builds")
 	require.NotNil(t, list.Constraints)
 	assert.Equal(t, new(int64(1)), list.Constraints.MinItems, "holding the bound beside it")
 	properties := holderProperties(t, on)
@@ -198,12 +198,10 @@ func TestKindInference_ABoundBesideARefToAnInferredListIsPlacedByTheList(t *test
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/Holder/properties/s"},
 		degradedUnder(onDiags, "/components/schemas/Holder/properties/s"))
 	require.NotNil(t, properties["n"].Constraints)
-	require.NotNil(t, properties["n"].Constraints.MinItems)
-	assert.Equal(t, int64(2), *properties["n"].Constraints.MinItems)
+	assert.Equal(t, new(int64(2)), properties["n"].Constraints.MinItems)
 
 	off, _ := compileKindInference(t, "bound", spec, true)
 	offProperties := holderProperties(t, off)
 	require.NotNil(t, offProperties["s"].Constraints)
-	require.NotNil(t, offProperties["s"].Constraints.MinLength, "the top type takes the bound")
-	assert.Equal(t, int64(2), *offProperties["s"].Constraints.MinLength)
+	assert.Equal(t, new(int64(2)), offProperties["s"].Constraints.MinLength, "the top type takes the bound")
 }

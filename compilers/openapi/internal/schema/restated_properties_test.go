@@ -94,8 +94,7 @@ func TestRestatedProperties_ASchemaNamingItselfKeepsItsProperties(t *testing.T) 
 	for _, allOf := range []string{"[{$ref: '#/components/schemas/A'}]", "[{allOf: [{$ref: '#/components/schemas/A'}]}]"} {
 		doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 			"    A: {type: object, properties: {a: {type: string}}, allOf: "+allOf+"}\n"))
-		model, ok := typeByName(doc, "A").(*ir.Model)
-		require.True(t, ok, "%s: got %T", allOf, typeByName(doc, "A"))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "A"), "%s", allOf)
 		assert.Len(t, model.Properties, 1, allOf)
 	}
 }
@@ -119,8 +118,7 @@ func TestRestatedProperties_AnEntrySayingMoreComposes(t *testing.T) {
 			if name == "H" {
 				typeDef = doc.Types[propertyOf(t, doc, "H", "p").Type.Target]
 			}
-			model, ok := typeDef.(*ir.Model)
-			require.True(t, ok, "%s %s: got %T", entry, name, typeDef)
+			model := openapitest.RequireKind[*ir.Model](t, typeDef, "%s %s", entry, name)
 			require.NotNil(t, model.Base, "%s %s", entry, name)
 			assert.Equal(t, componentID("Obj"), model.Base.Target, "%s %s", entry, name)
 			assert.NotEmpty(t, model.Properties, "%s %s: the entry's properties are its own", entry, name)
@@ -161,8 +159,7 @@ func TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *t
 				openapi.Options{AllowExternalRefs: true})
 
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, isModel := typeByName(doc, "M").(*ir.Model)
-			require.True(t, isModel, "%s, $ref first %t", name, refFirst)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"), "%s, $ref first %t", name, refFirst)
 			declares := slices.ContainsFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "a" })
 			assert.Equal(t, !testCase.restates, declares, "%s, $ref first %t: M declares a member of its own", name, refFirst)
 		}

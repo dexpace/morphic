@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 )
 
 // conformanceSource parses conformance_test.go, with the functions it declares by
@@ -71,8 +73,7 @@ func readsGoldenNames(node ast.Node, funcs map[string]*ast.FuncDecl) bool {
 func TestConformance_ComparesGoldensAfterTheSpecsThatWriteThem(t *testing.T) {
 	t.Parallel()
 	funcs := conformanceSource(t)
-	conformance, declared := funcs["TestConformance"]
-	require.True(t, declared, "TestConformance is declared in conformance_test.go")
+	conformance := openapitest.RequireEntry(t, funcs, "TestConformance", "TestConformance is declared in conformance_test.go")
 
 	specsAt := -1
 	for i, stmt := range conformance.Body.List {
@@ -106,8 +107,8 @@ func TestConformance_ComparesGoldensAfterTheSpecsThatWriteThem(t *testing.T) {
 func TestConformance_TableNamesEveryCorpusSpecReadsNoGolden(t *testing.T) {
 	t.Parallel()
 	funcs := conformanceSource(t)
-	table, declared := funcs["TestConformance_TableNamesEveryCorpusSpec"]
-	require.True(t, declared, "TestConformance_TableNamesEveryCorpusSpec is declared in conformance_test.go")
+	table := openapitest.RequireEntry(t, funcs, "TestConformance_TableNamesEveryCorpusSpec",
+		"TestConformance_TableNamesEveryCorpusSpec is declared in conformance_test.go")
 	assert.False(t, readsGoldenNames(table, funcs),
 		"the table test reads the corpus's specs and no golden, so a golden being written cannot fail it")
 }

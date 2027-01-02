@@ -1375,7 +1375,7 @@ the same way: one that names nothing is read as left out, and the item as what e
   `reftable.TestBind_ReadsBelowAnIDOfAnotherDocument`,
   `reftable.TestBind_AnIDNamingItsDocumentReturnsToIt`,
   `reftable.TestBind_AnIdentifierIsNoLocationToFetch`,
-  `reftable.TestBind_AHeldDocumentMayDeclareAnothersURI`,
+  `reftable.TestBind_HeldDocumentsDeclaringEachOthersURIAreAnsweredInEitherOrder`,
   `reftable.TestBind_ARefusedURIADocumentDeclaresIsAnIdentifier`,
   `reftable.TestBind_ALocationADocumentDeclaresIsThatIdentifier`,
   `reftable.TestBind_DeclarationOrderReachesNoAnswer`,
@@ -8053,7 +8053,7 @@ Object is judged where it is written, whether anything lowers it or not.
 - Cases: `param-querystring`, `querystring-forbidden-keywords`
 - Codes: `openapi/invalid-location-keyword`, `openapi/validation`
 - Tests: `specrules.TestCheck_QuerystringTakesOnlyContent`,
-  `operation.TestParams_QueryStringDeclaredStyleIsKeptAndReported`
+  `operation.TestParams_QueryStringKeywords`
 
 ### `allow-reserved-locations`
 

@@ -147,8 +147,7 @@ func TestDiscriminatorRoutes_AnEntryDiscriminatorLowersAsOneBesideTheAllOf(t *te
 				"{type: object, properties: {lives: {type: integer}}}]}\n"
 			for _, doc := range discriminatedOrders(t, "3.1.0", pet, base+cat) {
 				requireVerified(t, doc)
-				model, ok := typeByName(doc, c.pet).(*ir.Model)
-				require.True(t, ok)
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, c.pet))
 				require.NotNil(t, model.Discriminator, "the model holds the discriminator")
 				assert.Equal(t, ir.PropertyID(c.tag), model.Discriminator.Property)
 				assert.Empty(t, cmp.Diff(routes{
@@ -189,8 +188,7 @@ func TestDiscriminatorRoutes_AnEntryDiscriminatorNamingNoMemberLowersAsItsTwin(t
 			t.Parallel()
 			for _, doc := range discriminatedOrders(t, "3.1.0", c.pet, sub) {
 				requireVerified(t, doc)
-				model, ok := typeByName(doc, "Pet").(*ir.Model)
-				require.True(t, ok)
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Pet"))
 				assert.Empty(t, cmp.Diff(want, model.Discriminator), "the flat twin's discriminator (-want +got)")
 				assert.Equal(t, map[string]string{"Sub": "sub"}, tagsOf(t, doc, map[string]string{"Sub": ""}))
 				assert.Empty(t, model.Unmodeled, "nothing of the discriminator is kept")
@@ -284,8 +282,7 @@ func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
 	require.Len(t, before, 6, "every component lowered to a model")
 	doc := lowerer.Document(t)
 	for id, was := range before {
-		model, ok := doc.Types[id].(*ir.Model)
-		require.True(t, ok, "%s stays a model", id)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], id)
 		assert.Empty(t, cmp.Diff(was, edges{base: model.Base, mixins: model.Mixins, implement: model.Implements},
 			cmp.AllowUnexported(edges{})), "%s (-want +got)", id)
 	}
@@ -306,8 +303,7 @@ func TestDiscriminatorValue_ALoopOfTwoBasesTagsEachByTheNearest(t *testing.T) {
 	}
 	docs := make([]*ir.Document, 0, 2)
 	for _, src := range []string{strings.Join(blocks, ""), blocks[2] + blocks[1] + blocks[0]} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(src))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpec(src))
 		assert.Equal(t, map[string]string{"A": "A", "B": "B", "C": "C"}, tagsOf(t, doc, map[string]string{"A": "", "B": "", "C": ""}))
 		docs = append(docs, doc)
 	}
@@ -348,8 +344,7 @@ func TestDiscriminatorRoutes_EveryLevelOfADeepHierarchyIsRouted(t *testing.T) {
 		tags[name] = name
 	}
 	for _, bottomUp := range []bool{false, true} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(deepHierarchy(hops, bottomUp)))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpec(deepHierarchy(hops, bottomUp)))
 		requireVerified(t, doc)
 		assert.Empty(t, validated(t, doc))
 		assert.Empty(t, cmp.Diff(want, routesOf(t, doc, "Pet")), "bottom up: %v (-want +got)", bottomUp)
@@ -373,8 +368,7 @@ func TestDiscriminatorRoutes_TheChecksReachACompiledDocument(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(c.schemas))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpec(c.schemas))
 			discriminator := heldDiscriminator(t, doc, c.holder)
 			require.NotNil(t, discriminator)
 			require.Equal(t, componentID("Dog"), discriminator.DecodeOnlyRoutes["Dog"], "the compile fills a decode-only route")

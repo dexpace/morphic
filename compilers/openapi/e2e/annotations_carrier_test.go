@@ -22,16 +22,11 @@ import (
 
 // carrierPropertySpec wraps a schema body as the single property of one model.
 func carrierPropertySpec(body string) string {
-	return `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths: {}
-components:
-  schemas:
-    S:
+	return openapitest.ComponentSpec(`    S:
       type: object
       properties:
         f: ` + body + `
-`
+`)
 }
 
 // carrierParamSpec wraps the same schema body as the single parameter of one
@@ -39,10 +34,7 @@ components:
 // carrier then exercises the same declaration, so a difference between them is
 // a difference in the carriers rather than in the fixtures.
 func carrierParamSpec(body string) string {
-	return `openapi: 3.1.0
-info: {title: g, version: "1"}
-paths:
-  /x:
+	return openapitest.PathsSpec(`  /x:
     get:
       operationId: op
       parameters:
@@ -50,26 +42,22 @@ paths:
           in: query
           schema: ` + body + `
       responses: {"200": {description: ok}}
-`
+`)
 }
 
 // carriedProperty returns the single property carrierPropertySpec declares.
 func carriedProperty(t *testing.T, doc *ir.Document) ir.Property {
 	t.Helper()
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok, "component S must lower to a model")
-	property, ok := propertyByWire(model, "f")
-	require.True(t, ok, "the model must carry property f")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "component S must lower to a model")
+	property := requireProperty(t, model, "f", "the model must carry property f")
 	return property
 }
 
 // carriedParameter returns the single parameter carrierParamSpec declares.
 func carriedParameter(t *testing.T, doc *ir.Document) ir.Parameter {
 	t.Helper()
-	operation, ok := operationByName(doc, "op")
-	require.True(t, ok, "the operation must lower")
-	parameter, ok := openapitest.ParamBySource(operation, "q")
-	require.True(t, ok, "the operation must carry parameter q")
+	operation := openapitest.FindOperation(t, doc, "op", "the operation must lower")
+	parameter := openapitest.RequireParam(t, operation, "q", "the operation must carry parameter q")
 	return parameter
 }
 
@@ -158,8 +146,7 @@ func constraintsPropertyCase() retentionCase {
 		assert: func(t *testing.T, doc *ir.Document) {
 			property := carriedProperty(t, doc)
 			require.NotNil(t, property.Constraints)
-			require.NotNil(t, property.Constraints.MinLength)
-			assert.Equal(t, int64(2), *property.Constraints.MinLength)
+			assert.Equal(t, new(int64(2)), property.Constraints.MinLength)
 			assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target,
 				"the bound rides on the carrier, so the position still resolves to the shared primitive")
 		},
@@ -173,8 +160,7 @@ func constraintsParameterCase() retentionCase {
 		assert: func(t *testing.T, doc *ir.Document) {
 			constraints := carriedParameter(t, doc).Constraints
 			require.NotNil(t, constraints)
-			require.NotNil(t, constraints.MinLength)
-			assert.Equal(t, int64(2), *constraints.MinLength)
+			assert.Equal(t, new(int64(2)), constraints.MinLength)
 		},
 	}
 }
@@ -246,7 +232,7 @@ func visibilityParameterCase() retentionCase {
 		cell: carrierCell(harness.AnnotationVisibility, harness.SiteCarrierParameter),
 		spec: carrierParamSpec(`{type: string, readOnly: true}`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			entry := unmodeledEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/readOnly")
+			entry := openapitest.RequireEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/readOnly")
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, `true`, string(entry.Value))
 		},
@@ -263,7 +249,7 @@ func vendorExtensionPropertyCase() retentionCase {
 		cell: carrierCell(harness.AnnotationVendorExtension, harness.SiteCarrierProperty),
 		spec: carrierPropertySpec(`{type: string, x-vendor: at-carrier}`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			entry := unmodeledEntry(t, carriedProperty(t, doc).Unmodeled, "openapi:x-vendor")
+			entry := openapitest.RequireEntry(t, carriedProperty(t, doc).Unmodeled, "openapi:x-vendor")
 			assert.Equal(t, ir.ReasonVendorExtension, entry.Reason)
 			assert.JSONEq(t, `"at-carrier"`, string(entry.Value))
 		},
@@ -275,7 +261,7 @@ func vendorExtensionParameterCase() retentionCase {
 		cell: carrierCell(harness.AnnotationVendorExtension, harness.SiteCarrierParameter),
 		spec: carrierParamSpec(`{type: string, x-vendor: at-carrier}`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			entry := unmodeledEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/x-vendor")
+			entry := openapitest.RequireEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/x-vendor")
 			assert.Equal(t, ir.ReasonVendorExtension, entry.Reason)
 			assert.JSONEq(t, `"at-carrier"`, string(entry.Value))
 		},
@@ -302,7 +288,7 @@ func xmlHintsParameterCase() retentionCase {
 		cell: carrierCell(harness.AnnotationXMLHints, harness.SiteCarrierParameter),
 		spec: carrierParamSpec(`{type: string, xml: {name: AtCarrier}}`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			entry := unmodeledEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/xml")
+			entry := openapitest.RequireEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/xml")
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, `{"name":"AtCarrier"}`, string(entry.Value))
 		},
@@ -319,7 +305,7 @@ func validationOnlyPropertyCase() retentionCase {
 		cell: carrierCell(harness.AnnotationValidationOnly, harness.SiteCarrierProperty),
 		spec: carrierPropertySpec(`{type: string, not: {const: nope}}`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			entry := unmodeledEntry(t, carriedProperty(t, doc).Unmodeled, "openapi:not")
+			entry := openapitest.RequireEntry(t, carriedProperty(t, doc).Unmodeled, "openapi:not")
 			assert.Equal(t, ir.ReasonValidationOnly, entry.Reason)
 			assert.JSONEq(t, `{"const":"nope"}`, string(entry.Value))
 		},
@@ -331,7 +317,7 @@ func validationOnlyParameterCase() retentionCase {
 		cell: carrierCell(harness.AnnotationValidationOnly, harness.SiteCarrierParameter),
 		spec: carrierParamSpec(`{type: string, not: {const: nope}}`),
 		assert: func(t *testing.T, doc *ir.Document) {
-			entry := unmodeledEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/not")
+			entry := openapitest.RequireEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/not")
 			assert.Equal(t, ir.ReasonValidationOnly, entry.Reason)
 			assert.JSONEq(t, `{"const":"nope"}`, string(entry.Value))
 		},

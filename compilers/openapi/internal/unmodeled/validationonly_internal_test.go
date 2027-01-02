@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schemaast"
 	"github.com/dexpace/morphic/ir"
 )
@@ -331,8 +332,7 @@ func TestValidationOnlyAt_KeepsEveryKeywordOfTheFamily(t *testing.T) {
 		"openapi:dependentRequired", "openapi:propertyNames", "openapi:contains",
 		"openapi:unevaluated",
 	} {
-		entry, ok := got[key]
-		require.True(t, ok, "%s must be kept verbatim", key)
+		entry := openapitest.RequireEntry(t, got, key, "%s must be kept verbatim", key)
 		assert.Equal(t, ir.ReasonValidationOnly, entry.Reason, "%s", key)
 		assert.NotEmpty(t, entry.Value, "%s must carry bytes", key)
 	}
@@ -404,8 +404,7 @@ func TestValidationOnlyAt_AttributesTheEntryAtItsKeyword(t *testing.T) {
 	got, _, diagsReports := ValidationOnlyAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/not"), Dialect{}, PositionSchema, LoweredUnevaluated{})
 	diags := diagsReports.Diagnostics()
 
-	entry, ok := got["openapi:not"]
-	require.True(t, ok)
+	entry := openapitest.RequireEntry(t, got, "openapi:not")
 	assert.Equal(t, ir.Provenance{Pointer: "/components/schemas/S/not", WrittenBy: 1}, entry.Provenance,
 		"the kept entry names the overlay that rewrote the keyword")
 
@@ -469,8 +468,7 @@ func TestValidationOnlyAt_AttributesACombinedEntryByItsKeywords(t *testing.T) {
 			"openapi:contains":     {Pointer: "/S", WrittenBy: tc.contains},
 			"openapi:unevaluated":  {Pointer: "/S", WrittenBy: tc.unevaluated},
 		} {
-			entry, ok := got[key]
-			require.True(t, ok, "%s: %s is kept", name, key)
+			entry := openapitest.RequireEntry(t, got, key, "%s: %s is kept", name, key)
 			assert.Equal(t, want, entry.Provenance, "%s: %s", name, key)
 		}
 		require.Len(t, diags, 4, "%s: one announcement per entry kept", name)
@@ -539,8 +537,7 @@ func TestValidationOnlyAt_DependentRequiredCombinesItsSiblings(t *testing.T) {
 	got, _, diagsReports := ValidationOnlyAt(standaloneSchema(schema), "/components/schemas/S", sourced(7), Dialect{}, PositionSchema, LoweredUnevaluated{})
 	diags := diagsReports.Diagnostics()
 
-	entry, ok := got["openapi:dependentRequired"]
-	require.True(t, ok, "dependentRequired must be kept verbatim")
+	entry := openapitest.RequireEntry(t, got, "openapi:dependentRequired", "dependentRequired must be kept verbatim")
 	assert.JSONEq(t, `{"a":["b"]}`, string(entry.Value))
 	assert.Equal(t, ir.ReasonValidationOnly, entry.Reason)
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/dependentRequired"), entry.Provenance.Pointer)

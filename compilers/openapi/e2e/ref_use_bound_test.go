@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -64,10 +65,8 @@ func TestRefUseBound_ACarriedUseIsTheReference(t *testing.T) {
 					doc, diags := compileAnnotationSpec(t, "bound", conjunctionSpec(version, schema,
 						"Obj: {type: object, properties: {a: {type: string}}}"))
 					assertNoErrorDiags(t, diags)
-					holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
-					require.True(t, ok)
-					property, ok := propertyByWire(holder, "p")
-					require.True(t, ok)
+					holder := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Holder")))
+					property := requireProperty(t, holder, "p")
 					assert.Equal(t, componentID("Obj"), property.Type.Target, "the property names the reference")
 					kw.check(t, property.Visibility, property.Default, property.Type.Nullable)
 					operation := operationAt(t, doc, "GET", "/x")
@@ -77,8 +76,7 @@ func TestRefUseBound_ACarriedUseIsTheReference(t *testing.T) {
 						assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+at), "no node sits at %s", at)
 					}
 					for _, id := range []ir.TypeID{componentID("Pos"), "type/anonymous/components/schemas/Els/items"} {
-						model, ok := kindNode(t, doc, id).(*ir.Model)
-						require.True(t, ok, "%s owns the Model over Obj", id)
+						model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, id), "%s owns the Model over Obj", id)
 						require.NotNil(t, model.Base)
 						assert.Equal(t, componentID("Obj"), model.Base.Target, id)
 					}
@@ -106,8 +104,8 @@ func TestRefUseBound_AnotherKeywordKeepsTheModel(t *testing.T) {
 			t.Parallel()
 			doc := compileClean(t, conjunctionSpec("3.1.0", tc.schema, "Obj: {type: object, properties: {a: {type: string}}}"),
 				openapi.Options{NullableInference: openapi.NullableInference{Disabled: tc.off}})
-			model, ok := kindNode(t, doc, ir.TypeID("type/anonymous"+at)).(*ir.Model)
-			require.True(t, ok, "the position owns the Model over Obj")
+			model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, ir.TypeID("type/anonymous"+at)),
+				"the position owns the Model over Obj")
 			require.NotNil(t, model.Base)
 			assert.Equal(t, componentID("Obj"), model.Base.Target)
 		})
@@ -131,16 +129,13 @@ func TestRefUseBound_AReferenceToACarriedPositionReadsItInEitherOrder(t *testing
 	}, func(t *testing.T, schemas []string) {
 		doc, diags := compileAnnotationSpec(t, "order", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, nil)
-		r1, ok := propertyByWire(requireEntryModelOf(t, doc, "H"), "r1")
-		require.True(t, ok)
+		r1 := requireProperty(t, requireModelOf(t, doc, "H"), "r1")
 		assert.Equal(t, componentID("Obj"), r1.Type.Target)
 		assert.NotEmpty(t, r1.Visibility.Only)
-		property, ok := propertyByWire(requireEntryModelOf(t, doc, "X"), "x")
-		require.True(t, ok)
+		property := requireProperty(t, requireModelOf(t, doc, "X"), "x")
 		assert.Equal(t, ir.TypeID("type/anonymous"+at), property.Type.Target)
 		assert.NotEmpty(t, property.Visibility.Only, "the user reads the readOnly through its $ref")
-		node, ok := kindNode(t, doc, property.Type.Target).(*ir.Model)
-		require.True(t, ok, "no Scalar sits over a model")
+		node := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, property.Type.Target), "no Scalar sits over a model")
 		assert.Contains(t, node.Unmodeled, "openapi:readOnly")
 		assert.Contains(t, degradedInfoPointers(diags), jsontext.Pointer(at+"/readOnly"))
 	})

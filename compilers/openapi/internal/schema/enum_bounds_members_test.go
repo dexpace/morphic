@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -116,8 +115,7 @@ func readEnumBoundsRows(t *testing.T, rows []openapitest.Row) openapitest.Readin
 // bounds.
 func enumBoundsOf(t *testing.T, doc *ir.Document, name string) enumBoundsReading {
 	t.Helper()
-	enum, isEnum := doc.Types[componentID(name)].(*ir.Enum)
-	require.True(t, isEnum, "%s: got %T", name, doc.Types[componentID(name)])
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID(name)], "%s", name)
 	var reading enumBoundsReading
 	for _, enumMember := range enum.Members {
 		reading.Members = append(reading.Members, enumMember.Value.String+string(enumMember.Value.Number))

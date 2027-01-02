@@ -52,14 +52,12 @@ func assertExtensionStability(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		{"unstated", ir.StabilityUnstated, false, "", nil},
 		{"underPathItemKey", ir.StabilityBeta, false, "extension-promotion", []string{"openapi:pathItem/x-stability"}},
 	} {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation)
 		assert.Equal(t, tc.tier, operation.Stability, "%s tier", tc.operation)
 		assert.Equal(t, tc.deprecated, operation.Deprecation != nil, "%s deprecated", tc.operation)
 		assert.Equal(t, tc.inferred, operation.Provenance.Inferred, "%s marker", tc.operation)
 		for _, key := range tc.kept {
-			entry, kept := operation.Unmodeled[key]
-			require.True(t, kept, "%s keeps %s", tc.operation, key)
+			entry := openapitest.RequireEntry(t, operation.Unmodeled, key, "%s keeps %s", tc.operation, key)
 			assert.Equal(t, ir.ReasonVendorExtension, entry.Reason, "%s: %s stays what it was", tc.operation, key)
 		}
 	}
@@ -80,8 +78,7 @@ func assertExtensionStability(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // format, so the two are one rule at two spellings.
 func assertExtensionRedaction(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	const marker ir.Inferred = "extension-promotion"
-	operation, ok := operationByName(doc, "keys")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "keys")
 
 	for _, tc := range []struct {
 		name   string
@@ -96,13 +93,11 @@ func assertExtensionRedaction(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		{"misread", false, false},
 		{"plain", false, false},
 	} {
-		parameter, ok := openapitest.ParamBySource(operation, tc.name)
-		require.True(t, ok, tc.name)
+		parameter := openapitest.RequireParam(t, operation, tc.name)
 		assert.Equal(t, tc.secret, parameter.Secret, "parameter %s", tc.name)
 		assert.Equal(t, tc.marked, parameter.Provenance.Inferred == marker, "parameter %s marker", tc.name)
 	}
-	owns, ok := openapitest.ParamBySource(operation, "ownsNode")
-	require.True(t, ok)
+	owns := openapitest.RequireParam(t, operation, "ownsNode")
 	requireSensitive(t, doc, owns.Type.Target, "a parameter whose schema owns a node")
 
 	require.Len(t, operation.Responses, 1)
@@ -112,7 +107,7 @@ func assertExtensionRedaction(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		assert.Equal(t, marker, header.Provenance.Inferred, header.WireName)
 	}
 
-	login := secretModel(t, doc, "Login")
+	login := requireModelOf(t, doc, "Login")
 	for _, tc := range []struct {
 		wire   string
 		secret bool
@@ -125,15 +120,13 @@ func assertExtensionRedaction(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		{"misread", false, true},
 		{"plain", false, false},
 	} {
-		property, ok := propertyByWire(login, tc.wire)
-		require.True(t, ok, tc.wire)
+		property := requireProperty(t, login, tc.wire)
 		assert.Equal(t, tc.secret, property.Secret, "property %s", tc.wire)
 		assert.Equal(t, tc.secret, property.Provenance.Inferred == marker, "property %s marker", tc.wire)
 		_, kept := property.Unmodeled["openapi:x-sensitive"]
 		assert.Equal(t, tc.kept, kept, "property %s entry", tc.wire)
 	}
-	ownsProperty, ok := propertyByWire(login, "ownsNode")
-	require.True(t, ok)
+	ownsProperty := requireProperty(t, login, "ownsNode")
 	requireSensitive(t, doc, ownsProperty.Type.Target, "a property whose schema owns a node")
 
 	for _, tc := range []struct {
@@ -143,9 +136,9 @@ func assertExtensionRedaction(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		{componentID("Tok"), "a component"},
 		{componentID("Credential"), "a model"},
 		{openapitest.BodyTarget(t, operation.Request), "request content schema"},
-		{mapOf(t, doc, "Bag").Value.Target, "additionalProperties"},
-		{listOf(t, doc, "Tokens").ElementType.Target, "items"},
-		{unionOf(t, doc, "Either").Variants[0].Type.Target, "a union branch"},
+		{openapitest.RequireKind[*ir.Map](t, typeByName(doc, "Bag")).Value.Target, "additionalProperties"},
+		{openapitest.RequireKind[*ir.List](t, typeByName(doc, "Tokens")).ElementType.Target, "items"},
+		{unionNamed(t, doc, "Either").Variants[0].Type.Target, "a union branch"},
 	} {
 		node := requireSensitive(t, doc, tc.id, tc.position)
 		assert.Equal(t, marker, node.Common().Provenance.Inferred, tc.position)
@@ -200,30 +193,6 @@ func redactionEntry(node map[string]any) (map[string]any, bool) {
 	return entry, ok
 }
 
-// mapOf returns the component name as a Map.
-func mapOf(t *testing.T, doc *ir.Document, name string) *ir.Map {
-	t.Helper()
-	mapT, ok := doc.Types[componentID(name)].(*ir.Map)
-	require.True(t, ok, "%s is a map", name)
-	return mapT
-}
-
-// listOf returns the component name as a List.
-func listOf(t *testing.T, doc *ir.Document, name string) *ir.List {
-	t.Helper()
-	list, ok := doc.Types[componentID(name)].(*ir.List)
-	require.True(t, ok, "%s is a list", name)
-	return list
-}
-
-// unionOf returns the component name as a Union.
-func unionOf(t *testing.T, doc *ir.Document, name string) *ir.Union {
-	t.Helper()
-	union, ok := doc.Types[componentID(name)].(*ir.Union)
-	require.True(t, ok, "%s is a union", name)
-	return union
-}
-
 // wireNames spells segments by the wire names of the properties they name,
 // read off every model of doc, so a page value reads as the document writes
 // it.
@@ -261,8 +230,7 @@ func assertExtensionPagination(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		}
 		return ""
 	}
-	byExpression, ok := operationByName(doc, "byExpression")
-	require.True(t, ok)
+	byExpression := openapitest.FindOperation(t, doc, "byExpression")
 	page := byExpression.Pagination
 	require.NotNil(t, page)
 	assert.Equal(t, ir.PageStrategyCursor, page.Strategy)
@@ -272,8 +240,7 @@ func assertExtensionPagination(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	assert.Equal(t, []string{"result_info", "next_page_token"}, wireNames(doc, page.NextCursor.Segments))
 	assert.Equal(t, marker, byExpression.Provenance.Inferred)
 
-	byMarks, ok := operationByName(doc, "byMarks")
-	require.True(t, ok)
+	byMarks := openapitest.FindOperation(t, doc, "byMarks")
 	page = byMarks.Pagination
 	require.NotNil(t, page)
 	assert.Equal(t, ir.PageStrategyCursor, page.Strategy)
@@ -285,15 +252,13 @@ func assertExtensionPagination(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		"the type whose key marks the next cursor")
 	assert.Empty(t, byMarks.Provenance.Inferred, "the operation keeps no key")
 
-	byNextLink, ok := operationByName(doc, "byNextLink")
-	require.True(t, ok)
+	byNextLink := openapitest.FindOperation(t, doc, "byNextLink")
 	require.NotNil(t, byNextLink.Pagination)
 	assert.Equal(t, ir.PageStrategyNextLink, byNextLink.Pagination.Strategy)
 	assert.Equal(t, []string{"next"}, wireNames(doc, byNextLink.Pagination.NextLink.Segments))
 	assert.Equal(t, []string{"data"}, wireNames(doc, byNextLink.Pagination.Items.Segments))
 
-	noNextPage, ok := operationByName(doc, "noNextPage")
-	require.True(t, ok)
+	noNextPage := openapitest.FindOperation(t, doc, "noNextPage")
 	assert.Nil(t, noNextPage.Pagination)
 	assert.Empty(t, noNextPage.Provenance.Inferred)
 	require.Len(t, diags, 1, "the one walk with no next page: %+v", diags)
@@ -312,13 +277,11 @@ func assertExtensionServerName(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		"server/openapi/paths/~1stream/servers/0":     "stream",
 		"server/openapi/paths/~1stream/put/servers/0": "ingest",
 	} {
-		server, ok := doc.Servers[id]
-		require.True(t, ok, id)
+		server := openapitest.RequireEntry(t, doc.Servers, id)
 		assert.Equal(t, ir.NamingFor(want), server.Name, id)
 		assert.Equal(t, marker, server.Provenance.Inferred, id)
 	}
-	unnamed, ok := doc.Servers["server/openapi/servers/1"]
-	require.True(t, ok)
+	unnamed := openapitest.RequireEntry(t, doc.Servers, "server/openapi/servers/1")
 	assert.Equal(t, "https_staging_example_com_v_1", unnamed.Name.Hint)
 	assert.Empty(t, unnamed.Provenance.Inferred)
 }

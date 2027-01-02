@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -46,9 +47,7 @@ components:
 // compileDiags runs the public entry point over one in-memory spec.
 func compileDiags(t *testing.T, path, spec string, opts compilers.Options) []ir.Diagnostic {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: path, Data: []byte(spec)}}, opts)
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(spec)}, opts)
 	require.NotNil(t, doc)
 	return diags
 }
@@ -76,13 +75,8 @@ func TestCompile_ExternalHTTPRefIsNotFetchedByDefault(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	spec := `openapi: 3.1.0
-info: {title: Main, version: "1"}
-paths: {}
-components:
-  schemas:
-    Ref: {$ref: "` + srv.URL + `/external.yaml#/components/schemas/Thing"}
-`
+	spec := openapitest.ComponentSpec(`    Ref: {$ref: "` + srv.URL + `/external.yaml#/components/schemas/Thing"}
+`)
 	for _, allow := range []bool{false, true} {
 		diags := compileDiags(t, "spec.yaml", spec,
 			compilers.Options{FormatOptions: openapi.Options{AllowExternalRefs: allow}})
@@ -110,13 +104,8 @@ func TestCompile_ExternalFileRefIsNotReadByDefault(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	specPath := filepath.Join(dir, "spec.yaml")
-	const spec = `openapi: 3.1.0
-info: {title: Main, version: "1"}
-paths: {}
-components:
-  schemas:
-    Ref: {$ref: "./external.yaml#/components/schemas/Thing"}
-`
+	spec := openapitest.ComponentSpec(`    Ref: {$ref: "./external.yaml#/components/schemas/Thing"}
+`)
 	noReader := func(allow bool) compilers.Options {
 		return compilers.Options{FormatOptions: openapi.Options{AllowExternalRefs: allow}}
 	}
@@ -151,14 +140,11 @@ func TestCompile_ReferencesAreReadOnlyThroughTheReader(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nowhere")
 	require.NoDirExists(t, dir, "sanity: no disk holds the document")
 	specPath := filepath.Join(dir, "spec.yaml")
-	const spec = `openapi: 3.1.0
-info: {title: Main, version: "1"}
-paths:
-  /a:
+	spec := openapitest.PathsSpec(`  /a:
     get:
       responses:
         "200": {$ref: "./common.yaml#/components/responses/R"}
-`
+`)
 	const common = "components:\n  responses:\n    R: {description: from the reader}\n"
 	memory, err := docloader.NewMemory([]compilers.Source{{Path: filepath.Join(dir, "common.yaml"), Data: []byte(common)}})
 	require.NoError(t, err)

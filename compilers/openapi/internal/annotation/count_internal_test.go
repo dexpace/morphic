@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestExactCount_TakesTheCountFromItsLiteral holds a count to the number its
@@ -16,8 +15,7 @@ import (
 func TestExactCount_TakesTheCountFromItsLiteral(t *testing.T) {
 	t.Parallel()
 	got := ExactCount(standaloneSchema(schemaFromYAMLUnvalidated(t, "minLength: 010")), "minLength", new(int64(8)))
-	require.NotNil(t, got)
-	assert.Equal(t, int64(10), *got, "010 is ten, whatever the model read")
+	assert.Equal(t, new(int64(10)), got, "010 is ten, whatever the model read")
 
 	assert.Nil(t, ExactCount(standaloneSchema(schemaFromYAMLUnvalidated(t, "minLength: .inf")), "minLength", new(int64(0))),
 		"an infinity, which reads as no number, states no count")

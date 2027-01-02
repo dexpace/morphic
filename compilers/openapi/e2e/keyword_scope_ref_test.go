@@ -63,11 +63,11 @@ func assertBesideRef(t *testing.T, version string, cases []besideRefCase) {
 		t.Run(tc.name, func(t *testing.T) {
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, diags := compileUnrefused(t, admissionSpec(version, "", schemas...))
-				use, ok := kindNode(t, doc, componentID("Use")).(*ir.Scalar)
-				require.True(t, ok, "%s: a use of a scalar is a scalar", tc.name)
+				use := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("Use")),
+					"%s: a use of a scalar is a scalar", tc.name)
 				require.NotNil(t, use.Base, tc.name)
-				twin, ok := kindNode(t, doc, componentID("Twin")).(*ir.Scalar)
-				require.True(t, ok, "%s: the twin is a scalar", tc.name)
+				twin := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("Twin")),
+					"%s: the twin is a scalar", tc.name)
 				require.NotNil(t, twin.Base, tc.name)
 				assertBesideRefOutcome(t, tc, use, twin, diags)
 			})
@@ -256,8 +256,7 @@ func TestKeywordScope_AUUIDBesideARefToAStringIsAUUID(t *testing.T) {
 // refers to.
 func modelPropertyType(t *testing.T, doc *ir.Document, model, wire string) ir.TypeID {
 	t.Helper()
-	holder, ok := kindNode(t, doc, componentID(model)).(*ir.Model)
-	require.True(t, ok, "%s is a model", model)
+	holder := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID(model)), model)
 	for _, property := range holder.Properties {
 		if property.WireName == wire {
 			return property.Type.Target
@@ -376,9 +375,9 @@ func TestKeywordScope_AFormatBesideARefToAnEnumRestrictsIt(t *testing.T) {
 				inBothOrders(t, append(slices.Clone(enumTargets), "Use: "+tc.use), func(t *testing.T, schemas []string) {
 					doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
 					openapitest.RequireNoErrorDiags(t, diags)
-					link := requireComponentScalar(t, doc, "L", componentID("E"))
+					link := requireScalarOver(t, doc, "L", componentID("E"))
 					assert.Equal(t, &ir.Encoding{Name: "email"}, link.Encoding, "the link restricts the enum")
-					use := requireComponentScalar(t, doc, "Use", componentID(tc.target))
+					use := requireScalarOver(t, doc, "Use", componentID(tc.target))
 					assert.Equal(t, tc.encoding, use.Encoding)
 					if tc.kept {
 						assert.Equal(t, degradedKept("openapi:format"), keptOn(use), "the format kept, as at any use")
@@ -402,14 +401,13 @@ func TestKeywordScope_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.
 		"Beside: {$ref: '#/components/schemas/E', format: email}",
 		"Holder: {type: object, properties: {p: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}}}")...))
 	openapitest.RequireNoErrorDiags(t, diags)
-	beside := requireComponentScalar(t, doc, "Beside", componentID("E"))
+	beside := requireScalarOver(t, doc, "Beside", componentID("E"))
 	assert.Equal(t, &ir.Encoding{Name: "email"}, beside.Encoding)
 	assert.Empty(t, keptOn(beside))
-	holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Holder")))
 	require.Len(t, holder.Properties, 1)
-	property, ok := kindNode(t, doc, holder.Properties[0].Type.Target).(*ir.Scalar)
-	require.True(t, ok, "the property names a node of its own")
+	property := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, holder.Properties[0].Type.Target),
+		"the property names a node of its own")
 	require.NotNil(t, property.Base)
 	assert.Equal(t, componentID("E"), property.Base.Target)
 	assert.Equal(t, &ir.Encoding{Name: "email"}, property.Encoding)
@@ -451,7 +449,7 @@ func TestKeywordScope_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept(t *test
 						use, writer := spell(target, format)
 						doc, diags := parseVerified(t, admissionSpec(version, "", append(slices.Clone(targets), "Use: "+use)...))
 						openapitest.RequireNoErrorDiags(t, diags)
-						scalar := requireComponentScalar(t, doc, "Use", componentID(target))
+						scalar := requireScalarOver(t, doc, "Use", componentID(target))
 						assert.Nil(t, scalar.Encoding, "no Encoding is named after a recognized format")
 						assert.Equal(t, degradedKept("openapi:format"), keptOn(scalar))
 						assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, writer),
@@ -498,11 +496,11 @@ func TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside(t *testing.T) {
 				doc, diags := parseVerified(t, admissionSpec(version, "", append(slices.Clone(targets), "Use: "+tc.use)...))
 				openapitest.RequireNoErrorDiags(t, diags)
 				if tc.chosen {
-					scalar := requireComponentScalar(t, doc, "Use", ir.PrimitiveTypeID(ir.PrimitiveUUID))
+					scalar := requireScalarOver(t, doc, "Use", ir.PrimitiveTypeID(ir.PrimitiveUUID))
 					assert.Equal(t, degradedKept("openapi:$ref"), keptOn(scalar), "the $ref is kept")
 					return
 				}
-				scalar := requireComponentScalar(t, doc, "Use", componentID(tc.target))
+				scalar := requireScalarOver(t, doc, "Use", componentID(tc.target))
 				assert.Equal(t, &ir.Encoding{Name: "email"}, scalar.Encoding, "the format restricts the reference")
 				assert.Empty(t, keptOn(scalar))
 			})
@@ -544,12 +542,11 @@ func TestKeywordScope_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin(t *t
 				"Entry: {allOf: [{$ref: '#/components/schemas/E'}, {"+written+"}]}",
 				"Beside: {$ref: '#/components/schemas/E', "+written+"}"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			twin, ok := kindNode(t, doc, componentID("Twin")).(*ir.Enum)
-			require.True(t, ok, "the twin is an Enum")
+			twin := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("Twin")), "the twin is an Enum")
 			want := keptOn(twin)
 			require.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + name: ir.ReasonUnimplemented}, want, "the twin keeps the keyword")
 			for _, use := range []string{"Entry", "Beside"} {
-				scalar := requireComponentScalar(t, doc, use, componentID("E"))
+				scalar := requireScalarOver(t, doc, use, componentID("E"))
 				assert.Nil(t, scalar.Encoding, "%s carries no Encoding", use)
 				assert.Equal(t, want, keptOn(scalar), "%s keeps what its twin keeps", use)
 			}

@@ -79,18 +79,14 @@ components:
 func positionRefs(t *testing.T, doc *ir.Document) (carriers, nodes map[string]ir.TypeRef) {
 	t.Helper()
 	operation := openapitest.FindOperation(t, doc, "op")
-	param, ok := openapitest.ParamBySource(operation, "id")
-	require.True(t, ok, "the operation declares id")
+	param := openapitest.RequireParam(t, operation, "id", "the operation declares id")
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
 	require.NotNil(t, operation.Request)
 	require.NotNil(t, operation.Responses[0].Payload)
-	items, ok := typeByName(doc, "Items").(*ir.List)
-	require.True(t, ok, "Items lowers to a list")
-	union, ok := typeByName(doc, "Variants").(*ir.Union)
-	require.True(t, ok, "Variants lowers to a union")
-	bag, ok := typeByName(doc, "Bag").(*ir.Model)
-	require.True(t, ok, "Bag lowers to a model")
+	items := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Items"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Variants"))
+	bag := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Bag"))
 	require.NotNil(t, bag.AdditionalProperties)
 	require.NotNil(t, bag.AdditionalProperties.Value, "Bag types every key")
 	carriers = map[string]ir.TypeRef{
@@ -111,8 +107,7 @@ func positionRefs(t *testing.T, doc *ir.Document) (carriers, nodes map[string]ir
 // aliasAt returns the alias a position's reference names.
 func aliasAt(t *testing.T, doc *ir.Document, ref ir.TypeRef) *ir.Scalar {
 	t.Helper()
-	alias, ok := doc.Types[ref.Target].(*ir.Scalar)
-	require.True(t, ok, "%s lowers to an alias, not %T", ref.Target, doc.Types[ref.Target])
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ref.Target], "%s lowers to an alias", ref.Target)
 	require.NotNil(t, alias.Base)
 	return alias
 }
@@ -147,8 +142,7 @@ func TestRefinement_AnAnnotationOnlyEntryLandsTyped(t *testing.T) {
 	assert.Empty(t, withCode(diags, diag.DegradedConstruct), "nothing is left to keep verbatim")
 
 	owner := propertyOf(t, doc, "Holder", "owner")
-	model, ok := doc.Types[owner.Type.Target].(*ir.Model)
-	require.True(t, ok, "an object target keeps its composition")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[owner.Type.Target], "an object target keeps its composition")
 	require.NotNil(t, model.Base)
 	assert.Equal(t, componentID("Owner"), model.Base.Target)
 	assert.Equal(t, "The owner", model.Docs.Description)
@@ -163,8 +157,7 @@ func TestRefinement_AnAnnotationOnlyEntryLandsTyped(t *testing.T) {
 	assert.Equal(t, "The zone ID", zone.Docs.Description, "over the target's")
 	assert.Equal(t, "A string", zone.Docs.Summary, "and the target's where it writes none")
 	require.NotNil(t, zone.Constraints)
-	require.NotNil(t, zone.Constraints.MaxLength)
-	assert.Equal(t, int64(32), *zone.Constraints.MaxLength)
+	assert.Equal(t, new(int64(32)), zone.Constraints.MaxLength)
 	assert.Empty(t, zone.Unmodeled)
 }
 
@@ -183,11 +176,9 @@ func TestRefinement_PrimitiveEntriesLowerToTheirIntersection(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    Prim: {allOf: "+entries+"}\n"))
 			assert.Empty(t, diags, "the entries narrow to one kind")
-			alias, ok := typeByName(doc, "Prim").(*ir.Scalar)
-			require.True(t, ok, "Prim is a named scalar, not %T", typeByName(doc, "Prim"))
+			alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Prim"), "Prim is a named scalar")
 			require.NotNil(t, alias.Base)
-			primitive, ok := doc.Types[alias.Base.Target].(*ir.Primitive)
-			require.True(t, ok)
+			primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[alias.Base.Target])
 			assert.Equal(t, ir.PrimitiveInt32, primitive.PrimitiveKind)
 		})
 	}
@@ -233,10 +224,8 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	value, ok := typeByName(doc, "Value").(*ir.Scalar)
-	require.True(t, ok, "Value is a scalar, not %T", typeByName(doc, "Value"))
-	want, ok := typeByName(doc, "ValueString").(*ir.Scalar)
-	require.True(t, ok)
+	value := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Value"))
+	want := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "ValueString"))
 	assert.Equal(t, want.Base, value.Base, "Value lowers as ValueString does")
 	assert.Equal(t, want.Constraints, value.Constraints)
 	// Its number and boolean branches share no kind with the string, so the
@@ -245,13 +234,11 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Value/allOf/0/anyOf"))
 
 	field := propertyOf(t, doc, "Holder", "value")
-	node, ok := doc.Types[field.Type.Target].(*ir.Scalar)
-	require.True(t, ok, "a property names the node keeping the union")
+	node := openapitest.RequireKind[*ir.Scalar](t, doc.Types[field.Type.Target], "a property names the node keeping the union")
 	assert.Equal(t, ir.TypeID("type/primitive/string"), node.Base.Target, "over the intersection")
 	assert.Contains(t, node.Unmodeled, "openapi:anyOf")
 
-	beside, ok := typeByName(doc, "BesideDecides").(*ir.Scalar)
-	require.True(t, ok, "BesideDecides is a scalar, not %T", typeByName(doc, "BesideDecides"))
+	beside := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "BesideDecides"))
 	assert.Equal(t, ir.TypeID("type/primitive/string"), beside.Base.Target, "the keywords beside the allOf decide it")
 	assert.Equal(t, ir.ReasonDegradedLowering, beside.Unmodeled["openapi:anyOf"].Reason, "its integer branch is dead")
 
@@ -260,8 +247,7 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 			"%s: its integer branch is dead", name)
 	}
 
-	byRef, ok := typeByName(doc, "ByRef").(*ir.Scalar)
-	require.True(t, ok, "ByRef is a use of Str, not %T", typeByName(doc, "ByRef"))
+	byRef := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "ByRef"), "ByRef is a use of Str")
 	assert.Equal(t, componentID("Str"), byRef.Base.Target)
 	assert.Contains(t, byRef.Unmodeled, "openapi:oneOf", "Str lies within one branch and shares no kind with the others")
 
@@ -290,19 +276,18 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 	// A union beside a body that is one $ref is a Union of its branches, each
 	// conjoined with the $ref as their allOf lowers, as beside its inline
 	// twin: the restating branch is the $ref's target.
-	overlapping, ok := typeByName(doc, "Overlapping").(*ir.Union)
-	require.True(t, ok, "Overlapping is the Union its inline twin is, not %T", typeByName(doc, "Overlapping"))
+	overlapping := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Overlapping"),
+		"Overlapping is the Union its inline twin is")
 	require.Len(t, overlapping.Variants, 2)
 	assert.Equal(t, componentID("Str"), overlapping.Variants[0].Type.Target)
 	assert.True(t, overlapping.Exclusive, "a date matching both is refused")
 
-	disjoint, ok := typeByName(doc, "Disjoint").(*ir.Scalar)
-	require.True(t, ok, "a union sharing no kind with a boolean leaves the boolean")
+	disjoint := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Disjoint"),
+		"a union sharing no kind with a boolean leaves the boolean")
 	assert.Contains(t, disjoint.Unmodeled, "openapi:anyOf")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Disjoint"))
 
-	widest, ok := typeByName(doc, "Widest").(*ir.Union)
-	require.True(t, ok, "Widest is its principal, the union, not %T", typeByName(doc, "Widest"))
+	widest := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Widest"), "Widest is its principal, the union")
 	assert.Len(t, widest.Variants, 2)
 	assert.Equal(t, "either", widest.Docs.Description)
 }
@@ -356,13 +341,12 @@ func TestRefinement_AUnionThePrincipalSaysIsKeptWithItsDeadBranch(t *testing.T) 
 	const written = "{allOf: [{$ref: '#/components/schemas/Str'}], oneOf: [{type: string}, {type: boolean}]}"
 	for _, doc := range unionConjunctOrders(t, "    S: "+written+"\n"+
 		"    Holder:\n      type: object\n      properties:\n        f: "+written+"\n") {
-		scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-		require.True(t, ok, "S is an alias over its principal, not %T", typeByName(doc, "S"))
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "S is an alias over its principal")
 		assert.Equal(t, componentID("Str"), scalar.Base.Target)
 		assert.Equal(t, ir.ReasonDegradedLowering, scalar.Unmodeled["openapi:oneOf"].Reason, "the alias keeps the union")
 		property := propertyOf(t, doc, "Holder", "f")
-		node, ok := doc.Types[property.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "the property names the node keeping the union")
+		node := openapitest.RequireKind[*ir.Scalar](t, doc.Types[property.Type.Target],
+			"the property names the node keeping the union")
 		assert.Equal(t, componentID("Str"), node.Base.Target)
 		assert.Contains(t, node.Unmodeled, "openapi:oneOf")
 		for _, at := range []string{"/components/schemas/S/oneOf", "/components/schemas/Holder/properties/f/oneOf"} {
@@ -408,12 +392,10 @@ func TestRefinement_AShapelessUnionBesideIsValidationLogic(t *testing.T) {
 		"    OnBranch: {allOf: [{$ref: '#/components/schemas/Str'}, {"+union+"}]}\n"+
 		"    Holder:\n      type: object\n      properties:\n"+
 		"        f: {allOf: [{$ref: '#/components/schemas/Str'}], "+union+"}\n") {
-		scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-		require.True(t, ok, "S is an alias over its principal, not %T", typeByName(doc, "S"))
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "S is an alias over its principal")
 		assert.Equal(t, componentID("Str"), scalar.Base.Target)
 		property := propertyOf(t, doc, "Holder", "f")
-		node, ok := doc.Types[property.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "the property names a node of its own")
+		node := openapitest.RequireKind[*ir.Scalar](t, doc.Types[property.Type.Target], "the property names a node of its own")
 		assert.Equal(t, componentID("Str"), node.Base.Target)
 		for at, kept := range map[string]ir.Unmodeled{"/components/schemas/S": scalar.Unmodeled, "/components/schemas/Holder/properties/f": node.Unmodeled} {
 			assert.Equal(t, ir.ReasonValidationOnly, kept["openapi:oneOf"].Reason, at)
@@ -432,8 +414,7 @@ func unionConjunctOrders(t *testing.T, positions string) []*ir.Document {
 	t.Helper()
 	docs := make([]*ir.Document, 0, 2)
 	for _, src := range []string{refinementTargets + positions, positions + refinementTargets} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", src))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", src))
 		assert.Empty(t, validated(t, doc), "the document must validate")
 		docs = append(docs, doc)
 	}
@@ -516,8 +497,7 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", refinementTargets+"    Disj: "+testCase.schema+"\n"))
-			model, ok := typeByName(doc, "Disj").(*ir.Model)
-			require.True(t, ok, "no value satisfies it, so nothing refines: got %T", typeByName(doc, "Disj"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Disj"), "no value satisfies it, so nothing refines")
 			assert.NotEmpty(t, model.Unmodeled, "each entry is kept")
 			assert.Equal(t, testCase.warns, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 		})
@@ -649,8 +629,7 @@ func TestRefinement_NamesItsTargetAtEveryPosition(t *testing.T) {
 			for position, ref := range nodes {
 				assert.Equal(t, componentID(testCase.target), ref.Target, position)
 			}
-			named, ok := typeByName(doc, "Named").(*ir.Scalar)
-			require.True(t, ok, "a component keeps its name on an alias")
+			named := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Named"), "a component keeps its name on an alias")
 			require.NotNil(t, named.Base)
 			assert.Equal(t, componentID(testCase.target), named.Base.Target)
 		})
@@ -687,16 +666,13 @@ func TestRefinement_KeywordsLandAtEveryPosition(t *testing.T) {
 			property := propertyOf(t, doc, "Holder", "f")
 			assert.Equal(t, "mine", property.Docs.Description)
 			require.NotNil(t, property.Constraints)
-			require.NotNil(t, property.Constraints.MinLength)
-			assert.Equal(t, int64(2), *property.Constraints.MinLength)
+			assert.Equal(t, new(int64(2)), property.Constraints.MinLength)
 			operation := openapitest.FindOperation(t, doc, "op")
-			param, ok := openapitest.ParamBySource(operation, "id")
-			require.True(t, ok)
+			param := openapitest.RequireParam(t, operation, "id")
 			assert.Equal(t, "mine", param.Docs.Description)
 			require.NotNil(t, param.Constraints)
 			assert.Equal(t, "mine", operation.Responses[0].Headers[0].Docs.Description)
-			named, ok := typeByName(doc, "Named").(*ir.Scalar)
-			require.True(t, ok)
+			named := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Named"))
 			assert.Equal(t, "mine", named.Docs.Description)
 			require.NotNil(t, named.Constraints)
 		})
@@ -720,8 +696,7 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 			doc, diags := parseFull(t, positionsDoc(refinementTargets, written))
 			noDegradation(t, diags)
 			operation := openapitest.FindOperation(t, doc, "op")
-			param, ok := openapitest.ParamBySource(operation, "id")
-			require.True(t, ok)
+			param := openapitest.RequireParam(t, operation, "id")
 			assert.Equal(t, want, propertyOf(t, doc, "Holder", "f").Constraints, "property")
 			assert.Equal(t, want, param.Constraints, "parameter")
 			assert.Equal(t, want, operation.Responses[0].Headers[0].Constraints, "header")
@@ -731,8 +706,7 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 				assert.Equal(t, componentID("Names"), alias.Base.Target, position)
 				assert.Equal(t, want, alias.Constraints, position)
 			}
-			named, ok := typeByName(doc, "Named").(*ir.Scalar)
-			require.True(t, ok)
+			named := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Named"))
 			assert.Equal(t, want, named.Constraints)
 		})
 	}
@@ -834,8 +808,7 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 				}
 			}
 			operation := openapitest.FindOperation(t, doc, "op")
-			param, ok := openapitest.ParamBySource(operation, "id")
-			require.True(t, ok)
+			param := openapitest.RequireParam(t, operation, "id")
 			held("a property", propertyOf(t, doc, "Holder", "f").Unmodeled)
 			held("a parameter", schemaKept(param.Unmodeled))
 			held("a header", schemaKept(operation.Responses[0].Headers[0].Unmodeled))
@@ -843,8 +816,7 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 			for position, ref := range nodes {
 				held(position, aliasAt(t, doc, ref).Unmodeled)
 			}
-			named, ok := typeByName(doc, "Named").(*ir.Scalar)
-			require.True(t, ok)
+			named := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Named"))
 			held("a component", named.Unmodeled)
 			for _, target := range []string{"Port", "Num", "Names", "Mode", "Str"} {
 				assert.NotContains(t, typeByName(doc, target).Common().Unmodeled, testCase.key, "%s is shared", target)
@@ -918,14 +890,12 @@ func TestRefinement_SeveralRefsUseTheNarrowest(t *testing.T) {
 		if entries[0] == mode {
 			at = "/components/schemas/Two/allOf/1"
 		}
-		two, ok := typeByName(doc, "Two").(*ir.Scalar)
-		require.True(t, ok, "got %T", typeByName(doc, "Two"))
+		two := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Two"), "got")
 		assert.Equal(t, componentID("Mode"), two.Base.Target, entries)
 		assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(two.Unmodeled), entries)
 		assert.Equal(t, jsontext.Pointer(at), two.Unmodeled["openapi:$ref"].Provenance.Pointer, entries)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "another $ref", entries)
-		same, ok := typeByName(doc, "Same").(*ir.Scalar)
-		require.True(t, ok, "got %T", typeByName(doc, "Same"))
+		same := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Same"), "got")
 		assert.Equal(t, componentID("Mail"), same.Base.Target, "the least reference text")
 	}
 }
@@ -1027,10 +997,8 @@ func TestRefinement_KindsBeyondAnObjectAreAUse(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+testCase.schemas))
-			openapitest.RequireNoErrorDiags(t, diags)
-			scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-			require.True(t, ok, "got %T", typeByName(doc, "S"))
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+testCase.schemas))
+			scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "got")
 			assert.Equal(t, testCase.base, scalar.Base.Target)
 		})
 	}
@@ -1051,10 +1019,9 @@ func TestRefinement_NothingSaidIsTheTopType(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+written+"\n"))
 			assert.Empty(t, diags)
-			alias, ok := typeByName(doc, "S").(*ir.Scalar)
-			require.True(t, ok, "got %T", typeByName(doc, "S"))
+			alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "got")
 			require.NotNil(t, alias.Base)
-			_, ok = doc.Types[alias.Base.Target].(*ir.Primitive)
+			_, ok := doc.Types[alias.Base.Target].(*ir.Primitive)
 			assert.True(t, ok, "over the top type")
 		})
 	}
@@ -1065,7 +1032,7 @@ func TestRefinement_NothingSaidIsTheTopType(t *testing.T) {
 // position lowers to, as if no allOf were written, and each entry folds.
 func TestRefinement_ATypeBesideTheAllOfIsThePosition(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", `    Holder:
       type: object
       properties:
         plain: {type: string, allOf: [{maxLength: 3}, {description: mine}]}
@@ -1074,7 +1041,6 @@ func TestRefinement_ATypeBesideTheAllOfIsThePosition(t *testing.T) {
     Own: {type: string, format: email, allOf: [{maxLength: 3}]}
     Bare: {type: array, items: {type: string}, allOf: [{maxLength: 3, description: mine}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	plain := propertyOf(t, doc, "Holder", "plain")
 	assert.Equal(t, "mine", plain.Docs.Description)
 	require.NotNil(t, plain.Constraints)
@@ -1082,24 +1048,20 @@ func TestRefinement_ATypeBesideTheAllOfIsThePosition(t *testing.T) {
 	assert.True(t, ok, "the shared primitive")
 
 	hoisted := propertyOf(t, doc, "Holder", "hoisted")
-	sc, ok := doc.Types[hoisted.Type.Target].(*ir.Scalar)
-	require.True(t, ok)
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[hoisted.Type.Target])
 	require.NotNil(t, sc.Encoding)
 	assert.Equal(t, "email", sc.Encoding.Name)
 	require.NotNil(t, sc.Constraints, "the bound lands on the scalar the position owns")
 	require.NotNil(t, sc.Constraints.MaxLength)
 
-	own, ok := typeByName(doc, "Own").(*ir.Scalar)
-	require.True(t, ok)
+	own := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Own"))
 	require.NotNil(t, own.Constraints)
 
-	bare, ok := typeByName(doc, "Bare").(*ir.List)
-	require.True(t, ok, "got %T", typeByName(doc, "Bare"))
+	bare := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Bare"), "got")
 	assert.Equal(t, "mine", bare.Docs.Description)
 	_, kept := bare.Unmodeled["openapi:maxLength"]
 	assert.True(t, kept, "a list holds no value bound, so the bound is kept: got %v", bare.Unmodeled)
-	listed, ok := doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target].(*ir.List)
-	require.True(t, ok)
+	listed := openapitest.RequireKind[*ir.List](t, doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target])
 	assert.NotContains(t, listed.Unmodeled, "openapi:minItems", "the list holds what it is written beside")
 }
 
@@ -1129,9 +1091,8 @@ func TestRefinement_AValueSetNarrowsTheRefItIsChosenOver(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets+"    Holder:\n"+
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", targets+"    Holder:\n"+
 				"      type: object\n      properties:\n        f: "+written+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 			property := propertyOf(t, doc, "Holder", "f")
 			assert.Equal(t, "op doc", firstDocs(doc, property).Description, "the field keeps what the $ref says of it")
 			assert.Equal(t, "Op title", firstDocs(doc, property).Summary)
@@ -1164,8 +1125,7 @@ func TestRefinement_AValueSetNarrowsTheRefItIsChosenOver(t *testing.T) {
 	secret := propertyOf(t, doc, "Holder", "secret")
 	assert.True(t, doc.Types[secret.Type.Target].Common().Sensitive, "a target's redaction outlives the type")
 	off := propertyOf(t, doc, "Holder", "off")
-	en, ok := doc.Types[off.Type.Target].(*ir.Enum)
-	require.True(t, ok, "got %T", doc.Types[off.Type.Target])
+	en := openapitest.RequireKind[*ir.Enum](t, doc.Types[off.Type.Target], "got")
 	require.Len(t, en.Members, 1)
 	assert.Empty(t, off.Unmodeled, "the node the position owns keeps it")
 	entry, ok := en.Unmodeled["openapi:$ref"]
@@ -1191,12 +1151,10 @@ func firstDocs(doc *ir.Document, property ir.Property) ir.Docs {
 // $ref's verbatim entry and what the $ref says of the position too.
 func TestRefinement_ANarrowingKeepsItsTargetOnANode(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, positionsDoc(refinementTargets, "{allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [set]}]}"))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, positionsDoc(refinementTargets, "{allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [set]}]}"))
 	_, nodes := positionRefs(t, doc)
 	for position, ref := range nodes {
-		en, ok := doc.Types[ref.Target].(*ir.Enum)
-		require.True(t, ok, "%s: got %T", position, doc.Types[ref.Target])
+		en := openapitest.RequireKind[*ir.Enum](t, doc.Types[ref.Target], "%s", position)
 		assert.Equal(t, ref.Target, en.ID, position)
 		assert.NotContains(t, string(en.Provenance.Pointer), "/allOf/", position)
 		assert.Equal(t, "mode doc", en.Docs.Description, position)
@@ -1216,14 +1174,13 @@ func TestRefinement_ANarrowedRefStillLowersItsTarget(t *testing.T) {
 		"beside":       "{enum: [a], allOf: [" + mode + "]}",
 		"const beside": "{const: a, allOf: [" + mode + "]}",
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Host:
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Host:
       type: object
       $defs:
         Mode: {type: string, enum: [a, b], example: b}
     Narrow: `+written+"\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
-		en, ok := doc.Types["type/anonymous/components/schemas/Host/$defs/Mode"].(*ir.Enum)
-		require.True(t, ok, "%s: nothing but the kept $ref names the target", name)
+		en := openapitest.RequireKind[*ir.Enum](t, doc.Types["type/anonymous/components/schemas/Host/$defs/Mode"],
+			"%s: nothing but the kept $ref names the target", name)
 		assert.Len(t, en.Members, 2, name)
 		assert.NotEmpty(t, en.Examples, "%s: the target's examples stay on its node", name)
 	}
@@ -1269,10 +1226,9 @@ func TestRefinement_AValueSetIsTypedByEveryConjunct(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 				"    Int32: {type: integer, format: int32}\n    Port: {allOf: [{$ref: '#/components/schemas/Int32'}]}\n"+
 					"    S: "+testCase.written+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 			node := typeByName(doc, "S")
 			switch n := node.(type) {
 			case *ir.Literal:
@@ -1299,13 +1255,10 @@ func TestRefinement_ARefToAPrincipalNamesItsTypedNode(t *testing.T) {
 	orders := []string{s + raw, raw + s}
 	docs := make([]*ir.Document, 0, len(orders))
 	for _, order := range orders {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", order))
-		openapitest.RequireNoErrorDiags(t, diags)
-		lit, ok := doc.Types["type/anonymous/components/schemas/S/allOf/1"].(*ir.Literal)
-		require.True(t, ok)
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", order))
+		lit := openapitest.RequireKind[*ir.Literal](t, doc.Types["type/anonymous/components/schemas/S/allOf/1"])
 		assert.Equal(t, ir.PrimitiveNumber, lit.ValueType, "the entry alone writes no type")
-		at, ok := typeByName(doc, "S").(*ir.Literal)
-		require.True(t, ok, "got %T", typeByName(doc, "S"))
+		at := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "S"), "got")
 		assert.Equal(t, ir.PrimitiveInt32, at.ValueType, "the position's node is typed by every conjunct")
 		docs = append(docs, doc)
 	}
@@ -1334,28 +1287,25 @@ func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 	assert.Equal(t, flat.Common().Docs, noted.Common().Docs)
 	assert.Equal(t, flat.Common().Deprecation, noted.Common().Deprecation)
 	assert.Empty(t, noted.Common().Unmodeled)
-	lit, ok := typeByName(doc, "Const").(*ir.Literal)
-	require.True(t, ok, "got %T", typeByName(doc, "Const"))
+	lit := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "Const"), "got")
 	assert.Equal(t, "the level", lit.Docs.Description)
 	assert.Empty(t, lit.Unmodeled)
 
-	en, ok := typeByName(doc, "Narrowed").(*ir.Enum)
-	require.True(t, ok, "the narrower entry is the principal, sitting at the position: got %T", typeByName(doc, "Narrowed"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Narrowed"),
+		"the narrower entry is the principal, sitting at the position")
 	assert.Len(t, en.Members, 1)
 	assert.Empty(t, en.Unmodeled, "the wider set beside it says nothing more")
 	for _, at := range []string{"/components/schemas/Noted", "/components/schemas/Const", "/components/schemas/Narrowed"} {
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), "%s keeps nothing", at)
 	}
 
-	bounded, ok := typeByName(doc, "Bounded").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "Bounded"))
+	bounded := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Bounded"), "got")
 	assert.Equal(t, ir.PrimitiveInt64, bounded.ValueType)
 	assert.Equal(t, &ir.Constraints{Max: new(ir.DecimalLiteral("10"))}, bounded.Constraints)
 	assert.Empty(t, bounded.Unmodeled)
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bounded/allOf/0"))
 
-	composes, ok := typeByName(doc, "Composes").(*ir.Enum)
-	require.True(t, ok)
+	composes := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Composes"))
 	assert.Equal(t, []string{"openapi:properties", "openapi:type"}, unmodeledKeys(composes.Unmodeled),
 		"the one passed over is kept keyword by keyword")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
@@ -1367,7 +1317,7 @@ func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 // chain of $refs does, and one hop further where it refines in turn.
 func TestRefinement_ACarrierReadsThroughARefinement(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Identifier: {type: string, readOnly: true, description: the identifier, deprecated: true}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", `    Identifier: {type: string, readOnly: true, description: the identifier, deprecated: true}
     ScanID: {description: a scan, example: x, allOf: [{$ref: '#/components/schemas/Identifier'}]}
     Nested: {allOf: [{$ref: '#/components/schemas/ScanID'}, {title: nested}]}
     Lent: {allOf: [{$ref: '#/components/schemas/Identifier'}, {default: lent, description: lent doc}]}
@@ -1381,7 +1331,6 @@ func TestRefinement_ACarrierReadsThroughARefinement(t *testing.T) {
         beside: {$ref: '#/components/schemas/Beside'}
         direct: {allOf: [{$ref: '#/components/schemas/ScanID'}], example: y}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	id := propertyOf(t, doc, "Holder", "id")
 	assert.Equal(t, []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery}, id.Visibility.Only,
 		"readOnly sits one refinement past the $ref")
@@ -1418,56 +1367,47 @@ func TestRefinement_AHoistingFormatNarrowsItsKind(t *testing.T) {
 		"email over string": {"{type: string}", "{type: string, format: email}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				sc, ok := doc.Types[id].(*ir.Scalar)
-				require.True(t, ok, "%T", doc.Types[id])
+				sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id])
 				require.NotNil(t, sc.Encoding)
 				assert.Equal(t, "email", sc.Encoding.Name)
 			}},
 		"byte over string": {"{type: string}", "{type: string, format: byte}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				sc, ok := doc.Types[id].(*ir.Scalar)
-				require.True(t, ok, "%T", doc.Types[id])
+				sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id])
 				require.NotNil(t, sc.Encoding)
 				assert.Equal(t, "base64", sc.Encoding.Name)
 			}},
 		"uuid over string": {"{type: string}", "{type: string, format: uuid}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				primitive, ok := doc.Types[id].(*ir.Primitive)
-				require.True(t, ok, "%T", doc.Types[id])
+				primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[id])
 				assert.Equal(t, ir.PrimitiveUUID, primitive.PrimitiveKind)
 			}},
 		"items over none": {"{type: array}", "{type: array, items: {type: string}}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				list, ok := doc.Types[id].(*ir.List)
-				require.True(t, ok, "%T", doc.Types[id])
-				primitive, ok := doc.Types[list.ElementType.Target].(*ir.Primitive)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[id])
+				primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[list.ElementType.Target])
 				assert.Equal(t, ir.PrimitiveString, primitive.PrimitiveKind)
 			}},
 		"narrower items": {"{type: array, items: {type: string}}", "{type: array, items: {type: string, format: uuid}}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				list, ok := doc.Types[id].(*ir.List)
-				require.True(t, ok, "%T", doc.Types[id])
-				primitive, ok := doc.Types[list.ElementType.Target].(*ir.Primitive)
-				require.True(t, ok)
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[id])
+				primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[list.ElementType.Target])
 				assert.Equal(t, ir.PrimitiveUUID, primitive.PrimitiveKind)
 			}},
 		"a subset of an enum": {"{enum: [a, b]}", "{enum: [a]}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				en, ok := doc.Types[id].(*ir.Enum)
-				require.True(t, ok, "%T", doc.Types[id])
+				en := openapitest.RequireKind[*ir.Enum](t, doc.Types[id])
 				assert.Len(t, en.Members, 1)
 			}},
 		"a redaction names no shape": {"{type: string, format: password}", "{type: string, format: uuid}",
 			func(t *testing.T, doc *ir.Document, id ir.TypeID) {
 				t.Helper()
-				primitive, ok := doc.Types[id].(*ir.Primitive)
-				require.True(t, ok, "%T", doc.Types[id])
+				primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[id])
 				assert.Equal(t, ir.PrimitiveUUID, primitive.PrimitiveKind)
 			}},
 		"a type array's member": {"{type: [string, integer]}", "{type: string, format: email}",
@@ -1497,7 +1437,7 @@ func TestRefinement_AHoistingFormatNarrowsItsKind(t *testing.T) {
 // spelling, and two lists of them share their member.
 func TestRefinement_AValueComparesAsAnEnumEntryDoes(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Level: {type: integer, enum: [1, 2], default: 1}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", `    Level: {type: integer, enum: [1, 2], default: 1}
     Whole: {type: number, default: 1.0}
     Narrowed: {allOf: [{$ref: '#/components/schemas/Level'}, {enum: [1.0]}]}
     Overlap: {allOf: [{type: number, enum: [1.0, 2.0]}, {type: integer, enum: [1, 2]}]}
@@ -1509,7 +1449,6 @@ func TestRefinement_AValueComparesAsAnEnumEntryDoes(t *testing.T) {
         level: {allOf: [{$ref: '#/components/schemas/Level'}, {enum: [1.0]}]}
         whole: {allOf: [{$ref: '#/components/schemas/Whole'}, {enum: [1]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Narrowed", "Overlap", "Lists", "Exponent"} {
 		assert.NotEqual(t, ir.KindModel, typeByName(doc, name).Kind(), name)
 	}
@@ -1572,9 +1511,8 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherChoosesNone(t *testing.T) {
 			}
 		})
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
 		"      properties:\n        f: {type: string, format: email, allOf: [{type: string, format: hostname}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	irProperty := propertyOf(t, doc, "Holder", "f")
 	assert.NotEqual(t, ir.PrimitiveTypeID(ir.PrimitiveAny), irProperty.Type.Target, "beside the allOf, the keywords there decide")
 	held := irProperty.Unmodeled
@@ -1697,8 +1635,8 @@ func TestRefinement_ANoKindConjunctIsNeverThePrincipal(t *testing.T) {
 			t.Parallel()
 			for _, entries := range []string{testCase.kinded + ", " + testCase.unkinded, testCase.unkinded + ", " + testCase.kinded} {
 				doc, diags := parseFull(t, openapitest.ComponentSpec("    T: {allOf: ["+entries+"]}\n"))
-				alias, ok := doc.Types[componentID("T")].(*ir.Scalar)
-				require.True(t, ok, "%s: %#v", entries, doc.Types[componentID("T")])
+				alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("T")],
+					"%s: %#v", entries, doc.Types[componentID("T")])
 				assert.Equal(t, testCase.want, alias.Base.Target, entries)
 				assert.Len(t, alias.Unmodeled, 1, "the conjunct naming no kind is kept: %s", entries)
 				assert.Len(t, diags, 1, "and reported once: %s", entries)
@@ -1715,8 +1653,8 @@ func TestRefinement_AFormatOnAnEntryTypesTheKindBesideIt(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{"{type: integer}, {format: int32}", "{format: int32}, {type: integer}"} {
 		doc, diags := parseFull(t, openapitest.ComponentSpec("    T: {allOf: ["+entries+"]}\n"))
-		alias, ok := doc.Types[componentID("T")].(*ir.Scalar)
-		require.True(t, ok, "%s: %#v", entries, doc.Types[componentID("T")])
+		alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("T")],
+			"%s: %#v", entries, doc.Types[componentID("T")])
 		require.NotNil(t, alias.Base, entries)
 		assert.Equal(t, primitive(ir.PrimitiveInt32), alias.Base.Target, entries)
 		assert.Empty(t, alias.Unmodeled, entries)
@@ -1743,8 +1681,8 @@ func TestRefinement_BooleanItemsReadAsWhatTheyAdmit(t *testing.T) {
 			t.Parallel()
 			for _, entries := range []string{testCase.list + ", " + testCase.other, testCase.other + ", " + testCase.list} {
 				doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    T: {allOf: ["+entries+"]}\n"))
-				list, ok := doc.Types[componentID("T")].(*ir.List)
-				require.True(t, ok, "%s: %#v", entries, doc.Types[componentID("T")])
+				list := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("T")],
+					"%s: %#v", entries, doc.Types[componentID("T")])
 				assert.Equal(t, testCase.element, doc.Types[list.ElementType.Target].Kind(), entries)
 				assert.NotEqual(t, ir.TypeID("type/primitive/any"), list.ElementType.Target, entries)
 				assert.Empty(t, list.Unmodeled, entries)
@@ -1759,8 +1697,7 @@ func TestRefinement_BooleanItemsReadAsWhatTheyAdmit(t *testing.T) {
 func TestRefinement_NoConjunctNamingAKindLeavesTheTopType(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpec("    T: {allOf: [{format: int32}]}\n"))
-	alias, ok := doc.Types[componentID("T")].(*ir.Scalar)
-	require.True(t, ok, "%#v", doc.Types[componentID("T")])
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("T")], "%#v", doc.Types[componentID("T")])
 	assert.Equal(t, ir.TypeID("type/primitive/any"), alias.Base.Target)
 	assert.Contains(t, alias.Unmodeled, "openapi:format")
 }
@@ -1846,13 +1783,12 @@ func TestRefinement_TwinsTheRefSpelling(t *testing.T) {
 // beside an allOf of it: the two are one conjunction.
 func TestRefinement_StructuralKeywordsBesideARefAreConsumedAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+`    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+`    Holder:
       type: object
       properties:
         allOf: {allOf: [{$ref: '#/components/schemas/Port'}], type: integer}
         beside: {$ref: '#/components/schemas/Port', type: integer}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"allOf", "beside"} {
 		property := propertyOf(t, doc, "Holder", name)
 		assert.Empty(t, property.Unmodeled, name)
@@ -1885,8 +1821,7 @@ func TestRefinement_AnEntryHoldsWhatItsNodeDoes(t *testing.T) {
 	owned := propertyOf(t, doc, "Holder", "owned")
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Holder/properties/owned"), owned.Type.Target,
 		"the node sits at the position, whichever conjunct decides it")
-	en, ok := doc.Types[owned.Type.Target].(*ir.Enum)
-	require.True(t, ok)
+	en := openapitest.RequireKind[*ir.Enum](t, doc.Types[owned.Type.Target])
 	assert.Equal(t, "mine", en.Docs.Description)
 	assert.Contains(t, en.Unmodeled, "openapi:x-kept")
 	assert.NotContains(t, owned.Unmodeled, "openapi:x-kept", "one home per declaration")
@@ -1898,10 +1833,8 @@ func TestRefinement_AnEntryHoldsWhatItsNodeDoes(t *testing.T) {
 	require.NotNil(t, owned.Default, "what binds a use reaches the carrier all the same")
 	assert.NotEmpty(t, owned.Visibility.Only)
 
-	items, ok := typeByName(doc, "Items").(*ir.List)
-	require.True(t, ok)
-	element, ok := doc.Types[items.ElementType.Target].(*ir.Enum)
-	require.True(t, ok, "got %T", doc.Types[items.ElementType.Target])
+	items := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Items"))
+	element := openapitest.RequireKind[*ir.Enum](t, doc.Types[items.ElementType.Target], "got")
 	assert.Contains(t, element.Unmodeled, "openapi:default", "and with no carrier its node keeps it")
 }
 
@@ -1911,12 +1844,11 @@ func TestRefinement_AnEntryHoldsWhatItsNodeDoes(t *testing.T) {
 // position is the use of the target, with no node at the entry.
 func TestRefinement_ARefEntrysSiblingsAreThePositions(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+`    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+`    Holder:
       type: object
       properties:
         f: {allOf: [{$ref: '#/components/schemas/Str', description: beside, readOnly: true}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	property := propertyOf(t, doc, "Holder", "f")
 	assert.Equal(t, componentID("Str"), property.Type.Target)
 	assert.Equal(t, "beside", property.Docs.Description)
@@ -1928,16 +1860,14 @@ func TestRefinement_ARefEntrysSiblingsAreThePositions(t *testing.T) {
 // as the $ref is, in every spelling, and by its position where it holds none.
 func TestRefinement_VariantNamedAsItsRef(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", refinementTargets+`    U:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.0.3", refinementTargets+`    U:
       oneOf:
         - allOf: [{$ref: '#/components/schemas/Str'}]
         - allOf: [{$ref: '#/components/schemas/Port'}, {description: mine}]
         - allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [set]}]
         - allOf: [{type: boolean}]
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	require.Len(t, union.Variants, 4)
 	assert.Equal(t, "str", union.Variants[0].Name.Hint)
 	assert.Equal(t, "port", union.Variants[1].Name.Hint)
@@ -1962,8 +1892,7 @@ func TestRefinement_FlattensAsItsFlatSpelling(t *testing.T) {
 	assert.Equal(t, "mine", nested.Docs.Description)
 
 	typed := propertyOf(t, doc, "Holder", "typed")
-	primitive, ok := doc.Types[typed.Type.Target].(*ir.Primitive)
-	require.True(t, ok, "got %T", doc.Types[typed.Type.Target])
+	primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[typed.Type.Target], "got")
 	assert.Equal(t, ir.PrimitiveString, primitive.PrimitiveKind)
 	require.NotNil(t, typed.Constraints)
 	assert.Equal(t, "mine", typed.Docs.Description)
@@ -1985,8 +1914,7 @@ func TestRefinement_ANullOnlyEntryIsTheNull(t *testing.T) {
 	for _, wire := range []string{"f", "g"} {
 		property := propertyOf(t, doc, "Holder", wire)
 		assert.True(t, property.Type.Nullable, wire)
-		enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
-		require.True(t, ok, "%s: got %T", wire, doc.Types[property.Type.Target])
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[property.Type.Target], "%s", wire)
 		assert.Empty(t, enum.Members, wire)
 		assert.True(t, enum.Closed, wire)
 	}
@@ -2055,8 +1983,7 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	}
 	keeps := func(t *testing.T, doc *ir.Document) {
 		t.Helper()
-		f, ok := typeByName(doc, "F").(*ir.Scalar)
-		require.True(t, ok, "F is a use of the reference: got %T", typeByName(doc, "F"))
+		f := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "F"), "F is a use of the reference")
 		require.NotNil(t, f.Base)
 		assert.Equal(t, componentID("Big"), f.Base.Target)
 		assert.Nil(t, f.Encoding, "no Encoding is named after a recognized format")
@@ -2080,16 +2007,14 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 			_, ok := typeByName(doc, "S").(*ir.Scalar)
 			assert.True(t, ok, "at the bound S refines: got %T", typeByName(doc, "S"))
 			testCase.format(t, doc)
-			within, ok := typeByName(doc, "One").(*ir.Scalar)
-			require.True(t, ok, "at the bound one $ref refines: got %T", typeByName(doc, "One"))
+			within := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "One"), "at the bound one $ref refines")
 			doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", testCase.past))
 			scalar, ok := typeByName(doc, "S").(*ir.Scalar)
 			if assert.True(t, ok, "past it, S is no Model: got %T", typeByName(doc, "S")) && assert.NotNil(t, scalar.Base) {
 				assert.Equal(t, componentID(testCase.target), scalar.Base.Target)
 			}
 			testCase.format(t, doc)
-			past, ok := typeByName(doc, "One").(*ir.Scalar)
-			require.True(t, ok, "past it, one $ref still refines: got %T", typeByName(doc, "One"))
+			past := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "One"), "past it, one $ref still refines")
 			assert.Equal(t, within.Base, past.Base)
 			assert.Equal(t, within.Constraints, past.Constraints)
 		})
@@ -2101,10 +2026,8 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 // where the twin does.
 func assertLowersAsItsEquivalent(t *testing.T, doc *ir.Document, name, equivalent string) {
 	t.Helper()
-	got, ok := typeByName(doc, name).(*ir.Scalar)
-	require.True(t, ok, "%s is a Scalar: got %T", name, typeByName(doc, name))
-	want, ok := typeByName(doc, equivalent).(*ir.Scalar)
-	require.True(t, ok, "%s is a Scalar: got %T", equivalent, typeByName(doc, equivalent))
+	got := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), name)
+	want := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, equivalent), equivalent)
 	assert.Equal(t, want.Base, got.Base, "%s is over what %s is", name, equivalent)
 	_, keeps := want.Unmodeled["openapi:format"]
 	_, kept := got.Unmodeled["openapi:format"]
@@ -2123,8 +2046,7 @@ func TestRefinement_PastItsConjunctBoundTheConjunctsDecide(t *testing.T) {
 	_, ok := typeByName(doc, "S").(*ir.Scalar)
 	assert.True(t, ok, "at the bound it refines: got %T", typeByName(doc, "S"))
 	doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: "+entries(schema.MaxRefinedConjuncts+1)+"}\n"))
-	past, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "past it, it is no Model: got %T", typeByName(doc, "S"))
+	past := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "past it, it is no Model")
 	require.NotNil(t, past.Base)
 	assert.Equal(t, primitive(ir.PrimitiveString), past.Base.Target)
 }
@@ -2138,10 +2060,8 @@ func TestRefinement_ACappedEntryIsTheTopType(t *testing.T) {
 	for range schemaast.MaxFlattenDepth + 2 {
 		body = "{allOf: [" + body + "]}"
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+body+"\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	top, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+body+"\n"))
+	top := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "got")
 	require.NotNil(t, top.Base)
 	assert.Equal(t, primitive(ir.PrimitiveAny), top.Base.Target)
 	assert.Contains(t, top.Unmodeled, "openapi:allOf")
@@ -2167,26 +2087,16 @@ func TestRefinement_AKeptEntryTheIRCannotHoldIsNotAnnounced(t *testing.T) {
 // nothing.
 func TestRefinement_RawTextIsComparedWithinADocument(t *testing.T) {
 	t.Parallel()
-	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": `openapi: 3.1.0
-info: {title: other, version: "1"}
-paths: {}
-components:
-  schemas:
-    Names: {type: array, items: {$ref: '#/components/schemas/Item'}}
+	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": openapitest.ComponentSpec(`    Names: {type: array, items: {$ref: '#/components/schemas/Item'}}
     Item: {type: integer}
-`}, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Item: {type: string}
+`)}, openapitest.ComponentSpec(`    Item: {type: string}
     Holder:
       type: object
       properties:
         f: {allOf: [{$ref: 'other.yaml#/components/schemas/Names'}, {type: array, items: {$ref: '#/components/schemas/Item'}}]}
         same: {allOf: [{$ref: '#/components/schemas/Local'}, {type: array, items: {$ref: '#/components/schemas/Item'}}]}
     Local: {type: array, items: {$ref: '#/components/schemas/Item'}}
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Contains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
 	assert.Empty(t, propertyOf(t, doc, "Holder", "same").Unmodeled)
@@ -2199,7 +2109,7 @@ components:
 // so does text writing only an absolute $ref, m's.
 func TestRefinement_RawTextIsComparedAgainstOneBase(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$id: 'https://ex.test/a/item.json', type: integer}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$id: 'https://ex.test/a/item.json', type: integer}
     B: {$id: 'https://ex.test/b/item.json', type: string}
     Names: {$id: 'https://ex.test/a/names.json', type: array, items: {$ref: 'item.json'}}
     Holder:
@@ -2213,7 +2123,6 @@ func TestRefinement_RawTextIsComparedAgainstOneBase(t *testing.T) {
     Words: {$id: 'https://ex.test/a/words.json', type: array, items: {type: string, minLength: 1}}
     Absolute: {$id: 'https://ex.test/a/absolute.json', type: array, items: {$ref: 'https://ex.test/a/item.json'}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"g", "h"} {
 		assert.Contains(t, propertyOf(t, doc, "Holder", name).Unmodeled, "openapi:items", name)
 	}
@@ -2235,9 +2144,8 @@ func TestRefinement_ADynamicRefMasksNoKind(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 				"    Node: {$dynamicAnchor: node, type: string}\n    Obj: {$dynamicAnchor: obj, type: object}\n"+s))
-			openapitest.RequireNoErrorDiags(t, diags)
 			_, ok := typeByName(doc, "S").(*ir.Scalar)
 			assert.True(t, ok, "got %T", typeByName(doc, "S"))
 		})
@@ -2249,7 +2157,7 @@ func TestRefinement_ADynamicRefMasksNoKind(t *testing.T) {
 // value set leaves none.
 func TestRefinement_AUnionTargetIsReadByItsBranches(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
       type: object
       properties:
         anyOfSet: {allOf: [{$ref: '#/components/schemas/Set'}, {enum: [a]}]}
@@ -2258,7 +2166,6 @@ func TestRefinement_AUnionTargetIsReadByItsBranches(t *testing.T) {
     Set: {anyOf: [{enum: [a]}, {enum: [b]}]}
     Open: {oneOf: [{enum: [a]}, {type: string}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, wire := range []string{"anyOfSet", "open"} {
 		_, ok := doc.Types[propertyOf(t, doc, "Holder", wire).Type.Target].(*ir.Enum)
 		assert.True(t, ok, wire)
@@ -2304,8 +2211,7 @@ func TestRefinement_AConstUnreadableIsNoConjunct(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{const: "+unpreservableValue+"}]}\n"))
-	top, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	top := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "got")
 	require.NotNil(t, top.Base)
 	assert.Equal(t, primitive(ir.PrimitiveAny), top.Base.Target)
 }
@@ -2341,8 +2247,7 @@ func TestRefinement_ItemsItCannotRenderRestateNothing(t *testing.T) {
 	good := "{type: array, items: {type: string}}"
 	for i, entries := range []string{bad + ", " + good, good + ", " + bad} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
-		list, ok := typeByName(doc, "S").(*ir.List)
-		require.True(t, ok, "got %T", typeByName(doc, "S"))
+		list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "S"), "got")
 		assert.Equal(t, ir.TypeID("type/primitive/string"), list.ElementType.Target, entries)
 		badItems := jsontext.Pointer(fmt.Sprintf("/components/schemas/S/allOf/%d/items", i))
 		assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+badItems), entries)
@@ -2369,20 +2274,16 @@ func TestRefinement_ANullKeywordRestatesNothingMore(t *testing.T) {
 // the entry or beside the allOf, and a bound one takes lands on that variant.
 func TestRefinement_ATypeArrayPrincipalKeepsWhatNoVariantHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    OnBranch: {allOf: [{type: [string, integer], minProperties: 1, minLength: 1}]}\n"+
 			"    Beside: {type: [string, integer], minProperties: 1, minLength: 1, allOf: [{description: d}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	branch, ok := typeByName(doc, "OnBranch").(*ir.Union)
-	require.True(t, ok, "got %T", typeByName(doc, "OnBranch"))
+	branch := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "OnBranch"), "got")
 	assert.Equal(t, []string{"openapi:minProperties"}, unmodeledKeys(branch.Unmodeled))
-	beside, ok := typeByName(doc, "Beside").(*ir.Union)
-	require.True(t, ok, "got %T", typeByName(doc, "Beside"))
+	beside := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Beside"), "got")
 	assert.Equal(t, []string{"openapi:minProperties"}, unmodeledKeys(beside.Unmodeled))
 	assert.Equal(t, "d", beside.Docs.Description)
 	for _, union := range []*ir.Union{branch, beside} {
-		stringType, isScalar := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
-		require.True(t, isScalar, "got %T", doc.Types[union.Variants[0].Type.Target])
+		stringType := openapitest.RequireKind[*ir.Scalar](t, doc.Types[union.Variants[0].Type.Target], "got")
 		assert.Equal(t, &ir.Constraints{MinLength: new(int64(1))}, stringType.Constraints)
 		assert.Equal(t, ir.TypeID("type/primitive/integer"), union.Variants[1].Type.Target)
 	}
@@ -2416,12 +2317,10 @@ func TestRefinement_AValueBoundOnAnEntryBesideATypeListLandsOnItsVariant(t *test
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 				"    OnBranch: {type: [string, integer], format: x-mine, allOf: "+testCase.allOf+"}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			union, ok := typeByName(doc, "OnBranch").(*ir.Union)
-			require.True(t, ok, "got %T", typeByName(doc, "OnBranch"))
+			union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "OnBranch"), "got")
 			assert.Equal(t, testCase.kept, unmodeledKeys(union.Unmodeled))
 			for i, want := range testCase.held {
-				scalar, isScalar := doc.Types[union.Variants[i].Type.Target].(*ir.Scalar)
-				require.True(t, isScalar, "got %T", doc.Types[union.Variants[i].Type.Target])
+				scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[union.Variants[i].Type.Target], "got")
 				assert.Equal(t, want, scalar.Constraints, "variant %d", i)
 			}
 			if testCase.kept != nil {
@@ -2443,14 +2342,11 @@ func TestRefinement_AnEntryBoundBesideATypeListIsReadAtTheEntry(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    OnBranch: {type: [string, integer], allOf: [{maxLength: 99999999999999999999, minLength: 1}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "OnBranch").(*ir.Union)
-	require.True(t, ok, "got %T", typeByName(doc, "OnBranch"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "OnBranch"), "got")
 	assert.Empty(t, union.Unmodeled, "the entry folded")
-	stringType, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
-	require.True(t, ok, "got %T", doc.Types[union.Variants[0].Type.Target])
+	stringType := openapitest.RequireKind[*ir.Scalar](t, doc.Types[union.Variants[0].Type.Target], "got")
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(1))}, stringType.Constraints)
-	kept, ok := stringType.Unmodeled["openapi:maxLength"]
-	require.True(t, ok)
+	kept := openapitest.RequireEntry(t, stringType.Unmodeled, "openapi:maxLength")
 	assert.Equal(t, jsontext.Pointer("/components/schemas/OnBranch/allOf/0/maxLength"), kept.Provenance.Pointer)
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.Equal(t, jsontext.Pointer("/components/schemas/OnBranch/allOf/0"), diags[0].Provenance.Pointer)
@@ -2477,7 +2373,7 @@ func TestRefinement_AnEmptyAllOfOnAnEntryIsKept(t *testing.T) {
 // kind: the conjuncts beside it decide, and nothing makes a model of a string.
 func TestRefinement_AnAllOfBesideARefCombinesItsConjunction(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+`    Node: {$dynamicAnchor: node, type: string}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+`    Node: {$dynamicAnchor: node, type: string}
     Holder:
       type: object
       properties:
@@ -2489,7 +2385,6 @@ func TestRefinement_AnAllOfBesideARefCombinesItsConjunction(t *testing.T) {
       type: array
       items: {$ref: '#/components/schemas/Str', allOf: [{description: branch}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	beside := propertyOf(t, doc, "Holder", "beside")
 	assert.Equal(t, componentID("Str"), beside.Type.Target)
 	assert.Equal(t, "branch", beside.Docs.Description, "the entry speaks for the position")
@@ -2502,8 +2397,7 @@ func TestRefinement_AnAllOfBesideARefCombinesItsConjunction(t *testing.T) {
 	assert.Equal(t, componentID("Bound"), dynamicRef.Type.Target, "the $ref beside it decides")
 	assert.NotEmpty(t, dynamicRef.Visibility.Only)
 	assert.Contains(t, dynamicRef.Unmodeled, "openapi:$dynamicRef")
-	items, ok := typeByName(doc, "Items").(*ir.List)
-	require.True(t, ok)
+	items := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Items"))
 	assert.Equal(t, "branch", doc.Types[items.ElementType.Target].Common().Docs.Description, "an items beside a $ref reads its entry too")
 }
 
@@ -2517,8 +2411,7 @@ func TestRefinement_DeclaredBeforeItsTarget(t *testing.T) {
     Late: {type: string}
 `))
 	assert.Empty(t, diags)
-	items, ok := typeByName(doc, "Items").(*ir.List)
-	require.True(t, ok)
+	items := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Items"))
 	assert.Equal(t, componentID("Late"), items.ElementType.Target)
 }
 
@@ -2532,12 +2425,10 @@ func TestRefinement_ValueSetsNoneWithinEveryOtherIntersection(t *testing.T) {
 		"{enum: [a, b, c]}, {enum: [a, b]}, {enum: [b, c, d]}",
 		"{enum: [b, c, d]}, {enum: [a, b]}, {enum: [a, b, c]}",
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
 			"      properties:\n        f: {allOf: ["+entries+"]}\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
 		property := propertyOf(t, doc, "Holder", "f")
-		en, ok := doc.Types[property.Type.Target].(*ir.Enum)
-		require.True(t, ok, "%s: got %T", entries, doc.Types[property.Type.Target])
+		en := openapitest.RequireKind[*ir.Enum](t, doc.Types[property.Type.Target], "%s", entries)
 		require.Len(t, en.Members, 1, entries)
 		assert.Equal(t, "b", en.Members[0].Value.String, entries)
 		assert.Empty(t, property.Unmodeled, "%s: the node the position owns keeps what it keeps", entries)
@@ -2555,8 +2446,7 @@ func TestRefinement_ANullBothConjunctsAdmitIsAValue(t *testing.T) {
 	const s = "    S: {allOf: [{type: string, nullable: true}, {enum: [null]}]}\n"
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		doc, _ := parseFull(t, openapitest.ComponentSpecVer(version, s))
-		en, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: got %T", version, typeByName(doc, "S"))
+		en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s", version)
 		assert.Empty(t, en.Members, version)
 	}
 }
@@ -2588,8 +2478,7 @@ func TestRefinement_AnEntryDisagreeingStaysWhole(t *testing.T) {
 			assert.Contains(t, property.Unmodeled, key, wire)
 		}
 	}
-	items, ok := typeByName(doc, "Items").(*ir.List)
-	require.True(t, ok)
+	items := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Items"))
 	alias := aliasAt(t, doc, items.ElementType)
 	assert.Nil(t, alias.Constraints, "no pattern takes the place of the two")
 	assert.Contains(t, alias.Unmodeled, "openapi:allOf/1")
@@ -2630,8 +2519,7 @@ func TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop(t *testing.T
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/CX", "/components/schemas/CY"}, openapitest.PointersOf(diags, diag.CyclicRef))
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "a loop's member draws no report of its own")
 	for _, name := range []string{"CX", "CY"} {
-		scalar, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s", name)
 		require.NotNil(t, scalar.Base)
 		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
 		assert.Empty(t, scalar.Unmodeled, name)
@@ -2652,12 +2540,10 @@ func TestRefinement_ALoopThroughAHopIsReadByKind(t *testing.T) {
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/NA/allOf/0"}, openapitest.PointersOf(diags, diag.DegradedConstruct))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/NA/allOf/0"),
 		"which admits every kind there, so what its other conjuncts say decides")
-	na, ok := typeByName(doc, "NA").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "NA"))
+	na := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "NA"))
 	assert.Equal(t, primitive(ir.PrimitiveString), na.Base.Target)
 	assert.Contains(t, na.Unmodeled, "openapi:$ref")
-	nb, ok := typeByName(doc, "NB").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "NB"))
+	nb := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "NB"))
 	assert.Equal(t, componentID("NA"), nb.Base.Target, "the hop sits over NA")
 }
 
@@ -2672,8 +2558,7 @@ func TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    D: {default: a, allOf: [{type: string}, {default: b, maxLength: 3}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	scalar, ok := typeByName(doc, "D").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "D"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "D"))
 	require.NotNil(t, scalar.Constraints)
 	require.NotNil(t, scalar.Constraints.MaxLength)
 	assert.EqualValues(t, 3, *scalar.Constraints.MaxLength, "what the entry writes alike folds")
@@ -2694,8 +2579,7 @@ func TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop(t *testing.T) {
 		"    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n    BX: {$ref: '#/components/schemas/BX', $anchor: bx}\n"))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/BX", "/components/schemas/CX"}, openapitest.PointersOf(diags, diag.CyclicRef))
 	for _, name := range []string{"CX", "BX"} {
-		scalar, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s", name)
 		require.NotNil(t, scalar.Base)
 		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
 		assert.Empty(t, scalar.Unmodeled, name)

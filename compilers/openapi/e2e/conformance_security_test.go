@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,8 +24,7 @@ func assertServersVariables(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.Len(t, doc.Services, 1)
 	require.Len(t, doc.Services[0].Servers, 1, "the service names the document's one server")
 	require.Len(t, doc.Servers, 1)
-	server, ok := doc.Servers[doc.Services[0].Servers[0]]
-	require.True(t, ok, "the service's server is registered")
+	server := openapitest.RequireEntry(t, doc.Servers, doc.Services[0].Servers[0], "the service's server is registered")
 	assert.Equal(t, "https://{env}.example.com/v1", server.URLTemplate)
 	assert.Equal(t, "primary", server.Name.Source,
 		"a 3.2 server name is the server's naming, not part of its description")
@@ -59,29 +59,25 @@ func assertSchemeDetail(t *testing.T, doc *ir.Document) {
 		byName[authScheme.Name.Source] = authScheme
 	}
 
-	key, ok := byName["apiKeyAuth"]
-	require.True(t, ok)
+	key := openapitest.RequireEntry(t, byName, "apiKeyAuth")
 	assert.Equal(t, "Static per-tenant key.", key.Docs.Description)
 	assert.NotNil(t, key.Deprecation, "a scheme can be deprecated like any other entity")
-	entry, ok := key.Unmodeled["openapi:x-rotation-days"]
-	require.True(t, ok, "a scheme's x-* extensions ride on the scheme; got %v", key.Unmodeled)
+	entry := openapitest.RequireEntry(t, key.Unmodeled, "openapi:x-rotation-days",
+		"a scheme's x-* extensions ride on the scheme")
 	assert.Equal(t, ir.ReasonVendorExtension, entry.Reason)
 
-	digest, ok := byName["digestAuth"]
-	require.True(t, ok)
+	digest := openapitest.RequireEntry(t, byName, "digestAuth")
 	assert.Equal(t, ir.AuthKindCustom, digest.Kind, "only basic and bearer get first-class kinds")
 	assert.Equal(t, "digest", digest.HTTPScheme, "the token itself is kept rather than dropped")
 
-	stray, ok := byName["strayFieldAuth"]
-	require.True(t, ok)
+	stray := openapitest.RequireEntry(t, byName, "strayFieldAuth")
 	assert.Empty(t, stray.BearerFormat, "an apiKey has no bearer-token format to fill")
-	kept, ok := stray.Unmodeled["openapi:bearerFormat"]
-	require.True(t, ok, "a field the type does not define is kept, not dropped; got %v", stray.Unmodeled)
+	kept := openapitest.RequireEntry(t, stray.Unmodeled, "openapi:bearerFormat",
+		"a field the type does not define is kept, not dropped")
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 	assert.Equal(t, ir.RawValue(`"JWT"`), kept.Value, "kept as the document wrote it")
 
-	oauth, ok := byName["oauth2Auth"]
-	require.True(t, ok)
+	oauth := openapitest.RequireEntry(t, byName, "oauth2Auth")
 	assert.Equal(t, "https://example.com/.well-known/oauth-authorization-server",
 		oauth.OAuth2MetadataURL)
 	require.Len(t, oauth.Flows, 1)
@@ -102,8 +98,8 @@ func assertOAuth2NoFlow(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for _, name := range []string{
 		"aliasFirst", "aliasSecond", "emptyFlows", "unknownFlowsOnly", "metadataOnly", "declaredFlow",
 	} {
-		authScheme, ok := byPointer[jsontext.Pointer("/components/securitySchemes/"+name)]
-		require.True(t, ok, "%s interns, flowless or not", name)
+		authScheme := openapitest.RequireEntry(t, byPointer, jsontext.Pointer("/components/securitySchemes/"+name),
+			"%s interns, flowless or not", name)
 		assert.Equal(t, ir.AuthKindOAuth2, authScheme.Kind, "%s", name)
 		var want []ir.Severity
 		if reported[name] {
@@ -155,8 +151,7 @@ func assertOAuthFlowFields(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 		assert.Equal(t, tc.authorize, fl.AuthorizationURL, "%s: only a defined field fills this slot", tc.kind)
 		assert.Equal(t, tc.token, fl.TokenURL, "%s: only a defined field fills this slot", tc.kind)
 		require.Len(t, fl.Unmodeled, 1, "%s keeps its one undefined field: %v", tc.kind, fl.Unmodeled)
-		kept, ok := fl.Unmodeled["openapi:"+tc.field]
-		require.True(t, ok, "%s keeps %s; got %v", tc.kind, tc.field, fl.Unmodeled)
+		kept := openapitest.RequireEntry(t, fl.Unmodeled, "openapi:"+tc.field, "%s keeps %s", tc.kind, tc.field)
 		assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 		assert.Equal(t, ir.RawValue(`"`+tc.stray+`"`), kept.Value)
 		assert.Equal(t, jsontext.Pointer(pointer), kept.Provenance.Pointer)
@@ -209,15 +204,12 @@ func assertSecurityUnresolved(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		"noScopesOp":    {{Schemes: []ir.SchemeUse{{Scheme: declared}, {Scheme: undeclared}}}},
 	}
 	for name, want := range byOperation {
-		operation, ok := operationByName(doc, name)
-		require.True(t, ok, name)
+		operation := openapitest.FindOperation(t, doc, name)
 		assert.Empty(t, cmp.Diff(want, operation.Auth, cmpopts.EquateEmpty()), name)
 	}
-	inherits, ok := operationByName(doc, "inheritsOp")
-	require.True(t, ok)
+	inherits := openapitest.FindOperation(t, doc, "inheritsOp")
 	assert.Nil(t, inherits.Auth, "an operation writing no security still inherits")
-	public, ok := operationByName(doc, "publicOp")
-	require.True(t, ok)
+	public := openapitest.FindOperation(t, doc, "publicOp")
 	assert.Empty(t, public.Auth)
 	assert.NotNil(t, public.Auth, "and security: [] is still explicitly public")
 
@@ -254,8 +246,7 @@ func assertSecurityOrAnd(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Len(t, auth[0].Schemes, 1)
 	assert.Len(t, auth[1].Schemes, 2, "the ANDed option requires two schemes together")
 	assert.Empty(t, auth[2].Schemes, "the empty option means no auth is acceptable")
-	operation, ok := operationByName(doc, "publicOp")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "publicOp")
 	assert.Empty(t, operation.Auth, "security: [] makes the operation explicitly public")
 }
 
@@ -318,8 +309,7 @@ func assertSecurityStates(t *testing.T, doc *ir.Document, root []ir.AuthRequirem
 		require.Len(t, document.Services, 1, name)
 		assertAuthState(t, name+", the document", root, document.Services[0].Auth)
 		for operation, want := range operations {
-			got, ok := operationByName(document, operation)
-			require.True(t, ok, "%s: %s", name, operation)
+			got := openapitest.FindOperation(t, document, operation, "%s: %s", name, operation)
 			assertAuthState(t, name+", "+operation, want, got.Auth)
 		}
 	}

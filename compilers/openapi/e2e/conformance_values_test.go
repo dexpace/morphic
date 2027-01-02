@@ -17,25 +17,20 @@ import (
 )
 
 func assertDefaults(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(model, "n")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+	property := requireProperty(t, model, "n")
 	require.NotNil(t, property.Default)
 	assert.Equal(t, ir.ValueNumber, property.Default.Kind)
 	assert.Equal(t, ir.DecimalLiteral("9007199254740993"), property.Default.Number)
 
 	// A declaration-site default reaches the referencing property, and the
 	// declaration keeps it verbatim because the type node has no field for it.
-	viaRef, ok := propertyByWire(model, "viaRef")
-	require.True(t, ok)
+	viaRef := requireProperty(t, model, "viaRef")
 	require.NotNil(t, viaRef.Default, "the referent's default binds the reference site")
 	assert.Equal(t, ir.DecimalLiteral("41"), viaRef.Default.Number)
 
-	decl, ok := doc.Types[componentID("DeclaredDefault")].(*ir.Scalar)
-	require.True(t, ok)
-	entry, ok := decl.Unmodeled["openapi:default"]
-	require.True(t, ok, "the declaration's own default is kept")
+	decl := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("DeclaredDefault")])
+	entry := openapitest.RequireEntry(t, decl.Unmodeled, "openapi:default", "the declaration's own default is kept")
 	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	assert.JSONEq(t, `41`, string(entry.Value))
 
@@ -48,25 +43,19 @@ func assertDefaults(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // what says which one carries meaning.
 func assertNonScalarDefaults(t *testing.T, model *ir.Model) {
 	t.Helper()
-	flag, ok := propertyByWire(model, "flag")
-	require.True(t, ok)
-	require.NotNil(t, flag.Default)
-	assert.Equal(t, ir.Value{Kind: ir.ValueBool, Bool: true}, *flag.Default)
+	flag := requireProperty(t, model, "flag")
+	assert.Equal(t, &ir.Value{Kind: ir.ValueBool, Bool: true}, flag.Default)
 
-	cleared, ok := propertyByWire(model, "cleared")
-	require.True(t, ok)
-	require.NotNil(t, cleared.Default, "a written null is a default, not the absence of one")
-	assert.Equal(t, ir.Value{Kind: ir.ValueNull}, *cleared.Default)
+	cleared := requireProperty(t, model, "cleared")
+	assert.Equal(t, &ir.Value{Kind: ir.ValueNull}, cleared.Default, "a written null is a default, not the absence of one")
 	assert.True(t, cleared.Type.Nullable, "and the type admits it")
 
-	blob, ok := propertyByWire(model, "blob")
-	require.True(t, ok)
+	blob := requireProperty(t, model, "blob")
 	require.NotNil(t, blob.Default)
 	assert.Equal(t, ir.ValueBytes, blob.Default.Kind)
 	assert.Equal(t, []byte("hi"), blob.Default.Bytes, "a !!binary default is decoded, not kept as text")
 
-	list, ok := propertyByWire(model, "list")
-	require.True(t, ok)
+	list := requireProperty(t, model, "list")
 	require.NotNil(t, list.Default)
 	assert.Equal(t, ir.ValueList, list.Default.Kind)
 	require.Len(t, list.Default.List, 2)
@@ -95,35 +84,31 @@ func assertYAMLTimestampScalars(t *testing.T, doc *ir.Document, diags []ir.Diagn
 			"the validation-only carve-out is the only other notice this fixture expects: %+v", diagnostic)
 	}
 
-	enum, ok := doc.Types[componentID("D")].(*ir.Enum)
-	require.True(t, ok, "D stays a closed Enum of the real dates, not a union of null literals")
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID("D")],
+		"D stays a closed Enum of the real dates, not a union of null literals")
 	assert.Equal(t, ir.PrimitiveDate, enum.ValueType)
 	require.Len(t, enum.Members, 2)
 	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, enum.Members[0].Value)
 	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2022-02-02"}, enum.Members[1].Value)
 
-	literal, ok := doc.Types[componentID("K")].(*ir.Literal)
-	require.True(t, ok, "K's const hoists a real Literal, not the schemaless top type")
+	literal := openapitest.RequireKind[*ir.Literal](t, doc.Types[componentID("K")],
+		"K's const hoists a real Literal, not the schemaless top type")
 	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, literal.Value)
 
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	require.Len(t, model.Properties, 1)
 	property := model.Properties[0]
-	require.NotNil(t, property.Default, "the property default is preserved")
-	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, *property.Default)
+	assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, property.Default,
+		"the property default is preserved")
 	require.Len(t, property.Examples, 1, "the schema-level example is preserved")
-	require.NotNil(t, property.Examples[0].Value)
-	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, *property.Examples[0].Value)
+	assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, property.Examples[0].Value)
 
-	operation, ok := operationByName(doc, "getItem")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getItem")
 	require.NotNil(t, operation.Responses[0].Payload)
 	require.Len(t, operation.Responses[0].Payload.Contents, 1)
 	mediaExamples := operation.Responses[0].Payload.Contents[0].Examples
 	require.Len(t, mediaExamples, 1, "the media-type example is preserved")
-	require.NotNil(t, mediaExamples[0].Value)
-	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, *mediaExamples[0].Value)
+	assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, mediaExamples[0].Value)
 
 	assert.Equal(t, "2021-01-01", doc.Version, "a string field holds the date as its text")
 	assert.Equal(t, "2021-01-01", operation.Docs.Summary, "a string field holds the date as its text")
@@ -138,8 +123,7 @@ func assertYAMLTimestampScalars(t *testing.T, doc *ir.Document, diags []ir.Diagn
 // nobody asked for, and the resolved form cannot be read back to the spelling.
 func assertRawPreservedDates(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	model, ok := doc.Types[componentID("R")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("R")])
 	kept := model.Unmodeled
 
 	for _, tc := range []struct{ key, want string }{
@@ -147,8 +131,7 @@ func assertRawPreservedDates(t *testing.T, doc *ir.Document) {
 		{"openapi:x-window", `{"from":"2021-1-1","to":"2022-2-2"}`},
 		{"openapi:not", `{"const":"2021-1-1"}`},
 	} {
-		entry, found := kept[tc.key]
-		require.True(t, found, "%s is preserved; got %v", tc.key, kept)
+		entry := openapitest.RequireEntry(t, kept, tc.key, "%s is preserved", tc.key)
 		assert.Equal(t, tc.want, string(entry.Value),
 			"%s keeps the date as written, not as RFC 3339 spells it", tc.key)
 	}
@@ -159,39 +142,31 @@ func assertRawPreservedDates(t *testing.T, doc *ir.Document) {
 // equals the keyword left out, so it says nothing beside the $ref: that
 // property is the bare reference, and the document draws no report.
 func assertRefCollectionBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Holder")])
 	minOne, maxThree := &ir.Constraints{MinItems: new(int64(1))}, &ir.Constraints{MaxItems: new(int64(3))}
 
 	for wire, want := range map[string]*ir.Constraints{"plain": nil, "beside": minOne, "nullable": maxThree, "unstated": nil} {
-		property, found := propertyByWire(holder, wire)
-		require.True(t, found, wire)
+		property := requireProperty(t, holder, wire)
 		assert.Equal(t, want, property.Constraints, wire)
 		assert.Empty(t, property.Unmodeled, wire)
 	}
-	unstated, found := propertyByWire(holder, "unstated")
-	require.True(t, found)
+	unstated := requireProperty(t, holder, "unstated")
 	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, unstated.Type, "a false uniqueItems lowers as the keyword left out")
 
-	element, ok := doc.Types[componentID("Element")].(*ir.List)
-	require.True(t, ok)
-	alias, ok := doc.Types[element.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok)
+	element := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("Element")])
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[element.ElementType.Target])
 	assert.Equal(t, maxThree, alias.Constraints)
 
-	named, ok := doc.Types[componentID("Named")].(*ir.Scalar)
-	require.True(t, ok)
+	named := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Named")])
 	assert.Equal(t, &ir.Constraints{UniqueItems: true}, named.Constraints)
 
-	operation, found := operationByName(doc, "listTags")
-	require.True(t, found)
+	operation := openapitest.FindOperation(t, doc, "listTags")
 	require.Len(t, operation.Params, 1)
 	assert.Equal(t, minOne, operation.Params[0].Constraints)
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(5))}, operation.Responses[0].Headers[0].Constraints)
-	body, ok := doc.Types[operation.Responses[0].Payload.Contents[0].Type.Target].(*ir.Scalar)
-	require.True(t, ok)
+	body := openapitest.RequireKind[*ir.Scalar](t, doc.Types[operation.Responses[0].Payload.Contents[0].Type.Target])
 	assert.Equal(t, &ir.Constraints{UniqueItems: true}, body.Constraints)
 
 	assert.Empty(t, diags, "nothing is left verbatim, so nothing is reported")
@@ -216,8 +191,7 @@ func assertRefChainConjunction(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		"Json":      {"type/primitive/string", nil, &ir.Encoding{MediaType: "application/json"}},
 		"JsonObj":   {componentID("Json"), nil, &ir.Encoding{Schema: contentSchema}},
 	} {
-		scalar, ok := doc.Types[componentID(name)].(*ir.Scalar)
-		require.True(t, ok, "%s is a scalar: %T", name, doc.Types[componentID(name)])
+		scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID(name)], name)
 		require.NotNil(t, scalar.Base, name)
 		assert.Equal(t, want.base, scalar.Base.Target, name)
 		assert.Equal(t, want.constraints, scalar.Constraints, name)
@@ -226,10 +200,8 @@ func assertRefChainConjunction(t *testing.T, doc *ir.Document, diags []ir.Diagno
 }
 
 func assertConstraints(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
-	ratio, ok := propertyByWire(model, "ratio")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
+	ratio := requireProperty(t, model, "ratio")
 	constraints := ratio.Constraints
 	require.NotNil(t, constraints)
 	// Exact decimal strings — a float64 path would corrupt all three.
@@ -271,12 +243,10 @@ func assertBoundsATypeCannotTake(t *testing.T, doc *ir.Document, model *ir.Model
 		{"meta", "/components/schemas/S/properties/meta", nil, []string{"openapi:minLength"}},
 		{"list", "/components/schemas/S/properties/list", nil, []string{"openapi:maxLength"}},
 	} {
-		property, ok := propertyByWire(model, tc.wire)
-		require.True(t, ok, tc.wire)
+		property := requireProperty(t, model, tc.wire)
 		assert.Nil(t, property.Constraints, tc.wire)
 		assert.Empty(t, property.Unmodeled, tc.wire)
-		node, ok := doc.Types[property.Type.Target]
-		require.True(t, ok, tc.wire)
+		node := openapitest.RequireEntry(t, doc.Types, property.Type.Target, tc.wire)
 		if sc, isScalar := node.(*ir.Scalar); isScalar {
 			assert.Equal(t, tc.held, sc.Constraints, tc.wire)
 		} else {
@@ -286,10 +256,9 @@ func assertBoundsATypeCannotTake(t *testing.T, doc *ir.Document, model *ir.Model
 		assert.Equal(t, tc.kept, slices.Sorted(maps.Keys(node.Common().Unmodeled)), tc.wire)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", tc.at), tc.wire)
 	}
-	port, ok := doc.Types[componentID("Port")].(*ir.Scalar)
-	require.True(t, ok)
+	port := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Port")])
 	assert.Nil(t, port.Constraints)
-	assert.Equal(t, ir.RawValue("65535"), unmodeledEntry(t, port.Unmodeled, "openapi:maxLength").Value)
+	assert.Equal(t, ir.RawValue("65535"), openapitest.RequireEntry(t, port.Unmodeled, "openapi:maxLength").Value)
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Port"))
 }
 
@@ -298,8 +267,7 @@ func assertBoundsATypeCannotTake(t *testing.T, doc *ir.Document, model *ir.Model
 // the count the field does state.
 func assertHugeCountKept(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
-	scalar, ok := doc.Types[componentID("HugeCount")].(*ir.Scalar)
-	require.True(t, ok)
+	scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("HugeCount")])
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(1))}, scalar.Constraints)
 	require.Contains(t, scalar.Unmodeled, "openapi:maxLength")
 	assert.Equal(t, ir.RawValue("99999999999999999999"), scalar.Unmodeled["openapi:maxLength"].Value)
@@ -318,8 +286,7 @@ func assertHugeCountKept(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 // second on its own.
 func assertCoDeclaredBounds(t *testing.T, model *ir.Model, diags []ir.Diagnostic) {
 	t.Helper()
-	low, ok := propertyByWire(model, "atLeastTen")
-	require.True(t, ok)
+	low := requireProperty(t, model, "atLeastTen")
 	require.NotNil(t, low.Constraints)
 	require.NotNil(t, low.Constraints.Min)
 	require.NotNil(t, low.Constraints.ExclusiveMin)
@@ -327,8 +294,7 @@ func assertCoDeclaredBounds(t *testing.T, model *ir.Model, diags []ir.Diagnostic
 	assert.Equal(t, ir.DecimalLiteral("0"), *low.Constraints.ExclusiveMin,
 		"and the looser exclusiveMinimum beside it, not dropped for being implied")
 
-	high, ok := propertyByWire(model, "underTen")
-	require.True(t, ok)
+	high := requireProperty(t, model, "underTen")
 	require.NotNil(t, high.Constraints)
 	require.NotNil(t, high.Constraints.Max)
 	require.NotNil(t, high.Constraints.ExclusiveMax)
@@ -348,20 +314,17 @@ func assertCoDeclaredBounds(t *testing.T, model *ir.Model, diags []ir.Diagnostic
 // is told from {minimum: 10} by the fields themselves (GitHub #286).
 func assertCoDeclaredBoundKept(t *testing.T, doc *ir.Document, model *ir.Model) {
 	t.Helper()
-	low, ok := propertyByWire(model, "atLeastTen")
-	require.True(t, ok)
+	low := requireProperty(t, model, "atLeastTen")
 	assert.Empty(t, low.Unmodeled, "the property keeps nothing beside its constraints")
 
-	high, ok := propertyByWire(model, "underTen")
-	require.True(t, ok)
+	high := requireProperty(t, model, "underTen")
 	assert.Empty(t, high.Unmodeled, "and neither does the side settled the other way")
 
-	alias, ok := doc.Types[componentID("Bounded")].(*ir.Scalar)
-	require.True(t, ok, "a component reducing to a shared primitive owns an alias node")
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Bounded")],
+		"a component reducing to a shared primitive owns an alias node")
 	require.NotNil(t, alias.Constraints)
 	require.NotNil(t, alias.Constraints.Min)
-	require.NotNil(t, alias.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.DecimalLiteral("0"), *alias.Constraints.ExclusiveMin,
+	assert.Equal(t, new(ir.DecimalLiteral("0")), alias.Constraints.ExclusiveMin,
 		"a node carries both bounds, exactly as a property does")
 	assert.Empty(t, alias.Unmodeled)
 }
@@ -371,18 +334,15 @@ func assertCoDeclaredBoundKept(t *testing.T, doc *ir.Document, model *ir.Model) 
 // position hoisted, which is the node that describes the collection.
 func assertLengthAndCollectionBounds(t *testing.T, doc *ir.Document, model *ir.Model) {
 	t.Helper()
-	label, ok := propertyByWire(model, "label")
-	require.True(t, ok)
+	label := requireProperty(t, model, "label")
 	require.NotNil(t, label.Constraints)
 	require.NotNil(t, label.Constraints.MinLength)
 	require.NotNil(t, label.Constraints.MaxLength)
 	assert.Equal(t, int64(2), *label.Constraints.MinLength)
 	assert.Equal(t, int64(8), *label.Constraints.MaxLength)
 
-	tags, ok := propertyByWire(model, "tags")
-	require.True(t, ok)
-	list, ok := doc.Types[tags.Type.Target].(*ir.List)
-	require.True(t, ok, "an array position hoists a List")
+	tags := requireProperty(t, model, "tags")
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[tags.Type.Target], "an array position hoists a List")
 	require.NotNil(t, list.Constraints)
 	require.NotNil(t, list.Constraints.MinItems)
 	require.NotNil(t, list.Constraints.MaxItems)
@@ -392,12 +352,10 @@ func assertLengthAndCollectionBounds(t *testing.T, doc *ir.Document, model *ir.M
 }
 
 func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 
 	// Bounds beyond float64 range and a huge integer beyond int64, exact.
-	bounded, ok := propertyByWire(model, "bounded")
-	require.True(t, ok)
+	bounded := requireProperty(t, model, "bounded")
 	require.NotNil(t, bounded.Constraints)
 	require.NotNil(t, bounded.Constraints.Min)
 	require.NotNil(t, bounded.Constraints.Max)
@@ -408,8 +366,7 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 
 	// A leading-dot spelling is canonicalized to JSON form; a high-precision
 	// decimal is kept to the last digit.
-	exclusive, ok := propertyByWire(model, "exclusive")
-	require.True(t, ok)
+	exclusive := requireProperty(t, model, "exclusive")
 	require.NotNil(t, exclusive.Constraints)
 	require.NotNil(t, exclusive.Constraints.ExclusiveMin)
 	require.NotNil(t, exclusive.Constraints.ExclusiveMax)
@@ -417,31 +374,25 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, ir.DecimalLiteral("0.12345678901234567890123456789"), *exclusive.Constraints.ExclusiveMax)
 
 	// A default beyond float64 range is captured as a number, not a string.
-	withDefault, ok := propertyByWire(model, "withDefault")
-	require.True(t, ok)
+	withDefault := requireProperty(t, model, "withDefault")
 	require.NotNil(t, withDefault.Default)
 	assert.Equal(t, ir.ValueNumber, withDefault.Default.Kind)
 	assert.Equal(t, ir.DecimalLiteral("1.8e308"), withDefault.Default.Number)
 
 	// A const beyond float64 range hoists a Literal over the exact number.
-	pinned, ok := propertyByWire(model, "pinned")
-	require.True(t, ok)
-	lit, ok := doc.Types[pinned.Type.Target].(*ir.Literal)
-	require.True(t, ok)
+	pinned := requireProperty(t, model, "pinned")
+	lit := openapitest.RequireKind[*ir.Literal](t, doc.Types[pinned.Type.Target])
 	assert.Equal(t, ir.ValueNumber, lit.Value.Kind)
 	assert.Equal(t, ir.DecimalLiteral("1.8e308"), lit.Value.Number)
 
 	// Numeric enum members keep their exact value past int64 range.
-	choice, ok := propertyByWire(model, "choice")
-	require.True(t, ok)
-	enum, ok := doc.Types[choice.Type.Target].(*ir.Enum)
-	require.True(t, ok)
+	choice := requireProperty(t, model, "choice")
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[choice.Type.Target])
 	require.Len(t, enum.Members, 2)
 	assert.Equal(t, ir.DecimalLiteral("123456789012345678901234567890"), enum.Members[1].Value.Number)
 
 	// A leading-dot example is canonicalized losslessly.
-	sampled, ok := propertyByWire(model, "sampled")
-	require.True(t, ok)
+	sampled := requireProperty(t, model, "sampled")
 	require.Len(t, sampled.Examples, 1)
 	require.NotNil(t, sampled.Examples[0].Value)
 	assert.Equal(t, ir.DecimalLiteral("0.5"), sampled.Examples[0].Value.Number)
@@ -457,8 +408,7 @@ func assertNumericPrecision(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // of them carried a number a float64 cannot hold.
 func assertRawPreservedNumbers(t *testing.T, model *ir.Model) {
 	t.Helper()
-	preserved, ok := propertyByWire(model, "preserved")
-	require.True(t, ok)
+	preserved := requireProperty(t, model, "preserved")
 	kept := preserved.Unmodeled
 
 	for _, tc := range []struct{ key, want string }{
@@ -467,8 +417,7 @@ func assertRawPreservedNumbers(t *testing.T, model *ir.Model) {
 		{"openapi:x-precise-scale", "1.10"},
 		{"openapi:not", `{"const":123456789012345678901234567890}`},
 	} {
-		entry, found := kept[tc.key]
-		require.True(t, found, "%s is preserved; got %v", tc.key, kept)
+		entry := openapitest.RequireEntry(t, kept, tc.key, "%s is preserved", tc.key)
 		assert.Equal(t, tc.want, string(entry.Value),
 			"%s is preserved as written, not as a float64 can spell it", tc.key)
 	}
@@ -480,19 +429,16 @@ func assertRawPreservedNumbers(t *testing.T, model *ir.Model) {
 // and would do it silently.
 func assertYAMLIntegerBases(t *testing.T, doc *ir.Document, model *ir.Model) {
 	t.Helper()
-	mode, ok := propertyByWire(model, "mode")
-	require.True(t, ok)
+	mode := requireProperty(t, model, "mode")
 	require.NotNil(t, mode.Default)
 	assert.Equal(t, ir.DecimalLiteral("420"), mode.Default.Number, "0o644 is octal in YAML 1.2")
 
-	enum, ok := doc.Types[mode.Type.Target].(*ir.Enum)
-	require.True(t, ok)
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[mode.Type.Target])
 	require.Len(t, enum.Members, 2)
 	assert.Equal(t, ir.DecimalLiteral("420"), enum.Members[0].Value.Number)
 	assert.Equal(t, ir.DecimalLiteral("493"), enum.Members[1].Value.Number)
 
-	bounds, ok := propertyByWire(model, "bounds")
-	require.True(t, ok)
+	bounds := requireProperty(t, model, "bounds")
 	require.NotNil(t, bounds.Constraints)
 	require.NotNil(t, bounds.Constraints.Min)
 	require.NotNil(t, bounds.Constraints.Max)
@@ -506,12 +452,10 @@ func assertYAMLIntegerBases(t *testing.T, doc *ir.Document, model *ir.Model) {
 
 	// A plain digit string is the integer it spells, and a leading zero is a
 	// base ten integer that still has to come out as a JSON-valid literal.
-	counted, ok := propertyByWire(model, "counted")
-	require.True(t, ok)
+	counted := requireProperty(t, model, "counted")
 	require.NotNil(t, counted.Default)
 	assert.Equal(t, ir.DecimalLiteral("1000000"), counted.Default.Number)
-	loose, ok := propertyByWire(model, "loose")
-	require.True(t, ok)
+	loose := requireProperty(t, model, "loose")
 	require.NotNil(t, loose.Default)
 	assert.Equal(t, ir.DecimalLiteral("9"), loose.Default.Number)
 }
@@ -538,62 +482,49 @@ func assertReferenceBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	}
 	assert.ElementsMatch(t, reported, got)
 
-	holder, ok := doc.Types[componentID("Failure")].(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Failure")])
 	for wire, key := range map[string]string{
 		"refined": "openapi:minLength", "site": "openapi:minLength", "nullable": "openapi:minLength",
 		"voiced": "openapi:minLength", "chained": "openapi:minLength", "counted": "openapi:minItems",
 	} {
-		property, found := propertyByWire(holder, wire)
-		require.True(t, found, wire)
+		property := requireProperty(t, holder, wire)
 		assert.Nil(t, property.Constraints, wire)
-		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, property.Unmodeled, key).Reason, wire)
+		assert.Equal(t, ir.ReasonDegradedLowering, openapitest.RequireEntry(t, property.Unmodeled, key).Reason, wire)
 	}
-	inline, found := propertyByWire(holder, "inline")
-	require.True(t, found)
+	inline := requireProperty(t, holder, "inline")
 	assert.Nil(t, inline.Constraints)
 	assert.Empty(t, inline.Unmodeled, "the list the entry builds sits at the property and keeps the bound")
-	list, ok := doc.Types[inline.Type.Target].(*ir.List)
-	require.True(t, ok, "%T", doc.Types[inline.Type.Target])
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[inline.Type.Target])
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Failure/properties/inline"), list.ID)
-	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, list.Unmodeled, "openapi:minLength").Reason)
+	assert.Equal(t, ir.ReasonDegradedLowering, openapitest.RequireEntry(t, list.Unmodeled, "openapi:minLength").Reason)
 
-	composed, found := propertyByWire(holder, "composed")
-	require.True(t, found)
+	composed := requireProperty(t, holder, "composed")
 	minProperties := &ir.Constraints{MinProperties: new(int64(2))}
 	assert.Nil(t, composed.Constraints, "the property leaves the count to the model it owns")
-	model, ok := doc.Types[composed.Type.Target].(*ir.Model)
-	require.True(t, ok, "%T", doc.Types[composed.Type.Target])
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[composed.Type.Target])
 	assert.Equal(t, minProperties, model.Constraints)
 	assert.Contains(t, model.Unmodeled, "openapi:minLength")
 
-	taken, found := propertyByWire(holder, "taken")
-	require.True(t, found)
+	taken := requireProperty(t, holder, "taken")
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(1))}, taken.Constraints)
 	assert.Empty(t, taken.Unmodeled)
-	open, found := propertyByWire(holder, "open")
-	require.True(t, found)
+	open := requireProperty(t, holder, "open")
 	assert.Equal(t, &ir.Constraints{Min: new(ir.DecimalLiteral("2")), MinLength: new(int64(1))}, open.Constraints)
 	assert.Empty(t, open.Unmodeled)
 
-	aliased, ok := doc.Types[componentID("Aliased")].(*ir.Scalar)
-	require.True(t, ok)
+	aliased := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Aliased")])
 	assert.Nil(t, aliased.Constraints)
 	assert.Contains(t, aliased.Unmodeled, "openapi:minimum")
 
-	operation, found := operationByName(doc, "getName")
-	require.True(t, found)
-	name, found := openapitest.ParamBySource(operation, "name")
-	require.True(t, found)
+	operation := openapitest.FindOperation(t, doc, "getName")
+	name := openapitest.RequireParam(t, operation, "name")
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2))}, name.Constraints)
 	assert.Contains(t, name.Unmodeled, "openapi:schema/minimum")
-	tags, found := openapitest.ParamBySource(operation, "tags")
-	require.True(t, found)
+	tags := openapitest.RequireParam(t, operation, "tags")
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(3))}, tags.Constraints)
 	assert.Contains(t, tags.Unmodeled, "openapi:schema/maxLength")
 	require.Len(t, operation.Responses, 1)
-	header, found := headerByWire(operation.Responses[0].Headers, "X-Tags")
-	require.True(t, found)
+	header := requireHeader(t, operation.Responses[0].Headers, "X-Tags")
 	assert.Nil(t, header.Constraints)
 	assert.Contains(t, header.Unmodeled, "openapi:schema/pattern")
 }
@@ -614,19 +545,19 @@ func assertUnionCombinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Dia
 		return out
 	}
 
-	nested, ok := typeByName(doc, "Nested").(*ir.Enum)
-	require.True(t, ok, "a set within the nested union's members is the position")
+	nested := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Nested"),
+		"a set within the nested union's members is the position")
 	assert.Equal(t, []string{"s1", "p"}, memberStrings(nested))
 	assert.Empty(t, nested.Unmodeled, "the union says nothing, so nothing is kept")
 
-	shared, ok := typeByName(doc, "Shared").(*ir.Enum)
-	require.True(t, ok, "the members the set and the union share are the position")
+	shared := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Shared"),
+		"the members the set and the union share are the position")
 	assert.Equal(t, []string{"b"}, memberStrings(shared))
 	assertKeptRaw(t, shared.Unmodeled, "openapi:enum", `["b","x"]`)
 	assert.NotContains(t, shared.Unmodeled, "openapi:anyOf", "the node holds the union whole")
 
-	many, ok := typeByName(doc, "Many").(*ir.Enum)
-	require.True(t, ok, "the one branch the set shares a member with gives the position")
+	many := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Many"),
+		"the one branch the set shares a member with gives the position")
 	assert.Equal(t, []string{"v3"}, memberStrings(many))
 	assertKeptRaw(t, many.Unmodeled, "openapi:enum", `["v3","zz"]`)
 	assert.Contains(t, many.Unmodeled, "openapi:oneOf", "the union is kept once")

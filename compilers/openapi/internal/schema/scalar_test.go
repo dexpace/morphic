@@ -28,13 +28,12 @@ func TestScalar_UnknownFormatPerBaseType(t *testing.T) {
         b: {type: boolean, format: weird}
         s: {type: string, format: weird}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := typeByName(doc, "S").(*ir.Model)
 	bases := map[string]ir.PrimitiveKind{}
 	for _, property := range model.Properties {
-		sc, ok := doc.Types[property.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "prop %s hoisted as scalar", property.WireName)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[property.Type.Target],
+			"prop %s hoisted as scalar", property.WireName)
 		require.NotNil(t, sc.Base)
 		bases[property.WireName] = doc.Types[sc.Base.Target].(*ir.Primitive).PrimitiveKind
 		assert.Equal(t, "weird", sc.Encoding.Name)
@@ -94,24 +93,21 @@ func TestScalar_NumericFormatPairings(t *testing.T) {
 				"    H:\n      type: object\n      properties:\n        p: {type: %s, format: %s}\n",
 				testCase.typ, testCase.format)))
 			assert.Empty(t, diags, "the format is homed either way, so nothing is reported")
-			model, ok := typeByName(doc, "H").(*ir.Model)
-			require.True(t, ok, "H lowers to a model")
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "H"))
 			require.Len(t, model.Properties, 1)
 			assert.Empty(t, model.Properties[0].Unmodeled, "the format is homed either way, so nothing is kept")
 			target := model.Properties[0].Type.Target
 
 			if testCase.primitive != "" {
 				assert.Equal(t, ir.PrimitiveTypeID(testCase.primitive), target, "the position resolves to the shared primitive")
-				primitive, ok := doc.Types[target].(*ir.Primitive)
-				require.True(t, ok, "the primitive is interned")
+				primitive := openapitest.RequireKind[*ir.Primitive](t, doc.Types[target], "the primitive is interned")
 				assert.Equal(t, testCase.primitive, primitive.PrimitiveKind)
 				for id, typeDef := range doc.Types {
 					assert.NotEqual(t, ir.KindScalar, typeDef.Kind(), "%s: no node is hoisted for the position", id)
 				}
 				return
 			}
-			sc, ok := doc.Types[target].(*ir.Scalar)
-			require.True(t, ok, "the position hoists a Scalar")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[target], "the position hoists a Scalar")
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, ir.PrimitiveTypeID(testCase.base), sc.Base.Target)
 			require.NotNil(t, sc.Encoding)
@@ -159,8 +155,7 @@ func TestScalar_EncodedFormatPairings(t *testing.T) {
 			property := propertyOf(t, doc, "H", "p")
 			assert.Empty(t, property.Unmodeled, "the format is homed, so nothing is kept")
 
-			sc, ok := doc.Types[property.Type.Target].(*ir.Scalar)
-			require.True(t, ok, "the position hoists a Scalar")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[property.Type.Target], "the position hoists a Scalar")
 			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/H/properties/p"), sc.ID, "at its own pointer")
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, ir.PrimitiveTypeID(testCase.base), sc.Base.Target)
@@ -198,8 +193,7 @@ func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 		t.Run(testCase.schema, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec("    A: "+testCase.schema+"\n"))
-			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-			require.True(t, ok, "the format hoists a Scalar")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")], "the format hoists a Scalar")
 			require.NotNil(t, sc.Encoding, "carrying the format")
 			assert.Empty(t, cmp.Diff(testCase.want, sc.Constraints), "and the bounds beside it it holds (-want +got)")
 			if testCase.kept == "" {
@@ -242,10 +236,8 @@ func TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText(t *testing.T) {
 	} {
 		t.Run(testCase.schema, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec("    A: "+testCase.schema+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
-			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-			require.True(t, ok, "the format hoists a Scalar")
+			doc := parseClean(t, openapitest.ComponentSpec("    A: "+testCase.schema+"\n"))
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")], "the format hoists a Scalar")
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, ir.PrimitiveTypeID(testCase.base), sc.Base.Target, "the base the encoding leaves the format to select")
 			require.NotNil(t, sc.Encoding)
@@ -290,8 +282,7 @@ func TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes(t *testing.T) {
 				t.Fatalf("unexpected node %T", n)
 			default:
 			}
-			entry, ok := node.Common().Unmodeled["openapi:format"]
-			require.True(t, ok, "the format is kept verbatim")
+			entry := openapitest.RequireEntry(t, node.Common().Unmodeled, "openapi:format", "the format is kept verbatim")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			openapitest.AssertInfoDiagAt(t, diags, "/components/schemas/A")
 		})
@@ -338,10 +329,8 @@ func TestScalar_ANumberAsTextIsItsNumberOnAString(t *testing.T) {
 			t.Parallel()
 			doc, _ := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(
 				"    H:\n      type: object\n      properties:\n        p: {type: string, format: %s%s}\n", testCase.format, testCase.extra)))
-			model, ok := typeByName(doc, "H").(*ir.Model)
-			require.True(t, ok)
-			sc, ok := doc.Types[model.Properties[0].Type.Target].(*ir.Scalar)
-			require.True(t, ok, "the position hoists a Scalar")
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "H"))
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[model.Properties[0].Type.Target], "the position hoists a Scalar")
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, ir.PrimitiveTypeID(testCase.base), sc.Base.Target, "the base is the number the format selects, or the string an encoding overrides it with")
 			require.NotNil(t, sc.Encoding)
@@ -389,8 +378,7 @@ components:
         d: {type: string, format: date, maxLength: 10}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "H").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "H"))
 	properties := openapitest.PropertiesByWire(model.Properties)
 	params := doc.Services[0].Groups[0].Operations[0].Params
 	require.Len(t, params, 1)
@@ -400,8 +388,7 @@ components:
 		"/paths/~1n/get/parameters/0/schema": params[0].Constraints,
 	} {
 		assert.Nil(t, carrier, "%s: what carries the number holds no bound", at)
-		sc, ok := nodeAt(doc, at).(*ir.Scalar)
-		require.True(t, ok, "%s hoists a Scalar", at)
+		sc := openapitest.RequireKind[*ir.Scalar](t, nodeAt(doc, at), "%s hoists a Scalar", at)
 		assert.Nil(t, sc.Constraints, "%s: the number's Constraints hold no bound of its text", at)
 		for _, keyword := range keywords {
 			entry, kept := sc.Unmodeled["openapi:"+keyword]
@@ -419,8 +406,7 @@ components:
 	assert.Nil(t, properties["d"].Constraints, "a date holds no length of its text")
 	assert.Equal(t, ir.ReasonUnimplemented, properties["d"].Unmodeled["openapi:maxLength"].Reason, "its carrier keeps it verbatim")
 
-	scalar, ok := typeByName(doc, "R").(*ir.Scalar)
-	require.True(t, ok, "the refinement owns an alias")
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "R"), "the refinement owns an alias")
 	_, kept := scalar.Unmodeled["openapi:minimum"]
 	assert.True(t, kept || (scalar.Constraints != nil && scalar.Constraints.Min != nil), "the alias holds its bound somewhere")
 }
@@ -505,11 +491,10 @@ func TestContentVocabulary_LowersToEncoding(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(testCase.schemas))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpec(testCase.schemas))
 
-			sc, ok := doc.Types[testCase.at].(*ir.Scalar)
-			require.True(t, ok, "the content vocabulary needs a Scalar of its own at %s", testCase.at)
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[testCase.at],
+				"the content vocabulary needs a Scalar of its own at %s", testCase.at)
 			require.NotNil(t, sc.Encoding)
 			assert.Empty(t, cmp.Diff(testCase.want, *sc.Encoding), "(-want +got)")
 			assert.Empty(t, sc.Unmodeled, "a keyword with a field is lowered, never also kept raw")
@@ -551,11 +536,10 @@ func TestContentVocabulary_KeepsTheBoundsWrittenBesideIt(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(testCase.schemas))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpec(testCase.schemas))
 
-			sc, ok := doc.Types[testCase.at].(*ir.Scalar)
-			require.True(t, ok, "the content vocabulary hoists a Scalar at %s", testCase.at)
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[testCase.at],
+				"the content vocabulary hoists a Scalar at %s", testCase.at)
 			require.NotNil(t, sc.Encoding, "and lowers the keyword onto it")
 			require.NotNil(t, sc.Constraints, "while keeping the bounds written beside it")
 			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints), "(-want +got)")
@@ -578,8 +562,7 @@ func TestHoistedScalar_ReportsABoundItCannotConvert(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec("    A: "+testCase.schema+"\n"))
-			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
-			require.True(t, ok, "the position hoists a Scalar of its own")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("A")], "the position hoists a Scalar of its own")
 			require.NotNil(t, sc.Encoding, "carrying what it wrote")
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InvalidNumericLiteral, "/components/schemas/A/minimum"))
 			assert.Nil(t, sc.Constraints, "and no bound it could not read")
@@ -653,10 +636,9 @@ func TestContentVocabulary_KeptWhereNoEncodingHolds(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(testCase.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			typeDef, ok := doc.Types[testCase.at]
-			require.True(t, ok)
-			entry, ok := typeDef.Common().Unmodeled[testCase.key]
-			require.True(t, ok, "%s must be kept verbatim under Unmodeled", testCase.key)
+			typeDef := openapitest.RequireEntry(t, doc.Types, testCase.at)
+			entry := openapitest.RequireEntry(t, typeDef.Common().Unmodeled, testCase.key,
+				"%s must be kept verbatim under Unmodeled", testCase.key)
 			assert.JSONEq(t, testCase.wantJSON, string(entry.Value))
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
@@ -673,8 +655,7 @@ func TestContentVocabulary_ANumberTakesNone(t *testing.T) {
 	doc, diags := parseFull(t, atEverySite("3.1.0", "{type: number, format: x-mine, contentEncoding: base64}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, site := range sitesOf(t, doc) {
-		sc, ok := site.node.(*ir.Scalar)
-		require.True(t, ok, "%s: got %T", site.pointer, site.node)
+		sc := openapitest.RequireKind[*ir.Scalar](t, site.node, "%s", site.pointer)
 		assert.Equal(t, &ir.Encoding{Name: "x-mine"}, sc.Encoding, site.pointer)
 		assert.Equal(t, []string{"openapi:contentEncoding"}, unmodeledKeys(sc.Unmodeled), site.pointer)
 		openapitest.AssertInfoDiagAt(t, diags, site.pointer+"/contentEncoding")
@@ -693,8 +674,8 @@ func TestContentVocabulary_KeptOnACarrierWithNoNode(t *testing.T) {
 
 	property := propertyOf(t, doc, "A", "p")
 	assert.Equal(t, ir.TypeID("type/primitive/any"), property.Type.Target, "an untyped schema stays schemaless")
-	entry, ok := property.Unmodeled["openapi:contentMediaType"]
-	require.True(t, ok, "the carrier is the only home when the schema hoisted no node")
+	entry := openapitest.RequireEntry(t, property.Unmodeled, "openapi:contentMediaType",
+		"the carrier is the only home when the schema hoisted no node")
 	assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 	openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 }
@@ -755,16 +736,13 @@ func TestRedactionFormat_HoistsAnAliasWhereTheShapeOwnsNone(t *testing.T) {
 			"    Plain: {type: array, items: {type: string}}\n"))
 	assert.Empty(t, diags)
 
-	secrets, ok := typeByName(doc, "Secrets").(*ir.List)
-	require.True(t, ok)
-	item, ok := doc.Types[secrets.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok, "the items own an alias")
+	secrets := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Secrets"))
+	item := openapitest.RequireKind[*ir.Scalar](t, doc.Types[secrets.ElementType.Target], "the items own an alias")
 	assert.True(t, item.Sensitive)
 	require.NotNil(t, item.Base)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), item.Base.Target)
 
-	plain, ok := typeByName(doc, "Plain").(*ir.List)
-	require.True(t, ok)
+	plain := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Plain"))
 	assert.Equal(t, ir.TypeID("type/primitive/string"), plain.ElementType.Target, "no redaction, no alias")
 }
 
@@ -790,8 +768,7 @@ func TestRedactionFormat_APropertyOwningNoNodeIsSecret(t *testing.T) {
 
 	choice := propertyOf(t, doc, "Holder", "choice")
 	assert.False(t, choice.Secret, "the enum node holds it")
-	node, ok := doc.Types[choice.Type.Target]
-	require.True(t, ok)
+	node := openapitest.RequireEntry(t, doc.Types, choice.Type.Target)
 	assert.True(t, node.Common().Sensitive)
 }
 
@@ -801,15 +778,14 @@ func TestRedactionFormat_APropertyOwningNoNodeIsSecret(t *testing.T) {
 // declaration's annotations (GitHub #116).
 func TestRedactionFormat_SharedPrimitiveStaysNotSensitive(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    Pw: {type: string, format: password}\n"+
 			"    Plain: {type: string}\n"+
 			"    Holder: {type: object, properties: {token: {type: string, format: password}}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.False(t, typeByName(doc, "Plain").Common().Sensitive)
-	shared, ok := doc.Types[ir.TypeID("type/primitive/string")]
-	require.True(t, ok, "the shared string primitive is registered")
+	shared := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/primitive/string"),
+		"the shared string primitive is registered")
 	assert.False(t, shared.Common().Sensitive, "the shared primitive is never sensitive")
 }
 
@@ -822,8 +798,7 @@ func TestRedactionFormat_BesideContentEncoding(t *testing.T) {
 		"    Encoded: {type: string, format: password, contentEncoding: base64, contentMediaType: text/plain}\n"))
 	assert.Empty(t, diags)
 
-	sc, ok := typeByName(doc, "Encoded").(*ir.Scalar)
-	require.True(t, ok)
+	sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Encoded"))
 	assert.True(t, sc.Sensitive)
 	require.NotNil(t, sc.Encoding)
 	assert.Equal(t, "base64", sc.Encoding.Name)

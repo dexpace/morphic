@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -113,10 +113,9 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 			if !shared {
 				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P",
 					contains: []string{"no value satisfies", "; lowered as "}}})
-				model, ok := typeByName(doc, "P").(*ir.Model)
-				require.True(t, ok, "the schema is the Model the rest of its allOf gives")
-				kept, ok := model.Unmodeled["openapi:"+keyword]
-				require.True(t, ok, "the union is kept: %v", keptOn(model))
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "P"),
+					"the schema is the Model the rest of its allOf gives")
+				kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:"+keyword, "the union is kept: %v", keptOn(model))
 				assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 				return
 			}
@@ -128,8 +127,7 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P" + at,
 					contains: []string{"no value with the rest of the schema", "so no instance satisfies"}}})
 			}
-			enum, ok := typeByName(doc, "P").(*ir.Enum)
-			require.True(t, ok, "the position admits null alone")
+			enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "P"), "the position admits null alone")
 			assert.Empty(t, enum.Members)
 			assert.True(t, enum.Closed)
 			assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:"+keyword], "and keeps the union")

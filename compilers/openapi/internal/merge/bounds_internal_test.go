@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -508,8 +509,7 @@ func TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	node := func(count int, constraints *ir.Constraints) ir.TypeDef {
-		scalar, isScalar := boundedNodeKinds()["a scalar"](count, constraints).(*ir.Scalar)
-		require.True(t, isScalar)
+		scalar := openapitest.RequireKind[*ir.Scalar](t, boundedNodeKinds()["a scalar"](count, constraints))
 		scalar.Base = &text
 		return scalar
 	}

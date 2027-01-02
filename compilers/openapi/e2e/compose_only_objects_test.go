@@ -96,9 +96,9 @@ func TestAllOfCompose_ASelfReferenceIsAReferenceLoop(t *testing.T) {
 			schemas := []string{"C1: {allOf: [{$ref: '#/components/schemas/C1'}]}"}
 			doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
 			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.CyclicRef, pointer: "/components/schemas/C1"}})
-			top := requireComponentScalar(t, doc, "C1", ir.PrimitiveTypeID(ir.PrimitiveAny))
+			top := requireScalarOver(t, doc, "C1", ir.PrimitiveTypeID(ir.PrimitiveAny))
 			bareDoc, _ := parseVerified(t, admissionSpec(version, "", "C1: {$ref: '#/components/schemas/C1'}"))
-			bare := requireComponentScalar(t, bareDoc, "C1", ir.PrimitiveTypeID(ir.PrimitiveAny))
+			bare := requireScalarOver(t, bareDoc, "C1", ir.PrimitiveTypeID(ir.PrimitiveAny))
 			assert.Equal(t, keptOn(bare), keptOn(top), "the loop keeps what a bare one keeps")
 		})
 	}
@@ -224,8 +224,7 @@ func TestAllOfUnion_AUnionSharingAKindWithTheRestStaysDistributed(t *testing.T) 
 					requireModelsNameModels(t, doc)
 
 					for _, name := range []string{"BWrapObj", "BEntryObj"} {
-						union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-						require.True(t, ok, "%s is distributed", name)
+						union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), "%s is distributed", name)
 						require.Len(t, union.Variants, 2, name)
 						for _, variant := range union.Variants {
 							assert.Equal(t, ir.KindModel, kindNode(t, doc, variant.Type.Target).Kind(), name)
@@ -237,8 +236,8 @@ func TestAllOfUnion_AUnionSharingAKindWithTheRestStaysDistributed(t *testing.T) 
 					assert.Equal(t, componentID("Obj"), disj.Base.Target)
 					assert.Equal(t, degradedKept("openapi:oneOf"), keptOn(disj), "kept under its keyword, as beside the allOf")
 
-					typed, ok := kindNode(t, doc, componentID("BesideTyped")).(*ir.Union)
-					require.True(t, ok, "a union naming its kinds holds the bound")
+					typed := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("BesideTyped")),
+						"a union naming its kinds holds the bound")
 					require.NotNil(t, typed.Constraints)
 					require.NotNil(t, typed.Constraints.MultipleOf)
 					assert.Equal(t, "2", string(*typed.Constraints.MultipleOf))
@@ -302,8 +301,7 @@ func holderPropertyType(t *testing.T, doc *ir.Document, property string) ir.Type
 // for it.
 func requireNoModelOver(t *testing.T, doc *ir.Document, id ir.TypeID, what string) {
 	t.Helper()
-	td, ok := doc.Types[id]
-	require.True(t, ok, "%s names %s, which the document holds", what, id)
+	td := openapitest.RequireEntry(t, doc.Types, id, "%s names %s, which the document holds", what, id)
 	assert.NotEqual(t, ir.KindModel, td.Kind(), "%s is a use of a target that is no object alone", what)
 }
 
@@ -446,8 +444,8 @@ func TestAllOfCompose_AModelKeywordOnAKindThatIsNoObjectIsKept(t *testing.T) {
 					if version != "3.1.0" {
 						return
 					}
-					wrap, ok := kindNode(t, doc, componentID("ArrayWrap")).(*ir.List)
-					require.True(t, ok, "a declared array is a list, not a model")
+					wrap := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID("ArrayWrap")),
+						"a declared array is a list, not a model")
 					assert.Contains(t, keptOn(wrap), "openapi:properties", "the properties entry's keyword is kept")
 					assert.NotContains(t, keptOn(wrap), "openapi:type", "the declared type is the list's own")
 				})
@@ -488,15 +486,14 @@ func TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel(t *testing.T) {
 					if version != "3.1.0" {
 						return
 					}
-					union, ok := kindNode(t, doc, componentID("Listed")).(*ir.Union)
-					require.True(t, ok, "the type list's union")
+					union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Listed")), "the type list's union")
 					require.Len(t, union.Variants, 2)
-					model, isModel := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
-					require.True(t, isModel, "the object variant is a model")
+					model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, union.Variants[0].Type.Target),
+						"the object variant is a model")
 					require.Len(t, model.Properties, 1, "the entry's properties are the object variant's")
 					assert.Equal(t, ir.PropertyID("property/openapi"+string(entryPointer("Listed", propertiesAt))+"/properties/a"), model.Properties[0].ID)
-					list, isList := kindNode(t, doc, union.Variants[1].Type.Target).(*ir.List)
-					require.True(t, isList, "the array variant is a list")
+					list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, union.Variants[1].Type.Target),
+						"the array variant is a list")
 					assert.Equal(t, primitive(ir.PrimitiveString), list.ElementType.Target, "the entry's items types the list")
 					assert.Empty(t, keptPointersUnder(doc, "Listed"), "each entry's keyword is its kind's variant's")
 				})
@@ -637,15 +634,14 @@ func TestAllOfCompose_ConjunctsNoInstanceSatisfiesNameNoPlainBase(t *testing.T) 
 // base and bounds, without the IDs the two spellings of one union differ by.
 func unionSummary(t *testing.T, doc *ir.Document, name string) string {
 	t.Helper()
-	union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-	require.True(t, ok, "%s is a union holding the bound written beside it", name)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)),
+		"%s is a union holding the bound written beside it", name)
 	raw, err := json.Marshal(union.Constraints, json.Deterministic(true))
 	require.NoError(t, err)
 	parts := make([]string, 0, 1+len(union.Variants))
 	parts = append(parts, fmt.Sprintf("exclusive=%t constraints=%s", union.Exclusive, raw))
 	for _, irVariant := range union.Variants {
-		variant, isScalar := kindNode(t, doc, irVariant.Type.Target).(*ir.Scalar)
-		require.True(t, isScalar, "%s variant", name)
+		variant := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, irVariant.Type.Target), "%s variant", name)
 		raw, err := json.Marshal(variant.Constraints, json.Deterministic(true))
 		require.NoError(t, err)
 		parts = append(parts, fmt.Sprintf("%s %s", variant.Base.Target, raw))
@@ -682,16 +678,14 @@ func TestAllOfUnion_ABoundBesideAnAllOfNamingNoKindIsHeldByTheUnion(t *testing.T
 					assert.Empty(t, keptOn(beside))
 					assert.Equal(t, "2", string(*beside.(*ir.Union).Constraints.MultipleOf))
 
-					bounded, ok := kindNode(t, doc, componentID("Bounded")).(*ir.Union)
-					require.True(t, ok)
+					bounded := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Bounded")))
 					assert.True(t, bounded.Exclusive)
 					require.NotNil(t, bounded.Constraints)
 					require.NotNil(t, bounded.Constraints.MinLength)
 					assert.EqualValues(t, 1, *bounded.Constraints.MinLength)
 					assert.Empty(t, keptOn(bounded))
 
-					two, ok := kindNode(t, doc, componentID("Two")).(*ir.Union)
-					require.True(t, ok)
+					two := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Two")))
 					require.NotNil(t, two.Constraints)
 					require.NotNil(t, two.Constraints.MultipleOf)
 					require.NotNil(t, two.Constraints.Max)
@@ -783,8 +777,8 @@ func TestAllOfCompose_AFormBodyOfAStringBesideMembersIsAString(t *testing.T) {
 			assert.Equal(t, "multipart/form-data", content.MediaType)
 			assert.Empty(t, content.Encoding, "a string has no part to encode")
 
-			body, ok := kindNode(t, doc, content.Type.Target).(*ir.Scalar)
-			require.True(t, ok, "the body is a string, not a model")
+			body := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, content.Type.Target),
+				"the body is a string, not a model")
 			require.NotNil(t, body.Base)
 			assert.Equal(t, primitive(ir.PrimitiveString), body.Base.Target)
 		})
@@ -1037,19 +1031,17 @@ func TestAllOfRefine_ATargetInferredNarrowerThanTheDeclaredKindsIsNoPrincipal(t 
 		requireErrorsAndWarnings(t, diags, nil)
 		requireModelsNameModels(t, doc)
 		for _, name := range []string{"TypeListRef", "UnionRef"} {
-			union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-			require.True(t, ok, "%s is the union its own keywords declare", name)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)),
+				"%s is the union its own keywords declare", name)
 			assert.True(t, slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
 				return variant.Type.Target == ir.TypeID("type/primitive/string")
 			}), "%s admits the string it declares", name)
 		}
-		listUnion, ok := kindNode(t, doc, componentID("TypeListRef")).(*ir.Union)
-		require.True(t, ok)
+		listUnion := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("TypeListRef")))
 		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(listUnion))
 		assert.Equal(t, entryPointer("TypeListRef", 0), listUnion.Unmodeled["openapi:$ref"].Provenance.Pointer)
 		assert.Equal(t, 1, degradedInfosUnder(diags, "/components/schemas/TypeListRef/allOf/0"))
-		byKind, ok := kindNode(t, doc, componentID("UnionRef")).(*ir.Union)
-		require.True(t, ok)
+		byKind := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("UnionRef")))
 		assert.Empty(t, keptOn(byKind), "the target is composed, not kept")
 		object := requireModelNode(t, doc, byKind.Variants[0].Type.Target)
 		require.NotNil(t, object.Base)
@@ -1077,12 +1069,11 @@ func TestAllOfUnion_ARefAdmittingEveryKindBesideAUnionIsKeptAsTheInlineSpellingI
 		requireErrorsAndWarnings(t, diags, nil)
 		want := &ir.Constraints{MinLength: new(int64(1)), MinProperties: new(int64(2))}
 		for _, name := range []string{"ERef", "EInline", "EFlat"} {
-			union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-			require.True(t, ok, "%s is the union its flat spelling is", name)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)),
+				"%s is the union its flat spelling is", name)
 			assert.Equal(t, want, union.Constraints, name)
 		}
-		irUnion, ok := kindNode(t, doc, componentID("ERef")).(*ir.Union)
-		require.True(t, ok)
+		irUnion := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("ERef")))
 		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(irUnion))
 		assert.Equal(t, entryPointer("ERef", 0), irUnion.Unmodeled["openapi:$ref"].Provenance.Pointer)
 		assert.Equal(t, 1, degradedInfosUnder(diags, "/components/schemas/ERef/allOf/0"))
@@ -1103,7 +1094,7 @@ func TestAllOfRefine_ARefLosingATieIsReportedAsATie(t *testing.T) {
 		doc, diags := compileAnnotationSpec(t, "tie", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, nil)
 		requireScalarOver(t, doc, "Tie", componentID("S1"))
-		message := diagMessageOf(t, diags, "/components/schemas/Tie/allOf/0")
+		message := messageAt(t, diags, diag.DegradedConstruct, "/components/schemas/Tie/allOf/0")
 		assert.NotContains(t, message, "lies within more")
 		assert.Contains(t, message, "least reference text")
 	})

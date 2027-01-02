@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -381,8 +382,7 @@ func TestCompile_AComponentWhoseRefIsNoStringIsKeptAsWritten(t *testing.T) {
 		assert.Equal(t, diag.UnknownObjectKey, diags[i+1].Code)
 		assert.Equal(t, "/components/parameters/Unused/"+key, string(diags[i+1].Provenance.Pointer))
 	}
-	kept, ok := doc.Unmodeled["openapi:components/parameters/Unused"]
-	require.True(t, ok, "the entry is kept verbatim: %v", doc.Unmodeled)
+	kept := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:components/parameters/Unused", "the entry is kept verbatim")
 	assert.JSONEq(t, `{"$ref":["x"],"name":"u","in":"query"}`, string(kept.Value))
 }
 

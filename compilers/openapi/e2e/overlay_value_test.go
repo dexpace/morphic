@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -72,8 +73,7 @@ func TestCompile_AnOverlayDescribesOneSchemaOfASharedNode(t *testing.T) {
 	assert.Empty(t, schemaDescription(t, shared, "B"), "the alias keeps the value it represented")
 	assert.Equal(t, "c", schemaDescription(t, shared, "C"), "and so does the merge, with what it wrote")
 	for _, name := range []string{"A", "B", "C"} {
-		model, ok := typeByName(shared, name).(*ir.Model)
-		require.True(t, ok, name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(shared, name), name)
 		_, has := propertyByWire(model, "x")
 		assert.True(t, has, "%s still holds x", name)
 	}
@@ -92,9 +92,8 @@ func TestCompile_AnOverlayLeavesTheSourceAsItFound(t *testing.T) {
 	data := []byte(sharedSpec)
 	compile := func(overlay *openapi.Overlay) *ir.Document {
 		t.Helper()
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: data}},
+		doc, diags := compileUnder(t, compilers.Source{Path: "spec.yaml", Data: data},
 			compilers.Options{FormatOptions: openapi.Options{Overlay: overlay}})
-		require.NoError(t, err)
 		require.NotNil(t, doc, "%+v", diags)
 		return doc
 	}

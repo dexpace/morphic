@@ -77,16 +77,6 @@ func keptSetAsBeside(t *testing.T, doc *ir.Document, keyword string) {
 	}
 }
 
-// entryKept is the Unmodeled entries a node is expected to hold, each kept
-// for want of a home, keyed as the node keeps them.
-func entryKept(keys ...string) map[string]ir.UnmodeledReason {
-	kept := map[string]ir.UnmodeledReason{}
-	for _, key := range keys {
-		kept[key] = ir.ReasonDegradedLowering
-	}
-	return kept
-}
-
 // entryTypesUnder returns, by ID, the JSON of every type of doc lowered from
 // the component schema named or from beneath it.
 func entryTypesUnder(t *testing.T, doc *ir.Document, name string) map[ir.TypeID]string {

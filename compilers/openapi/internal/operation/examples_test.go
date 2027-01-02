@@ -99,8 +99,7 @@ components:
 	operation := openapitest.FirstOperation(t, svc)
 	content := operation.Responses[0].Payload.Contents[0]
 	require.Len(t, content.Examples, 1, "the convertible $ref'd example still lowers")
-	require.NotNil(t, content.Examples[0].Value)
-	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "fine"}, *content.Examples[0].Value)
+	assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "fine"}, content.Examples[0].Value)
 
 	require.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning))
 	diagnostic, ok := openapitest.FirstDegradedWarning(diags)
@@ -116,7 +115,7 @@ components:
 // like any other, and only an example declaring neither is reported.
 func TestExample_ExternalValueOnlyIsCarried(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
+	doc := parseClean(t, openapitest.PathsSpec(`  /a:
     get:
       operationId: getA
       responses:
@@ -128,7 +127,6 @@ func TestExample_ExternalValueOnlyIsCarried(t *testing.T) {
               examples:
                 remote: {externalValue: 'https://e.example/one.json', summary: s}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	resp := openapitest.FindOperation(t, doc, "getA").Responses
 	require.NotEmpty(t, resp)
@@ -165,8 +163,7 @@ components:
   examples:
     Sample: {summary: declared summary, description: declared description, value: {n: x}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	payload := openapitest.FirstOperation(t, svc).Responses[0].Payload
 	require.NotNil(t, payload)
 	require.Len(t, payload.Contents[0].Examples, 1)
@@ -203,8 +200,7 @@ func TestParamContent_OwnAndMediaExamplesAreBothKept(t *testing.T) {
                   schema: {type: integer, examples: [9]}
                   example: 4
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	numbers := func(examples []ir.Example) []ir.DecimalLiteral {
 		out := make([]ir.DecimalLiteral, 0, len(examples))
@@ -273,8 +269,7 @@ func TestExamples_EverySpellingReachesTheIR(t *testing.T) {
 			if tc.kept == "" {
 				assert.Empty(t, examples[0].Unmodeled)
 			} else {
-				entry, ok := examples[0].Unmodeled[tc.kept]
-				require.True(t, ok, "%s is kept verbatim", tc.kept)
+				entry := openapitest.RequireEntry(t, examples[0].Unmodeled, tc.kept, "%s is kept verbatim", tc.kept)
 				assert.Equal(t, tc.reason, entry.Reason)
 				assert.JSONEq(t, tc.keptValue, string(entry.Value))
 				assert.Equal(t, jsontext.Pointer(at+"/"+strings.TrimPrefix(tc.kept, "openapi:")),

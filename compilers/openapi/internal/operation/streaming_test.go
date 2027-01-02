@@ -266,8 +266,7 @@ components:
 `), openapi.Options{})
 			operation := openapitest.FindOperation(t, doc, "s")
 			require.NotNil(t, operation.ResponseStream)
-			require.NotNil(t, operation.ResponseStream.Events)
-			assert.Equal(t, tc.want, *operation.ResponseStream.Events)
+			assert.Equal(t, new(tc.want), operation.ResponseStream.Events)
 		})
 	}
 }
@@ -406,8 +405,8 @@ func TestStreaming_AFileBodyStreamsBytes(t *testing.T) {
 	assert.Empty(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
 	require.NotNil(t, operation.RequestStream)
-	require.NotNil(t, operation.RequestStream.Events, "both contents stream bytes, so the element is named")
-	assert.Equal(t, ir.TypeRef{Target: "type/primitive/bytes"}, *operation.RequestStream.Events)
+	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/bytes"}, operation.RequestStream.Events,
+		"both contents stream bytes, so the element is named")
 	assert.NotEqual(t, operation.Request.Contents[0].Type, operation.Request.Contents[1].Type)
 }
 

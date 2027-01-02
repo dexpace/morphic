@@ -136,8 +136,8 @@ func TestBind_ADynamicRefTheBudgetCutsIsNoOtherEntry(t *testing.T) {
 		cfg := self
 		cfg.Limit = budget.AtMost(limit)
 		for _, referenceSite := range bound(t, dynamicSpec, cfg).SchemaRefs() {
-			whole, ok := want[referenceSite.Site]
-			require.True(t, ok, "limit %d: %s holds no entry read whole", limit, referenceSite.Site.Pointer)
+			whole := openapitest.RequireEntry(t, want, referenceSite.Site,
+				"limit %d: %s holds no entry read whole", limit, referenceSite.Site.Pointer)
 			if referenceSite.Hop.Status != reftable.OverBudget && referenceSite.Chain.Status != reftable.OverBudget {
 				assert.Equal(t, whole, referenceSite, "limit %d", limit)
 			}

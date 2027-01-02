@@ -29,8 +29,8 @@ type dynamicSpelling struct {
 func dynamicSpellingOf(t *testing.T, typeDef ir.TypeDef) dynamicSpelling {
 	t.Helper()
 	require.NotNil(t, typeDef)
-	kept, ok := typeDef.Common().Unmodeled["openapi:$dynamicRef"]
-	require.True(t, ok, "no $dynamicRef kept on %s", typeDef.Common().ID)
+	kept := openapitest.RequireEntry(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef",
+		"no $dynamicRef kept on %s", typeDef.Common().ID)
 	out := dynamicSpelling{Kind: typeDef.Kind(), Reason: kept.Reason, Value: string(kept.Value)}
 	switch n := typeDef.(type) {
 	case *ir.Model:
@@ -65,8 +65,7 @@ func TestDynamicRefEntry_OnAnEntryLowersAsBesideTheAllOf(t *testing.T) {
 				"    EntryItems" + target + ": {type: array, items: {allOf: [" + ref + ", {$dynamicRef: '#" + anchor + "'}]}}\n" +
 				"    BesideItems" + target + ": {type: array, items: {allOf: [" + ref + "], $dynamicRef: '#" + anchor + "'}}\n")
 		}
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
 		for target, kind := range targets {
 			entry := dynamicSpellingOf(t, typeByName(doc, "Entry"+target))
 			assert.Equal(t, dynamicSpellingOf(t, typeByName(doc, "Beside"+target)), entry, "%s over %s", anchor, target)

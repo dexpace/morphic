@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -306,8 +307,7 @@ func TestCompile_ANodeASchemaAndAPropertiesMapReadStaysAsWritten(t *testing.T) {
 	assert.Empty(t, byCode(diags, falseSchema), "a scalar that is no boolean is no schema, not a false one: %+v", diags)
 	assert.Equal(t, []string{"/components/schemas/A/maxLength", "/components/schemas/A/type"}, pointersOf(byCode(diags, typeMismatch)),
 		"the two nodes the properties map refuses are reported once each, at their least place")
-	a, ok := typeByName(doc, "A").(*ir.Scalar)
-	require.True(t, ok, "A reads the shared node as a schema: it was not turned")
+	a := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "A"), "A reads the shared node as a schema: it was not turned")
 	require.NotNil(t, a.Base)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), a.Base.Target)
 	require.NotNil(t, a.Constraints)

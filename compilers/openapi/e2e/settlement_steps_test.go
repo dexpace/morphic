@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -59,13 +60,12 @@ func TestSteps_ThreeStepsIntersectAlikeInEveryOrder(t *testing.T) {
 		doc, diags := parseVerified(t, threeStepsEachWay(steps))
 
 		assertNoErrorDiags(t, diags)
-		flat, ok := typeByName(doc, "Flat").(*ir.Scalar)
-		require.True(t, ok, "%v: Flat lowers to a scalar", steps)
+		flat := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Flat"), "%v: Flat lowers to a scalar", steps)
 		assert.Equal(t, "60", stepOf(flat.Constraints), "%v: in one schema", steps)
-		assert.Equal(t, "60", stepOf(memberOf(t, modelNamed(t, doc, "Fold"), "n").Constraints), "%v: as three declarations", steps)
-		chained := memberOf(t, modelNamed(t, doc, "Chain"), "n")
-		minted, ok := doc.Types[chained.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "%v: the fold of two chains is a scalar", steps)
+		assert.Equal(t, "60", stepOf(requireProperty(t, requireModelOf(t, doc, "Fold"), "n").Constraints), "%v: as three declarations", steps)
+		chained := requireProperty(t, requireModelOf(t, doc, "Chain"), "n")
+		minted := openapitest.RequireKind[*ir.Scalar](t, doc.Types[chained.Type.Target],
+			"%v: the fold of two chains is a scalar", steps)
 		assert.Equal(t, "60", stepOf(minted.Constraints), "%v: along two chains", steps)
 	}
 }
@@ -91,11 +91,10 @@ func TestSteps_TwoLongStepsOneTwiceTheOtherIntersectToTheLarger(t *testing.T) {
 
 	assert.Zero(t, countCode(diags, "openapi/degraded-construct", "/components/schemas/Flat/allOf/0"))
 	assert.Zero(t, countCode(diags, "openapi/conflicting-redeclaration", "/components/schemas/A/properties/n"))
-	flat, ok := typeByName(doc, "Flat").(*ir.Scalar)
-	require.True(t, ok)
+	flat := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Flat"))
 	assert.Equal(t, twos, stepOf(flat.Constraints))
 	assert.Empty(t, flat.Unmodeled, "no entry is kept")
-	assert.Equal(t, twos, stepOf(memberOf(t, modelNamed(t, doc, "AB"), "n").Constraints))
+	assert.Equal(t, twos, stepOf(requireProperty(t, requireModelOf(t, doc, "AB"), "n").Constraints))
 }
 
 // TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused pins the refusal the
@@ -109,11 +108,10 @@ func TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused(t *testing.T) {
 
 	assert.Equal(t, 1, countCode(diags, "openapi/degraded-construct", "/components/schemas/Flat/allOf/0"))
 	assert.Equal(t, 1, countCode(diags, "openapi/conflicting-redeclaration", "/components/schemas/A/properties/n"))
-	flat, ok := typeByName(doc, "Flat").(*ir.Scalar)
-	require.True(t, ok)
+	flat := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Flat"))
 	assert.Equal(t, "1e2000", stepOf(flat.Constraints), "the schema's own step")
 	assert.Contains(t, flat.Unmodeled, "openapi:allOf/0", "the entry it cannot intersect, kept")
-	assert.Equal(t, "3e2000", stepOf(memberOf(t, modelNamed(t, doc, "AB"), "n").Constraints), "the last declaration's step")
+	assert.Equal(t, "3e2000", stepOf(requireProperty(t, requireModelOf(t, doc, "AB"), "n").Constraints), "the last declaration's step")
 }
 
 // TestSteps_AConflictingPatternLeavesTheLengthsJudged pins the pass's settle
@@ -157,7 +155,7 @@ func TestSteps_ADefaultPastTheJudgmentsBoundIsAdoptedUnjudged(t *testing.T) {
 		doc, diags := parseVerified(t, defaultUnderAStep(value))
 
 		assertNoErrorDiags(t, diags)
-		field := memberOf(t, modelNamed(t, doc, "M"), "n")
+		field := requireProperty(t, requireModelOf(t, doc, "M"), "n")
 		if !adopted {
 			assert.Nil(t, field.Default, "%d digits: not adopted", len(value))
 			continue

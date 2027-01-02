@@ -91,7 +91,7 @@ func TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother(t *testing
 					"Beside":     {"b", []string{"openapi:allOf/0"}},
 					"BesideNone": {"b", nil},
 				} {
-					scalar := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveString))
+					scalar := requireScalarOver(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveString))
 					require.NotNil(t, scalar.Constraints, "%s: the bound every conjunct states folds", name)
 					assert.Equal(t, new(int64(2)), scalar.Constraints.MinLength, name)
 					assert.Equal(t, want.description, scalar.Docs.Description, name)
@@ -359,10 +359,10 @@ func TestKeywordScope_AnEntryWritingBesideItsRefIsNoHop(t *testing.T) {
 					}
 					slices.Sort(found)
 					assert.Equal(t, []string{"pass/composition-cycle /components/schemas/WA", "pass/composition-cycle /components/schemas/WB"}, found)
-					ka := requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString))
+					ka := requireScalarOver(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString))
 					require.Contains(t, ka.Unmodeled, "openapi:$ref")
 					assert.Equal(t, ir.ReasonDegradedLowering, ka.Unmodeled["openapi:$ref"].Reason)
-					assert.Equal(t, componentID("KA"), requireComponentScalar(t, doc, "KB", componentID("KA")).Base.Target,
+					assert.Equal(t, componentID("KA"), requireScalarOver(t, doc, "KB", componentID("KA")).Base.Target,
 						"KB is a use of KA")
 					wa := requireModelOf(t, doc, "WA")
 					require.NotNil(t, wa.Base)
@@ -402,7 +402,7 @@ func TestKeywordScope_ABareRefWritingBesideItOnAHopLoopKeepsWhatItWrites(t *test
 				assert.Empty(t, cmp.Diff(loopWritten(t, tc.version, bare), loopWritten(t, tc.version, links), cmp.AllowUnexported(documentView{})),
 					"the link lowers as the bare loop does (-bare +links)")
 				doc, _ := parseVerified(t, admissionSpec(tc.version, "", links...))
-				assert.Contains(t, requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")
+				assert.Contains(t, requireScalarOver(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")
 			})
 		})
 	}
@@ -443,9 +443,9 @@ func TestKeywordScope_ALoopThroughAHopIsReadByKind(t *testing.T) {
 						assert.Equal(t, []jsontext.Pointer{"/components/schemas/NA/allOf/0"}, degradedInfoPointers(diags))
 						assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 							"/components/schemas/NA/allOf/0"), "which admits every kind there, so what its other conjuncts say decides")
-						na := requireComponentScalar(t, doc, "NA", ir.PrimitiveTypeID(ir.PrimitiveString))
+						na := requireScalarOver(t, doc, "NA", ir.PrimitiveTypeID(ir.PrimitiveString))
 						assert.Equal(t, degradedKept("openapi:$ref"), keptOn(na), "NA keeps its $ref")
-						assert.Empty(t, keptOn(requireComponentScalar(t, doc, "NB", componentID("NA"))), "NB sits over NA")
+						assert.Empty(t, keptOn(requireScalarOver(t, doc, "NB", componentID("NA"))), "NB sits over NA")
 					})
 				})
 			}
@@ -478,7 +478,7 @@ func TestKeywordScope_AHopEveryEntryOfWhichIsOnTheCycleIsAHop(t *testing.T) {
 		slices.Sort(errors)
 		sites = append(sites, errors)
 		for _, name := range []string{"A", "B"} {
-			assert.Empty(t, requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny)).Unmodeled,
+			assert.Empty(t, requireScalarOver(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny)).Unmodeled,
 				"%s keeps none of its $refs, as a bare $ref on the loop keeps none", name)
 		}
 	})

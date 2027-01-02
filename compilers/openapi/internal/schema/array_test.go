@@ -81,8 +81,7 @@ func TestLower_TupleRest(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Tup:\n"+testCase.body))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			tup, ok := typeByName(doc, "Tup").(*ir.Tuple)
-			require.True(t, ok, "prefixItems hoists a Tuple")
+			tup := openapitest.RequireKind[*ir.Tuple](t, typeByName(doc, "Tup"), "prefixItems hoists a Tuple")
 			assert.Equal(t, []ir.TypeRef{{Target: "type/primitive/string"}, {Target: "type/primitive/integer"}}, tup.ElementTypes)
 			if testCase.rest == "" {
 				assert.Nil(t, tup.Rest, "no element may follow the head")
@@ -107,14 +106,11 @@ func TestLower_ListConstraints(t *testing.T) {
       maxItems: 9
       uniqueItems: true
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	list, ok := typeByName(doc, "L").(*ir.List)
-	require.True(t, ok)
+	doc := schema.LowerClean(t, spec)
+	list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "L"))
 	require.NotNil(t, list.Constraints)
 	assert.True(t, list.Constraints.UniqueItems)
-	require.NotNil(t, list.Constraints.MinItems)
-	assert.Equal(t, int64(1), *list.Constraints.MinItems)
+	assert.Equal(t, new(int64(1)), list.Constraints.MinItems)
 }
 
 // TestLower_ListWithoutItems pins that an array schema writing no items lowers
@@ -125,10 +121,8 @@ func TestLower_ListWithoutItems(t *testing.T) {
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer(version, "    L: {type: array}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
-			list, ok := typeByName(doc, "L").(*ir.List)
-			require.True(t, ok)
+			doc := schema.LowerClean(t, openapitest.ComponentSpecVer(version, "    L: {type: array}\n"))
+			list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "L"))
 			assert.Equal(t, ir.TypeID("type/primitive/any"), list.ElementType.Target)
 		})
 	}
@@ -273,8 +267,7 @@ func TestCompile_MissingArrayItemsReachesTheDiagnostics(t *testing.T) {
 	assert.Equal(t, []string{"/components/schemas/NoItems"}, missingItemsAt(t, diags),
 		"the warning reaches Compile's diagnostics, once")
 
-	list, ok := doc.Types[componentID("NoItems")].(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("NoItems")])
 	assert.Equal(t, ir.TypeID("type/primitive/any"), list.ElementType.Target)
 }
 

@@ -499,8 +499,7 @@ func TestPlacementKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing
 		"the kept discriminator's mapping is resolved")
 	// Beside a union holding none, the discriminator beside the allOf sits
 	// with it, and nothing is kept or said.
-	none, ok := doc.Types[componentID("None")].(*ir.Union)
-	require.True(t, ok)
+	none := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("None")])
 	require.NotNil(t, none.Discriminator)
 	assert.Equal(t, "b", none.Discriminator.PropertyName)
 	assert.Empty(t, reportsAt(diags, "/components/schemas/None"))

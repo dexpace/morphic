@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -110,8 +111,7 @@ func TestTextBounds_AKeywordOfTheTextBindsOnlyText(t *testing.T) {
 			assert.Zero(t, infosAt(diags, diag.DegradedConstruct, pointer, ""), "under the unmodeled-construct code at %s", pointer)
 		}
 	}
-	intLength, ok := doc.Types["type/openapi/components/schemas/IntLength"].(*ir.Scalar)
-	require.True(t, ok)
+	intLength := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi/components/schemas/IntLength"])
 	assert.Equal(t, ir.ReasonDegradedLowering, intLength.Unmodeled["openapi:maxLength"].Reason, "a bound of no kind the node takes, as at the base")
 }
 

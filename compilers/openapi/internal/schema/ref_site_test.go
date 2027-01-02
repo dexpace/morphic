@@ -123,8 +123,8 @@ components:
 			}
 			assert.Empty(t, cmp.Diff(want, withCode(diags, "openapi/unresolved-ref")), "(-want +got)")
 			if testCase.why == nil {
-				thing, ok := doc.Types[ids.ForDocument("ext.yaml").NamedType("/components/schemas/Thing")]
-				require.True(t, ok, "ext.yaml's Thing is lowered")
+				thing := openapitest.RequireEntry(t, doc.Types, ids.ForDocument("ext.yaml").NamedType("/components/schemas/Thing"),
+					"ext.yaml's Thing is lowered")
 				assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/Thing"},
 					thing.Common().Provenance)
 			}
@@ -139,23 +139,17 @@ components:
 func TestRef_IntoAnotherDocumentNamesTheTypeLoweredThere(t *testing.T) {
 	t.Parallel()
 	doc, diags, dir := compileBeside(t, map[string]string{"other.yaml": "X: {type: string}\n"},
-		`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: './other.yaml#/X'}
-`)
+		openapitest.ComponentSpec(`    A: {$ref: './other.yaml#/X'}
+`))
 
 	assert.Empty(t, diags)
 	assert.Equal(t, filepath.Join(dir, "other.yaml"), doc.Sources[1].Path)
-	scalar, ok := doc.Types[ids.ForDocument("other.yaml").AnonymousType("/X")].(*ir.Scalar)
-	require.True(t, ok, "other.yaml's X is lowered")
+	scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ids.ForDocument("other.yaml").AnonymousType("/X")],
+		"other.yaml's X is lowered")
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/X"}, scalar.Provenance)
 	require.NotNil(t, scalar.Base)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), scalar.Base.Target)
-	a, ok := doc.Types[ids.DocNamespace{}.NamedType("/components/schemas/A")].(*ir.Scalar)
-	require.True(t, ok)
+	a := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ids.DocNamespace{}.NamedType("/components/schemas/A")])
 	require.NotNil(t, a.Base)
 	assert.Equal(t, scalar.ID, a.Base.Target, "A names the schema other.yaml declares")
 }
@@ -173,12 +167,7 @@ func TestRef_IntoADocumentTheCompileDoesNotListIsUnresolved(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"),
 		[]byte("components:\n  schemas:\n    Sub: {type: object, properties: {kind: {type: string}}}\n"), 0o600))
-	loaded, diags, err := load.Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: './ext.yaml#/components/schemas/Sub'}
+	loaded, diags, err := load.Load(t.Context(), 0, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(openapitest.ComponentSpec(`    A: {$ref: './ext.yaml#/components/schemas/Sub'}
     Pet:
       oneOf: [{$ref: './ext.yaml#/components/schemas/Sub'}]
       discriminator: {propertyName: kind, mapping: {x: './ext.yaml#/components/schemas/Sub'}}
@@ -191,7 +180,7 @@ components:
       type: object
       properties: {kind: {type: string}}
       oneOf: [{$ref: './ext.yaml#/components/schemas/Sub'}, {type: object}]
-`)}, load.Options{Reader: docloader.Default{}})
+`))}, load.Options{Reader: docloader.Default{}})
 	require.NoError(t, err)
 	require.Empty(t, diags)
 	require.Len(t, loaded.ExternalDocuments.List(), 1, "sanity: the load reads ext.yaml")
@@ -216,8 +205,7 @@ components:
 		unresolved("/components/schemas/Mixed/oneOf/0",
 			`union branch $ref "./ext.yaml#/components/schemas/Sub" is unresolved; the branch is kept verbatim`),
 	}, withCode(lowerer.Diags.List(), "openapi/unresolved-ref")))
-	sub, ok := doc.Types[ids.DocNamespace{}.NamedType("/components/schemas/Sub")].(*ir.Model)
-	require.True(t, ok)
+	sub := openapitest.RequireKind[*ir.Model](t, doc.Types[ids.DocNamespace{}.NamedType("/components/schemas/Sub")])
 	assert.Equal(t, "Sub", sub.DiscriminatorValue, "the mapping tags no subtype, which takes its own name")
 	for id := range doc.Types {
 		space, _ := ir.IDSpace(ir.IDKindType, string(id))
@@ -244,7 +232,7 @@ func TestLower_UnresolvedRefDiagnostics(t *testing.T) {
 // in the document also uses.
 func TestSchemaExamples_RefdSubSchemaKeepsThem(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `
+	doc := parseClean(t, `
 openapi: 3.1.0
 info: {title: t, version: '1'}
 paths:
@@ -261,9 +249,8 @@ components:
       in: query
       schema: {type: string, example: sub-example}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
-	typeDef, ok := doc.Types["type/anonymous/components/parameters/P/schema"]
-	require.True(t, ok, "the referenced sub-schema is hoisted at its own pointer")
+	typeDef := openapitest.RequireEntry(t, doc.Types, "type/anonymous/components/parameters/P/schema",
+		"the referenced sub-schema is hoisted at its own pointer")
 	require.Len(t, typeDef.Common().Examples, 1)
 	require.NotNil(t, typeDef.Common().Examples[0].Value)
 	assert.Equal(t, "sub-example", typeDef.Common().Examples[0].Value.String)
@@ -279,7 +266,7 @@ components:
 // example to every other reference to the same schema.
 func TestSchemaExamples_ComponentRefSiblingKeepsThem(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `
+	doc := parseClean(t, `
 openapi: 3.1.0
 info: {title: t, version: '1'}
 paths: {}
@@ -290,15 +277,12 @@ components:
       $ref: '#/components/schemas/Base'
       example: alias-level
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
-	alias, ok := doc.Types["type/openapi/components/schemas/Alias"]
-	require.True(t, ok)
+	alias := openapitest.RequireEntry(t, doc.Types, "type/openapi/components/schemas/Alias")
 	require.Len(t, alias.Common().Examples, 1)
 	require.NotNil(t, alias.Common().Examples[0].Value)
 	assert.Equal(t, "alias-level", alias.Common().Examples[0].Value.String)
 
-	base, ok := doc.Types["type/openapi/components/schemas/Base"]
-	require.True(t, ok)
+	base := openapitest.RequireEntry(t, doc.Types, "type/openapi/components/schemas/Base")
 	assert.Empty(t, base.Common().Examples,
 		"the referent carries no example the alias wrote beside its own $ref")
 }
@@ -333,8 +317,7 @@ func TestSchema_EmptyStringRefMirrorBranches(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	require.NotNil(t, doc)
 	assert.GreaterOrEqual(t, openapitest.CountDiagsAt(diags, diag.UnresolvedRef, ir.SeverityError), 2, "both empty refs are unresolved")
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	assert.Contains(t, []string{union.Variants[0].Name.Hint, union.Variants[1].Name.Hint}, "variant_0")
 }
 
@@ -357,11 +340,9 @@ func TestSchema_AnEmptyRefBesideKeywordsIsAConjunctAsInAnAllOf(t *testing.T) {
         p: {$ref: '#/components/schemas/Empty'}
 `))
 		require.NotNil(t, doc)
-		owner, ok := typeByName(doc, "Owner").(*ir.Model)
-		require.True(t, ok)
+		owner := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Owner"))
 		require.Len(t, owner.Properties, 1)
-		sub, ok := typeByName(doc, "Sub").(*ir.Model)
-		require.True(t, ok)
+		sub := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Sub"))
 		return &owner.Properties[0], sub
 	}
 	const base = "type: object, properties: {kind: {type: string}}, discriminator: {propertyName: kind}"
@@ -380,7 +361,7 @@ func TestSchema_AnEmptyRefBesideKeywordsIsAConjunctAsInAnAllOf(t *testing.T) {
 // referent must not gain it: every other reference to that schema is unbounded.
 func TestComponentConstraints_RefSiblingKeepsThem(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `
+	doc := parseClean(t, `
 openapi: 3.1.0
 info: {title: t, version: '1'}
 paths: {}
@@ -391,15 +372,12 @@ components:
       $ref: '#/components/schemas/Base'
       minimum: 5
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
-	bounded, ok := doc.Types["type/openapi/components/schemas/Bounded"].(*ir.Scalar)
-	require.True(t, ok, "a component aliasing another schema interns as a Scalar")
+	bounded := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi/components/schemas/Bounded"],
+		"a component aliasing another schema interns as a Scalar")
 	require.NotNil(t, bounded.Constraints)
-	require.NotNil(t, bounded.Constraints.Min)
-	assert.Equal(t, ir.DecimalLiteral("5"), *bounded.Constraints.Min)
+	assert.Equal(t, new(ir.DecimalLiteral("5")), bounded.Constraints.Min)
 
-	base, ok := doc.Types["type/openapi/components/schemas/Base"]
-	require.True(t, ok)
+	base := openapitest.RequireEntry(t, doc.Types, "type/openapi/components/schemas/Base")
 	if scalar, isScalar := base.(*ir.Scalar); isScalar {
 		assert.Nil(t, scalar.Constraints, "the referent stays unbounded")
 	}
@@ -414,7 +392,7 @@ components:
 // referent, which every other reference to it shares.
 func TestSchemaSiblings_RefdSubSchemaKeepsThem(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `
+	doc := parseClean(t, `
 openapi: 3.1.0
 info: {title: t, version: '1'}
 paths:
@@ -435,21 +413,18 @@ components:
           minimum: 7
           example: 9
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
-	inner, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/inner"].(*ir.Scalar)
-	require.True(t, ok, "the referenced sub-schema hoists an alias at its own pointer")
+	inner := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/components/schemas/Holder/properties/inner"],
+		"the referenced sub-schema hoists an alias at its own pointer")
 
 	require.NotNil(t, inner.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Base"), inner.Base.Target, "the alias points at what it referenced")
 	require.NotNil(t, inner.Constraints)
-	require.NotNil(t, inner.Constraints.Min)
-	assert.Equal(t, ir.DecimalLiteral("7"), *inner.Constraints.Min)
+	assert.Equal(t, new(ir.DecimalLiteral("7")), inner.Constraints.Min)
 	require.Len(t, inner.Examples, 1)
 	require.NotNil(t, inner.Examples[0].Value)
 	assert.Equal(t, ir.DecimalLiteral("9"), inner.Examples[0].Value.Number)
 
-	base, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/Base")].(*ir.Scalar)
-	require.True(t, ok)
+	base := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID("type/openapi/components/schemas/Base")])
 	assert.Nil(t, base.Constraints, "the referent stays unbounded")
 	assert.Empty(t, base.Common().Examples, "and unannotated")
 }
@@ -459,7 +434,7 @@ components:
 // than as a second structural copy of it under the sub-schema's own ID.
 func TestSchemaSiblings_RefdSubSchemaBareRefAliases(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `
+	doc := parseClean(t, `
 openapi: 3.1.0
 info: {title: t, version: '1'}
 paths:
@@ -477,7 +452,6 @@ components:
       properties:
         inner: {$ref: '#/components/schemas/Base'}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Base"),
 		useTargetOf(t, doc.Types["type/anonymous/components/schemas/Holder/properties/inner"]),
 		"a bare $ref sub-schema is a use of its target rather than a copy of it")
@@ -518,12 +492,9 @@ func TestCrossPathReference_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 				webhooksBlock = "webhooks:\n" + root.block(ownerSchema)
 			}
 
-			alone, diags := parseFull(t, preamble+pathsAlone+webhooksBlock)
-			openapitest.RequireNoErrorDiags(t, diags)
-			refFirst, diags := parseFull(t, preamble+pathsRefFirst+webhooksBlock)
-			openapitest.RequireNoErrorDiags(t, diags)
-			ownerFirst, diags := parseFull(t, preamble+pathsOwnerFirst+webhooksBlock)
-			openapitest.RequireNoErrorDiags(t, diags)
+			alone := parseClean(t, preamble+pathsAlone+webhooksBlock)
+			refFirst := parseClean(t, preamble+pathsRefFirst+webhooksBlock)
+			ownerFirst := parseClean(t, preamble+pathsOwnerFirst+webhooksBlock)
 
 			aloneSub := subtreeAt(alone, root.pointer)
 			require.NotEmpty(t, aloneSub, "the owner's own declaration hoists a subtree")
@@ -580,10 +551,8 @@ func TestUndeclaredRegion_TwoReferencesAgreeInBothOrders(t *testing.T) {
 
 			// /a's reference is aimed one level beneath /c's — declared first,
 			// this is the order that once named it wrong.
-			innerFirst, diags := parseFull(t, preamble+bBlock+aBlock+cBlock)
-			openapitest.RequireNoErrorDiags(t, diags)
-			outerFirst, diags := parseFull(t, preamble+bBlock+cBlock+aBlock)
-			openapitest.RequireNoErrorDiags(t, diags)
+			innerFirst := parseClean(t, preamble+bBlock+aBlock+cBlock)
+			outerFirst := parseClean(t, preamble+bBlock+cBlock+aBlock)
 
 			assert.NotEmpty(t, innerFirst.Types, "the region is reachable at all")
 			assert.Empty(t, cmp.Diff(innerFirst.Types, outerFirst.Types),
@@ -641,21 +610,18 @@ func TestCrossPathReference_ComposedMultipartKeepsItsEncodingKeys(t *testing.T) 
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, testCase.spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, testCase.spec)
 
-			base, ok := typeByName(doc, "Base").(*ir.Model)
-			require.True(t, ok, "Base lowers to a model")
-			baseFile, ok := openapitest.PropertiesByWire(base.Properties)["file"]
-			require.True(t, ok, "Base declares file")
+			base := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Base"))
+			baseFile := openapitest.RequireEntry(t, openapitest.PropertiesByWire(base.Properties), "file", "Base declares file")
 
 			postA := openapitest.FindOperation(t, doc, "postA")
 			require.NotNil(t, postA.Request)
 			require.Len(t, postA.Request.Contents, 1)
 			enc := postA.Request.Contents[0].Encoding
 			require.Len(t, enc, 2, "file's entry, and meta's default content type")
-			file, ok := enc[baseFile.ID]
-			require.True(t, ok, "the encoding key names the property Base itself declares, not a pointer under /a")
+			file := openapitest.RequireEntry(t, enc, baseFile.ID,
+				"the encoding key names the property Base itself declares, not a pointer under /a")
 			assert.Equal(t, []string{"application/octet-stream"}, file.ContentTypes)
 		})
 	}
@@ -723,8 +689,7 @@ func TestComponentBody_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			refs := "  schemas:\n    Out: {$ref: '#" + testCase.pointer + "/items'}\n"
-			alone, diags := parseFull(t, preamble+testCase.paths+"components:\n"+testCase.owner)
-			openapitest.RequireNoErrorDiags(t, diags)
+			alone := parseClean(t, preamble+testCase.paths+"components:\n"+testCase.owner)
 			aloneSub := subtreeAt(alone, testCase.pointer)
 			require.NotEmpty(t, aloneSub, "the owner's declaration hoists a subtree")
 
@@ -732,8 +697,7 @@ func TestComponentBody_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 				{"owner declared first", testCase.owner + refs},
 				{"reference declared first", refs + testCase.owner},
 			} {
-				doc, diags := parseFull(t, preamble+testCase.paths+"components:\n"+order.comps)
-				openapitest.RequireNoErrorDiags(t, diags)
+				doc := parseClean(t, preamble+testCase.paths+"components:\n"+order.comps)
 				assert.Empty(t, cmp.Diff(aloneSub, subtreeAt(doc, testCase.pointer)), "%s (-want +got)", order.name)
 			}
 		})
@@ -755,17 +719,14 @@ func TestRefSiteKeywords_SiblingsWithATypedHomeAreUntouched(t *testing.T) {
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 		"nothing was degraded: %+v", diags)
 
-	alias, ok := typeByName(doc, "Alias").(*ir.Scalar)
-	require.True(t, ok)
+	alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Alias"))
 	require.NotNil(t, alias.Constraints)
 	assert.Equal(t, int64(3), *alias.Constraints.MinLength)
 	assert.Equal(t, "kept", alias.Docs.Description)
 	assert.Empty(t, unmodeledKeys(alias.Unmodeled))
 
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok)
-	property, ok := openapitest.PropertiesByWire(holder.Properties)["p"]
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
+	property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(holder.Properties), "p")
 	require.NotNil(t, property.Constraints)
 	assert.Equal(t, int64(3), *property.Constraints.MinLength)
 	assert.Equal(t, "kept", property.Docs.Description)
@@ -796,8 +757,7 @@ func TestRefSiteKeywords_AnEntrysKeywordsBesideItsRefAreConjuncts(t *testing.T) 
 			doc, diags := schema.LowerSpec(t, unreadKeywordSpec(
 				"    S: {allOf: [{$ref: '#/components/schemas/BaseObj', "+testCase.sibling+"}]}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 			require.NotNil(t, model.Base, "the entry still composes")
 			assert.Equal(t, componentID("BaseObj"), model.Base.Target, "its $ref is the Base itself")
 			assert.Equal(t, testCase.requires, model.RequiredProperties)
@@ -822,8 +782,7 @@ func TestRefSiteKeywords_AStringBesideAnEntrysObjectRefIsTheBottom(t *testing.T)
 	doc, diags := schema.LowerSpec(t, unreadKeywordSpec(
 		"    S: {allOf: [{$ref: '#/components/schemas/BaseObj', allOf: [{type: string}]}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	assert.Nil(t, model.Base)
 	assert.Empty(t, model.Properties)
 	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
@@ -846,8 +805,8 @@ func TestSchemaRef_ToAPointerEndingInSlashNamesAnEmptyKey(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    A: {type: object, properties: {p: {$ref: '#/x-lib/T/'}}}\n")+
 		"x-lib:\n  T: {'': {type: integer}, type: object}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
-	empty, ok := doc.Types[ir.TypeID("type/anonymous/x-lib/T/")].(*ir.Scalar)
-	require.True(t, ok, "the empty key's schema, not T's object")
+	empty := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID("type/anonymous/x-lib/T/")],
+		"the empty key's schema, not T's object")
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), empty.Base.Target)
 }
 
@@ -982,16 +941,13 @@ func TestRef_ToANullOrTrueValueIsHoisted(t *testing.T) {
 	assert.Empty(t, withCode(diags, "openapi/unresolved-ref"))
 	top := ir.TypeRef{Target: "type/primitive/any"}
 	for name, at := range map[string]string{"N": "H/properties/q", "A": "H/properties/t"} {
-		alias, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, name)
+		alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), name)
 		require.NotNil(t, alias.Base, name)
 		assert.Equal(t, ids.DocNamespace{}.AnonymousType(jsontext.Pointer("/components/schemas/"+at)), alias.Base.Target, name)
-		hoisted, ok := doc.Types[alias.Base.Target].(*ir.Scalar)
-		require.True(t, ok, "%s: the node hoisted at %s", name, at)
+		hoisted := openapitest.RequireKind[*ir.Scalar](t, doc.Types[alias.Base.Target], "%s: the node hoisted at %s", name, at)
 		assert.Equal(t, &top, hoisted.Base, name)
 	}
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok, "a branch naming the null value resolves")
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"), "a branch naming the null value resolves")
 	require.Len(t, union.Variants, 2)
 	assert.Equal(t, ids.DocNamespace{}.AnonymousType("/components/schemas/H/properties/q"), union.Variants[0].Type.Target)
 }

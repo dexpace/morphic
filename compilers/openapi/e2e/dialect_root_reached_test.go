@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -46,18 +47,17 @@ func TestCompile_ASchemaOnlyARefReachesReadsItsOwnDialect(t *testing.T) {
 	require.NotNil(t, doc)
 	assert.Empty(t, rootErrors(diags), "%+v", diags)
 
-	bound, ok := doc.Types["type/anonymous/x-store/Bound"].(*ir.Scalar)
-	require.True(t, ok)
+	bound := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/x-store/Bound"])
 	control := dynScalar(t, doc, "C")
 	require.NotNil(t, control.Constraints, "the component is read in draft 4")
 	require.NotNil(t, control.Constraints.ExclusiveMin)
 	require.NotNil(t, bound.Constraints)
-	require.NotNil(t, bound.Constraints.ExclusiveMin, "an exclusive bound of x > 0, as the component has")
-	assert.Equal(t, *control.Constraints.ExclusiveMin, *bound.Constraints.ExclusiveMin)
+	assert.Equal(t, new(*control.Constraints.ExclusiveMin), bound.Constraints.ExclusiveMin,
+		"an exclusive bound of x > 0, as the component has")
 	assert.Nil(t, bound.Constraints.Min, "no inclusive bound beside it")
 
-	pair, ok := doc.Types["type/anonymous/x-store/Pair"].(*ir.Tuple)
-	require.True(t, ok, "a list of items is a tuple in draft 4, not %T", doc.Types["type/anonymous/x-store/Pair"])
+	pair := openapitest.RequireKind[*ir.Tuple](t, doc.Types["type/anonymous/x-store/Pair"],
+		"a list of items is a tuple in draft 4")
 	require.Len(t, pair.ElementTypes, 2)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), pair.ElementTypes[0].Target)
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), pair.ElementTypes[1].Target)
@@ -86,8 +86,7 @@ func TestCompile_ASchemaAnotherLandingHoldsIsNotADialectRoot(t *testing.T) {
 		doc, diags := compileText(t, "spec.yaml", rootNested+schemas, openapi.Options{})
 		require.NotNil(t, doc, name)
 		assert.Empty(t, rootErrors(diags), "%s: p is read in draft 4 from either reference: %+v", name, diags)
-		sc, ok := doc.Types[property].(*ir.Scalar)
-		require.True(t, ok, name)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[property], name)
 		require.NotNil(t, sc.Constraints, name)
 		require.NotNil(t, sc.Constraints.ExclusiveMin, "%s: an exclusive bound", name)
 		if first == nil {

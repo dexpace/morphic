@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,8 +39,7 @@ func TestModelOnlyObject_ACutReadOfAnArrayIsAList(t *testing.T) {
 	t.Parallel()
 	entries := strings.TrimSuffix(strings.Repeat("{type: array, minItems: 1}, ", 65), ", ")
 	doc, diags := parseFull(t, admissionSpec("3.1.0", "", "L: {allOf: ["+entries+"]}"))
-	list, ok := typeByName(doc, "L").(*ir.List)
-	require.True(t, ok, "got %T", typeByName(doc, "L"))
+	list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "L"), "got")
 	assert.Len(t, list.Unmodeled, 65, "each conjunct is kept")
 	for key, entry := range list.Unmodeled {
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
@@ -90,7 +89,7 @@ func TestModelOnlyObject_AnUnreadableConstInATargetReadsAsTheTopType(t *testing.
 		"S: {allOf: [{$ref: '#/components/schemas/T'}, {type: string, maxLength: 3}]}",
 		"O: {allOf: [{$ref: '#/components/schemas/T'}, {type: object, properties: {a: {type: string}}}]}",
 	))
-	requireComponentScalar(t, doc, "S", ir.PrimitiveTypeID(ir.PrimitiveString))
+	requireScalarOver(t, doc, "S", ir.PrimitiveTypeID(ir.PrimitiveString))
 	_, composed := typeByName(doc, "O").(*ir.Model)
 	assert.True(t, composed, "the object decides: got %T", typeByName(doc, "O"))
 }
@@ -108,12 +107,12 @@ func TestModelOnlyObject_AReferenceNamingNothingBesideAnIDKeepsTheID(t *testing.
 			"Dynamic: {$id: 'https://x.example/dynamic', $dynamicRef: '#nothing', minLength: 2}",
 			"Recursive: {$id: 'https://x.example/recursive', $recursiveRef: '#', minLength: 2}",
 		), "openapi: 3.1.0\n"))
-	twin := requireComponentScalar(t, doc, "Twin", ir.PrimitiveTypeID(ir.PrimitiveAny))
-	want := unmodeledEntry(t, twin.Common().Unmodeled, "openapi:$id")
+	twin := requireScalarOver(t, doc, "Twin", ir.PrimitiveTypeID(ir.PrimitiveAny))
+	want := openapitest.RequireEntry(t, twin.Common().Unmodeled, "openapi:$id")
 	for _, name := range []string{"Ref", "Dynamic", "Recursive"} {
-		got := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny))
+		got := requireScalarOver(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny))
 		assert.Equal(t, twin.Constraints, got.Constraints, name)
-		id := unmodeledEntry(t, got.Unmodeled, "openapi:$id")
+		id := openapitest.RequireEntry(t, got.Unmodeled, "openapi:$id")
 		assert.Equal(t, want.Reason, id.Reason, name)
 		assert.JSONEq(t, `"https://x.example/`+strings.ToLower(name)+`"`, string(id.Value), name)
 		assert.Len(t, got.Unmodeled, 2, "%s keeps the $id and its reference: %v", name, got.Unmodeled)

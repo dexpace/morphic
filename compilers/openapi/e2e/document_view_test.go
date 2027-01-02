@@ -124,7 +124,7 @@ const (
 // values (nil leaves text unchanged), re-sorting any object whose keys changed
 // or any out-of-order verbatim raw object, and refusing renamed key collisions.
 //
-// It stays apart from internal/harness's relocatedTree because it emits compact
+// It stays apart from internal/harness's relocatedTrees because it emits compact
 // bytes directly for fast string equality and renames keys and string values
 // with separate functions.
 type jsonViewRewriter struct {

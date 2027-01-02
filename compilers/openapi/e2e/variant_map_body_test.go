@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -39,17 +40,17 @@ func TestCompile_AVariantKeepingItsBranchBesideAMapIsThatMap(t *testing.T) {
 
 				doc, diags := compileAnnotationSpec(t, "map", spec)
 				requireErrorsAndWarnings(t, diags, nil)
-				union, ok := kindNode(t, doc, componentID("M")).(*ir.Union)
-				require.True(t, ok, "the body distributes over the union")
+				union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("M")),
+					"the body distributes over the union")
 				require.Len(t, union.Variants, 2)
-				mapT, ok := kindNode(t, doc, union.Variants[keptAt].Type.Target).(*ir.Map)
-				require.True(t, ok, "the variant keeping its branch is the map")
+				mapT := openapitest.RequireKind[*ir.Map](t, kindNode(t, doc, union.Variants[keptAt].Type.Target),
+					"the variant keeping its branch is the map")
 				assert.Equal(t, ir.TypeID("type/primitive/string"), mapT.Value.Target)
 				assert.Contains(t, mapT.Unmodeled, "openapi:oneOf/"+string(rune('0'+keptAt)))
 				assert.Len(t, mapT.Unmodeled, 1, "the branch is all the map keeps")
 				assert.Equal(t, map[string]any{"minProperties": 1.0}, variantConstraints(t, doc, mapT.ID))
-				composed, ok := kindNode(t, doc, union.Variants[1-keptAt].Type.Target).(*ir.Model)
-				require.True(t, ok, "the variant over B composes it")
+				composed := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, union.Variants[1-keptAt].Type.Target),
+					"the variant over B composes it")
 				require.NotNil(t, composed.Base)
 				assert.Equal(t, componentID("B"), composed.Base.Target)
 			})

@@ -90,10 +90,9 @@ func TestEntryKept_WhatARefEntryWritesBesideItsRefIsReportedAsBesideIt(t *testin
 func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 	t.Parallel()
 	const entry = "{additionalProperties: false, x-a: 1, propertyNames: {pattern: '^a'}, description: d}"
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
 		"    S: {allOf: [{$ref: '#/components/schemas/Str'}, "+entry+"]}\n"+
 		"    M: {allOf: [{type: object, properties: {a: {type: string}}}, "+entry+"]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, keys := range map[string][]string{
 		"S": {"openapi:allOf/1"},
 		"M": {"openapi:additionalProperties", "openapi:propertyNames", "openapi:x-a"},

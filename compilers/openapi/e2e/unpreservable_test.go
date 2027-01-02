@@ -251,8 +251,7 @@ func TestUnpreservable_CompositeFailsWhole(t *testing.T) {
 // typeUnmodeled returns the Unmodeled map of one interned type.
 func typeUnmodeled(t *testing.T, doc *ir.Document, id ir.TypeID) ir.Unmodeled {
 	t.Helper()
-	td, ok := doc.Types[id]
-	require.True(t, ok, "type %s is interned", id)
+	td := openapitest.RequireEntry(t, doc.Types, id, "type %s is interned", id)
 	return td.Common().Unmodeled
 }
 

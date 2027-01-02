@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
 	"github.com/dexpace/morphic/ir"
 )
@@ -156,17 +157,14 @@ func TestInferWalks_NextNames(t *testing.T) {
 // response declares the headers header entries, a JSON body body and, where
 // others is not empty, the further response entries others.
 func headerDoc(headers, body, others string) string {
-	return fmt.Sprintf(`openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /things:
+	return openapitest.PathsSpec(fmt.Sprintf(`  /things:
     get:
       operationId: listThings
       parameters: [{name: cursor, in: query, schema: {type: string}}]
       responses:
         "200": {description: ok, headers: {%s}, content: {application/json: {schema: %s}}}
         %s
-`, headers, body, others)
+`, headers, body, others))
 }
 
 // TestInferWalks_ReadsAHeaderCursor holds a cursor a response header hands
@@ -226,16 +224,13 @@ func TestInferWalks_ReadsAHeaderCursor(t *testing.T) {
 // path, taking the parameters params, declaring the response headers headers
 // and answering 200 with the JSON body body, each written in YAML flow form.
 func linkWalkDoc(method, path, params, headers, body string) string {
-	return fmt.Sprintf(`openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /%s:
+	return openapitest.PathsSpec(fmt.Sprintf(`  /%s:
     %s:
       operationId: listThings
       parameters: [%s]
       responses:
         "200": {description: ok, headers: {%s}, content: {application/json: {schema: %s}}}
-`, path, method, params, headers, body)
+`, path, method, params, headers, body))
 }
 
 // TestInferWalks_LinkWalks holds an operation naming no input to what its

@@ -25,8 +25,7 @@ func TestValueSetsIntersect_ARefPrincipalLowersNoIntersection(t *testing.T) {
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
     S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a, b]}, {enum: [b, c]}]}
 `))
-	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "a use of the $ref: got %T", typeByName(doc, "S"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "a use of the $ref")
 	require.NotNil(t, scalar.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Str"), scalar.Base.Target)
 	assert.Equal(t, []string{"openapi:allOf/1", "openapi:allOf/2"}, slices.Sorted(maps.Keys(scalar.Unmodeled)), "each set is kept")
@@ -42,7 +41,6 @@ func TestUnionCollapses_AUnionLeavingNullAloneCollapsesNot(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null'], pattern: '^a'}, {anyOf: [{type: [integer, 'null']}, {type: 'null'}]}]}\n"))
-	enum, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "null alone: got %T", typeByName(doc, "S"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "null alone")
 	assert.Equal(t, []string{"openapi:anyOf", "openapi:pattern"}, slices.Sorted(maps.Keys(enum.Unmodeled)))
 }

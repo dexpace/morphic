@@ -12,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/httpconventions"
 	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -45,8 +46,7 @@ func scalars(n int) ir.TypeRegistry {
 // propertyOf returns the one property memberOf built doc around.
 func propertyOf(t *testing.T, doc *ir.Document) ir.Property {
 	t.Helper()
-	model, ok := doc.Types["type/model"].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/model"])
 	require.Len(t, model.Properties, 1)
 	return model.Properties[0]
 }

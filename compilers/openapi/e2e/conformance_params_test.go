@@ -17,8 +17,7 @@ import (
 )
 
 func assertParamStyles(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "search")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "search")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	byParam := map[string]ir.HTTPParamBinding{}
 	for _, pb := range operation.Bindings.HTTP[0].ParamBindings {
@@ -43,12 +42,10 @@ func assertParamStyles(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 
 	// The path item's shared parameter merges into both of its operations and
 	// interns its schema once, at the path item's own pointer (issue #36).
-	clearSearch, ok := operationByName(doc, "clearSearch")
-	require.True(t, ok, "the path item's second operation is registered")
-	searchReqID, ok := openapitest.ParamBySource(operation, "requestId")
-	require.True(t, ok, "search inherits the path-item-level parameter")
-	clearReqID, ok := openapitest.ParamBySource(clearSearch, "requestId")
-	require.True(t, ok, "clearSearch inherits the same path-item-level parameter")
+	clearSearch := openapitest.FindOperation(t, doc, "clearSearch", "the path item's second operation is registered")
+	searchReqID := openapitest.RequireParam(t, operation, "requestId", "search inherits the path-item-level parameter")
+	clearReqID := openapitest.RequireParam(t, clearSearch, "requestId",
+		"clearSearch inherits the same path-item-level parameter")
 	assert.Equal(t, searchReqID.Type.Target, clearReqID.Type.Target,
 		"both operations resolve the shared path-item parameter to the same interned schema")
 	assert.Equal(t, ir.TypeID("type/anonymous/paths/~1search/parameters/0/schema"), searchReqID.Type.Target,
@@ -62,8 +59,7 @@ func assertParamStyles(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 // did not (GitHub #39), and then only verbatim on the logical Parameter.
 func assertAllowEmptyValueLowers(t *testing.T, operation ir.Operation) {
 	t.Helper()
-	bare, ok := openapitest.ParamBySource(operation, "bare")
-	require.True(t, ok, "the allowEmptyValue parameter still lowers")
+	bare := openapitest.RequireParam(t, operation, "bare", "the allowEmptyValue parameter still lowers")
 	assert.NotContains(t, bare.Unmodeled, "openapi:allowEmptyValue", "and keeps nothing verbatim")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	for _, b := range operation.Bindings.HTTP[0].ParamBindings {
@@ -224,8 +220,7 @@ func TestParamStyleTable_MatchesTheSpecification(t *testing.T) {
 // Comparing the (style, explode) every binding states closes that by
 // construction — a location that loses its arm changes rows here.
 func assertParamStyleMatrix(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "styleMatrix")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "styleMatrix")
 	require.Len(t, operation.Bindings.HTTP, 1)
 
 	got := make(map[paramSlot]paramWire, len(operation.Bindings.HTTP[0].ParamBindings))
@@ -254,8 +249,8 @@ func assertParamStyleMatrix(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // form/true default cannot return.
 func assertQuerystringParam(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	operation, ok := operationByName(doc, "querystringOnly")
-	require.True(t, ok, "the querystring parameter's own operation is registered")
+	operation := openapitest.FindOperation(t, doc, "querystringOnly",
+		"the querystring parameter's own operation is registered")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	require.Len(t, operation.Bindings.HTTP[0].ParamBindings, 1,
 		"the querystring location shares its operation with no other parameter")
@@ -281,8 +276,7 @@ func assertQuerystringParam(t *testing.T, doc *ir.Document) {
 // pins the one diag.InvalidLocationKeyword this fixture raises; see that code's
 // GoDoc for why it is a warning.
 func assertParamQuerystring(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	report, ok := operationByName(doc, "runReport")
-	require.True(t, ok)
+	report := openapitest.FindOperation(t, doc, "runReport")
 	require.Len(t, report.Bindings.HTTP, 1)
 	require.Len(t, report.Bindings.HTTP[0].ParamBindings, 1)
 	qs := report.Bindings.HTTP[0].ParamBindings[0]
@@ -292,8 +286,7 @@ func assertParamQuerystring(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Empty(t, qs.Style, "style is not a legal keyword at in: querystring")
 	assert.Nil(t, qs.Explode, "and no explode, which it does not write")
 
-	summary, ok := operationByName(doc, "summarize")
-	require.True(t, ok)
+	summary := openapitest.FindOperation(t, doc, "summarize")
 	require.Len(t, summary.Bindings.HTTP, 1)
 	require.Len(t, summary.Bindings.HTTP[0].ParamBindings, 1)
 	httpParamBinding := summary.Bindings.HTTP[0].ParamBindings[0]
@@ -301,8 +294,7 @@ func assertParamQuerystring(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Equal(t, "form", httpParamBinding.Style, "a query parameter still takes its own location's default")
 	assert.Nil(t, httpParamBinding.Explode, "but no explode, which it does not write")
 
-	raw, ok := operationByName(doc, "rawReport")
-	require.True(t, ok)
+	raw := openapitest.FindOperation(t, doc, "rawReport")
 	require.Len(t, raw.Bindings.HTTP, 1)
 	require.Len(t, raw.Bindings.HTTP[0].ParamBindings, 1)
 	declared := raw.Bindings.HTTP[0].ParamBindings[0]
@@ -324,8 +316,7 @@ func assertParamQuerystring(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 // this compiler's report is a warning. Both values still lower as declared:
 // dropping content the document states is an emitter's call, not a compiler's.
 func assertQuerystringForbiddenKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	explodeOperation, ok := operationByName(doc, "explodeOnly")
-	require.True(t, ok)
+	explodeOperation := openapitest.FindOperation(t, doc, "explodeOnly")
 	require.Len(t, explodeOperation.Bindings.HTTP, 1)
 	require.Len(t, explodeOperation.Bindings.HTTP[0].ParamBindings, 1)
 	explodeBinding := explodeOperation.Bindings.HTTP[0].ParamBindings[0]
@@ -337,8 +328,7 @@ func assertQuerystringForbiddenKeywords(t *testing.T, doc *ir.Document, diags []
 		openapitest.DiagMessageAt(t, diags, diag.InvalidLocationKeyword, ir.SeverityWarning,
 			"/paths/~1a/get/parameters/0/explode"))
 
-	reservedOperation, ok := operationByName(doc, "reservedOnly")
-	require.True(t, ok)
+	reservedOperation := openapitest.FindOperation(t, doc, "reservedOnly")
 	require.Len(t, reservedOperation.Bindings.HTTP, 1)
 	require.Len(t, reservedOperation.Bindings.HTTP[0].ParamBindings, 1)
 	reservedBinding := reservedOperation.Bindings.HTTP[0].ParamBindings[0]
@@ -356,8 +346,7 @@ func assertQuerystringForbiddenKeywords(t *testing.T, doc *ir.Document, diags []
 // own pointer, a declared false among them, while a query declaration reports
 // nothing. Every declared value still lowers as declared.
 func assertParamAllowReservedLocations(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "report")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "report")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	byParam := map[string]ir.HTTPParamBinding{}
 	for _, pb := range operation.Bindings.HTTP[0].ParamBindings {
@@ -397,18 +386,15 @@ func assertParamAllowReservedLocations(t *testing.T, doc *ir.Document, diags []i
 // whole truth while the document enforces 64
 // (docs/ir/annotations.md#what-a-reference-carries-down, GitHub #428).
 func assertParamRefInheritance(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "listItems")
-	require.True(t, ok)
-	cursor, ok := openapitest.ParamBySource(operation, "cursor")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "listItems")
+	cursor := openapitest.RequireParam(t, operation, "cursor")
 	assert.Equal(t, ir.Docs{Summary: "Cursor", Description: "Opaque pagination cursor."}, cursor.Docs)
 	assert.NotNil(t, cursor.Deprecation)
 	require.NotNil(t, cursor.Default)
 	assert.Equal(t, "0", cursor.Default.String)
 	assert.Nil(t, cursor.Constraints, "the referent's bound stays on the referent")
 
-	override, ok := openapitest.ParamBySource(operation, "override")
-	require.True(t, ok)
+	override := openapitest.RequireParam(t, operation, "override")
 	assert.Equal(t, "Cursor for this endpoint only.", override.Docs.Description,
 		"a description beside the $ref wins over the referent's")
 	assert.Equal(t, "Cursor", override.Docs.Summary,
@@ -416,32 +402,24 @@ func assertParamRefInheritance(t *testing.T, doc *ir.Document, _ []ir.Diagnostic
 	require.NotNil(t, override.Default)
 	assert.Equal(t, "9", override.Default.String)
 	require.NotNil(t, override.Constraints, "a bound beside the $ref lands on the carrier")
-	require.NotNil(t, override.Constraints.MaxLength)
-	assert.Equal(t, int64(100), *override.Constraints.MaxLength,
+	assert.Equal(t, new(int64(100)), override.Constraints.MaxLength,
 		"and it is the use site's own, not narrowed against the referent's here")
 
-	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(holder, "cursor")
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Holder")])
+	property := requireProperty(t, holder, "cursor")
 	assert.Equal(t, cursor.Docs, property.Docs, "the property inherits exactly what the parameter does")
 	assert.NotNil(t, property.Deprecation)
-	require.NotNil(t, property.Default)
-	assert.Equal(t, *cursor.Default, *property.Default)
+	assert.Equal(t, new(*cursor.Default), property.Default)
 	assert.Nil(t, property.Constraints, "neither carrier inherits the referent's constraints")
 
-	overrideProperty, ok := propertyByWire(holder, "override")
-	require.True(t, ok)
+	overrideProperty := requireProperty(t, holder, "override")
 	assert.Equal(t, override.Constraints, overrideProperty.Constraints,
 		"and a property keeps its own bound exactly as the parameter does")
 
-	decl, ok := doc.Types[componentID("Cursor")].(*ir.Scalar)
-	require.True(t, ok)
+	decl := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("Cursor")])
 	require.NotNil(t, decl.Constraints)
-	require.NotNil(t, decl.Constraints.MaxLength)
-	assert.Equal(t, int64(64), *decl.Constraints.MaxLength,
-		"a consumer that wants the bound reads it off the referent, and conjoins "+
-			"it with the use site's: both are in force, and 64 is the narrower")
+	assert.Equal(t, new(int64(64)), decl.Constraints.MaxLength, "a consumer that wants the bound reads it off the referent, and conjoins "+
+		"it with the use site's: both are in force, and 64 is the narrower")
 }
 
 // assertHeaderContentSchema pins that both spellings of a header's type lower
@@ -453,16 +431,13 @@ func assertParamRefInheritance(t *testing.T, doc *ir.Document, _ []ir.Diagnostic
 // each other, rather than against a written-out expectation, is what makes the
 // assertion about the spellings agreeing rather than about one of them.
 func assertHeaderContentSchema(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "getReport")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getReport")
 	require.Len(t, operation.Responses, 1)
 	headers := operation.Responses[0].Headers
 	require.Len(t, headers, 4)
 
-	bySchema, ok := headerByWire(headers, "X-Report-Schema")
-	require.True(t, ok)
-	byContent, ok := headerByWire(headers, "X-Report-Content")
-	require.True(t, ok)
+	bySchema := requireHeader(t, headers, "X-Report-Schema")
+	byContent := requireHeader(t, headers, "X-Report-Content")
 
 	assert.Equal(t, bySchema.Type, byContent.Type,
 		"a content-style header resolves the same type as the schema spelling")
@@ -479,8 +454,7 @@ func assertHeaderContentSchema(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		"the media type serializing the header's value is kept, which the schema spelling has none of")
 	assert.Nil(t, bySchema.Encoding, "the schema spelling names no media type")
 
-	byRef, ok := headerByWire(headers, "X-Report-Ref")
-	require.True(t, ok)
+	byRef := requireHeader(t, headers, "X-Report-Ref")
 	assert.Equal(t, componentID("ReportID"), byRef.Type.Target,
 		"a $ref under content resolves to the named component, not to an anonymous copy")
 
@@ -495,16 +469,14 @@ func assertHeaderContentSchema(t *testing.T, doc *ir.Document, diags []ir.Diagno
 // and Explode, as declared.
 func assertHeaderStyleAndExplodeLower(t *testing.T, headers []ir.Header) {
 	t.Helper()
-	list, ok := headerByWire(headers, "X-Report-List")
-	require.True(t, ok)
+	list := requireHeader(t, headers, "X-Report-List")
 	assert.Equal(t, "simple", list.Style)
 	require.NotNil(t, list.Explode)
 	assert.True(t, *list.Explode)
 	assert.NotContains(t, list.Unmodeled, "openapi:style", "neither is kept verbatim")
 	assert.NotContains(t, list.Unmodeled, "openapi:explode")
 
-	plain, ok := headerByWire(headers, "X-Report-Schema")
-	require.True(t, ok)
+	plain := requireHeader(t, headers, "X-Report-Schema")
 	assert.Empty(t, plain.Style, "a header that declares neither keyword sets neither")
 	assert.Nil(t, plain.Explode)
 }
@@ -515,11 +487,9 @@ func assertHeaderStyleAndExplodeLower(t *testing.T, headers []ir.Header) {
 // no home for is kept verbatim under the content entry's own scope. The schema
 // spelling beside them chooses no media type and records none of it.
 func assertParamContentFields(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "search")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "search")
 
-	filter, ok := openapitest.ParamBySource(operation, "filter")
-	require.True(t, ok)
+	filter := openapitest.RequireParam(t, operation, "filter")
 	require.Len(t, filter.Examples, 1, "the media type's examples reach the parameter")
 	assert.Equal(t, "one", filter.Examples[0].Name)
 	assert.Equal(t, "One kind", filter.Examples[0].Summary)
@@ -529,8 +499,7 @@ func assertParamContentFields(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	assert.Equal(t, ir.ReasonUnimplemented, filter.Unmodeled[scope+"itemSchema"].Reason,
 		"a parser-modelled field with no ir.Parameter home is kept rather than dropped")
 
-	plain, ok := openapitest.ParamBySource(operation, "plain")
-	require.True(t, ok)
+	plain := openapitest.RequireParam(t, operation, "plain")
 	assert.Empty(t, plain.Examples, "the schema spelling chooses no media type to take examples from")
 	assert.Empty(t, plain.Unmodeled, "nor any content-scoped entry")
 
@@ -552,8 +521,7 @@ func assertParamContentFields(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // headers map naming one header, a response's and an encoding's, both lower,
 // the key later in byte order drawing a warning.
 func assertHeaderNameCase(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	list, ok := operationByName(doc, "listTraces")
-	require.True(t, ok)
+	list := openapitest.FindOperation(t, doc, "listTraces")
 	require.Len(t, list.Params, 1, "the path item's X-Trace is the operation's x-trace")
 	assert.Equal(t, "x-trace", list.Params[0].Name.Source)
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), list.Params[0].Type.Target, "the operation's declaration wins")
@@ -565,8 +533,7 @@ func assertHeaderNameCase(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	}
 	assert.Equal(t, []string{"x-rate", "X-Rate"}, keys, "both keys lower, in source order")
 
-	upload, ok := operationByName(doc, "uploadTrace")
-	require.True(t, ok)
+	upload := openapitest.FindOperation(t, doc, "uploadTrace")
 	content := requestContent(t, upload)
 	require.Len(t, content.Encoding, 1)
 	for _, part := range content.Encoding {
@@ -594,8 +561,7 @@ func assertHeaderNameCase(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 // What lies beneath a header keyed "" composes from the minted name, beneath
 // an Encoding Object another nests too.
 func assertHeaderNameSyntax(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "getTrace")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getTrace")
 	ids := make([]ir.ParameterID, 0, len(operation.Params))
 	for _, parameter := range operation.Params {
 		ids = append(ids, parameter.ID)
@@ -608,8 +574,7 @@ func assertHeaderNameSyntax(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 		diagsAt(diags, diag.DuplicateParameter, "/paths/~1traces/get/parameters/1"))
 
 	require.Len(t, operation.Responses, 1)
-	header, ok := headerByWire(operation.Responses[0].Headers, "not a token")
-	require.True(t, ok, "a key that is no token lowers as declared")
+	header := requireHeader(t, operation.Responses[0].Headers, "not a token", "a key that is no token lowers as declared")
 	assert.Equal(t, "not_a_token", header.Name.Canonical)
 	format := diag.Validation + "/invalid-format"
 	for _, at := range []string{
@@ -628,8 +593,7 @@ func assertHeaderNameSyntax(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 		"type/anonymous/components/requestBodies/Parts/content/multipart~1form-data/encoding/part/encoding/" +
 			"inner/headers//schema/items": "empty_item",
 	} {
-		node, found := doc.Types[id]
-		require.True(t, found, "no node at %s", id)
+		node := openapitest.RequireEntry(t, doc.Types, id, "no node at %s", id)
 		assert.Equal(t, hint, node.Common().Name.Hint, "%s", id)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -30,8 +31,7 @@ func TestDiscriminator_KeptWholeOnce(t *testing.T) {
 	assert.Contains(t, kept, "openapi:discriminator")
 	assert.NotContains(t, kept, "openapi:discriminator/x-tag", "the extension is inside the whole entry")
 
-	holder, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/Holder")].(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/openapi/components/schemas/Holder")])
 	require.Len(t, holder.Properties, 1)
 	assert.Contains(t, holder.Properties[0].Unmodeled, "openapi:xml/x-tag")
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -130,10 +131,7 @@ components:
         c:
           $ref: 2021-01-01
 `},
-	{"a content entry's $ref", `openapi: 3.2.0
-info: {title: t, version: "1"}
-paths:
-  /a:
+	{"a content entry's $ref", openapitest.PathsSpecVer("3.2.0", `  /a:
     get:
       responses:
         "200":
@@ -142,7 +140,7 @@ paths:
             application/json:
               $ref: 2021-01-01
             text/plain: {schema: {type: string}}
-`},
+`)},
 	{"a path item's summary alone, beside a description and beside a $ref", datedFixtureHead + `paths:
   /alone:
     summary: 2021-01-01
@@ -279,17 +277,14 @@ func TestCompile_APlainMergeValueCompilesAsItsQuotedTwin(t *testing.T) {
 // apart from the source.
 func TestCompile_APlainDateInAnExternalDocumentCompilesAsItsTwin(t *testing.T) {
 	t.Parallel()
-	const ext = `openapi: 3.1.0
-info: {title: O, version: "1"}
-paths:
-  /x:
+	ext := openapitest.PathsSpec(`  /x:
     summary: 2021-01-01
     get:
       operationId: 2021-01-01
       responses:
         "200":
           description: 2021-01-01
-`
+`)
 	t.Run("in a file", func(t *testing.T) {
 		t.Parallel()
 		if diff := cmp.Diff(compileBeside(t, quotedDates(ext)), compileBeside(t, ext)); diff != "" {
@@ -343,8 +338,7 @@ components:
           default: !!timestamp soon
 `)
 
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	require.Len(t, model.Properties, 1)
 	assert.Nil(t, model.Properties[0].Default, "the default is dropped, not kept as its text")
 	require.Len(t, diags, 1)

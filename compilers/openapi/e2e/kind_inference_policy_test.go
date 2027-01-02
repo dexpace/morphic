@@ -14,6 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -22,9 +23,7 @@ import (
 func compileKindInference(t *testing.T, name, spec string, off bool) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	opts := compilers.Options{FormatOptions: openapi.Options{KindInference: openapi.KindInference{Disabled: off}}}
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: name + ".yaml", Data: []byte(spec)}}, opts)
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: name + ".yaml", Data: []byte(spec)}, opts)
 	requireVerifies(t, doc, diags)
 	return doc, diags
 }
@@ -67,8 +66,8 @@ func TestKindInference_AnUntypedPropertiesSchemaIsMarked(t *testing.T) {
 				requireErrorsAndWarnings(t, diags, nil)
 				assert.Empty(t, degradedInfoPointers(diags), "the inferred kind keeps nothing")
 
-				members, ok := kindNode(t, doc, componentID("Members")).(*ir.Model)
-				require.True(t, ok, "properties alone speak of an object")
+				members := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Members")),
+					"properties alone speak of an object")
 				assert.Equal(t, kindInferenceMarker, members.Provenance.Inferred)
 				assert.Empty(t, members.Unmodeled)
 				require.Len(t, members.Properties, 1)
@@ -216,8 +215,8 @@ func TestKindInference_DisabledLowersAnUntypedShapeToTheTopType(t *testing.T) {
 					if tc.only31 && version == "3.0.3" {
 						continue
 					}
-					scalar, ok := kindNode(t, doc, componentID(tc.name)).(*ir.Scalar)
-					require.True(t, ok, "%s is the top type with the policy off", tc.name)
+					scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(tc.name)),
+						"%s is the top type with the policy off", tc.name)
 					require.NotNil(t, scalar.Base, tc.name)
 					assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, tc.name)
 					want := map[string]ir.UnmodeledReason{}
@@ -249,24 +248,10 @@ func TestKindInference_DisabledReportsEveryKeywordOfASchemaOnce(t *testing.T) {
 	inBothOrders(t, []string{untypedShapes[7].schema, "Plain: {type: string}"}, func(t *testing.T, schemas []string) {
 		_, diags := compileKindInference(t, "both-off", admissionSpec("3.1.0", "", schemas...), true)
 		assert.Equal(t, []jsontext.Pointer{"/components/schemas/Both"}, degradedInfoPointers(diags))
-		message := diagMessageOf(t, diags, "/components/schemas/Both")
+		message := messageAt(t, diags, diag.DegradedConstruct, "/components/schemas/Both")
 		assert.Contains(t, message, "properties")
 		assert.Contains(t, message, "items")
 	})
-}
-
-// diagMessageOf returns the message of the one degraded-construct finding at
-// pointer.
-func diagMessageOf(t *testing.T, diags []ir.Diagnostic, pointer string) string {
-	t.Helper()
-	var messages []string
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && string(diagnostic.Provenance.Pointer) == pointer {
-			messages = append(messages, diagnostic.Message)
-		}
-	}
-	require.Len(t, messages, 1, "one degraded-construct finding at %s", pointer)
-	return messages[0]
 }
 
 // TestKindInference_TheTextOptionSwitchesThePolicy holds that the option a
@@ -293,9 +278,8 @@ func TestKindInference_TheTextOptionSwitchesThePolicy(t *testing.T) {
 			require.True(t, ok, "the compiler decodes its own Options")
 			assert.Equal(t, tc.off, opts.KindInference.Disabled)
 
-			doc, _, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "text.yaml", Data: []byte(spec)}}, compilers.Options{FormatOptions: opts})
-			require.NoError(t, err)
+			doc, _ := compileUnder(t, compilers.Source{Path: "text.yaml", Data: []byte(spec)},
+				compilers.Options{FormatOptions: opts})
 			td := kindNode(t, doc, componentID("Members"))
 			assert.Equal(t, tc.off, td.Kind() == ir.KindScalar, "off: the top type; on: a model, got %s", td.Kind())
 			assert.Equal(t, !tc.off, markedKindInference(td))

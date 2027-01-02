@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -108,12 +109,11 @@ func TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase(t *te
 			assert.Len(t, byCode(diagsBeneath(diags, "/components/schemas/"+name), diag.ValidationOnlyKeyword), 1, "%s reports it once", name)
 		}
 		for name, elem := range map[string]ir.TypeID{"ItemsBeside": "type/primitive/string", "ItemsEntry": "type/primitive/string"} {
-			list, ok := kindNode(t, doc, componentID(name)).(*ir.List)
-			require.True(t, ok, "%s is the list of its items", name)
+			list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID(name)), "%s is the list of its items", name)
 			assert.Equal(t, elem, list.ElementType.Target, name)
 		}
-		catchEntry, ok := kindNode(t, doc, componentID("CatchEntry")).(*ir.Map)
-		require.True(t, ok, "CatchEntry is the map of its catch-all")
+		catchEntry := openapitest.RequireKind[*ir.Map](t, kindNode(t, doc, componentID("CatchEntry")),
+			"CatchEntry is the map of its catch-all")
 		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), catchEntry.Value.Target)
 		for name, base := range map[string]string{"CB": "B", "X": "BU", "CS": "BC"} {
 			model := requireModelOf(t, doc, name)

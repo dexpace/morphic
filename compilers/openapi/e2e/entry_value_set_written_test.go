@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -52,8 +53,8 @@ func TestEntryValueSet_WhatTheSetWritesStaysWhereItIsWritten(t *testing.T) {
 		doc, diags := compileAnnotationSpec(t, "written", conjunctionSpec("3.1.0", schema, "T: {type: object}"))
 		for _, at := range conjunctionPositions {
 			entry := at + "/allOf/1"
-			union, ok := kindNode(t, doc, usedAt(t, doc, at)).(*ir.Union)
-			require.True(t, ok, "the enum of objects at %s is a union of literals", at)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, usedAt(t, doc, at)),
+				"the enum of objects at %s is a union of literals", at)
 			require.Len(t, union.Variants, 2, at)
 			for i, variant := range union.Variants {
 				want := entry + jsontext.Pointer("/enum/"+strconv.Itoa(i))

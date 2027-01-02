@@ -22,11 +22,9 @@ import (
 // kept as any keyword beside a refinement is, degraded_lowering.
 func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    B: {allOf: [{type: string, format: double}], minimum: 31, pattern: '^[0-9]+$', minItems: 2}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	sc, ok := typeByName(doc, "B").(*ir.Scalar)
-	require.True(t, ok, "the principal's Scalar sits at the position")
+	sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "B"), "the principal's Scalar sits at the position")
 	assert.Nil(t, sc.Constraints)
 	for keyword, want := range map[string]ir.UnmodeledReason{
 		"openapi:minimum": ir.ReasonUnimplemented, "openapi:pattern": ir.ReasonUnimplemented, "openapi:minItems": ir.ReasonDegradedLowering,
@@ -49,7 +47,7 @@ func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 	t.Parallel()
 	const list = "{type: [string, boolean], format: int64"
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    Composed: {allOf: ["+list+"}, {minimum: 31}, {minimum: 40}]}\n"+
 		"    List: {allOf: ["+list+", minimum: 40}, {minimum: 31}]}\n"+
 		"    Exclusive: {allOf: ["+list+"}, {minimum: 5, exclusiveMinimum: 31}, {exclusiveMinimum: 40}]}\n"+
@@ -57,7 +55,6 @@ func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 		"}, {minimum: 31}, {minimum: 40}]}\n"+
 		"    Steps: {allOf: ["+list+"}, {multipleOf: 2}, {multipleOf: 3}]}\n"+
 		"    Patterns: {allOf: ["+list+"}, {pattern: a}, {pattern: b}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]map[string]string{
 		"Composed":  {"openapi:minimum": "40"},
 		"List":      {"openapi:minimum": "40"},
@@ -66,8 +63,8 @@ func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 		"Steps":     {"openapi:multipleOf": "6"},
 		"Patterns":  {},
 	} {
-		variant, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/type/0")].(*ir.Scalar)
-		require.True(t, ok, name)
+		variant := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/type/0")],
+			name)
 		got := map[string]string{}
 		for key, entry := range variant.Unmodeled {
 			got[key] = string(entry.Value)
@@ -100,11 +97,9 @@ func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 		"    Own: {type: string, format: int64, multipleOf: 2, allOf: [{multipleOf: 3}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Principal", "Own"} {
-		sc, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, name)
+		sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), name)
 		require.Len(t, sc.Unmodeled, 1, "%s keeps no conjunct apart", name)
-		entry, kept := sc.Unmodeled["openapi:multipleOf"]
-		require.True(t, kept, name)
+		entry := openapitest.RequireEntry(t, sc.Unmodeled, "openapi:multipleOf", name)
 		assert.Equal(t, "6", string(entry.Value), name)
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, name)
 		message := openapitest.DiagMessageAt(t, diags, diag.UnmodeledConstruct, ir.SeverityInfo, string(entry.Provenance.Pointer))
@@ -151,12 +146,10 @@ func TestScalar_StepsPastAWholePrincipalKeepEachConjunct(t *testing.T) {
 // contentEncoding names the number's own encoding the text stays the number.
 func TestScalar_AContentEncodingOnAnotherConjunctLeavesNoNumberAsText(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    Encoded: {allOf: [{type: string, format: int64, maxLength: 3}, {contentEncoding: base64}]}\n"+
 		"    Restated: {allOf: [{type: string, format: int64, maxLength: 3}, {contentEncoding: string}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	encoded, ok := typeByName(doc, "Encoded").(*ir.Scalar)
-	require.True(t, ok)
+	encoded := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Encoded"))
 	require.NotNil(t, encoded.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), encoded.Base.Target)
 	assert.Equal(t, &ir.Encoding{Name: "base64"}, encoded.Encoding)
@@ -165,8 +158,7 @@ func TestScalar_AContentEncodingOnAnotherConjunctLeavesNoNumberAsText(t *testing
 	require.Len(t, encoded.Unmodeled, 1)
 	assert.Equal(t, ir.ReasonUnimplemented, encoded.Unmodeled["openapi:format"].Reason)
 	assert.Equal(t, "/components/schemas/Encoded/allOf/0/format", string(encoded.Unmodeled["openapi:format"].Provenance.Pointer))
-	restated, ok := typeByName(doc, "Restated").(*ir.Scalar)
-	require.True(t, ok)
+	restated := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Restated"))
 	require.NotNil(t, restated.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInt64), restated.Base.Target, "the text stays the number")
 	assert.Nil(t, restated.Constraints, "a number as text holds no length")

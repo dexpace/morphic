@@ -77,9 +77,8 @@ func runPromoterPolicy() openapi.ExtensionPromotions {
 // reports.
 func runPromoterOperations(t *testing.T, promotions openapi.ExtensionPromotions) (map[ir.OperationID]ir.Operation, ir.Parameter, int) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(runPromoterSpec)},
+	doc, diags := compileUnder(t, openapitest.SourceOf(runPromoterSpec),
 		compilers.Options{FormatOptions: openapi.Options{Promotions: promotions}})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	operations := map[ir.OperationID]ir.Operation{}
 	for _, operation := range allOperations(doc) {

@@ -187,13 +187,7 @@ func putChannel(doc *ir.Document, mutate func(*ir.Channel)) {
 
 // danglingDiags returns the dangling-type-ref diagnostics among diags.
 func danglingDiags(diags []ir.Diagnostic) []ir.Diagnostic {
-	out := make([]ir.Diagnostic, 0, len(diags))
-	for _, diagnostic := range diags {
-		if diagnostic.Code == "ir/dangling-type-ref" {
-			out = append(out, diagnostic)
-		}
-	}
-	return out
+	return withCode(diags, "ir/dangling-type-ref")
 }
 
 // TestValidate_DanglingRefInPreviouslyUnwalkedField plants one dangling target

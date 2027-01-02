@@ -90,8 +90,7 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			}
 			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool { return diagnostic.Severity != ir.SeverityInfo }), infos,
 				"no entry reports a set: %+v", diags)
-			enum, ok := typeByName(doc, "S").(*ir.Enum)
-			require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "S"))
+			enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "the closed empty enum")
 			assert.Empty(t, enum.Members)
 			assert.True(t, enum.Closed)
 			assert.Equal(t, testCase.valueType, enum.ValueType)
@@ -215,8 +214,7 @@ func TestAllOf_ARefAmongValueSetsSharingNoMemberIsKept(t *testing.T) {
 		"TwoEnums": {"openapi:allOf/0", "openapi:allOf/1"},
 		"Pos":      {"openapi:$ref", "openapi:enum"},
 	} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s", name)
 		assert.Empty(t, enum.Members, name)
 		assert.True(t, enum.Closed, name)
 		assert.Equal(t, ir.PrimitiveString, enum.ValueType, name)
@@ -266,8 +264,7 @@ func TestAllOf_AnEnumAConstElsewherePassesOverIsKeptAsFlat(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name := range spellings {
 		at := "/components/schemas/" + name
-		literal, ok := typeByName(doc, name).(*ir.Literal)
-		require.True(t, ok, "%s: the const: got %T", name, typeByName(doc, name))
+		literal := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, name), "%s: the const", name)
 		assert.Equal(t, []string{"openapi:enum"}, unmodeledKeys(literal.Unmodeled), name)
 		assert.JSONEq(t, `["a","b"]`, string(literal.Unmodeled["openapi:enum"].Value), name)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),

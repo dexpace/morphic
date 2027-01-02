@@ -18,6 +18,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -95,12 +96,7 @@ func TestCompile_KeptRefLandingsAreLoweredOnceInEitherOrder(t *testing.T) {
 func TestCompile_AFieldNarrowsAStructureKeepingAnyReferenceAlike(t *testing.T) {
 	t.Parallel()
 	for _, keyword := range []string{"$ref", "$dynamicRef"} {
-		src := `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    L1: {$ref: '#/components/schemas/L2'}
+		src := openapitest.ComponentSpec(`    L1: {$ref: '#/components/schemas/L2'}
     L2: {$ref: '#/components/schemas/L1'}
     S:
       allOf:
@@ -110,10 +106,9 @@ components:
         - type: object
           properties:
             p: {type: string}
-`
+`)
 		doc, diags := compileLandings(t, "spec.yaml", []byte(src))
-		model, ok := doc.Types["type/openapi/components/schemas/S"].(*ir.Model)
-		require.True(t, ok, keyword)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/S"], keyword)
 		require.Len(t, model.Properties, 1, keyword)
 		field := model.Properties[0]
 		assert.Equal(t, ir.TypeID("type/primitive/string"), field.Type.Target, keyword)

@@ -142,17 +142,6 @@ func keptUnderKey(doc *ir.Document, key string) []ir.UnmodeledReason {
 	return out
 }
 
-// findingKeys returns each finding of diags of any severity as its severity,
-// code and pointer, sorted, so two documents' reports compare whole.
-func findingKeys(diags []ir.Diagnostic) []string {
-	out := make([]string, 0, len(diags))
-	for _, diagnostic := range diags {
-		out = append(out, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
-	}
-	slices.Sort(out)
-	return out
-}
-
 // TestEmptyDependencyMap_IsTheKeywordLeftOut holds that a `dependentSchemas`,
 // `dependentRequired`, or a draft's `dependencies` written with no entry
 // compiles to what the schema writing none of them does, types and findings
@@ -192,7 +181,7 @@ func checkEmptyDependencyMap(t *testing.T, row emptyMapRow, reversed bool) {
 	full, fullDiags := compile(row.full)
 
 	keptFull := make([]ir.UnmodeledReason, len(positions))
-	reported := findingKeys(absentDiags)
+	reported := findingsAt(absentDiags)
 	for i, emptyMapPosition := range positions {
 		keptFull[i] = row.reason
 		at := fmt.Sprintf("/components/schemas/%c%d%s", emptyMapPosition.schema[0], i, emptyMapPosition.at)
@@ -202,16 +191,16 @@ func checkEmptyDependencyMap(t *testing.T, row emptyMapRow, reversed bool) {
 		reported = append(reported, fmt.Sprintf("info %s %s", row.code, at))
 	}
 	assert.Equal(t, keptFull, keptUnderKey(full, row.entry), "written with an entry it is kept at each position")
-	assert.Equal(t, sortedCopy(reported), findingKeys(fullDiags), "and reported once, at the schema writing it")
+	assert.Equal(t, sortedCopy(reported), findingsAt(fullDiags), "and reported once, at the schema writing it")
 
 	if row.leftOut {
 		assert.Empty(t, keptUnderKey(empty, row.entry), "written with no entry it is kept nowhere")
 		assert.Empty(t, cmp.Diff(absent.Types, empty.Types), "its types are those of the keyword left out")
-		assert.Equal(t, findingKeys(absentDiags), findingKeys(emptyDiags), "and it reports nothing")
+		assert.Equal(t, findingsAt(absentDiags), findingsAt(emptyDiags), "and it reports nothing")
 		return
 	}
 	assert.Equal(t, keptFull, keptUnderKey(empty, row.entry), "written with no entry it is kept all the same")
-	assert.Equal(t, sortedCopy(reported), findingKeys(emptyDiags), "and reported as it is with one")
+	assert.Equal(t, sortedCopy(reported), findingsAt(emptyDiags), "and reported as it is with one")
 }
 
 // sortedCopy returns keys sorted.
@@ -245,7 +234,7 @@ func TestEmptyDependencyMap_AnEntryWritingOnlyOneSaysNothing(t *testing.T) {
 				assert.Equal(t, []string{
 					"info openapi/validation-only-keyword /components/schemas/One/allOf/1",
 					"info openapi/validation-only-keyword /components/schemas/Two/allOf/2",
-				}, findingKeys(diags), "only the entries with something to keep are reported")
+				}, findingsAt(diags), "only the entries with something to keep are reported")
 				assert.Equal(t, keptOn(kindNode(t, doc, componentID("Bare"))), keptOn(kindNode(t, doc, componentID("Alone"))))
 				assert.Equal(t, keptOn(kindNode(t, doc, componentID("One"))), keptOn(kindNode(t, doc, componentID("Two"))))
 				assert.Len(t, keptOn(kindNode(t, doc, componentID("Two"))), 1)

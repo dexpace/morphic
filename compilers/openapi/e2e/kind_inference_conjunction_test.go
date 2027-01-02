@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -50,14 +51,11 @@ func usedAt(t *testing.T, doc *ir.Document, at jsontext.Pointer) ir.TypeID {
 	case conjunctionPositions[0]:
 		id = componentID("Pos")
 	case conjunctionPositions[1]:
-		holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
-		require.True(t, ok)
-		property, ok := propertyByWire(holder, "p")
-		require.True(t, ok)
+		holder := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("Holder")))
+		property := requireProperty(t, holder, "p")
 		id = property.Type.Target
 	case conjunctionPositions[2]:
-		list, ok := kindNode(t, doc, componentID("Els")).(*ir.List)
-		require.True(t, ok)
+		list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID("Els")))
 		id = list.ElementType.Target
 	default:
 		operation := operationAt(t, doc, "GET", "/x")
@@ -253,7 +251,7 @@ func assertOutvotedRef(t *testing.T, spec, target string, refAt int) {
 			assert.Equal(t, map[jsontext.Pointer]ir.UnmodeledReason{entry: ir.ReasonDegradedLowering},
 				keptUnder(doc, at), "off=%t at %s", off, at)
 			assert.Equal(t, []jsontext.Pointer{entry}, degradedUnder(diags, at), "off=%t at %s", off, at)
-			assert.Contains(t, diagMessageOf(t, diags, string(entry)), why, "the info says why at %s", at)
+			assert.Contains(t, messageAt(t, diags, diag.DegradedConstruct, string(entry)), why, "the info says why at %s", at)
 		}
 	}
 }
@@ -293,8 +291,7 @@ func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 						spec := admissionSpec(version, "", schemas...)
 						on, onDiags := compileKindInference(t, "use", spec, false)
 						requireErrorsAndWarnings(t, onDiags, nil)
-						alias, ok := kindNode(t, on, componentID("Pos")).(*ir.Scalar)
-						require.True(t, ok, "a use of E")
+						alias := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, on, componentID("Pos")), "a use of E")
 						require.NotNil(t, alias.Base)
 						assert.Equal(t, componentID("E"), alias.Base.Target)
 						assert.Equal(t, ir.KindList, kindNode(t, on, componentID("E")).Kind())
@@ -321,8 +318,7 @@ func assertMinItems(t *testing.T, constraints *ir.Constraints, want int) {
 		return
 	}
 	require.NotNil(t, constraints)
-	require.NotNil(t, constraints.MinItems)
-	assert.Equal(t, int64(want), *constraints.MinItems)
+	assert.Equal(t, new(int64(want)), constraints.MinItems)
 }
 
 // TestKindInference_ACompositionIsMarkedWhereNoConjunctDeclaresItsKind holds
@@ -389,8 +385,7 @@ func TestKindInference_AnEntryReadAloneIsItsOwnPosition(t *testing.T) {
 					doc, diags := compileKindInference(t, "entry", admissionSpec(version, "", schemas...), off)
 					requireErrorsAndWarnings(t, diags, nil)
 					entry := kindNode(t, doc, entryID)
-					out, ok := kindNode(t, doc, componentID("Out")).(*ir.Scalar)
-					require.True(t, ok)
+					out := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("Out")))
 					require.NotNil(t, out.Base)
 					assert.Equal(t, entryID, out.Base.Target, "off=%t", off)
 					assert.Equal(t, primitive(ir.PrimitiveString), usedAt(t, doc, conjunctionPositions[0]), "off=%t", off)

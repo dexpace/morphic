@@ -13,9 +13,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -108,14 +108,12 @@ func TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds(t *testing.T) {
 func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, words string) {
 	t.Helper()
 	for name, dead := range map[string]string{"PU": "anyOf/0", "PUr": "anyOf/1"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), name)
 		assert.Len(t, union.Variants, 1, "%s: the branch over T is no variant", name)
 		assert.Contains(t, union.Unmodeled, "openapi:"+dead, name)
 	}
 	for name, refs := range map[string]int{"PA": 1, "PA2": 2, "PA2r": 2} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		assert.Nil(t, model.Base, "%s: the bottom composes nothing", name)
 		assert.Empty(t, model.Mixins, name)
 		assert.Empty(t, model.Properties, name)
@@ -199,8 +197,7 @@ func TestCompile_ABranchPastTheAdmissionCapsBesideANullableBodyLives(t *testing.
 			schemas := append([]string{capNeighbours[0], "PN: {type: [object, 'null'], properties: {u: {type: string}}, anyOf: [" +
 				capRef("T") + ", " + capRef("O") + "]}"}, capTarget(tc.kind, tc.n)...)
 			doc, diags := compileAnnotationSpec(t, "caps", admissionSpec("3.1.0", "", schemas...))
-			union, ok := typeByName(doc, "PN").(*ir.Union)
-			require.True(t, ok)
+			union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "PN"))
 			if tc.within {
 				assert.Len(t, union.Variants, 1)
 				requireErrorsAndWarnings(t, diags, []wantFinding{

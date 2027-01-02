@@ -27,14 +27,12 @@ func TestUnion_AnAnyOfAloneDeclaringShapeIsChosen(t *testing.T) {
 	t.Parallel()
 	const keywords = "oneOf: [{required: [a]}, {maxProperties: 3}], " +
 		"anyOf: [{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]"
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    T: {type: object, properties: {a: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(`    T: {type: object, properties: {a: {type: string}}}
     Beside: {allOf: [{$ref: '#/components/schemas/T'}], `+keywords+`}
     Entry: {allOf: [{$ref: '#/components/schemas/T'}, {`+keywords+`}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Beside", "Entry"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s distributes", name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s distributes", name)
 		assert.False(t, union.Exclusive, "%s chooses its anyOf", name)
 		require.Len(t, union.Variants, 2)
 		require.Contains(t, union.Unmodeled, "openapi:oneOf", name)
@@ -64,8 +62,7 @@ func TestUnion_AnEntryHoldingBothIsReadWithoutThemWhereverListed(t *testing.T) {
     BesideRef: {allOf: [{$ref: '#/components/schemas/T', `+both[1:]+`]}
 `))
 	for _, name := range []string{"Entry", "Nested", "Deeper", "Typed", "BesideRef"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s keeps both unions on a Model", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s keeps both unions on a Model", name)
 		assert.Contains(t, model.Unmodeled, "openapi:oneOf", name)
 		assert.Contains(t, model.Unmodeled, "openapi:anyOf", name)
 	}
@@ -84,8 +81,7 @@ func TestUnion_EntriesOneAllOfDeeperJudgeEachOtherByNeither(t *testing.T) {
     Deeper: {allOf: [{$ref: '#/components/schemas/T'}, {allOf: [`+unions+`]}]}
 `))
 	for _, name := range []string{"Entries", "Deeper"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s keeps both unions on a Model", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s keeps both unions on a Model", name)
 		for _, key := range []string{"openapi:oneOf", "openapi:anyOf"} {
 			require.Contains(t, model.Unmodeled, key, name)
 			assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled[key].Reason, "%s %s", name, key)
@@ -112,8 +108,7 @@ func TestUnion_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
     Shapeless: {allOf: [{oneOf: [{required: [p]}, {}]}, {anyOf: [{type: object, properties: {x: {type: string}}}]}]}
 `))
 	for _, name := range []string{"Flat", "OneEntry", "TwoEntries"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s is the Union of its oneOf", name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s is the Union of its oneOf", name)
 		assert.True(t, union.Exclusive, name)
 		require.Contains(t, union.Unmodeled, "openapi:anyOf", name)
 		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:anyOf"].Reason, name)
@@ -121,15 +116,13 @@ func TestUnion_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 			assert.Contains(t, string(variant.Type.Target), "type/anonymous/", "%s's variant is its branch", name)
 		}
 	}
-	shapeless, ok := typeByName(doc, "Shapeless").(*ir.Union)
-	require.True(t, ok, "the anyOf declaring shape is the Union")
+	shapeless := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Shapeless"), "the anyOf declaring shape is the Union")
 	assert.False(t, shapeless.Exclusive)
 	require.Contains(t, shapeless.Unmodeled, "openapi:oneOf")
 	assert.Equal(t, ir.ReasonValidationOnly, shapeless.Unmodeled["openapi:oneOf"].Reason)
 	_, isModel := typeByName(doc, "TwoOneOfs").(*ir.Model)
 	assert.True(t, isModel, "two oneOfs choose neither")
-	required, ok := typeByName(doc, "Required").(*ir.Union)
-	require.True(t, ok, "the oneOf distributes over the body")
+	required := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Required"), "the oneOf distributes over the body")
 	for _, variant := range required.Variants {
 		assert.Contains(t, string(variant.Type.Target), "type/composed/", "the variant composes the body")
 	}
@@ -174,8 +167,7 @@ func TestUnion_ANullBranchIsReadAgainstTheUnionPassedOver(t *testing.T) {
     NoNull: {allOf: [{$ref: '#/components/schemas/T'}], anyOf: [{type: object, properties: {x: {type: string}}}, {type: string}]}
 `))
 	for _, name := range []string{"Beside", "Two", "NoNull"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s distributes", name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s distributes", name)
 		assert.Len(t, union.Variants, 1, "%s's second branch is dead", name)
 		assert.Contains(t, union.Unmodeled, "openapi:anyOf/1", name)
 	}
@@ -226,8 +218,7 @@ func TestUnion_TwoUnionEntriesBesideABodyChooseByCompetingKeywords(t *testing.T)
     AnyOfFirst: {allOf: [{type: string}, {`+anyOf+`}, {`+oneOf+`}]}
 `))
 	for name, oneOfAt := range map[string]string{"Beside": "", "TwoEntries": "/allOf/1", "AnyOfFirst": "/allOf/2"} {
-		node, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is its one live branch's node; got %T", name, typeByName(doc, name))
+		node := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is its one live branch's node", name)
 		assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base, name)
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name+oneOfAt+"/oneOf"),
 			"%s chooses the oneOf, whose object branch is dead", name)
@@ -281,8 +272,7 @@ func TestUnion_AnEntryChoosingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 		"Str":  "(allOf/0: string, allOf/1: null, allOf/1/anyOf: string)",
 		"Nest": "(allOf/0: string, allOf/1/allOf/0: null, allOf/1/allOf/0/anyOf: string)",
 	}
-	obj, ok := typeByName(doc, "Obj").(*ir.Model)
-	require.True(t, ok, "Obj is its object; got %T", typeByName(doc, "Obj"))
+	obj := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Obj"), "Obj is its object")
 	assert.Equal(t, ir.ReasonValidationOnly, obj.Unmodeled["openapi:anyOf"].Reason, "Obj keeps the anyOf it passes over")
 	var objWarned []string
 	for _, diagnostic := range diags {
@@ -327,8 +317,7 @@ func TestUnion_AVariantAdmitsNullOnlyWhereTheRestDoes(t *testing.T) {
 		"Beside": false, "Entry": false, "PairBeside": false, "PairTwo": false, "NoBody": true,
 		"PairAlone": false, "PairAloneTwo": false,
 	} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s is a Union", name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), name)
 		require.Len(t, union.Variants, 2, name)
 		assert.False(t, union.Variants[0].Type.Nullable, name)
 		assert.Equal(t, nullable, union.Variants[1].Type.Nullable, name)
@@ -380,8 +369,7 @@ func TestUnion_APairAdmitsNullOnlyWhereBothUnionsMay(t *testing.T) {
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, "openapi/inferred-nullable", diagnostic.Code, diagnostic.Message)
 	}
-	model, ok := typeByName(doc, "C").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "C"))
 	want := map[string]bool{"f": false, "b": false, "s": false, "o": true}
 	for _, property := range model.Properties {
 		assert.Equal(t, want[property.Name.Source], property.Type.Nullable, property.Name.Source)
@@ -402,8 +390,7 @@ func TestUnion_TwoUnionsSharingNoMemberBesideAScalarLowerAsTheBody(t *testing.T)
     TwoEntries: {allOf: [{type: string}, {`+one+`}, {`+anyOf+`}]}
 `))
 	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s is the oneOf's Union", name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s is the oneOf's Union", name)
 		assert.Len(t, union.Variants, 1, name)
 		assert.Contains(t, union.Unmodeled, "openapi:anyOf", name)
 		var warned []string
@@ -453,8 +440,7 @@ func TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut(t *testing.T) {
     Open: {type: [object, 'null'], oneOf: [{type: [object, 'null']}], anyOf: [`+objp+`, {$ref: '#/components/schemas/Null'}]}
 `))
 	for name, variants := range map[string]int{"Dead": 1, "Both": 1, "Open": 2} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, name)
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), name)
 		assert.Len(t, union.Variants, variants, name)
 		_, kept := union.Unmodeled["openapi:anyOf/"+map[string]string{"Dead": "1", "Both": "2", "Open": "1"}[name]]
 		assert.Equal(t, variants == 1, kept, name)
@@ -512,8 +498,7 @@ func TestUnion_APairWhoseChosenVariantsAllAdmitNullAloneKeepsThem(t *testing.T) 
 		}
 	}
 	for _, name := range []string{"Flat", "WithNull", "One", "Two"} {
-		scalar, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is the top type; got %T", name, typeByName(doc, name))
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is the top type", name)
 		assert.NotEmpty(t, scalar.Unmodeled, "%s keeps both unions", name)
 		assert.Equal(t, 1, warned[name], name)
 	}
@@ -550,8 +535,7 @@ func TestUnion_APairOnTwoEntriesReadsAUnionBranchsNull(t *testing.T) {
     Inline: {allOf: [`+anyOf+`, {oneOf: [{oneOf: [{type: string}, {type: integer}]}]}]}
     C: {type: object, properties: {f: {$ref: '#/components/schemas/Flat'}, r: {$ref: '#/components/schemas/Ref'}, i: {$ref: '#/components/schemas/Inline'}}}
 `))
-	model, ok := typeByName(doc, "C").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "C"))
 	require.Len(t, model.Properties, 3)
 	for _, property := range model.Properties {
 		assert.False(t, property.Type.Nullable, property.Name.Source)
@@ -599,8 +583,7 @@ func TestUnion_TwoUnionsSharingNullAloneBesideAnInlineBodyAdmittingNullAreKept(t
     NoBody: {allOf: [{`+one+`}, {`+anyOf+`}]}
 `))
 	for _, name := range []string{"Beside", "OneEntry", "TwoEntries", "NoBody"} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s admits null alone", name)
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s admits null alone", name)
 		assert.Empty(t, enum.Members, name)
 		assert.Len(t, enum.Unmodeled, 2, "%s keeps both unions: %v", name, enum.Unmodeled)
 	}
@@ -708,8 +691,7 @@ func keepsBothOnItsModel(t *testing.T, oneOf, anyOf string) map[string][]string 
 		}
 	}
 	for name := range spellings {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s is the body's Model", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s is the body's Model", name)
 		assert.Contains(t, model.Unmodeled, "openapi:oneOf", name)
 		assert.Contains(t, model.Unmodeled, "openapi:anyOf", name)
 	}
@@ -748,8 +730,7 @@ func TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten(
 		}
 	}
 	for name := range spellings {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s admits null alone", name)
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s admits null alone", name)
 		assert.Empty(t, enum.Members, name)
 		assert.Contains(t, enum.Unmodeled, "openapi:oneOf", name)
 		assert.Contains(t, enum.Unmodeled, "openapi:anyOf", name)

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
@@ -87,8 +86,7 @@ func TestNullAnswer_OneUnionAdmittingNoNullTakesItAway(t *testing.T) {
 	t.Parallel()
 	for _, off := range []bool{false, true} {
 		doc, diags := compileNullableVerified(t, oneUnionSpec, off)
-		model, ok := doc.Types[componentID("H")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("H")])
 		properties := openapitest.PropertiesByWire(model.Properties)
 		for _, name := range []string{"f", "b", "e", "an", "pr", "p", "en", "two", "rb"} {
 			assert.Equal(t, refNull{}, nullOf(properties[name].Type), "policy off %t: %s admits no null", off, name)
@@ -142,11 +140,9 @@ func besideUnion30Nulls(t *testing.T, doc *ir.Document) map[string]refNull {
 	for name, property := range holderProperties(t, doc) {
 		out[name] = nullOf(property.Type)
 	}
-	resp, ok := doc.Types[componentID("Resp")].(*ir.Model)
-	require.True(t, ok, "Resp lowers to a model")
+	resp := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Resp")])
 	out["result"] = nullOf(openapitest.PropertiesByWire(resp.Properties)["result"].Type)
-	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
-	require.True(t, ok)
+	parameter := openapitest.RequireParam(t, openapitest.FirstOperation(t, doc.Services[0]), "q")
 	out["q"] = nullOf(parameter.Type)
 	return out
 }

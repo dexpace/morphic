@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -57,8 +58,7 @@ func entryValueSets() []entryValueSet {
 func requireEntryEnum(member string) func(t *testing.T, doc *ir.Document, node ir.TypeDef) {
 	return func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 		t.Helper()
-		enum, ok := node.(*ir.Enum)
-		require.True(t, ok, "an enum")
+		enum := openapitest.RequireKind[*ir.Enum](t, node, "an enum")
 		require.Len(t, enum.Members, 1)
 		assert.Equal(t, member, enum.Members[0].Value.String)
 		assert.Equal(t, ir.PrimitiveString, enum.ValueType)
@@ -71,8 +71,7 @@ func requireEntryEnum(member string) func(t *testing.T, doc *ir.Document, node i
 func requireEmptyEnumKeeping(set string) func(t *testing.T, doc *ir.Document, node ir.TypeDef) {
 	return func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 		t.Helper()
-		enum, ok := node.(*ir.Enum)
-		require.True(t, ok, "an enum")
+		enum := openapitest.RequireKind[*ir.Enum](t, node, "an enum")
 		assert.Empty(t, enum.Members)
 		assert.True(t, enum.Closed)
 		assert.Equal(t, ir.PrimitiveString, enum.ValueType)
@@ -94,8 +93,7 @@ func requireEmptyEnumKeeping(set string) func(t *testing.T, doc *ir.Document, no
 func requireEntryLiteral(value string) func(t *testing.T, doc *ir.Document, node ir.TypeDef) {
 	return func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 		t.Helper()
-		literal, ok := node.(*ir.Literal)
-		require.True(t, ok, "a literal")
+		literal := openapitest.RequireKind[*ir.Literal](t, node, "a literal")
 		assert.Equal(t, value, literal.Value.String)
 		assert.Equal(t, ir.PrimitiveString, literal.ValueType)
 	}
@@ -104,8 +102,7 @@ func requireEntryLiteral(value string) func(t *testing.T, doc *ir.Document, node
 // requireEntryObjectLiteral holds a node to be the literal {a: x}.
 func requireEntryObjectLiteral(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 	t.Helper()
-	literal, ok := node.(*ir.Literal)
-	require.True(t, ok, "a literal")
+	literal := openapitest.RequireKind[*ir.Literal](t, node, "a literal")
 	assert.Equal(t, ir.ValueObject, literal.Value.Kind)
 	require.Len(t, literal.Value.Object, 1)
 	assert.Equal(t, "a", literal.Value.Object[0].Name)
@@ -116,8 +113,7 @@ func requireEntryObjectLiteral(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 // {a: x}, which is how an enum of objects lowers.
 func requireEntryObjectUnion(t *testing.T, doc *ir.Document, node ir.TypeDef) {
 	t.Helper()
-	union, ok := node.(*ir.Union)
-	require.True(t, ok, "a union of literals")
+	union := openapitest.RequireKind[*ir.Union](t, node, "a union of literals")
 	require.Len(t, union.Variants, 1)
 	requireEntryObjectLiteral(t, doc, kindNode(t, doc, union.Variants[0].Type.Target))
 }
@@ -191,25 +187,6 @@ func entryIndexlessJSON(t *testing.T, raw []byte) string {
 	return got
 }
 
-// requireEntryModelOf holds the component named to be a Model and returns it.
-func requireEntryModelOf(t *testing.T, doc *ir.Document, name string) *ir.Model {
-	t.Helper()
-	model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
-	require.True(t, ok, "%s is a model", name)
-	return model
-}
-
-// requireEntryScalarOver holds the component named to be a Scalar whose Base
-// is target, and returns it.
-func requireEntryScalarOver(t *testing.T, doc *ir.Document, name string, target ir.TypeID) *ir.Scalar {
-	t.Helper()
-	scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-	require.True(t, ok, "%s is a use of its target", name)
-	require.NotNil(t, scalar.Base, name)
-	assert.Equal(t, target, scalar.Base.Target, name)
-	return scalar
-}
-
 // entrySpelling is one way to write a value set that narrows a $ref.
 type entrySpelling struct {
 	name   string
@@ -241,9 +218,9 @@ func besideKey(keyword string) string {
 // other writer writes that keyword.
 func entryKeptFor(vs entryValueSet) map[string]ir.UnmodeledReason {
 	if vs.apart {
-		return entryKept("openapi:$ref", besideKey(vs.keyword))
+		return degradedKept("openapi:$ref", besideKey(vs.keyword))
 	}
-	return entryKept("openapi:$ref")
+	return degradedKept("openapi:$ref")
 }
 
 // entryVersions are the versions of the cases, a 3.1 keyword's among them
@@ -272,8 +249,7 @@ func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, p
 
 	want := entryKeptFor(vs)
 	assert.Equal(t, want, keptOn(node), "what the node keeps at %s", positionPointer)
-	entry, held := node.Common().Unmodeled["openapi:$ref"]
-	require.True(t, held, positionPointer)
+	entry := openapitest.RequireEntry(t, node.Common().Unmodeled, "openapi:$ref", positionPointer)
 	assert.JSONEq(t, `"#/components/schemas/T"`, string(entry.Value), "the reference's text")
 	assert.Len(t, entryKeptUnder(doc, positionPointer), len(want), "no other node holds what the position keeps at %s", positionPointer)
 	if ref < 0 {
@@ -388,15 +364,14 @@ func TestEntryValueSet_AReferenceToThePositionReadsItsNode(t *testing.T) {
 				position := entryPositionID(at)
 				assert.Equal(t, ir.KindEnum, kindNode(t, doc, position).Kind(), "the position's node")
 				assert.Equal(t, ir.KindEnum, kindNode(t, doc, componentID("Comp")).Kind(), "the component is the enum")
-				holder := requireEntryModelOf(t, doc, "Holder")
-				property, ok := propertyByWire(holder, "p")
-				require.True(t, ok)
+				holder := requireModelOf(t, doc, "Holder")
+				property := requireProperty(t, holder, "p")
 				assert.Equal(t, position, property.Type.Target)
 				assert.Empty(t, property.Unmodeled, "the property keeps nothing the enum holds")
 
-				requireEntryScalarOver(t, doc, "ToPosition", position)
-				requireEntryScalarOver(t, doc, "ToComp", componentID("Comp"))
-				uses := requireEntryModelOf(t, doc, "Uses")
+				requireScalarOver(t, doc, "ToPosition", position)
+				requireScalarOver(t, doc, "ToComp", componentID("Comp"))
+				uses := requireModelOf(t, doc, "Uses")
 				irProperty, _ := propertyByWire(uses, "q")
 				propertyValue, _ := propertyByWire(uses, "r")
 				assert.Equal(t, position, irProperty.Type.Target)
@@ -433,7 +408,7 @@ func TestEntryValueSet_AReferenceToAnEntryNamesTheEntryAlone(t *testing.T) {
 					assert.Contains(t, keptOn(position), "openapi:$ref")
 
 					entry := ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/Comp/allOf/%d", enumAt))
-					alias := requireEntryScalarOver(t, doc, "ToEntry", entry)
+					alias := requireScalarOver(t, doc, "ToEntry", entry)
 					require.NotNil(t, alias)
 					node := kindNode(t, doc, entry)
 					assert.NotEqual(t, componentID("Comp"), entry, "the entry is a node of its own")
@@ -476,9 +451,9 @@ func TestEntryValueSet_SeveralRefsAreKeptByTheirReferenceText(t *testing.T) {
 
 					node := kindNode(t, doc, componentID("Pos"))
 					assert.Equal(t, ir.KindEnum, node.Kind())
-					assert.Equal(t, entryKept("openapi:$ref/0", "openapi:$ref/1"), keptOn(node))
-					first := unmodeledEntry(t, node.Common().Unmodeled, "openapi:$ref/0")
-					second := unmodeledEntry(t, node.Common().Unmodeled, "openapi:$ref/1")
+					assert.Equal(t, degradedKept("openapi:$ref/0", "openapi:$ref/1"), keptOn(node))
+					first := openapitest.RequireEntry(t, node.Common().Unmodeled, "openapi:$ref/0")
+					second := openapitest.RequireEntry(t, node.Common().Unmodeled, "openapi:$ref/1")
 					assert.JSONEq(t, `"#/components/schemas/A"`, string(first.Value))
 					assert.JSONEq(t, `"#/components/schemas/B"`, string(second.Value))
 				})

@@ -49,8 +49,7 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 			min:    "minLength",
 		},
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+testCase.schema+"\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+testCase.schema+"\n"))
 		assert.Empty(t, validated(t, doc), name)
 
 		kept := make([]string, 0, len(testCase.kept))
@@ -115,8 +114,7 @@ func TestRefinement_AnOwnedNodeOfAnUntypedShapeKeepsNothingItHolds(t *testing.T)
 		"array":         {"{items: {type: string}, allOf: [{description: d}]}", ir.KindList},
 		"object, array": {"{properties: {a: {type: string}}, items: {type: string}, allOf: [{description: d}]}", ir.KindUnion},
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+testCase.schema+"\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+testCase.schema+"\n"))
 		assert.Equal(t, testCase.kind, typeByName(doc, "X").Kind(), name)
 		assert.Empty(t, typeByName(doc, "X").Common().Unmodeled, name)
 	}
@@ -136,10 +134,8 @@ func TestRefinement_AnOwnedNodeHoldsTheSameWhicheverIsDeclaredFirst(t *testing.T
 	} {
 		use := "    Use: {type: object, properties: {x: {$ref: '#/components/schemas/X'}}}\n"
 		decl := "    X: " + schema + "\n"
-		first, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", use+decl))
-		openapitest.RequireNoErrorDiags(t, diags)
-		second, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", decl+use))
-		openapitest.RequireNoErrorDiags(t, diags)
+		first := parseClean(t, openapitest.ComponentSpecVer("3.1.0", use+decl))
+		second := parseClean(t, openapitest.ComponentSpecVer("3.1.0", decl+use))
 		assert.Empty(t, cmp.Diff(first.Types, second.Types), name)
 	}
 }

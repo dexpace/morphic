@@ -141,8 +141,7 @@ func TestAllOf_NestedInlineWrapperFlattens(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			for _, doc := range nestedOrders(t, testCase.m, nestedAB) {
-				model, ok := typeByName(doc, "M").(*ir.Model)
-				require.True(t, ok, "M should be a model")
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 				if testCase.base == "" {
 					assert.Nil(t, model.Base)
 				} else if assert.NotNil(t, model.Base) {
@@ -184,8 +183,7 @@ func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
                 - required: [y]
 `
 		for _, doc := range nestedOrders(t, m, nestedAB) {
-			model, ok := typeByName(doc, "M").(*ir.Model)
-			require.True(t, ok, "M should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 			properties := openapitest.PropertiesByWire(model.Properties)
 			assert.True(t, properties["x"].Required, "the wrapper's required reaches the property it names")
 			assert.True(t, properties["y"].Required, "so does a required two wrappers deep")
@@ -201,8 +199,7 @@ func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
             - {$ref: '#/components/schemas/A'}
 `
 		for _, doc := range nestedOrders(t, m, nestedAB) {
-			model, ok := typeByName(doc, "M").(*ir.Model)
-			require.True(t, ok, "M should be a model")
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 			assert.Equal(t, []string{"ghost"}, model.RequiredProperties, "the wrapper's required list is read")
 		}
 	})
@@ -226,8 +223,7 @@ func TestAllOf_NestedWrapperRequiredAttachesBesideUnion(t *testing.T) {
 `
 	for _, doc := range nestedOrders(t, u, nestedAB+pq) {
 		for _, id := range []ir.TypeID{"type/composed/components/schemas/U/oneOf/0", "type/composed/components/schemas/U/oneOf/1"} {
-			model, ok := doc.Types[id].(*ir.Model)
-			require.True(t, ok, "%s should be a model", id)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], id)
 			assert.True(t, openapitest.PropertiesByWire(model.Properties)["y"].Required, id)
 		}
 	}
@@ -275,8 +271,7 @@ func TestAllOf_NestedWrapperBaseSelection(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			for _, doc := range nestedOrders(t, testCase.dog, pet) {
-				dog, ok := typeByName(doc, "Dog").(*ir.Model)
-				require.True(t, ok, "Dog should be a model")
+				dog := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Dog"))
 				require.NotNil(t, dog.Base)
 				assert.Equal(t, componentID("Pet"), dog.Base.Target)
 				assert.Equal(t, []ir.TypeID{componentID("Named")}, refTargets(dog.Mixins))
@@ -295,11 +290,9 @@ func TestAllOf_NestedFalseEntryClosesModel(t *testing.T) {
         - allOf: [false]
 `
 	for _, doc := range nestedOrders(t, m, nestedAB) {
-		model, ok := typeByName(doc, "M").(*ir.Model)
-		require.True(t, ok, "M should be a model")
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
-		entry, ok := model.Unmodeled["openapi:allOf/0/allOf/0"]
-		require.True(t, ok, "the false is kept under its nested key; got %+v", model.Unmodeled)
+		entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:allOf/0/allOf/0", "the false is kept under its nested key")
 		assert.Equal(t, "false", string(entry.Value))
 		assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0/allOf/0"), entry.Provenance.Pointer)
 		assert.NotContains(t, model.Unmodeled, "openapi:allOf/0", "the wrapper itself is not kept")
@@ -338,8 +331,7 @@ func TestAllOf_NestedWrapperWithUnreadKeywordsKeptVerbatim(t *testing.T) {
           properties: {w: {type: string}}
 `
 			for _, doc := range nestedOrders(t, m, nestedAB) {
-				model, ok := typeByName(doc, "M").(*ir.Model)
-				require.True(t, ok, "M should be a model")
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 				require.NotNil(t, model.Base, "the wrapper's ref is classified as in the flat spelling")
 				assert.Equal(t, componentID("A"), model.Base.Target)
 				assert.Empty(t, model.Mixins)
@@ -358,15 +350,14 @@ func TestAllOf_NestedWrapperWithUnreadKeywordsKeptVerbatim(t *testing.T) {
 				require.Len(t, infos, 1, "exactly one %s at the wrapper", code)
 				assert.NotContains(t, infos[0].Message, "(allOf")
 				if !testCase.whole {
-					entry, ok := model.Unmodeled["openapi:"+testCase.keyword]
-					require.True(t, ok, "the keyword is kept under its own key; got %+v", model.Unmodeled)
+					entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:"+testCase.keyword,
+						"the keyword is kept under its own key")
 					assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0/"+testCase.keyword), entry.Provenance.Pointer)
 					assert.NotContains(t, model.Unmodeled, "openapi:allOf/0")
 					assert.Contains(t, infos[0].Message, "no home for "+testCase.keyword+" written on this inline entry")
 					continue
 				}
-				entry, ok := model.Unmodeled["openapi:allOf/0"]
-				require.True(t, ok, "the wrapper is kept verbatim; got %+v", model.Unmodeled)
+				entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:allOf/0", "the wrapper is kept verbatim")
 				assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0"), entry.Provenance.Pointer)
 				assert.Contains(t, string(entry.Value), `"allOf"`, "the whole wrapper is kept")
 				assert.Contains(t, infos[0].Message, "("+testCase.keyword+")")
@@ -392,8 +383,7 @@ func TestAllOf_AKeptAllOfEntryOfAKeptWrapperIsKeptTwice(t *testing.T) {
             - false
 `
 	for _, doc := range nestedOrders(t, m, nestedAB) {
-		model, ok := typeByName(doc, "M").(*ir.Model)
-		require.True(t, ok, "M should be a model")
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 		assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/0/allOf/1", "openapi:allOf/0/allOf/2"},
 			slices.Sorted(maps.Keys(model.Unmodeled)), "the wrapper and each entry kept itself, each under its own path")
 		wrapper := string(model.Unmodeled["openapi:allOf/0"].Value)
@@ -425,13 +415,11 @@ func TestAllOf_NestedEmptyAllOfKeptVerbatim(t *testing.T) {
 		require.Len(t, errs, 1, "only the minItems finding is an error")
 		assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0/allOf"), errs[0].Provenance.Pointer)
 
-		model, ok := typeByName(doc, "M").(*ir.Model)
-		require.True(t, ok, "M should be a model")
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 		require.NotNil(t, model.Base, "the sibling $ref is the sole classified ref")
 		assert.Equal(t, componentID("A"), model.Base.Target)
 		assert.Empty(t, model.Mixins)
-		entry, ok := model.Unmodeled["openapi:allOf/0"]
-		require.True(t, ok, "the empty wrapper is kept verbatim; got %+v", model.Unmodeled)
+		entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:allOf/0", "the empty wrapper is kept verbatim")
 		assert.JSONEq(t, `{"allOf":[]}`, string(entry.Value))
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct,
@@ -461,16 +449,14 @@ func TestAllOf_NestedInlineEntryKeyedByPointer(t *testing.T) {
               unevaluatedProperties: false
 `
 	for _, doc := range nestedOrders(t, m, nestedAB) {
-		model, ok := typeByName(doc, "M").(*ir.Model)
-		require.True(t, ok, "M should be a model")
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 		require.Len(t, model.Unmodeled, 3, "got %+v", model.Unmodeled)
 		for key, want := range map[string][2]string{
 			"openapi:allOf/0":         {`"additionalProperties":false`, diag.DegradedConstruct},
 			"openapi:allOf/1/allOf/0": {`"patternProperties":`, diag.DegradedConstruct},
 			"openapi:allOf/1/allOf/1": {`"unevaluatedProperties":false`, diag.ValidationOnlyKeyword},
 		} {
-			entry, ok := model.Unmodeled[key]
-			require.True(t, ok, "missing %s in %+v", key, model.Unmodeled)
+			entry := openapitest.RequireEntry(t, model.Unmodeled, key, "missing %s in", key)
 			assert.Contains(t, string(entry.Value), want[0])
 			assert.Equal(t, "/components/schemas/M/"+strings.TrimPrefix(key, "openapi:"),
 				string(entry.Provenance.Pointer))
@@ -499,8 +485,8 @@ func TestAllOf_AnEntryNamingNothingIsNamedForItsSchema(t *testing.T) {
 `
 	unnamed := "    \"\": {type: object, properties: {e: {type: string}}}\n"
 	for _, doc := range nestedOrders(t, m, outsider+unnamed+nestedAB) {
-		narrowed, ok := doc.Types["type/anonymous/components/schemas/M/allOf/1/allOf/1"]
-		require.True(t, ok, "the narrowed entry is hoisted at its pointer")
+		narrowed := openapitest.RequireEntry(t, doc.Types, "type/anonymous/components/schemas/M/allOf/1/allOf/1",
+			"the narrowed entry is hoisted at its pointer")
 		assert.Equal(t, "m", narrowed.Common().Name.Hint)
 	}
 }

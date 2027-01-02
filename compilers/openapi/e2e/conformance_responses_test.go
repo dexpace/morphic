@@ -11,12 +11,12 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
 func assertPerStatusErrors(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "getWidgets")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getWidgets")
 	require.Len(t, operation.Responses, 1, "the 2xx success response")
 	faults := map[ir.StatusRange]string{}
 	byRange := map[ir.StatusRange]ir.ErrorCase{}
@@ -57,15 +57,13 @@ func assertErrorCaseIsAResponse(t *testing.T, byRange map[ir.StatusRange]ir.Erro
 		{From: 500, To: 599}: "5_xx",
 	}, hints, "the key as declared, then neutralized")
 
-	notFound, ok := byRange[ir.StatusRange{From: 404, To: 404}]
-	require.True(t, ok)
+	notFound := openapitest.RequireEntry(t, byRange, ir.StatusRange{From: 404, To: 404})
 	require.NotNil(t, notFound.Payload)
 	require.Len(t, notFound.Payload.Contents, 1)
 	assert.Equal(t, "application/json", notFound.Payload.Contents[0].MediaType,
 		"a single-media error keeps the key it was written under")
 
-	throttled, ok := byRange[ir.StatusRange{From: 429, To: 429}]
-	require.True(t, ok)
+	throttled := openapitest.RequireEntry(t, byRange, ir.StatusRange{From: 429, To: 429})
 	require.NotNil(t, throttled.Payload)
 	require.Len(t, throttled.Payload.Contents, 2, "every media type is kept, none chosen")
 	assert.Equal(t, "type/openapi/components/schemas/Problem",
@@ -78,8 +76,7 @@ func assertErrorCaseIsAResponse(t *testing.T, byRange map[ir.StatusRange]ir.Erro
 	assert.Equal(t, []string{"Retry-After", "X-RateLimit-Remaining"}, wire,
 		"the headers that only ever appear on an error status are structural")
 
-	serverErr, ok := byRange[ir.StatusRange{From: 500, To: 599}]
-	require.True(t, ok)
+	serverErr := openapitest.RequireEntry(t, byRange, ir.StatusRange{From: 500, To: 599})
 	assert.Nil(t, serverErr.Payload, "an error response declaring no content gets no payload")
 	assert.Empty(t, serverErr.Headers, "an error response declaring no headers gets none")
 	for rng, ec := range byRange {
@@ -98,8 +95,7 @@ func assertDefaultResponse(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	catchAll := []ir.StatusRange{{From: 0, To: 0}}
 	byOperation := map[string]ir.Operation{}
 	for _, name := range []string{"purgeCache", "getItem", "ping"} {
-		operation, ok := operationByName(doc, name)
-		require.True(t, ok, "operation %s", name)
+		operation := openapitest.FindOperation(t, doc, name, "operation %s", name)
 		require.NotNil(t, operation.Default, "%s: the default is kept as Default", name)
 		assert.Empty(t, operation.Errors, "%s: the catch-all is no error case", name)
 		assert.Equal(t, catchAll, operation.Default.Conditions.StatusCodes, "%s: the catch-all alone", name)
@@ -135,8 +131,7 @@ func assertDefaultResponse(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // shared lowering both use, and the document draws no unknown-key warning for a
 // key its dialect defines.
 func assertResponseSummary32(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "deleteItem")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "deleteItem")
 	require.Len(t, operation.Responses, 1)
 	assert.Equal(t, "The item was deleted", operation.Responses[0].Docs.Summary)
 	assert.Equal(t, "The long form of the same fact.", operation.Responses[0].Docs.Description)
@@ -156,13 +151,11 @@ func assertResponseSummary32(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 // date-time field keep what they declare, and so does a parameter that is
 // not a header. The policy switched off fills none of them.
 func assertHTTPDateInference(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "putFile")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "putFile")
 	require.Len(t, operation.Responses, 1)
 	headers := operation.Responses[0].Headers
 	for wire, encoded := range map[string]bool{"Last-Modified": true, "Expires": true, "Date": false, "X-Modified": false} {
-		header, ok := headerByWire(headers, wire)
-		require.True(t, ok, wire)
+		header := requireHeader(t, headers, wire)
 		if !encoded {
 			assert.Nil(t, header.Encoding, wire)
 			assert.Empty(t, header.Provenance.Inferred, wire)
@@ -176,12 +169,10 @@ func assertHTTPDateInference(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	// A header whose format names its text carries that encoding on its type,
 	// so the document has spoken for it (docs/compilers/openapi.md#string-formats).
 	for wire, encoding := range map[string]string{"Sunset": "http-date", "Retry-After": "unixTimestamp"} {
-		header, ok := headerByWire(headers, wire)
-		require.True(t, ok, wire)
+		header := requireHeader(t, headers, wire)
 		assert.Nil(t, header.Encoding, wire)
 		assert.Empty(t, header.Provenance.Inferred, wire)
-		sc, ok := doc.Types[header.Type.Target].(*ir.Scalar)
-		require.True(t, ok, "%s: the format hoists a Scalar", wire)
+		sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[header.Type.Target], "%s: the format hoists a Scalar", wire)
 		require.NotNil(t, sc.Encoding, wire)
 		assert.Equal(t, encoding, sc.Encoding.Name, wire)
 	}
@@ -204,8 +195,7 @@ func assertHTTPDateInference(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 
 	off, offDiags := corpusWith(t, "http-date-inference",
 		openapi.Options{HTTPDateInference: openapi.HTTPDateInference{Disabled: true}})
-	offOperation, ok := operationByName(off, "putFile")
-	require.True(t, ok)
+	offOperation := openapitest.FindOperation(t, off, "putFile")
 	require.Len(t, offOperation.Params, 2)
 	assert.Nil(t, offOperation.Params[1].Encoding, "the policy off leaves the parameter as declared")
 	assert.Empty(t, offOperation.Params[1].Provenance.Inferred)

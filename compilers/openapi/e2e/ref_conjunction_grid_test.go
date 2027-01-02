@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -271,8 +272,7 @@ func TestRefConjunction_AnAllOfOfOneRefHoistsNoNode(t *testing.T) {
 // variantHints lists the name hints of the variants of the union component.
 func variantHints(t *testing.T, doc *ir.Document, name string) []string {
 	t.Helper()
-	union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-	require.True(t, ok, "%s is a union", name)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), name)
 	hints := make([]string, 0, len(union.Variants))
 	for _, variant := range union.Variants {
 		hints = append(hints, variant.Name.Hint)
@@ -283,8 +283,7 @@ func variantHints(t *testing.T, doc *ir.Document, name string) []string {
 // firstVariantNode is the node the first variant of the union component names.
 func firstVariantNode(t *testing.T, doc *ir.Document, name string) ir.TypeDef {
 	t.Helper()
-	union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-	require.True(t, ok, "%s is a union", name)
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), name)
 	require.NotEmpty(t, union.Variants)
 	return kindNode(t, doc, union.Variants[0].Type.Target)
 }
@@ -418,11 +417,10 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 			require.Len(t, extended.Properties, 1)
 			assert.Equal(t, "age", extended.Properties[0].Name.Source)
 
-			property, ok := propertyByWire(requireModelOf(t, beside, "Holder"), "u")
-			require.True(t, ok)
+			property := requireProperty(t, requireModelOf(t, beside, "Holder"), "u")
 			held := kindNode(t, beside, property.Type.Target)
-			model, ok := held.(*ir.Model)
-			require.True(t, ok, "the property names a model over the object, as the allOf spelling does")
+			model := openapitest.RequireKind[*ir.Model](t, held,
+				"the property names a model over the object, as the allOf spelling does")
 			assert.Equal(t, []string{"id"}, model.RequiredProperties)
 		})
 	}
@@ -508,10 +506,9 @@ func TestRefConjunction_ARedactionBesideARefInItemsIsAModelOverItsTarget(t *test
 			})
 			requireSpellingsEqual(t, beside, wrapped, "a redaction beside a $ref")
 			for _, property := range []string{"p", "d"} {
-				list, ok := kindNode(t, beside, holderWirePropertyType(t, beside, property)).(*ir.List)
-				require.True(t, ok, property)
-				element, ok := kindNode(t, beside, list.ElementType.Target).(*ir.Model)
-				require.True(t, ok, "the element of %s is a model over the object", property)
+				list := openapitest.RequireKind[*ir.List](t, kindNode(t, beside, holderWirePropertyType(t, beside, property)), property)
+				element := openapitest.RequireKind[*ir.Model](t, kindNode(t, beside, list.ElementType.Target),
+					"the element of %s is a model over the object", property)
 				require.NotNil(t, element.Base)
 				assert.Equal(t, componentID("Obj"), element.Base.Target)
 				assert.Equal(t, property == "p", element.Sensitive, "what %s redacts", property)
@@ -586,7 +583,7 @@ func TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt(t *testing.T) 
 			stringType := requireScalarOver(t, beside, "UnionStr", componentID("Str"))
 			assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(stringType),
 				"a union holding a dead branch is kept whole")
-			assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/UnionStr/oneOf"), "its dead branch is reported at the union")
+			assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, "/components/schemas/UnionStr/oneOf"), "its dead branch is reported at the union")
 			assert.Equal(t, 1, degradedInfosAt(diags, "UnionStr"), "and the keep once")
 			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
 				return diagnostic.Code != diag.UnsatisfiableSchema && diagnostic.Code != diag.DegradedConstruct
@@ -595,8 +592,8 @@ func TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt(t *testing.T) 
 			req := kindNode(t, beside, componentID("UnionReq"))
 			assert.Equal(t, ir.ReasonValidationOnly, keptOn(req)["openapi:anyOf"], "a union declaring no shape is validation logic")
 
-			union, ok := kindNode(t, beside, componentID("UnionObj")).(*ir.Union)
-			require.True(t, ok, "a union declaring shapes distributes over the object")
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, beside, componentID("UnionObj")),
+				"a union declaring shapes distributes over the object")
 			assert.Len(t, union.Variants, 2)
 		})
 	}

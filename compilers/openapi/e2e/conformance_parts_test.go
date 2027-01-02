@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -19,8 +20,7 @@ import (
 // content.
 func partsOf(t *testing.T, doc *ir.Document, operationName string) (map[string]ir.PartEncoding, ir.Content) {
 	t.Helper()
-	operation, ok := operationByName(doc, operationName)
-	require.True(t, ok, operationName)
+	operation := openapitest.FindOperation(t, doc, operationName)
 	content := requestContent(t, operation)
 	out := make(map[string]ir.PartEncoding, len(content.Encoding))
 	for id, pe := range content.Encoding {
@@ -111,11 +111,9 @@ func assertMultipartDefaults32(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, diag.UnknownEncodingKey, media+"/encoding/meta/encoding/ghost"))
 	assert.Empty(t, diagsAt(diags, diag.UnknownEncodingKey, media+"/encoding/meta/encoding/a"), "a names a property of meta")
 
-	stream, ok := operationByName(doc, "stream")
-	require.True(t, ok)
+	stream := openapitest.FindOperation(t, doc, "stream")
 	item := requestContent(t, stream).ItemEncoding
-	require.NotNil(t, item, "each item of a multipart stream is a part")
-	assert.Equal(t, partOf(jsonType, "M"), *item)
+	assert.Equal(t, new(partOf(jsonType, "M")), item, "each item of a multipart stream is a part")
 }
 
 // assertEncodingUnionBranches pins a part only a union's branch declares to a
@@ -137,8 +135,7 @@ func assertEncodingUnionBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 		assert.Equal(t, want, parts, operation)
 		assert.Empty(t, content.Unmodeled, "%s: nothing is kept whole", operation)
 	}
-	shared, ok := operationByName(doc, "shared")
-	require.True(t, ok)
+	shared := openapitest.FindOperation(t, doc, "shared")
 	const schema = "property/openapi/paths/~1shared/post/requestBody/content/multipart~1form-data/schema/"
 	assert.Equal(t, map[ir.PropertyID]ir.PartEncoding{
 		schema + "oneOf/0/properties/doc": partOf(octetStream, "F"),

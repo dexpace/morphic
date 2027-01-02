@@ -483,10 +483,8 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 func compileTwin(t *testing.T, memoryReader *docloader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	options.AllowExternalRefs = true
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "main.yaml", Data: mainData}},
+	doc, diags := compileUnder(t, compilers.Source{Path: "main.yaml", Data: mainData},
 		compilers.Options{Reader: memoryReader, FormatOptions: options})
-	require.NoError(t, err)
 	return doc, diags
 }
 

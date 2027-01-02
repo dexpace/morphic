@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -126,8 +127,7 @@ func TestCompile_ABranchIsDeadWhereItOrItsBodyAdmitsNoNull(t *testing.T) {
 func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, keyword string, dead, restNull bool) {
 	t.Helper()
 	for name, at := range map[string]string{"P": keyword + "/0", "Pr": keyword + "/1"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), "%s", name)
 		assert.Equal(t, dead, union.Unmodeled["openapi:"+at].Value != nil, "%s: the branch over T is dead", name)
 		var warning []string
 		for _, diagnostic := range diags {
@@ -176,8 +176,7 @@ func TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth(t *testing.T) {
 			}
 			schemas = append(schemas, fmt.Sprintf("B%d: %s", tc.depth-1, end))
 			doc, diags := compileAnnotationSpec(t, "deep", admissionSpec("3.1.0", "", schemas...))
-			union, ok := typeByName(doc, "P").(*ir.Union)
-			require.True(t, ok, "%T", typeByName(doc, "P"))
+			union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "P"))
 			assert.Equal(t, tc.dead, union.Unmodeled["openapi:anyOf/0"].Value != nil, "depth %d: the branch over T is dead", tc.depth)
 			assert.Equal(t, tc.dead, countFindings(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/P") == 1)
 		})

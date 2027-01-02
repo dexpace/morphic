@@ -106,11 +106,8 @@ components:
       get: {operationId: getOther, responses: {"200": {description: OK}}}
 `), 0o600))
 	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: {$ref: './other.yaml#/paths/~1x'}
-`)}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: []byte(openapitest.PathsSpec(`  /a: {$ref: './other.yaml#/paths/~1x'}
+`))}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -206,10 +203,7 @@ func TestPathItemRefSiblings_AnExpressionBesideACallbackRefIsIgnored(t *testing.
 // type is an error where it is written, not accepted in silence.
 func TestPathItemRefSiblings_MalformedFieldsAreReported(t *testing.T) {
 	t.Parallel()
-	_, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	_, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     $ref: '#/paths/~1b'
     put:
       deprecated: notabool
@@ -217,7 +211,7 @@ paths:
       responses: {"200": {description: OK}}
   /b:
     get: {responses: {"200": {description: OK}}}
-`)
+`))
 	var lines []int
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.Validation+"/type-mismatch" {

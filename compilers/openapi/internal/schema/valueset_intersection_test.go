@@ -29,8 +29,7 @@ func valueSetUnionSpellings(union, set string) map[string]string {
 // typeDef is no Enum.
 func enumStrings(t *testing.T, typeDef ir.TypeDef, label string) []string {
 	t.Helper()
-	enum, ok := typeDef.(*ir.Enum)
-	require.True(t, ok, "%s: got %T", label, typeDef)
+	enum := openapitest.RequireKind[*ir.Enum](t, typeDef, "%s", label)
 	out := make([]string, 0, len(enum.Members))
 	for _, member := range enum.Members {
 		out = append(out, member.Value.String)
@@ -100,15 +99,12 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 // intersection of one kind keeps it, so the member left out stays in the IR.
 func TestValueSetUnion_AnIntersectionOfSeveralKindsKeepsTheSet(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Mixed: {enum: [a, 1, true], anyOf: [{enum: [a, 1]}, {enum: [x]}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "Mixed").(*ir.Union)
-	require.True(t, ok, "got %T", typeByName(doc, "Mixed"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Mixed"), "got")
 	values := make([]string, 0, len(union.Variants))
 	for _, variant := range union.Variants {
-		literal, isLiteral := doc.Types[variant.Type.Target].(*ir.Literal)
-		require.True(t, isLiteral, "%s", variant.Type.Target)
+		literal := openapitest.RequireKind[*ir.Literal](t, doc.Types[variant.Type.Target], "%s", variant.Type.Target)
 		values = append(values, literal.Value.String+string(literal.Value.Number))
 	}
 	assert.Equal(t, []string{"a", "1"}, values)
@@ -142,10 +138,9 @@ func TestValueSetUnion_PastItsBoundsIsWeighedByKind(t *testing.T) {
 	for i := range 300 {
 		branches = append(branches, "{const: b"+strconv.Itoa(i)+"}")
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Members: {enum: [m1, x], anyOf: [{enum: ["+strings.Join(many, ", ")+"]}, {const: y}]}\n"+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    Members: {enum: [m1, x], anyOf: [{enum: ["+strings.Join(many, ", ")+"]}, {const: y}]}\n"+
 		"    Schemas: {enum: [b1, x], anyOf: ["+strings.Join(branches, ", ")+"]}\n"+
 		"    Const: {const: x, anyOf: [{enum: [a]}, {const: b}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Members", "Schemas"} {
 		members := enumStrings(t, typeByName(doc, name), name)
 		assert.Len(t, members, 2, "%s: the set is as written past the bounds", name)
@@ -248,8 +243,7 @@ func TestValueSetUnion_BesideAnEnumAMemberHoldsWhatItsBranchSaysOfIt(t *testing.
 			openapitest.RequireNoErrorDiags(t, diags)
 			docs := map[string]ir.Docs{"a": {Summary: "A", Description: "dA"}, "b": {Description: "dB"}}
 			for spelling := range spellings {
-				enum, ok := typeByName(doc, spelling).(*ir.Enum)
-				require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+				enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, spelling), "%s", spelling)
 				assert.Equal(t, row.want, enumStrings(t, enum, spelling), spelling)
 				for _, member := range enum.Members {
 					assert.Equal(t, docs[member.Value.String], member.Docs, "%s: %s", spelling, member.Value.String)
@@ -283,8 +277,7 @@ func TestValueSetUnion_BesideASetNoEnumWritesTheUnionKeepsItsNotes(t *testing.T)
 	for spelling, text := range spellings {
 		written.WriteString("    " + spelling + ": " + text + "\n")
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	for spelling := range spellings {
 		var kept bool
 		for _, entry := range typeByName(doc, spelling).Common().Unmodeled {
@@ -306,11 +299,9 @@ func TestValueSetUnion_BesideAnEnumOfTwoKindsALiteralHoldsWhatItsBranchSaysOfIt(
 	for spelling, text := range spellings {
 		written.WriteString("    " + spelling + ": " + text + "\n")
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	for spelling := range spellings {
-		node, ok := typeByName(doc, spelling).(*ir.Union)
-		require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+		node := openapitest.RequireKind[*ir.Union](t, typeByName(doc, spelling), "%s", spelling)
 		var described []string
 		for _, variant := range node.Variants {
 			described = append(described, doc.Types[variant.Type.Target].Common().Docs.Description)

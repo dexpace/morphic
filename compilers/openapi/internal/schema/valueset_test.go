@@ -25,11 +25,9 @@ import (
 // (docs/compilers/openapi.md#null-alone).
 func TestValueSet_AConstNullOnAnEntrySitsAtThePosition(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null']}, {const: null}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	en, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Empty(t, en.Members)
 	assert.Equal(t, ir.PrimitiveAny, en.ValueType)
 	assert.Empty(t, en.Unmodeled)
@@ -50,12 +48,10 @@ func TestValueSet_AnEnumPastTheBudgetOnAnEntryIsRefusedWhereWritten(t *testing.T
 	lowerer.Ctx.Limits = schemactx.Limits{MaxEnumMembers: budget.AtMost(1)}
 	diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 
-	node, ok := typeByName(lowerer.Document(t), "S").(*ir.Any)
-	require.True(t, ok, "got %T", typeByName(lowerer.Document(t), "S"))
+	node := openapitest.RequireKind[*ir.Any](t, typeByName(lowerer.Document(t), "S"), "got")
 	assert.Equal(t, []string{"openapi:$ref", "openapi:format"}, unmodeledKeys(node.Unmodeled))
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/1/format"), node.Unmodeled["openapi:format"].Provenance.Pointer)
-	formatted, ok := typeByName(lowerer.Document(t), "F").(*ir.Any)
-	require.True(t, ok, "got %T", typeByName(lowerer.Document(t), "F"))
+	formatted := openapitest.RequireKind[*ir.Any](t, typeByName(lowerer.Document(t), "F"), "got")
 	assert.Equal(t, []string{"openapi:format"}, unmodeledKeys(formatted.Unmodeled))
 	refused := withCode(diags, diag.BudgetExceeded)
 	require.Len(t, refused, 2)
@@ -71,8 +67,7 @@ func TestValueSet_TwoRefsWrittenAlikeAreKeptOnce(t *testing.T) {
     S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a]}, {$ref: '#/components/schemas/Str'}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	en, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(en.Unmodeled))
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S"), en.Unmodeled["openapi:$ref"].Provenance.Pointer)
 	for _, at := range []string{"/components/schemas/S/allOf/0", "/components/schemas/S/allOf/2"} {
@@ -87,7 +82,7 @@ func TestValueSet_TwoRefsWrittenAlikeAreKeptOnce(t *testing.T) {
 // position reads through neither (docs/compilers/openapi.md#enum-const).
 func TestValueSet_AnEmptyEnumBesideACompositionIsNotChosen(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}, description: a}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}, description: a}
     B: {type: object, properties: {b: {type: string}}, description: b}
     S: {enum: [], allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}
     Holder:
@@ -95,9 +90,7 @@ func TestValueSet_AnEmptyEnumBesideACompositionIsNotChosen(t *testing.T) {
       properties:
         f: {$ref: '#/components/schemas/S'}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	en, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Empty(t, en.Unmodeled)
 	assert.Empty(t, propertyOf(t, doc, "Holder", "f").Docs.Description)
 }
@@ -113,8 +106,7 @@ func TestValueSet_ABoundBesideAnEntrysValueSetIsKeptByItsKeyword(t *testing.T) {
     S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a], minimum: 3}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	en, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Equal(t, []string{"openapi:$ref", "openapi:minimum"}, unmodeledKeys(en.Unmodeled))
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/1/minimum"), en.Unmodeled["openapi:minimum"].Provenance.Pointer)
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
@@ -133,8 +125,7 @@ func TestValueSet_SetsAlikeTheChoiceCannotTellApartChooseNone(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Str: {type: string}\n"+
 			"    S: {allOf: [{$ref: '#/components/schemas/Str'}, "+entries+"]}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := typeByName(doc, "S").(*ir.Model)
-		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "S"))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "%s", entries)
 		assert.Equal(t, []string{"openapi:$ref", "openapi:allOf/1", "openapi:allOf/2"}, unmodeledKeys(model.Unmodeled), entries)
 		assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning), entries)
 	}

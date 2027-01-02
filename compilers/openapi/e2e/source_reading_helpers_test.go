@@ -40,9 +40,8 @@ const (
 // refusal is a diagnostic and a nil document, never a Go error.
 func compileText(t *testing.T, name, data string, opts openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: name, Data: []byte(data)}}, compilers.Options{FormatOptions: opts})
-	require.NoError(t, err, "a spec problem is a diagnostic, not a Go error")
+	doc, diags := compileUnder(t, compilers.Source{Path: name, Data: []byte(data)},
+		compilers.Options{FormatOptions: opts}, "a spec problem is a diagnostic, not a Go error")
 	return doc, diags
 }
 
@@ -53,10 +52,8 @@ func compileDir(t *testing.T, dir string, opts openapi.Options) (*ir.Document, [
 	opts.AllowExternalRefs = true
 	data, err := os.ReadFile(filepath.Join(dir, "main.yaml"))
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "main.yaml"), Data: data}},
+	doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "main.yaml"), Data: data},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: opts})
-	require.NoError(t, err)
 	return doc, diags
 }
 

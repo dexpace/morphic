@@ -98,8 +98,8 @@ func nullableEntries(t *testing.T, doc *ir.Document, i int) map[string]ir.Unmode
 		out["C"] = unmodeledEntry
 	}
 	for letter, wireName := range map[string]string{"P": "p", "R": "r"} {
-		model, ok := doc.Types[componentID(fmt.Sprintf("%s%d", letter, i))].(*ir.Model)
-		require.True(t, ok, "%s%d lowers to a model", letter, i)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID(fmt.Sprintf("%s%d", letter, i))],
+			"%s%d lowers to a model", letter, i)
 		property := openapitest.PropertiesByWire(model.Properties)[wireName]
 		if unmodeledEntry, ok := property.Unmodeled["openapi:nullable"]; ok {
 			out[letter] = unmodeledEntry

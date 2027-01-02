@@ -58,16 +58,14 @@ func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 	for _, name := range []string{"Null", "AnyNulls", "EntryNullBranch"} {
 		// Null alone satisfies the schema: the closed empty Enum behind a
 		// nullable reference, which warns of nothing.
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s admits null alone", name)
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s admits null alone", name)
 		assert.Empty(t, enum.Members, name)
 		for _, diagnostic := range diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name) {
 			assert.NotEqual(t, ir.SeverityWarning, diagnostic.Severity, "%s: %s", name, diagnostic.Message)
 		}
 	}
 	for name, union := range map[string]string{"Forbids": "/oneOf", "EntryNoNull": "/allOf/1/oneOf"} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s is null alone; got %T", name, typeByName(doc, name))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s is null alone", name)
 		assert.Empty(t, enum.Members, name)
 		assert.Empty(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), name)
 		warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name+union)

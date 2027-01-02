@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 )
 
@@ -79,9 +78,7 @@ func refGraphDoc(r *rand.Rand) string {
 // warnings, each as its code, pointer and message, sorted.
 func cycleRefusals(t *testing.T, data []byte) []string {
 	t.Helper()
-	_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "refs.yaml", Data: data}},
-		compilers.Options{})
-	require.NoError(t, err)
+	_, diags := compileUnder(t, compilers.Source{Path: "refs.yaml", Data: data}, compilers.Options{})
 	var out []string
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.CyclicRef || diagnostic.Code == diag.CycleScanFailed {

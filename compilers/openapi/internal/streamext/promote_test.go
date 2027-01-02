@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 )
 
 // TestPromote_ReadsPastAResponseWithNoBody pins that a success response with
@@ -15,10 +16,7 @@ import (
 // the condition are read off the response that streams beside it.
 func TestPromote_ReadsPastAResponseWithNoBody(t *testing.T) {
 	t.Parallel()
-	src := `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /chat:
+	src := openapitest.PathsSpec(`  /chat:
     post:
       operationId: chat
 ` + when("$request.stream") + `      requestBody:
@@ -30,11 +28,10 @@ paths:
         "200":
           description: ok
           content:
-` + jsonBody + framed("text/event-stream", sentinel("[DONE]"))
+` + jsonBody + framed("text/event-stream", sentinel("[DONE]")))
 
 	operation, _, diags := compile(t, src, both())
-	require.NotNil(t, terminator(operation))
-	assert.Equal(t, "[DONE]", *terminator(operation))
+	assert.Equal(t, new("[DONE]"), terminator(operation))
 	assert.NotNil(t, operation.ResponseStream.Condition)
 	assert.Empty(t, findings(t, diags))
 }

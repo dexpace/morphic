@@ -61,10 +61,9 @@ func TestAliasDryRun_AUseHomeOverAnObjectIsAModel(t *testing.T) {
 	src := openapitest.ComponentSpecVer("3.1.0", "    T: {type: object, properties: {t: {type: string}}}\n"+
 		"    S: {type: array, items: {allOf: [{$ref: '#/components/schemas/T'}], unknownWord: null}}\n")
 	doc, _ := parseFull(t, src)
-	home, hoisted := doc.Types["type/anonymous/components/schemas/S/items"]
-	require.True(t, hoisted, "the kept keyword needs a home")
-	model, isModel := home.(*ir.Model)
-	require.True(t, isModel, "no Scalar sits over a model")
+	home := openapitest.RequireEntry(t, doc.Types, "type/anonymous/components/schemas/S/items",
+		"the kept keyword needs a home")
+	model := openapitest.RequireKind[*ir.Model](t, home, "no Scalar sits over a model")
 	require.NotNil(t, model.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/T"), model.Base.Target)
 	assert.Contains(t, model.Unmodeled, "openapi:unknownWord")
@@ -85,8 +84,7 @@ func TestAliasDryRun_ARevisitReportsNothingTwice(t *testing.T) {
 			src := "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths:\n  /a:\n" + operation + "  /b:\n" + operation +
 				"components:\n  responses:\n    R:\n      description: r\n      content: {text/plain: {schema: " + schema + "}}\n"
 			doc, diags := parseFull(t, src)
-			alias, hoisted := doc.Types["type/anonymous/components/responses/R/content/text~1plain/schema"]
-			require.True(t, hoisted)
+			alias := openapitest.RequireEntry(t, doc.Types, "type/anonymous/components/responses/R/content/text~1plain/schema")
 			assert.Contains(t, alias.Common().Unmodeled, "openapi:required")
 			var reports int
 			for _, diagnostic := range diags {

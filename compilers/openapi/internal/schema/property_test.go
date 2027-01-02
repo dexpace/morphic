@@ -33,11 +33,9 @@ func TestProperty_UnquotedDateDefaultPreserved(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	assert.Empty(t, diags, "no diagnostics at all: the date default converts cleanly")
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	require.Len(t, model.Properties, 1)
-	require.NotNil(t, model.Properties[0].Default)
-	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, *model.Properties[0].Default)
+	assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "2021-01-01"}, model.Properties[0].Default)
 }
 
 func TestLower_PropertyDetailRichSchema(t *testing.T) {
@@ -83,8 +81,7 @@ func TestLower_RefTargetDescriptionFallback(t *testing.T) {
       type: string
       description: target-desc
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := typeByName(doc, "Owner").(*ir.Model)
 	assert.Equal(t, "target-desc", model.Properties[0].Docs.Description)
 }
@@ -96,8 +93,7 @@ func TestModel_DefaultBigLiteral(t *testing.T) {
       properties:
         n: {type: integer, default: 9007199254740993}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	require.NotNil(t, model.Properties[0].Default)
 	assert.Equal(t, ir.ValueNumber, model.Properties[0].Default.Kind)
@@ -111,8 +107,7 @@ func TestFillPropertyDetail_UnconvertibleExampleDiagnosed(t *testing.T) {
 	// the conversion error was previously discarded on the floor.
 	spec := openapitest.ComponentSpec("    S:\n      type: object\n      properties:\n        n:\n          type: string\n          example: !foo bar\n")
 	doc, diags := schema.LowerSpec(t, spec)
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	assert.Empty(t, model.Properties[0].Examples, "the unconvertible example is skipped, not appended")
 	require.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning))
 	diagnostic, ok := openapitest.FirstDegradedWarning(diags)
@@ -129,8 +124,7 @@ func TestModel_ReadOnlyWriteOnlyVisibility(t *testing.T) {
         r: {type: string, readOnly: true}
         w: {type: string, writeOnly: true}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	byName := openapitest.PropertiesByWire(model.Properties)
 	assert.Equal(t, ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery}}, byName["r"].Visibility)
@@ -173,8 +167,7 @@ func TestModel_PasswordFormatSecret(t *testing.T) {
       properties:
         pw: {type: string, format: password}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	assert.True(t, model.Properties[0].Secret)
 }
@@ -186,8 +179,7 @@ func TestModel_PropertyDeprecation(t *testing.T) {
       properties:
         old: {type: string, deprecated: true}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	assert.NotNil(t, model.Properties[0].Deprecation)
 }
@@ -199,8 +191,7 @@ func TestModel_PropertyXML(t *testing.T) {
       properties:
         p: {type: string, xml: {name: n, attribute: true}}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	require.NotNil(t, model.Properties[0].XML)
 	assert.Equal(t, "n", model.Properties[0].XML.Name)
@@ -217,8 +208,7 @@ func TestModel_RefSiblingDescriptionWins(t *testing.T) {
           $ref: '#/components/schemas/Target'
           description: "sibling desc"
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	assert.Equal(t, "sibling desc", model.Properties[0].Docs.Description)
 }
@@ -231,8 +221,7 @@ func TestSchema_RefTargetReadOnlyVisibility(t *testing.T) {
         p: {$ref: '#/components/schemas/RO'}
     RO: {type: string, readOnly: true}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := typeByName(doc, "Owner").(*ir.Model)
 	assert.NotEmpty(t, model.Properties[0].Visibility.Only, "readOnly from the ref target applies")
 }
@@ -254,21 +243,18 @@ func TestPropertyAnnotations_KeptWhenAnOutsideRefNamesTheProperty(t *testing.T) 
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, testCase.spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, testCase.spec)
 
-			model, ok := doc.Types[componentID("A")].(*ir.Model)
-			require.True(t, ok)
-			property, ok := openapitest.PropertiesByWire(model.Properties)["p"]
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("A")])
+			property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "p")
 			assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target,
 				"the property's own type is unchanged by the outside reference")
 			openapitest.AssertProbeDocsKept(t, property.Docs)
 			assert.Contains(t, property.Unmodeled, "openapi:x-vendor")
 			assert.Contains(t, property.Unmodeled, "openapi:not")
 
-			sc, ok := doc.Types["type/anonymous/components/schemas/A/properties/p"].(*ir.Scalar)
-			require.True(t, ok, "and the referenced pointer still names the schema written there")
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/components/schemas/A/properties/p"],
+				"and the referenced pointer still names the schema written there")
 			assertProbeAnnotationsKept(t, sc)
 		})
 	}
@@ -280,15 +266,12 @@ func TestPropertyAnnotations_KeptWhenAnOutsideRefNamesTheProperty(t *testing.T) 
 // copies can never drift apart.
 func TestPropertyAnnotations_OneHomeWhenSchemaOwnsANode(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    A:\n      type: object\n      properties:\n"+
 			"        p: {type: object, description: DOC, deprecated: true, xml: {name: X}, x-vendor: V}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	owner, ok := doc.Types[componentID("A")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := openapitest.PropertiesByWire(owner.Properties)["p"]
-	require.True(t, ok)
+	owner := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("A")])
+	property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(owner.Properties), "p")
 	assert.Empty(t, property.Docs.Description, "the node the schema owns is the one home")
 	assert.Nil(t, property.Deprecation)
 	assert.Nil(t, property.XML)
@@ -309,14 +292,11 @@ func TestPropertyAnnotations_OneHomeWhenSchemaOwnsANode(t *testing.T) {
 // property's declaration has ir.Property to land on already.
 func TestPropertyAnnotations_CarriedWhenSchemaOwnsNoNode(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    A:\n      type: object\n      properties:\n        p: "+openapitest.InlineProbeBody+"\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	owner, ok := doc.Types[componentID("A")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := openapitest.PropertiesByWire(owner.Properties)["p"]
-	require.True(t, ok)
+	owner := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("A")])
+	property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(owner.Properties), "p")
 	assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target, "a property keeps resolving to the shared primitive")
 	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/A/properties/p"))
 	openapitest.AssertProbeDocsKept(t, property.Docs)
@@ -327,8 +307,7 @@ func TestPropertyAnnotations_CarriedWhenSchemaOwnsNoNode(t *testing.T) {
 	assert.Contains(t, property.Unmodeled, "openapi:x-vendor")
 	assert.Contains(t, property.Unmodeled, "openapi:not")
 	require.NotNil(t, property.Constraints)
-	require.NotNil(t, property.Constraints.MaxLength)
-	assert.Equal(t, int64(3), *property.Constraints.MaxLength)
+	assert.Equal(t, new(int64(3)), property.Constraints.MaxLength)
 }
 
 // TestPropertyDocs_RefTargetReachesTheCarrier pins the referent half of the
@@ -343,9 +322,8 @@ func TestPropertyDocs_RefTargetReachesTheCarrier(t *testing.T) {
 	for _, keyword := range carrierDocKeywords() {
 		t.Run(keyword.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(docTarget()+
+			doc := parseClean(t, openapitest.ComponentSpec(docTarget()+
 				"    Owner: {type: object, properties: {p: {$ref: '#/components/schemas/Target'}}}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
 			property := propertyOf(t, doc, "Owner", "p")
 			assert.Equal(t, componentID("Target"), property.Type.Target, "a bare $ref needs no alias")
@@ -365,10 +343,9 @@ func TestPropertyDocs_UseSiteWinsKeywordByKeyword(t *testing.T) {
 	for _, written := range carrierDocKeywords() {
 		t.Run(written.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(docTarget()+
+			doc := parseClean(t, openapitest.ComponentSpec(docTarget()+
 				"    Owner: {type: object, properties: {p: {$ref: '#/components/schemas/Target', "+
 				written.write("SITE")+"}}}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
 			property := propertyOf(t, doc, "Owner", "p")
 			assert.Equal(t, componentID("Target"), property.Type.Target, "a carrier hoists no alias for its siblings")
@@ -389,12 +366,11 @@ func TestPropertyDocs_UseSiteWinsKeywordByKeyword(t *testing.T) {
 // one referencing a plain string component stays not secret.
 func TestFillPropertyDetail_SecretFollowsTheReferent(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    Pw: {type: string, format: password}\n"+
 			"    Plain: {type: string}\n"+
 			"    Login: {type: object, properties: {secret: {$ref: '#/components/schemas/Pw'}, "+
 			"plain: {$ref: '#/components/schemas/Plain'}}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.True(t, propertyOf(t, doc, "Login", "secret").Secret,
 		"the use site reads the referent's format")
@@ -452,19 +428,14 @@ type carrierDocKeyword struct {
 // sub-schema pointer rather than a named component.
 func TestFillPropertyAnnotations_RefSiblingExampleBindsTheSite(t *testing.T) {
 	t.Parallel()
-	lowerer, _ := schema.LoweredFor(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: string}
+	lowerer, _ := schema.LoweredFor(t, openapitest.ComponentSpec(`    Target: {type: string}
     Holder:
       type: object
       properties:
         f:
           $ref: '#/components/schemas/Target'
           example: at-reference
-`)
+`))
 	lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 
 	target := typeByName(lowerer.Document(t), "Target")
@@ -472,13 +443,10 @@ components:
 	assert.Empty(t, target.Common().Examples,
 		"an example beside a $ref must not attach to the referent")
 
-	holder, ok := typeByName(lowerer.Document(t), "Holder").(*ir.Model)
-	require.True(t, ok, "Holder must own a Model node")
-	property, ok := openapitest.PropertiesByWire(holder.Properties)["f"]
-	require.True(t, ok, "property f must be present")
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(lowerer.Document(t), "Holder"), "Holder must own a Model node")
+	property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(holder.Properties), "f", "property f must be present")
 	require.Len(t, property.Examples, 1, "the example beside the $ref must bind the property")
-	require.NotNil(t, property.Examples[0].Value)
-	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "at-reference"}, *property.Examples[0].Value)
+	assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "at-reference"}, property.Examples[0].Value)
 }
 
 // TestLoweredToOwnNode_ReadsWhatThePositionLoweredTo holds the reading to what a

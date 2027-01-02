@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 	"github.com/dexpace/morphic/passes"
@@ -94,8 +95,7 @@ func TestEnumBounds_ABoundOfAnotherKindIsKeptAsAtTheBase(t *testing.T) {
 			assert.Len(t, boundInfosAt(diags, "/components/schemas/"+name), 1, "%s reports it once", name)
 		}
 		assert.Nil(t, irtest.ConstraintsOf(kindNode(t, doc, componentID("Comp"))))
-		property, ok := propertyByWire(requireModelOf(t, doc, "Use"), "p")
-		require.True(t, ok)
+		property := requireProperty(t, requireModelOf(t, doc, "Use"), "p")
 		assert.Equal(t, &ir.Constraints{MaxLength: new(int64(4))}, property.Constraints, "a use's carrier holds what it writes")
 	})
 }
@@ -114,8 +114,7 @@ func TestEnumBounds_TheGoldenModeTwinHoldsItsLength(t *testing.T) {
 		"waitingroom_enabled_origin_commands: {type: array, items: {enum: [revoke], type: string, uniqueItems: true}, default: []}",
 	))
 	requireErrorsAndWarnings(t, diags, nil)
-	mode, ok := kindNode(t, doc, componentID("firewall_components-schemas-mode")).(*ir.Enum)
-	require.True(t, ok)
+	mode := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("firewall_components-schemas-mode")))
 	assert.Equal(t, ir.PrimitiveString, mode.ValueType)
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(12))}, mode.Constraints)
 	assert.NotContains(t, mode.Unmodeled, "openapi:maxLength")
@@ -126,8 +125,7 @@ func TestEnumBounds_TheGoldenModeTwinHoldsItsLength(t *testing.T) {
 	for name, key := range map[string]string{
 		"traffic_exclusions/items": "openapi:maxItems", "waitingroom_enabled_origin_commands/items": "openapi:uniqueItems",
 	} {
-		enum, ok := kindNode(t, doc, ir.TypeID("type/anonymous/components/schemas/"+name)).(*ir.Enum)
-		require.True(t, ok, name)
+		enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, ir.TypeID("type/anonymous/components/schemas/"+name)), name)
 		assert.Nil(t, enum.Constraints, name)
 		assert.Equal(t, ir.ReasonDegradedLowering, enum.Unmodeled[key].Reason, name)
 	}

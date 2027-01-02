@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -133,14 +134,13 @@ func requireNothingHoisted(t *testing.T, version, target string, site conjSite, 
 	if site.name == "component" {
 		use := kindNode(t, doc, componentID("Use"))
 		if target == "Obj" {
-			model, ok := use.(*ir.Model)
-			require.True(t, ok, "a component over an object is the model that owns it")
+			model := openapitest.RequireKind[*ir.Model](t, use, "a component over an object is the model that owns it")
 			require.NotNil(t, model.Base)
 			assert.Equal(t, id, model.Base.Target)
 			return
 		}
-		scalar, ok := use.(*ir.Scalar)
-		require.True(t, ok, "a component over any other target is the scalar alias that owns it")
+		scalar := openapitest.RequireKind[*ir.Scalar](t, use,
+			"a component over any other target is the scalar alias that owns it")
 		require.NotNil(t, scalar.Base)
 		assert.Equal(t, id, scalar.Base.Target)
 		return
@@ -152,8 +152,7 @@ func requireNothingHoisted(t *testing.T, version, target string, site conjSite, 
 // requireModelNode returns the node at id, which is a model.
 func requireModelNode(t *testing.T, doc *ir.Document, id ir.TypeID) *ir.Model {
 	t.Helper()
-	model, ok := kindNode(t, doc, id).(*ir.Model)
-	require.True(t, ok, "%s is a model", id)
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, id), id)
 	return model
 }
 
@@ -186,8 +185,7 @@ var twoUnionShapes = func() map[string]string {
 // the anyOf kept once, on the Union, under its keyword.
 func requireOneOfDistributed(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	union, ok := kindNode(t, doc, componentID("Use")).(*ir.Union)
-	require.True(t, ok, "the oneOf distributes")
+	union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("Use")), "the oneOf distributes")
 	assert.True(t, union.Exclusive)
 	// Its branches declare no shape against the body, so it is validation
 	// logic, as the anyOf beside a body alone is.
@@ -205,7 +203,6 @@ func requireOneOfDistributed(t *testing.T, doc *ir.Document) {
 // names.
 func holderWirePropertyType(t *testing.T, doc *ir.Document, name string) ir.TypeID {
 	t.Helper()
-	property, ok := propertyByWire(requireModelOf(t, doc, "Holder"), name)
-	require.True(t, ok, "Holder holds no property %s", name)
+	property := requireProperty(t, requireModelOf(t, doc, "Holder"), name, "Holder holds no property %s", name)
 	return property.Type.Target
 }

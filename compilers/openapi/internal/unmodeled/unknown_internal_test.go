@@ -471,8 +471,7 @@ func TestTakeString_DecodesAsTheParserDoes(t *testing.T) {
 				assert.Empty(t, diags)
 				return
 			}
-			entry, ok := unmodeled["openapi:s/k"]
-			require.True(t, ok)
+			entry := openapitest.RequireEntry(t, unmodeled, "openapi:s/k")
 			assert.JSONEq(t, tc.kept, string(entry.Value))
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, jsontext.Pointer("/o/k"), entry.Provenance.Pointer)
@@ -521,8 +520,7 @@ func TestTakeString_AppliesValidAndReadsAsTheParserDoes(t *testing.T) {
 				assert.Empty(t, diags)
 				return
 			}
-			entry, ok := unmodeled["openapi:s/k"]
-			require.True(t, ok)
+			entry := openapitest.RequireEntry(t, unmodeled, "openapi:s/k")
 			assert.JSONEq(t, tc.kept, string(entry.Value))
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, jsontext.Pointer("/o/k"), entry.Provenance.Pointer)

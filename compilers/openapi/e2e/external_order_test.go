@@ -25,6 +25,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 )
 
@@ -74,13 +75,8 @@ func TestExternalCorpus_RemoteReadsAreRefused(t *testing.T) {
 	t.Parallel()
 	// example.invalid never resolves (RFC 6761), so a regressed reader still
 	// contacts no third-party host.
-	const root = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: "https://example.invalid/a.yaml"}
-`
+	root := openapitest.ComponentSpec(`    A: {$ref: "https://example.invalid/a.yaml"}
+`)
 	got := compiledThrough(t, t.TempDir(), root)
 	assert.Contains(t, strings.Join(got, "\n"), errOffline.Error(), "the oracle's reader sent a remote read")
 }
@@ -186,9 +182,8 @@ func compiledThrough(t *testing.T, dir, root string) []string {
 	t.Helper()
 	path := filepath.Join(dir, "root.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(root)},
 		compilers.Options{Reader: docloader.Default{Client: &http.Client{Transport: stubOffline{}}}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-	require.NoError(t, err)
 	out := make([]string, 0, len(diags)+1)
 	for _, diagnostic := range diags {
 		out = append(out, fmt.Sprintf("%s %s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer, diagnostic.Message))

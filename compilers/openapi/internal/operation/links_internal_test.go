@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/irindex"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
@@ -100,10 +101,7 @@ func paramsSpec(count int, from string) string {
 		fmt.Fprintf(&headers, "            h%d: {schema: {type: string}}\n", i)
 		fmt.Fprintf(&values, "                p%d: '%s%d'\n", i, from, i)
 	}
-	return `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	return openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       parameters:
@@ -115,7 +113,7 @@ paths:
             L:
               operationId: a
               parameters:
-` + values.String()
+` + values.String())
 }
 
 // linksSpec is a document whose operation declares n query parameters and n

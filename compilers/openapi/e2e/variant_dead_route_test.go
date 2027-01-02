@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/ir"
 )
@@ -73,14 +74,12 @@ func TestCompile_AMappingToADeadBranchIsNoRoute(t *testing.T) {
 							pointer: "/components/schemas/P", contains: []string{
 								`no tag of the discriminator routes to it (mapping "s", the name "Str")`,
 								"the routes it writes kept verbatim under Unmodeled"}}})
-						union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)
-						require.True(t, ok)
+						union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("P")))
 						require.Len(t, union.Variants, 1)
 						require.NotNil(t, union.Discriminator)
 						assert.Equal(t, map[string]ir.TypeID{"a": union.Variants[0].Type.Target},
 							union.Discriminator.Mapping, "the live branch routes, the dead one does not")
-						kept, ok := union.Unmodeled[sp.key]
-						require.True(t, ok, "the entry is kept on the union: %v", keptOn(union))
+						kept := openapitest.RequireEntry(t, union.Unmodeled, sp.key, "the entry is kept on the union: %v", keptOn(union))
 						assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 						assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept.Value))
 						assert.Equal(t, sp.at, string(kept.Provenance.Pointer))
@@ -119,8 +118,7 @@ func TestCompile_TheNameOfADeadBranchIsNoRoute(t *testing.T) {
 					for _, diagnostic := range diags {
 						assert.NotContains(t, diagnostic.Message, "routes it writes", "nothing is written to keep")
 					}
-					union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)
-					require.True(t, ok)
+					union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("P")))
 					require.Len(t, union.Variants, 1)
 					assert.Equal(t, map[string]ir.TypeID{"A": union.Variants[0].Type.Target},
 						union.Discriminator.Mapping)
@@ -150,12 +148,10 @@ func TestCompile_ADefaultMappingToADeadBranchIsNoRoute(t *testing.T) {
 			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 				pointer: "/components/schemas/P", contains: []string{
 					`no tag of the discriminator routes to it (defaultMapping, the name "Str")`}}})
-			union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)
-			require.True(t, ok)
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("P")))
 			require.NotNil(t, union.Discriminator)
 			assert.Empty(t, union.Discriminator.Default)
-			kept, ok := union.Unmodeled["openapi:discriminator/defaultMapping"]
-			require.True(t, ok, "%v", keptOn(union))
+			kept := openapitest.RequireEntry(t, union.Unmodeled, "openapi:discriminator/defaultMapping", "%v", keptOn(union))
 			assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept.Value))
 			assert.Equal(t, "/components/schemas/P/discriminator/defaultMapping", string(kept.Provenance.Pointer))
 		})
@@ -181,19 +177,17 @@ func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute(
 					for _, diagnostic := range diags {
 						assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "%s %s", diagnostic.Code, diagnostic.Message)
 					}
-					model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
-					require.True(t, ok)
+					model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("P")))
 					if sp.name == "entry" {
 						assert.Nil(t, model.Discriminator, "the discriminator routes nothing")
-						kept, ok := model.Unmodeled["openapi:discriminator"]
-						require.True(t, ok, "it is kept whole: %v", keptOn(model))
+						kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:discriminator", "it is kept whole: %v", keptOn(model))
 						assert.Equal(t, strings.TrimSuffix(sp.at, "/mapping/s"), string(kept.Provenance.Pointer))
 						return
 					}
 					require.NotNil(t, model.Discriminator, "P routes itself by its name")
 					assert.Equal(t, map[string]ir.TypeID{"P": componentID("P")}, model.Discriminator.Mapping)
-					kept, ok := model.Unmodeled["openapi:discriminator/mapping"]
-					require.True(t, ok, "the entry is kept apart: %v", keptOn(model))
+					kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:discriminator/mapping",
+						"the entry is kept apart: %v", keptOn(model))
 					assert.JSONEq(t, `{"s": "#/components/schemas/Str"}`, string(kept.Value))
 					assert.Equal(t, strings.TrimSuffix(sp.at, "/s"), string(kept.Provenance.Pointer))
 				})

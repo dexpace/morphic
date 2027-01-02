@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,8 +48,7 @@ func TestTypeList_TwoVariantsOfOneSchemaShareItsDeclarations(t *testing.T) {
 		doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 		const declaration = "property/openapi/components/schemas/X/allOf/0/properties/a"
 		for _, id := range []ir.TypeID{"type/anonymous/components/schemas/X/type/1", "type/anonymous/components/schemas/X/allOf/0/type/1"} {
-			model, ok := kindNode(t, doc, id).(*ir.Model)
-			require.True(t, ok, "%s is the object variant", id)
+			model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, id), "%s is the object variant", id)
 			require.Len(t, model.Properties, 1, id)
 			assert.Equal(t, ir.PropertyID(declaration), model.Properties[0].ID, id)
 			assert.Equal(t, "/components/schemas/X/allOf/0/properties/a", string(model.Properties[0].Provenance.Pointer), id)

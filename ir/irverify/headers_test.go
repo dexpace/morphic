@@ -92,7 +92,7 @@ func TestVerify_AHeaderUnderAPrefixIsAMapOfNoName(t *testing.T) {
 
 // TestVerify_AHeaderUnderAPrefixIsCheckedWhereverAHeaderIs holds one header
 // under a prefix whose type is no map at every position a header can take, so
-// a position headerPath leaves out passes unread and fails here.
+// a position headerHolders leaves out passes unread and fails here.
 func TestVerify_AHeaderUnderAPrefixIsCheckedWhereverAHeaderIs(t *testing.T) {
 	t.Parallel()
 	bad := func() []ir.Header {

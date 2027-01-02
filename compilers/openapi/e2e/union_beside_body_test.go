@@ -97,7 +97,7 @@ func requireOneUnsatisfiable(t *testing.T, diags []ir.Diagnostic, schema, union 
 	t.Helper()
 	messages := messagesBeneath(diags, diag.UnsatisfiableSchema, schema)
 	require.Len(t, messages, 1, "one report that no instance satisfies %s", schema)
-	assert.Equal(t, 1, unsatisfiableAt(diags, union), "the report is at the union keyword")
+	assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, union), "the report is at the union keyword")
 	for _, name := range names {
 		assert.Contains(t, messages[0], name, "the report at %s names %s", union, name)
 	}
@@ -256,22 +256,10 @@ func TestUnionBesideRest_EveryBranchDeadLowersAsTheRest(t *testing.T) {
 			_, diags := compileAnnotationSpec(t, "dead", admissionSpec("3.1.0", "", append(slices.Clone(besideShared), "P: "+schema)...))
 			messages := messagesBeneath(diags, diag.UnsatisfiableSchema, "/components/schemas/P")
 			require.Len(t, messages, 1, "%s %s", row.Name, spelling)
-			assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/P"),
+			assert.Equal(t, 1, countCode(diags, diag.UnsatisfiableSchema, "/components/schemas/P"),
 				"%s %s: the report is at the schema", row.Name, spelling)
 		}
 	}
-}
-
-// unsatisfiableAt is how many unsatisfiable-schema findings are drawn at
-// pointer itself.
-func unsatisfiableAt(diags []ir.Diagnostic, pointer string) int {
-	count := 0
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UnsatisfiableSchema && string(diagnostic.Provenance.Pointer) == pointer {
-			count++
-		}
-	}
-	return count
 }
 
 // TestUnionBesideRest_TwoUnionsAreReadTogether holds that a oneOf and an anyOf
@@ -500,8 +488,7 @@ func TestUnionBesideRest_ADeadBranchBesideObjectsAndStringsIsNamedSo(t *testing.
 		"ObjFlat: {type: object, "+union+"}",
 		"Two: {allOf: [{oneOf: [{type: string}, {type: integer}]}, {oneOf: [{type: boolean}, {type: 'null'}]}]}"))
 	for _, name := range []string{"ObjEntry", "OSEntry", "OSBeside", "OSFlat", "ObjFlat"} {
-		union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
-		require.True(t, ok, name)
+		union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID(name)), name)
 		assert.Len(t, union.Variants, 1, "%s: the boolean branch is no variant", name)
 		assert.Contains(t, union.Unmodeled, "openapi:oneOf/1", name)
 		messages := messagesBeneath(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)

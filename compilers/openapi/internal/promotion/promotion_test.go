@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/internal/decls"
@@ -82,8 +83,7 @@ func TestPromoterDeprecation_LeavesTheEntryItRead(t *testing.T) {
 	var prov ir.Provenance
 	promotion.New(promotion.ExtensionPromotions{}).Deprecation(unmodeled, promotion.Referent{}, &dep, &prov)
 
-	entry, kept := unmodeled["openapi:x-deprecated-reason"]
-	require.True(t, kept, "the entry survives its own promotion")
+	entry := openapitest.RequireEntry(t, unmodeled, "openapi:x-deprecated-reason", "the entry survives its own promotion")
 	assert.Equal(t, ir.ReasonVendorExtension, entry.Reason)
 	assert.JSONEq(t, `"why"`, string(entry.Value))
 }
@@ -705,8 +705,7 @@ func TestEnumOpenness_LeavesTheEntryItRead(t *testing.T) {
 	unmodeled := ir.Unmodeled{"openapi:x-extensible-enum": vendorExtension(`["a","b"]`)}
 	promotion.EnumOpenness(promotion.New(promotion.ExtensionPromotions{}), unmodeled, new(true), &ir.Provenance{})
 
-	entry, kept := unmodeled["openapi:x-extensible-enum"]
-	require.True(t, kept, "the entry survives its own promotion")
+	entry := openapitest.RequireEntry(t, unmodeled, "openapi:x-extensible-enum", "the entry survives its own promotion")
 	assert.Equal(t, ir.ReasonVendorExtension, entry.Reason)
 	assert.JSONEq(t, `["a","b"]`, string(entry.Value))
 }

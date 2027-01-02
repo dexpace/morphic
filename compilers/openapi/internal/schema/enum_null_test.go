@@ -80,8 +80,7 @@ func TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, fmt.Sprintf(nullAlonePositions, testCase.schema))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, fmt.Sprintf(nullAlonePositions, testCase.schema))
 			for _, nullAloneUse := range nullAloneUses(t, doc) {
 				if nullAloneUse.label == "allOfNil" && !testCase.nullable {
 					continue
@@ -119,21 +118,17 @@ func nullAloneUses(t *testing.T, doc *ir.Document) []nullAloneUse {
 		property := propertyOf(t, doc, "Composed", wire)
 		carried(wire, property.Type, property.Required, want)
 	}
-	list, ok := doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target].(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target])
 	uses = append(uses, nullAloneUse{label: "list element", ref: list.ElementType})
-	mapT, ok := doc.Types[propertyOf(t, doc, "Holder", "map").Type.Target].(*ir.Map)
-	require.True(t, ok)
+	mapT := openapitest.RequireKind[*ir.Map](t, doc.Types[propertyOf(t, doc, "Holder", "map").Type.Target])
 	uses = append(uses, nullAloneUse{label: "map value", ref: mapT.Value})
-	union, ok := doc.Types[propertyOf(t, doc, "Holder", "variant").Type.Target].(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[propertyOf(t, doc, "Holder", "variant").Type.Target])
 	require.Len(t, union.Variants, 2, "a $ref naming a schema of null alone stays a variant")
 	uses = append(uses, nullAloneUse{label: "union variant", ref: union.Variants[1].Type})
 
 	operation := openapitest.FindOperation(t, doc, "getP")
 	for name, want := range map[string]bool{"id": true, "q": false, "qr": true} {
-		param, found := openapitest.ParamBySource(operation, name)
-		require.True(t, found, name)
+		param := openapitest.RequireParam(t, operation, name)
 		carried("parameter "+name, param.Type, param.Required, want)
 	}
 	require.Len(t, operation.Responses, 1)
@@ -156,8 +151,7 @@ func assertNullAloneAt(t *testing.T, doc *ir.Document, label string, ref ir.Type
 		}
 		typeDef = doc.Types[alias.Base.Target]
 	}
-	enum, ok := typeDef.(*ir.Enum)
-	require.True(t, ok, "%s names an Enum, got %T", label, typeDef)
+	enum := openapitest.RequireKind[*ir.Enum](t, typeDef, "%s names an Enum", label)
 	assert.Empty(t, enum.Members, "%s: the Enum has no member", label)
 	assert.True(t, enum.Closed, label)
 }
@@ -168,13 +162,12 @@ func assertNullAloneAt(t *testing.T, doc *ir.Document, label string, ref ir.Type
 // had lowered to the first (GitHub #1830).
 func TestLowerNullAlone_IsToldFromTheTopType(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
       type: object
       properties:
         onlyNull: {type: "null"}
         anything: {anyOf: [{}, {type: "null"}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	onlyNull, anything := propertyOf(t, doc, "Holder", "onlyNull"), propertyOf(t, doc, "Holder", "anything")
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/any", Nullable: true}, anything.Type)
 	assert.Equal(t, ir.TypeRef{Target: "type/anonymous/components/schemas/Holder/properties/onlyNull", Nullable: true}, onlyNull.Type)
@@ -204,8 +197,7 @@ func TestLowerNullAlone_KeepsWhatTheEnumCannotHold(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			enum, ok := doc.Types[componentID("S")].(*ir.Enum)
-			require.True(t, ok, "got %T", doc.Types[componentID("S")])
+			enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID("S")], "got")
 			assert.Empty(t, enum.Members)
 			var keys []string
 			for key, entry := range enum.Unmodeled {

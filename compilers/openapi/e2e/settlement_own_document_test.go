@@ -35,7 +35,7 @@ func foldAcrossDocuments(t *testing.T, main, other string) (ir.Property, []ir.Di
 	dir := t.TempDir()
 	layout(t, dir, map[string]string{"main.yaml": main, "other.yaml": other})
 	doc, diags := compileOnDisk(t, filepath.Join(dir, "main.yaml"), main, false)
-	return memberOf(t, modelNamed(t, doc, "M"), "a"), diags
+	return requireProperty(t, requireModelOf(t, doc, "M"), "a"), diags
 }
 
 // foldInOneDocument compiles main with S declared beside M, and returns M's
@@ -45,7 +45,7 @@ func foldInOneDocument(t *testing.T, main, sDeclaration string) (ir.Property, []
 	dir := t.TempDir()
 	source := main + "    S:\n" + sDeclaration
 	doc, diags := compileOnDisk(t, filepath.Join(dir, "main.yaml"), source, false)
-	return memberOf(t, modelNamed(t, doc, "M"), "a"), diags
+	return requireProperty(t, requireModelOf(t, doc, "M"), "a"), diags
 }
 
 // sortedCodesOf is the codes of diags, sorted.
@@ -98,7 +98,7 @@ func TestOwnDocument_TwoReferencesInAnotherDocumentReadAlike(t *testing.T) {
 
 	assert.Equal(t, sortedCodesOf(singleDiags), sortedCodesOf(diags))
 	assert.Zero(t, countCode(diags, "openapi/degraded-construct", "/components/schemas/M/allOf/0"), "no entries given differently")
-	want, got := memberOf(t, modelNamed(t, single, "M"), "a"), memberOf(t, modelNamed(t, across, "M"), "a")
+	want, got := requireProperty(t, requireModelOf(t, single, "M"), "a"), requireProperty(t, requireModelOf(t, across, "M"), "a")
 	require.Contains(t, got.Unmodeled, "openapi:not")
 	assert.Equal(t, slices.Sorted(maps.Keys(want.Unmodeled)), slices.Sorted(maps.Keys(got.Unmodeled)))
 }

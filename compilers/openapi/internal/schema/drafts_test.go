@@ -39,8 +39,7 @@ func TestLower_AListOfItemsInADraftIsATuple(t *testing.T) {
 	assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema))
 	rests := map[string]*ir.TypeRef{}
 	for _, name := range []string{"C", "O", "R", "P"} {
-		tp, ok := doc.Types[componentID(name)].(*ir.Tuple)
-		require.True(t, ok, "%s lowers to a tuple", name)
+		tp := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID(name)], name)
 		rests[name] = tp.Rest
 	}
 	assert.Len(t, doc.Types[componentID("C")].(*ir.Tuple).ElementTypes, 2)
@@ -51,8 +50,7 @@ func TestLower_AListOfItemsInADraftIsATuple(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/primitive/bool"), rests["R"].Target)
 	require.NotNil(t, rests["P"])
 	assert.Equal(t, ir.TypeID("type/primitive/any"), rests["P"].Target, "a list beside prefixItems reads as no items")
-	irList, ok := doc.Types[componentID("L")].(*ir.List)
-	require.True(t, ok)
+	irList := openapitest.RequireKind[*ir.List](t, doc.Types[componentID("L")])
 	assert.Equal(t, ir.TypeID("type/primitive/any"), irList.ElementType.Target)
 }
 
@@ -103,12 +101,10 @@ func TestLower_PrefixItemsBesideAListedTupleIsKept(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Both: {"+d7+", type: array, items: [{type: string}], prefixItems: [{type: integer}]}\n"+
 			"    One: {"+d7+", type: array, items: {}, prefixItems: [{type: integer}]}\n"))
-	both, ok := doc.Types[componentID("Both")].(*ir.Tuple)
-	require.True(t, ok)
+	both := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID("Both")])
 	require.Len(t, both.ElementTypes, 1)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), both.ElementTypes[0].Target, "the list is the tuple")
-	kept, ok := both.Unmodeled["openapi:prefixItems"]
-	require.True(t, ok)
+	kept := openapitest.RequireEntry(t, both.Unmodeled, "openapi:prefixItems")
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 	assert.JSONEq(t, `[{"type": "integer"}]`, string(kept.Value))
 	var at []jsontext.Pointer
@@ -119,8 +115,7 @@ func TestLower_PrefixItemsBesideAListedTupleIsKept(t *testing.T) {
 		}
 	}
 	assert.Len(t, at, 1)
-	one, ok := doc.Types[componentID("One")].(*ir.Tuple)
-	require.True(t, ok)
+	one := openapitest.RequireKind[*ir.Tuple](t, doc.Types[componentID("One")])
 	require.Len(t, one.ElementTypes, 1)
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), one.ElementTypes[0].Target)
 	assert.NotContains(t, one.Unmodeled, "openapi:prefixItems")
@@ -132,10 +127,9 @@ func TestLower_PrefixItemsBesideAListedTupleIsKept(t *testing.T) {
 // validation the body already says.
 func TestUnion_ABranchWritingAListOfItemsRestatesNothing(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec("    U:\n      "+d4+"\n      type: object\n"+
+	doc := parseClean(t, openapitest.ComponentSpec("    U:\n      "+d4+"\n      type: object\n"+
 		"      properties: {p: {type: array, items: {type: string}}}\n"+
 		"      oneOf: [{properties: {p: {items: [{type: integer}]}}}, {properties: {p: {maxItems: 1}}}]\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, readDistributed, unionReading(doc, "U"))
 }
 
@@ -145,10 +139,9 @@ func TestUnion_ABranchWritingAListOfItemsRestatesNothing(t *testing.T) {
 // dropping the tuple (docs/compilers/openapi.md#union-beside-structure).
 func TestUnion_AListOfItemsBesideTheBranchesIsNotSaid(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec("    U:\n      "+d4+"\n      type: array\n"+
+	doc := parseClean(t, openapitest.ComponentSpec("    U:\n      "+d4+"\n      type: array\n"+
 		"      items: [{type: string}, {type: integer}]\n"+
 		"      anyOf: [{type: array, items: {type: string, format: uuid}}, {type: array, items: {type: string, format: date}}]\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, "U"))
 	_, tuple := typeByName(doc, "U").(*ir.Tuple)
 	assert.True(t, tuple, "the body keeps its tuple; got %T", typeByName(doc, "U"))
@@ -160,11 +153,10 @@ func TestUnion_AListOfItemsBesideTheBranchesIsNotSaid(t *testing.T) {
 // with the entry rather than fold into the position.
 func TestAllOf_AnEntryUnderADraftsIDFoldsNothing(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec("    A: {"+d4+", id: 'https://ex.test/a/n.json', type: string}\n"+
+	doc := parseClean(t, openapitest.ComponentSpec("    A: {"+d4+", id: 'https://ex.test/a/n.json', type: string}\n"+
 		"    S:\n      "+d4+"\n      allOf:\n"+
 		"        - {type: object, properties: {a: {type: string}}}\n"+
 		"        - {id: 'https://ex.test/a/x.json', not: {$ref: 'n.json'}, description: d}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	typeCommon := doc.Types[componentID("S")].Common()
 	assert.Contains(t, typeCommon.Unmodeled, "openapi:allOf/1", "the entry is kept whole")
 	assert.NotContains(t, typeCommon.Unmodeled, "openapi:not", "its not folds nowhere")

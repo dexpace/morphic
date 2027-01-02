@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -25,9 +26,7 @@ func corpusWith(t *testing.T, name string, opts openapi.Options) (*ir.Document, 
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(conformanceDir, name+".yaml"))
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: name + ".yaml", Data: data}}, compilers.Options{FormatOptions: opts})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: name + ".yaml", Data: data}, compilers.Options{FormatOptions: opts})
 	require.NotNil(t, doc)
 	return doc, diags
 }
@@ -69,11 +68,9 @@ func assertStreamTerminator(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 		return operation.Responses[0].Payload.Contents
 	}
 
-	irOperation, ok := operationByName(doc, "chat")
-	require.True(t, ok)
+	irOperation := openapitest.FindOperation(t, doc, "chat")
 	require.NotNil(t, irOperation.ResponseStream)
-	require.NotNil(t, irOperation.ResponseStream.Terminator)
-	assert.Equal(t, "[DONE]", *irOperation.ResponseStream.Terminator)
+	assert.Equal(t, new("[DONE]"), irOperation.ResponseStream.Terminator)
 	assert.Nil(t, irOperation.ResponseStream.Condition, "no default source names a condition")
 	contents := contentsOf(irOperation)
 	assert.Empty(t, contents[0].Inferred, "the content that does not stream read no key")
@@ -85,11 +82,9 @@ func assertStreamTerminator(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Empty(t, diags)
 
 	mapped, mappedDiags := corpusWith(t, "stream-terminator", openapi.Options{Promotions: streamPromotions()})
-	mop, ok := operationByName(mapped, "chat")
-	require.True(t, ok)
+	mop := openapitest.FindOperation(t, mapped, "chat")
 	require.NotNil(t, mop.ResponseStream)
-	require.NotNil(t, mop.ResponseStream.Terminator)
-	assert.Equal(t, "[DONE]", *mop.ResponseStream.Terminator)
+	assert.Equal(t, new("[DONE]"), mop.ResponseStream.Terminator)
 	cond := mop.ResponseStream.Condition
 	require.NotNil(t, cond)
 	assert.Nil(t, cond.Input.Param, "the input is a member of the request body")
@@ -102,8 +97,7 @@ func assertStreamTerminator(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Empty(t, mappedDiags)
 
 	off, offDiags := corpusWith(t, "stream-terminator", openapi.Options{Promotions: openapi.ExtensionPromotions{Disabled: true}})
-	oop, ok := operationByName(off, "chat")
-	require.True(t, ok)
+	oop := openapitest.FindOperation(t, off, "chat")
 	require.NotNil(t, oop.ResponseStream)
 	assert.Nil(t, oop.ResponseStream.Terminator, "promotion off fills nothing")
 	assert.Nil(t, oop.ResponseStream.Condition)

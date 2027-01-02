@@ -242,13 +242,12 @@ func assertPathItemSiblingConstructs(t *testing.T, doc *ir.Document, operation i
 	assert.Equal(t, []ir.ServerID{ir.ServerID("server/openapi" + usePtr + "/servers/0")}, operation.Servers,
 		"%s names them where the use site declares them", where)
 
-	ext, ok := operation.Unmodeled["openapi:pathItem/x-beside"]
-	require.True(t, ok, "%s keeps the use site's x-*", where)
+	ext := openapitest.RequireEntry(t, operation.Unmodeled, "openapi:pathItem/x-beside", "%s keeps the use site's x-*", where)
 	assert.JSONEq(t, `"use"`, string(ext.Value))
 	assert.Equal(t, jsontext.Pointer(usePtr+"/x-beside"), ext.Provenance.Pointer)
 
-	unknown, ok := operation.Unmodeled["openapi:pathItem/bogusUse"]
-	require.True(t, ok, "%s keeps the use site's undeclared key", where)
+	unknown := openapitest.RequireEntry(t, operation.Unmodeled, "openapi:pathItem/bogusUse",
+		"%s keeps the use site's undeclared key", where)
 	assert.JSONEq(t, `{"responses":{"200":{"description":"use"}}}`, string(unknown.Value))
 	assert.Equal(t, jsontext.Pointer(usePtr+"/bogusUse"), unknown.Provenance.Pointer)
 
@@ -300,8 +299,7 @@ components:
 // callback produced one operation ID.
 func TestPathItemRefSiblings_ASharedCallbackMountsPerParent(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, pathItemRefSharedCallbackSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, pathItemRefSharedCallbackSpec)
 	assert.Empty(t, irverify.Verify(doc), "no operation ID is declared twice")
 
 	const expr = "/callbacks/cb/{$request.body#~1url}/put"
@@ -356,8 +354,7 @@ paths:
 // LINK before /b's LOCK.
 func TestPathItemRefSiblings_MountsInTheOrderAnInlineItemDoes(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, pathItemRefOrderSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, pathItemRefOrderSpec)
 
 	inline := methodsAt(doc, "/c")
 	require.Equal(t, []string{"GET", "PUT", "POST", "LOCK", "COPY", "LINK"}, inline)

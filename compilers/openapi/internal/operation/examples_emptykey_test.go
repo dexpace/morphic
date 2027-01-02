@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 )
 
 // TestExamples_AnEmptyKeyAndAWrittenNameAreKeptApart holds an examples entry
@@ -17,10 +19,7 @@ import (
 // so the two read apart by key and not only by reason.
 func TestExamples_AnEmptyKeyAndAWrittenNameAreKeptApart(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /a:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       responses:
@@ -30,7 +29,7 @@ paths:
             application/json:
               schema: {type: integer}
               examples: {"": {value: 1, name: x}, named: {value: 2, name: ""}}
-`)
+`))
 	const entry = "/paths/~1a/get/responses/200/content/application~1json/examples/"
 	assert.Equal(t, []string{"openapi/degraded-construct info " + entry}, byCode(diags, "openapi/degraded-construct"))
 	examples := valueAtPath(operationTree(t, doc, "a"), "responses", "0", "payload", "contents", "0", "examples")
@@ -48,10 +47,7 @@ paths:
 // cannot tell from none, is kept.
 func TestExamples_ANamedEntryKeepsNoNameKey(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /a:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       responses:
@@ -61,7 +57,7 @@ paths:
             application/json:
               schema: {type: integer}
               examples: {one: {value: 1}}
-`)
+`))
 	assert.Empty(t, diags)
 	got := valueAtPath(operationTree(t, doc, "a"), "responses", "0", "payload", "contents", "0", "examples")
 	assert.JSONEq(t, `[{"name":"one","value":{"kind":"number","number":"1"}}]`, toJSON(t, got))

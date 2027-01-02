@@ -132,18 +132,14 @@ func TestDiscriminatorMapping_InlineTargetResolvesInEitherOrder(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			first, diags := parseFull(t, testCase.spec(testCase.base+testCase.owner))
-			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, testCase.spec(testCase.owner+testCase.base))
-			openapitest.RequireNoErrorDiags(t, diags)
+			first := parseClean(t, testCase.spec(testCase.base+testCase.owner))
+			last := parseClean(t, testCase.spec(testCase.owner+testCase.base))
 
 			for _, doc := range []*ir.Document{first, last} {
-				base, ok := doc.Types[testCase.baseID].(*ir.Model)
-				require.True(t, ok, "the discriminator base is a model")
+				base := openapitest.RequireKind[*ir.Model](t, doc.Types[testCase.baseID], "the discriminator base is a model")
 				require.NotNil(t, base.Discriminator)
 
-				subtype, ok := doc.Types[testCase.targetID].(*ir.Model)
-				require.True(t, ok, "the mapping target is a model")
+				subtype := openapitest.RequireKind[*ir.Model](t, doc.Types[testCase.targetID], "the mapping target is a model")
 
 				if testCase.wantDefault {
 					assert.Equal(t, testCase.targetID, base.Discriminator.Default)
@@ -227,10 +223,8 @@ func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			first, diags := parseFull(t, openapitest.ComponentSpec(c.base+c.owner))
-			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, openapitest.ComponentSpec(c.owner+c.base))
-			openapitest.RequireNoErrorDiags(t, diags)
+			first := parseClean(t, openapitest.ComponentSpec(c.base+c.owner))
+			last := parseClean(t, openapitest.ComponentSpec(c.owner+c.base))
 
 			assert.Empty(t, cmp.Diff(first, last, orderInvariantIR()...))
 			for _, doc := range []*ir.Document{first, last} {
@@ -289,14 +283,11 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 					"    Dog: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {woof: {type: string}}}\n" +
 					kind.chain(testCase.hops)
 
-				doc, diags := parseFull(t, openapitest.ComponentSpec(spec))
-
-				openapitest.RequireNoErrorDiags(t, diags)
+				doc := parseClean(t, openapitest.ComponentSpec(spec))
 				mapping := discriminatorOf(t, doc, componentID("Pet")).Mapping
 				assert.Equal(t, testCase.want, mapping["woofer"], "the first is %d $refs above Dog", testCase.hops)
 				assert.Equal(t, componentID("Pet"), mapping["Pet"], "the base routes itself by its name")
-				dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
-				require.True(t, ok)
+				dog := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Dog")])
 				assert.Equal(t, testCase.tag, dog.DiscriminatorValue, "a key, or Dog's name where none reaches it")
 			})
 		}
@@ -387,8 +378,8 @@ func TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError(t *testing.T) {
 		lowerer, _ := schema.LoweredFor(t, src)
 		lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		lowered := lowerer.Document(t)
-		broken, ok := lowered.Types["type/anonymous/components/schemas/B/$defs/Broken"]
-		require.True(t, ok, "only the mapping reaches $defs/Broken during lowering")
+		broken := openapitest.RequireEntry(t, lowered.Types, "type/anonymous/components/schemas/B/$defs/Broken",
+			"only the mapping reaches $defs/Broken during lowering")
 		assert.Equal(t, "kept", broken.Common().Docs.Description, "what is written beside its $ref")
 
 		full, _ := parseFull(t, src)
@@ -413,8 +404,7 @@ func TestDiscriminatorMapping_ThroughARefNamingTheSourceByItsFileName(t *testing
 		"  CatAlias: {$ref: 'spec.yaml#/x-lib/Cat'}\n"
 	for _, mapping := range []string{"cat: '#/x-lib/Cat', alias: '#/x-lib/CatAlias'",
 		"alias: '#/x-lib/CatAlias', cat: '#/x-lib/Cat'"} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(pet(mapping))+lib)
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpec(pet(mapping))+lib)
 		got := discriminatorOf(t, doc, componentID("Pet")).Mapping
 		assert.Equal(t, map[string]ir.TypeID{"cat": "type/anonymous/x-lib/Cat", "alias": "type/anonymous/x-lib/Cat",
 			"Pet": componentID("Pet")}, got, mapping)
@@ -436,10 +426,8 @@ func TestDiscriminatorMapping_ToASubtypeThroughAPureRefTagsIt(t *testing.T) {
     Kennel: {type: object, properties: {Dog: {$ref: '#/components/schemas/Dog'}}}
 `
 	for _, spec := range []string{base + owner, owner + base} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(spec))
-		openapitest.RequireNoErrorDiags(t, diags)
-		dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
-		require.True(t, ok)
+		doc := parseClean(t, openapitest.ComponentSpec(spec))
+		dog := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Dog")])
 		assert.Equal(t, "woofer", dog.DiscriminatorValue)
 	}
 }
@@ -466,8 +454,7 @@ func TestDiscriminatorMapping_NamesWhatAVariantWrittenThereNames(t *testing.T) {
 		doc, _ := parseFull(t, openapitest.ComponentSpec(
 			"    Pet:\n      oneOf: ["+branch+"]\n      discriminator: {propertyName: kind, mapping: {c: '#/components/schemas/Pet/oneOf/0'}}\n"+
 				"    Cat: {type: object, properties: {kind: {type: string}}}\n"))
-		pet, ok := doc.Types[componentID("Pet")].(*ir.Union)
-		require.True(t, ok, sibling)
+		pet := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Pet")], sibling)
 		require.Len(t, pet.Variants, 1, sibling)
 		assert.Equal(t, pet.Variants[0].Type.Target, pet.Discriminator.Mapping["c"], "beside %q", sibling)
 	}
@@ -554,14 +541,11 @@ func TestDiscriminatorMapping_NamesTheVariantNamingThePosition(t *testing.T) {
 			if version == "" {
 				version = "3.1.0"
 			}
-			first, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, false))
-			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, true))
-			openapitest.RequireNoErrorDiags(t, diags)
+			first := parseClean(t, rawSpec(version, testCase.components, testCase.tail, false))
+			last := parseClean(t, rawSpec(version, testCase.components, testCase.tail, true))
 
 			for _, doc := range []*ir.Document{first, last} {
-				pet, ok := doc.Types[componentID("Pet")].(*ir.Union)
-				require.True(t, ok, "Pet is a union")
+				pet := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Pet")])
 				require.Len(t, pet.Variants, 1)
 				require.NotNil(t, pet.Discriminator)
 				assert.Equal(t, testCase.variant, pet.Variants[0].Type.Target)
@@ -603,8 +587,7 @@ func TestDiscriminatorMapping_HoistedTargetKeepsItsDiagnostics(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
-	require.True(t, ok, "Pet is a model")
+	pet := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Pet")])
 	require.NotNil(t, pet.Discriminator)
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Kennel/not"), keptRoute(t, pet, "n"))
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Kennel/if"), keptRoute(t, pet, ""))
@@ -627,13 +610,8 @@ func TestMapping_InAnotherDocumentIsReportedWhereItIsWritten(t *testing.T) {
   oneOf: [{$ref: '#/Cat'}]
   discriminator: {propertyName: kind, mapping: {cat: '#/Cat', dog: '#/Dog'}}
 Cat: {type: object, properties: {kind: {type: string}}}
-`}, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {$ref: './pets.yaml#/Pet'}
-`)
+`}, openapitest.ComponentSpec(`    A: {$ref: './pets.yaml#/Pet'}
+`))
 
 	assert.Empty(t, cmp.Diff([]ir.Diagnostic{{Severity: ir.SeverityError, Code: "openapi/unresolved-ref",
 		Message: `discriminator mapping "dog" references unresolved schema "#/Dog": ` +
@@ -731,15 +709,12 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 			if version == "" {
 				version = "3.1.0"
 			}
-			first, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, false))
-			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, true))
-			openapitest.RequireNoErrorDiags(t, diags)
+			first := parseClean(t, rawSpec(version, testCase.components, testCase.tail, false))
+			last := parseClean(t, rawSpec(version, testCase.components, testCase.tail, true))
 
 			for _, doc := range []*ir.Document{first, last} {
 				for _, want := range testCase.wants {
-					base, ok := doc.Types[want.base].(*ir.Model)
-					require.True(t, ok, "%s is a model", want.base)
+					base := openapitest.RequireKind[*ir.Model](t, doc.Types[want.base], want.base)
 					require.NotNil(t, base.Discriminator, "%s is discriminated", want.base)
 
 					got := base.Discriminator.Default
@@ -751,8 +726,7 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 					}
 					assert.Equal(t, want.target, got, "%s %q", want.base, want.tag)
 
-					target, ok := doc.Types[want.target]
-					require.True(t, ok, "the target %s is in the registry", want.target)
+					target := openapitest.RequireEntry(t, doc.Types, want.target, "the target %s is in the registry", want.target)
 					assert.Equal(t, want.kind, target.Kind(), "the kind of %s", want.target)
 				}
 			}
@@ -769,12 +743,10 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 func keptRoute(t *testing.T, base *ir.Model, tag string) ir.TypeID {
 	t.Helper()
 	if tag == "" {
-		entry, ok := base.Unmodeled["openapi:discriminator/defaultMapping"]
-		require.True(t, ok, "the defaultMapping is kept")
+		entry := openapitest.RequireEntry(t, base.Unmodeled, "openapi:discriminator/defaultMapping", "the defaultMapping is kept")
 		return entry.Targets[""]
 	}
-	entry, ok := base.Unmodeled[schema.KeptMappingKey]
-	require.True(t, ok, "the entries are kept")
+	entry := openapitest.RequireEntry(t, base.Unmodeled, schema.KeptMappingKey, "the entries are kept")
 	return entry.Targets[jsontext.Pointer("/"+tag)]
 }
 
@@ -896,8 +868,7 @@ func TestDiscriminatorMapping_ReadsAValueNamingNoComponentAsAReference(t *testin
 			assert.Equal(t, discriminator.Default, got.Default, "%s, reversed %t", id, reversed)
 		}
 		for id, tag := range tags {
-			model, ok := doc.Types[id].(*ir.Model)
-			require.True(t, ok, "%s is a model", id)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], id)
 			assert.Equal(t, tag, model.DiscriminatorValue, "%s, reversed %t", id, reversed)
 		}
 		assert.Empty(t, validated(t, doc), "every route is a subtype or a variant")
@@ -1020,8 +991,7 @@ func TestDiscriminatorMapping_ReadsThroughAComponentThatIsARef(t *testing.T) {
 			"AliasSub": componentID("AliasSub"), "SiblingSub": componentID("SiblingSub"), "Alias2": componentID("Alias2"),
 			"Alias3": componentID("Alias3"), "Holder": componentID("Holder")}, root.Mapping, "reversed %t", reversed)
 		assert.Equal(t, map[string]ir.TypeID{"Sub": sub}, root.DecodeOnlyRoutes, "reversed %t", reversed)
-		subModel, ok := doc.Types[sub].(*ir.Model)
-		require.True(t, ok)
+		subModel := openapitest.RequireKind[*ir.Model](t, doc.Types[sub])
 		assert.Equal(t, "sib", subModel.DiscriminatorValue)
 		assert.Equal(t, []string{"info " + diag.DegradedConstruct + " /components/schemas/Sub: the discriminator mapping " +
 			"names this schema under 4 keys (sib, sub, tri, via); discriminatorValue holds the smallest in byte order, " +

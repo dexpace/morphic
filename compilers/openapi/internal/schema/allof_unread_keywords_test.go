@@ -42,15 +42,13 @@ func TestAllOf_InlineEntryUnreadKeywordsKeptVerbatim(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok, "S should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 
-	a, ok := openapitest.PropertiesByWire(model.Properties)["a"]
-	require.True(t, ok, "the merge still contributes the entry's properties")
+	a := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "a",
+		"the merge still contributes the entry's properties")
 	assert.True(t, a.Required, "and still ORs the entry's required list onto them")
 
-	entry, ok := model.Unmodeled["openapi:allOf/0"]
-	require.True(t, ok, "the entry is kept verbatim; got %+v", model.Unmodeled)
+	entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:allOf/0", "the entry is kept verbatim")
 	assert.Equal(t, ir.ReasonValidationOnly, entry.Reason, "the reason its unevaluatedProperties has beside the allOf")
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), entry.Provenance.Pointer,
 		"the Unmodeled entry locates the allOf entry, not the composed schema")
@@ -88,8 +86,7 @@ func TestAllOf_InlineEntryNonObjectTypeSharingOnlyNullIsTheNull(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	enum, ok := typeByName(doc, "T").(*ir.Enum)
-	require.True(t, ok, "the null type: got %T", typeByName(doc, "T"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "T"), "the null type")
 	assert.Empty(t, enum.Members)
 	assert.True(t, enum.Closed)
 	assert.ElementsMatch(t, []string{"openapi:properties", "openapi:maxLength"}, unmodeledKeys(enum.Unmodeled))
@@ -122,11 +119,9 @@ func TestAllOf_EntryWrittenByReferenceStillDerivesUnreadKeywords(t *testing.T) {
 	// and Merged are the closed bottom, which keeps the entry whole under its
 	// entry key, resolved, beside the schema's one warning.
 	for _, name := range []string{"Aliased", "Merged"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s is the bottom", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s is the bottom", name)
 		assert.Empty(t, model.Properties, name)
-		entry, ok := model.Unmodeled["openapi:allOf/1"]
-		require.True(t, ok, "%s keeps the entry whole; got %+v", name, model.Unmodeled)
+		entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:allOf/1", "%s keeps the entry whole", name)
 		assert.Contains(t, string(entry.Value), `"maxLength":3`, "%s: the payload resolves the reference", name)
 		assert.NotContains(t, string(entry.Value), "<<", name)
 		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), 1, name)
@@ -140,11 +135,9 @@ func TestAllOf_EntryWrittenByReferenceStillDerivesUnreadKeywords(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			model, ok := typeByName(doc, testCase.name).(*ir.Model)
-			require.True(t, ok, "%s should be a model", testCase.name)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, testCase.name), testCase.name)
 
-			entry, ok := model.Unmodeled["openapi:allOf/1"]
-			require.True(t, ok, "%s keeps the entry verbatim; got %+v", testCase.name, model.Unmodeled)
+			entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:allOf/1", "%s keeps the entry verbatim", testCase.name)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Contains(t, string(entry.Value), `"maxLength":3`,
 				"the payload resolves the reference too, so the entry is recoverable")
@@ -187,8 +180,7 @@ func TestAllOf_MergedEntryKeywordsAreNotUnread(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"TypedBranch", "UntypedBranch", "RequiredOnlyBranch"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s should be a model", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		assert.Empty(t, model.Unmodeled,
 			"%s: properties, required and a bare `type: object` are merged, not unread", name)
 	}
@@ -222,22 +214,18 @@ func TestAllOf_EntryUnreadKeywordsDerivedFromDeclaredKeys(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	nullable, ok := typeByName(doc, "NullableBranch").(*ir.Model)
-	require.True(t, ok, "NullableBranch should be a model")
+	nullable := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "NullableBranch"))
 	require.Len(t, nullable.Properties, 1, "NullableBranch still merges the entry's properties")
 	assert.Empty(t, nullable.Unmodeled, "NullableBranch keeps nothing")
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok, "Holder should be a model")
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	require.Len(t, holder.Properties, 1)
 	assert.True(t, holder.Properties[0].Type.Nullable, "a use of NullableBranch admits its null")
 	for name, testCase := range map[string]struct{ key, value, code, at string }{
 		"Unknown": {"openapi:futureKeyword", `{"some":"thing"}`, diag.UnknownSchemaKeyword, "/allOf/0/futureKeyword"},
 	} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s should be a model", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		require.Len(t, model.Properties, 1, "%s still merges the entry's properties", name)
-		entry, ok := model.Unmodeled[testCase.key]
-		require.True(t, ok, "%s keeps the keyword under its own key; got %+v", name, model.Unmodeled)
+		entry := openapitest.RequireEntry(t, model.Unmodeled, testCase.key, "%s keeps the keyword under its own key", name)
 		assert.JSONEq(t, testCase.value, string(entry.Value), "%s", name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, testCase.code, ir.SeverityInfo, "/components/schemas/"+name+testCase.at),
@@ -261,8 +249,7 @@ func TestAllOf_EachInlineEntryKeyedSeparately(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "Multi").(*ir.Model)
-	require.True(t, ok, "Multi should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Multi"))
 	require.Len(t, model.Properties, 2, "both entries still merge their properties")
 	require.Len(t, model.Unmodeled, 2, "one Unmodeled entry per allOf entry; got %+v", model.Unmodeled)
 	assert.Contains(t, string(model.Unmodeled["openapi:allOf/0"].Value), `"additionalProperties":false`)
@@ -300,13 +287,11 @@ func TestAllOf_EntryUnreadKeywordsAreKeptOnceOnTheDistributedUnion(t *testing.T)
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "Distributed").(*ir.Union)
-	require.True(t, ok, "Distributed distributes into a union")
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Distributed"), "Distributed distributes into a union")
 	require.Len(t, union.Variants, 2)
 
 	for i, irVariant := range union.Variants {
-		variant, ok := doc.Types[irVariant.Type.Target].(*ir.Model)
-		require.True(t, ok, "variant %d is a composed model", i)
+		variant := openapitest.RequireKind[*ir.Model](t, doc.Types[irVariant.Type.Target], "variant %d is a composed model", i)
 		assert.Empty(t, keptUnreadKeywords(variant.Unmodeled), "variant %d keeps no unread keywords", i)
 	}
 	assert.Len(t, keptUnreadKeywords(union.Unmodeled), 1, "the Union keeps the unread keywords once; got %+v", union.Unmodeled)
@@ -420,8 +405,7 @@ func TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced(t *testing.T) {
         - {type: object, properties: {a: {type: string}}}
 `), unconvertibleExtension, "/components/schemas/M/allOf/0")
 
-	model, ok := typeByName(doc, "M").(*ir.Model)
-	require.True(t, ok, "the bottom")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"), "the bottom")
 	assert.Nil(t, model.Base, "the bottom composes nothing")
 	require.Contains(t, model.Unmodeled, "openapi:$ref", "the reference is kept as its twin keeps it")
 	assert.JSONEq(t, `"#/components/schemas/Str"`, string(model.Unmodeled["openapi:$ref"].Value))
@@ -491,8 +475,7 @@ func TestAllOf_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			um := typeByName(doc, "S").Common().Unmodeled
 
-			kept, ok := um[testCase.kept]
-			require.True(t, ok, "the entry is kept whole; got %+v", um)
+			kept := openapitest.RequireEntry(t, um, testCase.kept, "the entry is kept whole")
 			assert.Contains(t, string(kept.Value), `"not":{"$ref":"n.json"}`)
 			assert.Contains(t,
 				openapitest.DiagMessageAt(t, diags, testCase.code, ir.SeverityInfo, "/components/schemas/S/"+testCase.kept[len("openapi:"):]),
@@ -529,15 +512,13 @@ func TestAllOf_AnEntryWritingNoRelativeReferenceFoldsUnderAnyBase(t *testing.T) 
         - {type: object, properties: {b: {type: string}}}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "M").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 	assert.Equal(t, "d", model.Docs.Description)
 	typeCommon := typeByName(doc, "N").Common()
 	assert.Equal(t, "d", typeCommon.Docs.Description)
 	assert.JSONEq(t, `{"$ref":"https://ex.test/b/n.json"}`, string(typeCommon.Unmodeled["openapi:not"].Value))
 	assert.Equal(t, typeByName(doc, "A").Common().ID, openapitest.PropertiesByWire(model.Properties)["a"].Type.Target)
-	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok)
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"))
 	require.NotNil(t, scalar.Constraints)
 	require.NotNil(t, scalar.Constraints.MinLength)
 	require.NotNil(t, scalar.Constraints.MaxLength)

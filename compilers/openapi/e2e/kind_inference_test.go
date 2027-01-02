@@ -24,8 +24,7 @@ const kindInferenceMarker ir.Inferred = "kind-inference"
 // kindNode returns the node stored at id, failing the test where there is none.
 func kindNode(t *testing.T, doc *ir.Document, id ir.TypeID) ir.TypeDef {
 	t.Helper()
-	td, ok := doc.Types[id]
-	require.True(t, ok, "the document holds %s", id)
+	td := openapitest.RequireEntry(t, doc.Types, id, "the document holds %s", id)
 	return td
 }
 
@@ -124,8 +123,8 @@ func TestKindInference_AKindTheSchemaNamesKeepsItsStrayKeywordsUnmarked(t *testi
 					"/components/schemas/ObjItems", "/components/schemas/StrProps",
 				}, degradedInfoPointers(diags))
 
-				stringType, ok := kindNode(t, doc, componentID("StrProps")).(*ir.Scalar)
-				require.True(t, ok, "a declared string is a scalar")
+				stringType := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("StrProps")),
+					"a declared string is a scalar")
 				require.NotNil(t, stringType.Base)
 				assert.Equal(t, primitive(ir.PrimitiveString), stringType.Base.Target)
 				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:properties": ir.ReasonDegradedLowering}, keptOn(stringType))
@@ -173,15 +172,14 @@ func TestKindInference_ANullOrEmptyShapeKeywordClaimsNoKind(t *testing.T) {
 					"ItemsNull":  {},
 					"MinLen":     {},
 				} {
-					scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
-					require.True(t, ok, "%s claims no kind, so it is the top type", name)
+					scalar := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID(name)),
+						"%s claims no kind, so it is the top type", name)
 					require.NotNil(t, scalar.Base, name)
 					assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
 					assert.Equal(t, kept, keptOn(scalar), name)
 					assert.Empty(t, scalar.Provenance.Inferred, name)
 				}
-				minLen, ok := kindNode(t, doc, componentID("MinLen")).(*ir.Scalar)
-				require.True(t, ok)
+				minLen := openapitest.RequireKind[*ir.Scalar](t, kindNode(t, doc, componentID("MinLen")))
 				require.NotNil(t, minLen.Constraints)
 				require.NotNil(t, minLen.Constraints.MinLength, "a bound lands on the top type")
 				assert.EqualValues(t, 2, *minLen.Constraints.MinLength)

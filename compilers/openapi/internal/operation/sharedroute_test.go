@@ -51,8 +51,7 @@ webhooks:
 // its own, from the whole key, fragment included.
 func TestSharedRoute_MarksEveryOperationSendingARouteAnotherSends(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, sharedRouteSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, sharedRouteSpec)
 
 	type binding struct {
 		hint, template string

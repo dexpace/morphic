@@ -23,6 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 	"github.com/dexpace/morphic/engine/docloader"
@@ -349,15 +350,12 @@ func TestLoad_ANullRefBesideAPathItemRefIsReportedAtTheRefAndNotAsAFault(t *test
 		"parameters: [{$ref: null}]": "/paths/~1a/parameters/0/$ref",
 		"put: {requestBody: {$ref: null}, responses: {'200': {description: ok}}}": "/paths/~1a/put/requestBody/$ref",
 	} {
-		doc, diags, err := Load(t.Context(), 0, compilers.Source{Path: "spec.yaml", Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+		doc, diags, err := Load(t.Context(), 0, compilers.Source{Path: "spec.yaml", Data: []byte(openapitest.PathsSpec(`  /a:
     $ref: '#/paths/~1b'
     ` + beside + `
   /b:
     get: {responses: {"200": {description: ok}}}
-`)}, Options{})
+`))}, Options{})
 		require.NoError(t, err)
 		require.NotNil(t, doc, "%s: the document still loads", beside)
 
@@ -380,15 +378,12 @@ paths:
 // the document's own are, not after them.
 func TestLoad_TheFieldsBesideARefAreReportedInSourceOrder(t *testing.T) {
 	t.Parallel()
-	_, diags, err := Load(t.Context(), 0, compilers.Source{Path: "spec.yaml", Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+	_, diags, err := Load(t.Context(), 0, compilers.Source{Path: "spec.yaml", Data: []byte(openapitest.PathsSpec(`  /a:
     $ref: '#/paths/~1b'
     put: {deprecated: notabool, responses: {"200": {description: ok}}}
   /b:
     get: {deprecated: alsonotabool, responses: {"200": {description: ok}}}
-`)}, Options{})
+`))}, Options{})
 	require.NoError(t, err)
 
 	var lines []int

@@ -44,8 +44,7 @@ func TestRefinement_AReferenceAValueSetNarrowsIsKeptAsWritten(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
     A: {$ref: '#/components/schemas/Obj', const: {a: x}}
 `))
-	lit, ok := typeByName(doc, "A").(*ir.Literal)
-	require.True(t, ok, "the const is the value")
+	lit := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "A"), "the const is the value")
 	require.Len(t, lit.Unmodeled, 1)
 	entry := lit.Unmodeled["openapi:$ref"]
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
@@ -67,8 +66,7 @@ func TestVariantHint_AUseDeclaringAMemberIsNamedByItsPosition(t *testing.T) {
         - {$ref: '#/components/schemas/Obj', description: d}
         - {allOf: [{$ref: '#/components/schemas/Obj'}, {required: [a]}]}
 `))
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	require.Len(t, union.Variants, 3)
 	assert.Equal(t, "variant_0", union.Variants[0].Name.Hint, "the member makes it no use of Obj alone")
 	assert.Equal(t, "obj", union.Variants[1].Name.Hint)
@@ -86,8 +84,7 @@ func TestValueSet_AnEmptyEnumBesideAReferenceKeepsNothing(t *testing.T) {
     B: {type: object, properties: {b: {type: string}}}
     S: {enum: [], $ref: '#/components/schemas/A', allOf: [{$ref: '#/components/schemas/B'}]}
 `))
-	en, ok := typeByName(doc, "S").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	en := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "got")
 	assert.Empty(t, en.Unmodeled)
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.Equal(t, diag.EmptyEnum, diags[0].Code)
@@ -118,12 +115,10 @@ func useTargetOf(t *testing.T, typeDef ir.TypeDef) ir.TypeID {
 // target, named for it, and the branch hoists no node.
 func TestUnion_ABranchSayingNothingButARefIsItsTarget(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Pet: {type: object, properties: {name: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Pet: {type: object, properties: {name: {type: string}}}
     U: {oneOf: [{allOf: [{}, {$ref: '#/components/schemas/Pet'}]}, {type: string}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	require.Len(t, union.Variants, 2)
 	assert.Equal(t, componentID("Pet"), union.Variants[0].Type.Target)
 	assert.Equal(t, "pet", union.Variants[0].Name.Hint)
@@ -136,20 +131,17 @@ func TestUnion_ABranchSayingNothingButARefIsItsTarget(t *testing.T) {
 // is, and one over a string the alias over it.
 func TestComponent_AnAllOfOfOneRefOverAnObjectIsTheModelThatOwnsIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
     Str: {type: string}
     W: {allOf: [{$ref: '#/components/schemas/Obj'}]}
     E: {allOf: [{}, {$ref: '#/components/schemas/Obj'}]}
     V: {allOf: [{$ref: '#/components/schemas/Str'}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"W", "E"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s", name)
 		assert.Equal(t, componentID("Obj"), useTargetOf(t, model), name)
 	}
-	scalar, ok := typeByName(doc, "V").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "V"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "V"), "got")
 	assert.Equal(t, componentID("Str"), useTargetOf(t, scalar))
 	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/W/allOf/0"))
 }
@@ -173,10 +165,8 @@ func TestAllOf_TwoDiscriminatedBasesChooseAndTagAlikeInEitherOrder(t *testing.T)
 		"both route, S declared first": {ab + b + a, "A", "B", "sa"},
 		"only B routes, A first":       {quietA + b + ab, "B", "A", "sb"},
 	} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", testCase.src))
-		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := typeByName(doc, "S").(*ir.Model)
-		require.True(t, ok, name)
+		doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", testCase.src))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), name)
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID(testCase.base), model.Base.Target, name)
 		require.Len(t, model.Mixins, 1, name)
@@ -200,8 +190,7 @@ func TestAllOf_AClosureBesideARefClosesAsInEverySpelling(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Beside", "Wrap", "EntryBeside", "EntryApart"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("T"), model.Base.Target, name)
 		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
@@ -217,25 +206,21 @@ func TestAllOf_AClosureBesideARefClosesAsInEverySpelling(t *testing.T) {
 // holding the note, and the body's members, and is named for the target.
 func TestUnion_ANoteBesideAVariantsRefRidesOnItsBranchNode(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Mixed: {type: object, properties: {m: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Mixed: {type: object, properties: {m: {type: string}}}
     U:
       oneOf:
         - {$ref: '#/components/schemas/Mixed', description: the mixed variant}
       type: object
       properties: {p: {type: string}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	require.Len(t, union.Variants, 1)
 	assert.Equal(t, "mixed", union.Variants[0].Name.Hint)
-	variant, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Model)
-	require.True(t, ok)
+	variant := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[0].Type.Target])
 	require.Len(t, variant.Properties, 1)
 	assert.Equal(t, "p", variant.Properties[0].WireName)
 	require.NotNil(t, variant.Base)
-	branch, ok := doc.Types[variant.Base.Target].(*ir.Model)
-	require.True(t, ok, "the branch's own node")
+	branch := openapitest.RequireKind[*ir.Model](t, doc.Types[variant.Base.Target], "the branch's own node")
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/U/oneOf/0"), branch.ID)
 	assert.Equal(t, componentID("Mixed"), useTargetOf(t, branch))
 	assert.Equal(t, "the mixed variant", branch.Docs.Description)
@@ -247,14 +232,12 @@ func TestUnion_ANoteBesideAVariantsRefRidesOnItsBranchNode(t *testing.T) {
 // reference, and null is admitted (docs/compilers/openapi.md#union-null-only).
 func TestConjunction_AUnionOfNullAloneIsAVariant(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    N: {anyOf: [{type: 'null'}]}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    N: {anyOf: [{type: 'null'}]}
     Inline: {anyOf: [{anyOf: [{type: 'null'}]}]}
     Named: {oneOf: [{$ref: '#/components/schemas/N'}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Inline", "Named"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s stays a union; got %T", name, typeByName(doc, name))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, name), name)
 		require.Len(t, union.Variants, 1, name)
 		assert.True(t, union.Variants[0].Type.Nullable, "%s admits null through its variant", name)
 	}
@@ -268,16 +251,14 @@ func TestConjunction_AUnionOfNullAloneIsAVariant(t *testing.T) {
 // is kept (docs/compilers/openapi.md#union-beside-structure).
 func TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    T: {type: string}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    T: {type: string}
     Beside: {allOf: [{$ref: '#/components/schemas/T'}], minLength: 1, oneOf: [{type: string, maxLength: 5}, {type: boolean}]}
     Entry: {allOf: [{$ref: '#/components/schemas/T'}, {minLength: 1, oneOf: [{type: string, maxLength: 5}, {type: boolean}]}]}
     L: {type: array, items: {type: string}}
     Listed: {allOf: [{$ref: '#/components/schemas/L'}], maxItems: 3, oneOf: [{type: array, maxItems: 5}, {type: boolean}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Beside", "Entry"} {
-		node, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is the alias of T; got %T", name, typeByName(doc, name))
+		node := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is the alias of T", name)
 		require.NotNil(t, node.Constraints, name)
 		assert.Equal(t, int64(1), *node.Constraints.MinLength, name)
 		assert.NotContains(t, node.Unmodeled, "openapi:minLength", "%s reads the bound, so keeps none", name)
@@ -317,18 +298,16 @@ func TestConjunction_AnEntryUnionNoBranchOfWhichLivesWarnsOnce(t *testing.T) {
 // (docs/compilers/openapi.md#competing-keywords).
 func TestConjunction_UnionsNoChoicePicksAreKept(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
     B: {type: object, properties: {b: {type: string}}}
     TwoOneOfs: {oneOf: [{type: string}, {type: integer}], allOf: [{oneOf: [{type: string}, {type: boolean}]}]}
     OwnPassed: {allOf: [{oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}], type: object, properties: {a: {type: string}}, anyOf: [{required: [a]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	two := typeByName(doc, "TwoOneOfs")
 	for _, key := range []string{"openapi:oneOf", "openapi:allOf/0"} {
 		assert.Equal(t, ir.ReasonDegradedLowering, two.Common().Unmodeled[key].Reason, key)
 	}
-	passed, ok := typeByName(doc, "OwnPassed").(*ir.Union)
-	require.True(t, ok, "OwnPassed distributes the oneOf; got %T", typeByName(doc, "OwnPassed"))
+	passed := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "OwnPassed"), "OwnPassed distributes the oneOf")
 	assert.Equal(t, ir.ReasonValidationOnly, passed.Unmodeled["openapi:anyOf"].Reason)
 	for _, variant := range passed.Variants {
 		assert.NotContains(t, doc.Types[variant.Type.Target].Common().Unmodeled, "openapi:anyOf", "no variant keeps it")
@@ -342,22 +321,19 @@ func TestConjunction_UnionsNoChoicePicksAreKept(t *testing.T) {
 // beside it among them (docs/compilers/openapi.md#union-null-only).
 func TestConjunction_ANullOnlyConjunctionIsTheNullType(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Entry: {allOf: [{oneOf: [{type: string}, {type: 'null'}]}, {type: [integer, 'null']}]}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Entry: {allOf: [{oneOf: [{type: string}, {type: 'null'}]}, {type: [integer, 'null']}]}
     Beside: {allOf: [{type: [integer, 'null']}], oneOf: [{type: string}, {type: 'null'}]}
     Flat: {type: [integer, 'null'], oneOf: [{type: string}, {type: 'null'}]}
     ObjectEntry: {allOf: [{oneOf: [{type: object, properties: {a: {type: string}}}, {type: 'null'}]}, {type: [integer, 'null']}]}
     ObjectBeside: {allOf: [{type: [integer, 'null']}], oneOf: [{type: object, properties: {a: {type: string}}}, {type: 'null'}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, at := range map[string]string{
 		"Entry": "/allOf/0/oneOf", "Beside": "/oneOf", "Flat": "/oneOf", "ObjectEntry": "/allOf/0/oneOf", "ObjectBeside": "/oneOf",
 	} {
-		node, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s is the null type; got %T", name, typeByName(doc, name))
+		node := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s is the null type", name)
 		assert.True(t, node.Closed, name)
 		assert.Empty(t, node.Members, name)
-		kept, ok := node.Unmodeled["openapi:oneOf"]
-		require.True(t, ok, "%s keeps its union", name)
+		kept := openapitest.RequireEntry(t, node.Unmodeled, "openapi:oneOf", "%s keeps its union", name)
 		assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+at), kept.Provenance.Pointer, name)
 		assert.Len(t, node.Unmodeled, 1, "%s keeps the union once", name)
 	}
@@ -370,11 +346,10 @@ func TestConjunction_ANullOnlyConjunctionIsTheNullType(t *testing.T) {
 // chooses (docs/compilers/openapi.md#competing-keywords).
 func TestConjunction_ANarrowingUnionNoChoiceLowersIsValidationLogic(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
     BesideRef: {allOf: [{$ref: '#/components/schemas/Str'}, {oneOf: [{maxLength: 3}]}], oneOf: [{minLength: 1}]}
     OnEntry: {oneOf: [{type: string}, {type: integer}], allOf: [{anyOf: [{minLength: 1}, {maximum: 3}]}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for name, key := range map[string]string{"BesideRef": "openapi:oneOf", "OnEntry": "openapi:anyOf"} {
 		assert.Equal(t, ir.ReasonValidationOnly, typeByName(doc, name).Common().Unmodeled[key].Reason, name)
 	}

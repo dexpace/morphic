@@ -89,10 +89,8 @@ func compileRecursiveRef(t *testing.T, file, body string) (*ir.Document, []ir.Di
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte(body), 0o600))
 	src := "openapi: 3.1.0\ninfo: {title: W, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S: {$ref: '" + file + "'}\n"
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 	return doc, diags

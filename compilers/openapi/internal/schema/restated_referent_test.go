@@ -136,10 +136,8 @@ func TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently(t *test
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Contains(t, propertyOf(t, doc, "H", "p").Unmodeled, "openapi:items", "another base reads another E")
 	assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/H/properties/p/allOf/1"), 1)
-	k, ok := doc.Types["type/anonymous/components/schemas/L/$defs/K"].(*ir.Model)
-	require.True(t, ok, "K is a model")
-	p, ok := openapitest.PropertiesByWire(k.Properties)["p"]
-	require.True(t, ok)
+	k := openapitest.RequireKind[*ir.Model](t, doc.Types["type/anonymous/components/schemas/L/$defs/K"])
+	p := openapitest.RequireEntry(t, openapitest.PropertiesByWire(k.Properties), "p")
 	assert.Empty(t, p.Unmodeled, "under one base the entry restates L's items")
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/L/$defs/K/properties/p/allOf/1"))
 }

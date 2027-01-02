@@ -90,8 +90,7 @@ components:
 `)
 			assert.NotContains(t, doc.Auth, ids.DeclaredAuth("ghost"), "it takes no ID a reference can spell")
 			assert.Contains(t, doc.Auth, ids.DeclaredAuth("key"), "its resolvable sibling keeps its own")
-			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
-			require.True(t, ok, "the entry's name is held: %+v", doc.Auth)
+			scheme := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("ghost"), "the entry's name is held")
 			assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 			assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost"), scheme.Provenance.Pointer,
 				"at the entry that wrote it")
@@ -192,8 +191,7 @@ components:
 `)
 			assert.NotContains(t, doc.Auth, ids.DeclaredAuth("ghost"), "it takes no ID a reference can spell")
 			assert.Contains(t, doc.Auth, ids.DeclaredAuth("key"), "its complete sibling keeps its own")
-			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
-			require.True(t, ok, "the entry's name is held: %+v", doc.Auth)
+			scheme := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("ghost"), "the entry's name is held")
 			assert.Equal(t, ir.AuthKindUnresolved, scheme.Kind)
 			assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost"), scheme.Provenance.Pointer)
 
@@ -266,8 +264,7 @@ components:
   securitySchemes:
     ghost: `+tc.entry+`
 `)
-			scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
-			require.True(t, ok, "%+v", doc.Auth)
+			scheme := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("ghost"), "%+v", doc.Auth)
 			assert.Equal(t, tc.want, unmodeledKeys(scheme.Unmodeled))
 			assert.Empty(t, scheme.BearerFormat+scheme.Location+scheme.KeyName, "no mechanism field fills")
 		})
@@ -288,8 +285,7 @@ components:
     ghost: {type: http}
 `)
 	for _, name := range []string{"alias", "ghost"} {
-		scheme, ok := doc.Auth[ids.UnresolvedAuthByName(name)]
-		require.True(t, ok, "%+v", doc.Auth)
+		scheme := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName(name), "%+v", doc.Auth)
 		kept := scheme.Unmodeled["openapi:type"]
 		assert.JSONEq(t, `"http"`, string(kept.Value), name)
 		assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, name)
@@ -309,8 +305,7 @@ components:
   securitySchemes:
     ghost: {description: Issued by the upload endpoint., deprecated: true}
 `)
-	scheme, ok := doc.Auth[ids.UnresolvedAuthByName("ghost")]
-	require.True(t, ok, "%+v", doc.Auth)
+	scheme := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("ghost"), "%+v", doc.Auth)
 	assert.Equal(t, "Issued by the upload endpoint.", scheme.Docs.Description)
 	assert.NotNil(t, scheme.Deprecation)
 }
@@ -330,8 +325,7 @@ components:
     ghost: {description: Issued by the upload endpoint., in: header}
 `)
 	assert.Empty(t, irverify.Verify(doc))
-	alias, ok := doc.Auth[ids.UnresolvedAuthByName("alias")]
-	require.True(t, ok, "%+v", doc.Auth)
+	alias := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("alias"), "%+v", doc.Auth)
 	assert.Equal(t, jsontext.Pointer("/components/securitySchemes/alias"), alias.Provenance.Pointer)
 	assert.Equal(t, "Issued by the upload endpoint.", alias.Docs.Description)
 	assert.Equal(t, jsontext.Pointer("/components/securitySchemes/ghost/in"),
@@ -410,8 +404,7 @@ components:
 	assert.Equal(t, jsontext.Pointer(at), ghost.Provenance.Pointer)
 	assert.Empty(t, messagesAtPointer(diags, at))
 
-	scalar, ok := doc.Auth[ids.UnresolvedAuthByName("scalar")]
-	require.True(t, ok, "%+v", doc.Auth)
+	scalar := openapitest.RequireEntry(t, doc.Auth, ids.UnresolvedAuthByName("scalar"), "%+v", doc.Auth)
 	assert.Empty(t, scalar.Unmodeled)
 }
 
@@ -580,8 +573,7 @@ components:
       flows:
         implicit: {authorizationUrl: 'https://a', scopes: {}}
 `)
-			authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-			require.True(t, ok)
+			authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"))
 			tc.check(t, authScheme)
 
 			var wantKept []string
@@ -617,8 +609,7 @@ components:
   securitySchemes:
     s: {type: mutualTLS, bearerFormat: JWT, x-note: n}
 `)
-	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-	require.True(t, ok)
+	authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"))
 	assert.Equal(t, []string{"openapi:bearerFormat", "openapi:x-note"}, unmodeledKeys(authScheme.Unmodeled))
 	assert.Equal(t, ir.ReasonVendorExtension, authScheme.Unmodeled["openapi:x-note"].Reason)
 	assert.Equal(t, ir.ReasonDegradedLowering, authScheme.Unmodeled["openapi:bearerFormat"].Reason)
@@ -670,8 +661,7 @@ components:
 `)
 	const declared = "/components/securitySchemes/target"
 	for _, name := range []string{"alias", "target"} {
-		authScheme, ok := doc.Auth[ids.DeclaredAuth(name)]
-		require.True(t, ok, "%s interns", name)
+		authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth(name), "%s interns", name)
 		assert.Equal(t, jsontext.Pointer("/components/securitySchemes/"+name), authScheme.Provenance.Pointer,
 			"the scheme is named where this document names it")
 		assert.Equal(t, jsontext.Pointer(declared+"/bearerFormat"),
@@ -701,8 +691,8 @@ components:
   securitySchemes:
     s: {type: mutualTLS, name: .nan}
 `)
-	authScheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-	require.True(t, ok, "the scheme still lowers; only the one field could not be kept")
+	authScheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"),
+		"the scheme still lowers; only the one field could not be kept")
 	assert.Empty(t, authScheme.Unmodeled, "nothing was kept, so nothing claims to have been")
 
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
@@ -762,8 +752,7 @@ components:
 	doc, _, diags := serviceSpec(t, spec)
 	assert.Positive(t, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
 		"an entirely unserializable extension still warns even though the scheme's own Unmodeled ends up empty")
-	scheme, ok := doc.Auth[ids.DeclaredAuth("s")]
-	require.True(t, ok)
+	scheme := openapitest.RequireEntry(t, doc.Auth, ids.DeclaredAuth("s"))
 	assert.Empty(t, scheme.Unmodeled, "the unserializable extension is dropped, not stored")
 }
 

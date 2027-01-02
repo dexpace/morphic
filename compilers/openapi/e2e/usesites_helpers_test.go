@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/ir"
 )
@@ -152,8 +153,7 @@ func namedItem(t *testing.T, list any, name string) any {
 // operationTree returns the operation whose operationId is source, as its JSON.
 func operationTree(t *testing.T, doc *ir.Document, source string) any {
 	t.Helper()
-	operation, ok := operationByName(doc, source)
-	require.True(t, ok, "operation %q", source)
+	operation := openapitest.FindOperation(t, doc, source, "operation %q", source)
 	return tree(t, operation)
 }
 

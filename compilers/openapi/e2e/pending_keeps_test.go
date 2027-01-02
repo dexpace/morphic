@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -74,9 +75,9 @@ func TestPendingKeeps_TheRecordedDoubleKeepsHold(t *testing.T) {
 	assert.Equal(t, []string{`"r"`, `"r"`}, keptValuesOf(t, b, "x-deprecated-reason"), "at each writer")
 	assert.Contains(t, b, "openapi:x-deprecated-reason")
 	c := typeByName(doc, "C").Common().Unmodeled
-	assert.Equal(t, "false", string(unmodeledEntry(t, c, "openapi:allOf/0/allOf/0").Value), "under its own path")
+	assert.Equal(t, "false", string(openapitest.RequireEntry(t, c, "openapi:allOf/0/allOf/0").Value), "under its own path")
 	var flattened map[string]any
-	require.NoError(t, json.Unmarshal(unmodeledEntry(t, c, "openapi:allOf/0").Value, &flattened))
+	require.NoError(t, json.Unmarshal(openapitest.RequireEntry(t, c, "openapi:allOf/0").Value, &flattened))
 	assert.Equal(t, []any{false}, flattened["allOf"], "and inside the flattened entry's copy")
 }
 
@@ -92,7 +93,7 @@ func TestPendingKeeps_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing
 	kept := typeByName(doc, "Entry").Common().Unmodeled
 	require.Len(t, kept, 1, "one entry: %v", kept)
 	var whole map[string]any
-	require.NoError(t, json.Unmarshal(unmodeledEntry(t, kept, "openapi:allOf/1").Value, &whole))
+	require.NoError(t, json.Unmarshal(openapitest.RequireEntry(t, kept, "openapi:allOf/1").Value, &whole))
 	assert.Contains(t, whole, "unevaluatedProperties")
 	assert.Contains(t, whole, "not")
 	reports := diagsUnder(diags, "/components/schemas/Entry")
@@ -180,7 +181,7 @@ func TestPendingKeeps_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
 	assert.Len(t, reportsNaming(diags, "/components/schemas/Build/allOf/0", "anyOf"), 1, "one report for the one writing")
 	assert.Len(t, reportsNaming(diags, "/components/schemas/Fmt/allOf/0", "format"), 1)
 	assert.JSONEq(t, `[{"type":"string"},{"type":"number"}]`,
-		string(unmodeledEntry(t, typeByName(doc, "Build").Common().Unmodeled, "openapi:anyOf").Value))
+		string(openapitest.RequireEntry(t, typeByName(doc, "Build").Common().Unmodeled, "openapi:anyOf").Value))
 }
 
 // TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept
@@ -205,7 +206,7 @@ func TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 	))
 	alone := func(name, key string) ir.UnmodeledReason {
 		t.Helper()
-		return unmodeledEntry(t, typeByName(doc, name).Common().Unmodeled, key).Reason
+		return openapitest.RequireEntry(t, typeByName(doc, name).Common().Unmodeled, key).Reason
 	}
 	for name, tc := range map[string]struct{ key, twin, twinKey string }{
 		"P":  {"openapi:allOf/0", "E1", "openapi:dependentRequired"},
@@ -222,8 +223,8 @@ func TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 	for _, param := range operation.Params {
 		byName[param.Name.Source] = param.Unmodeled
 	}
-	assert.Equal(t, unmodeledEntry(t, byName["x"], "openapi:schema/xml").Reason,
-		unmodeledEntry(t, byName["r"], "openapi:schema/allOf/1").Reason, "a parameter's xml")
+	assert.Equal(t, openapitest.RequireEntry(t, byName["x"], "openapi:schema/xml").Reason,
+		openapitest.RequireEntry(t, byName["r"], "openapi:schema/allOf/1").Reason, "a parameter's xml")
 }
 
 // TestPendingKeeps_AKeywordWrittenAlikeIsKeptAndReportedOnce holds one writing of
@@ -251,10 +252,8 @@ func TestPendingKeeps_AKeywordWrittenAlikeIsKeptAndReportedOnce(t *testing.T) {
 		params[param.Name.Source] = param.Unmodeled
 	}
 	holder := requireModelOf(t, doc, "PR")
-	p, ok := propertyByWire(holder, "p")
-	require.True(t, ok)
-	n, ok := propertyByWire(holder, "n")
-	require.True(t, ok)
+	p := requireProperty(t, holder, "p")
+	n := requireProperty(t, holder, "n")
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
 	for _, tc := range []struct {
@@ -306,15 +305,14 @@ func TestPendingKeeps_AnEnumAConstPassesOverIsKeptAtEachConjunct(t *testing.T) {
 	require.Len(t, alone, 1)
 	for _, name := range []string{"Const", "Entry"} {
 		kept := typeByName(doc, name).Common().Unmodeled
-		assert.JSONEq(t, `["a","b"]`, string(unmodeledEntry(t, kept, "openapi:enum").Value), name)
+		assert.JSONEq(t, `["a","b"]`, string(openapitest.RequireEntry(t, kept, "openapi:enum").Value), name)
 		reports := reportsNaming(diags, jsontext.Pointer("/components/schemas/"+name), "enum")
 		if assert.Len(t, reports, 1, name) {
 			assert.Equal(t, alone[0].Message, reports[0].Message, name)
 		}
 	}
 	holder := requireModelOf(t, doc, "Prop")
-	p, ok := propertyByWire(holder, "p")
-	require.True(t, ok)
+	p := requireProperty(t, holder, "p")
 	held := p.Unmodeled
 	if literal, isNode := doc.Types[p.Type.Target]; isNode && len(literal.Common().Unmodeled) > 0 {
 		held = literal.Common().Unmodeled
@@ -322,9 +320,9 @@ func TestPendingKeeps_AnEnumAConstPassesOverIsKeptAtEachConjunct(t *testing.T) {
 	assert.Equal(t, []string{`["a","b"]`}, keptValuesOf(t, held, "enum"), "at a property")
 	for name, position := range map[string]string{"Both": `["a","c"]`, "Enum": `["a","c"]`} {
 		kept := typeByName(doc, name).Common().Unmodeled
-		assert.JSONEq(t, position, string(unmodeledEntry(t, kept, "openapi:enum").Value), "%s: the position's", name)
+		assert.JSONEq(t, position, string(openapitest.RequireEntry(t, kept, "openapi:enum").Value), "%s: the position's", name)
 		var principal map[string]any
-		require.NoError(t, json.Unmarshal(unmodeledEntry(t, kept, "openapi:allOf/0").Value, &principal), name)
+		require.NoError(t, json.Unmarshal(openapitest.RequireEntry(t, kept, "openapi:allOf/0").Value, &principal), name)
 		assert.Equal(t, []any{"a", "b"}, principal["enum"], "%s: the principal's", name)
 	}
 }
@@ -345,8 +343,7 @@ func TestPendingKeeps_ANullOnAKeyNoDialectDefinesIsAValue(t *testing.T) {
 	))
 	assertNoErrorDiags(t, diags)
 	holder := requireModelOf(t, doc, "ZP")
-	p, ok := propertyByWire(holder, "p")
-	require.True(t, ok)
+	p := requireProperty(t, holder, "p")
 	for _, tc := range []struct {
 		name, plain string
 		values      []string

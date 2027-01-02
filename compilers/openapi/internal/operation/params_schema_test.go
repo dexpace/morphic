@@ -23,7 +23,7 @@ import (
 // lowered at, so neither carrier restates the bound its List holds.
 func TestParams_ASharedDeclarationLeavesItsListItsBound(t *testing.T) {
 	t.Parallel()
-	doc, svc, diags := compileService(t, `openapi: 3.1.0
+	doc, svc := compileCleanService(t, `openapi: 3.1.0
 info: {title: t, version: "1"}
 components:
   parameters:
@@ -42,19 +42,16 @@ paths:
           headers:
             X-Limited: {$ref: '#/components/headers/Limited'}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 1)
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
 
 	assert.Nil(t, operation.Params[0].Constraints)
-	listed, ok := doc.Types[operation.Params[0].Type.Target].(*ir.List)
-	require.True(t, ok)
+	listed := openapitest.RequireKind[*ir.List](t, doc.Types[operation.Params[0].Type.Target])
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, listed.Constraints)
 	assert.Nil(t, operation.Responses[0].Headers[0].Constraints)
-	limited, ok := doc.Types[operation.Responses[0].Headers[0].Type.Target].(*ir.List)
-	require.True(t, ok)
+	limited := openapitest.RequireKind[*ir.List](t, doc.Types[operation.Responses[0].Headers[0].Type.Target])
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(5))}, limited.Constraints)
 }
 
@@ -64,7 +61,7 @@ paths:
 // and a schema that lowered to a List of its own keeps its bound there.
 func TestParams_CollectionBoundBesideARefReachesTheCarrier(t *testing.T) {
 	t.Parallel()
-	doc, svc, diags := compileService(t, `openapi: 3.1.0
+	doc, svc := compileCleanService(t, `openapi: 3.1.0
 info: {title: t, version: "1"}
 components:
   schemas:
@@ -83,15 +80,13 @@ paths:
             X-Beside: {schema: {$ref: '#/components/schemas/Tags', maxItems: 5}}
             X-Plain: {schema: {type: array, items: {type: string}, maxItems: 5}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 2)
 
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, operation.Params[0].Constraints)
 	assert.Empty(t, operation.Params[0].Unmodeled, "a bound the parameter holds is not also kept")
 	assert.Nil(t, operation.Params[1].Constraints, "the List holds its own bound")
-	plain, ok := doc.Types[operation.Params[1].Type.Target].(*ir.List)
-	require.True(t, ok)
+	plain := openapitest.RequireKind[*ir.List](t, doc.Types[operation.Params[1].Type.Target])
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, plain.Constraints)
 
 	require.Len(t, operation.Responses, 1)
@@ -111,14 +106,12 @@ func TestParams_SchemaConstraints(t *testing.T) {
         - {name: age, in: query, schema: {type: integer, maximum: 120}}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 1)
 	constraints := operation.Params[0].Constraints
 	require.NotNil(t, constraints, "param scalar constraints land via annotation.Constraints")
-	require.NotNil(t, constraints.Max)
-	assert.Equal(t, ir.DecimalLiteral("120"), *constraints.Max, "numeric bound read at full precision")
+	assert.Equal(t, new(ir.DecimalLiteral("120")), constraints.Max, "numeric bound read at full precision")
 }
 
 // TestParams_SchemaAnnotationsReachTheParameter asserts a parameter schema's
@@ -127,11 +120,10 @@ func TestParams_SchemaConstraints(t *testing.T) {
 // though Parameter has Docs, Examples and Unmodeled (GitHub #116).
 func TestParams_SchemaAnnotationsReachTheParameter(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpec(
+	_, svc := compileCleanService(t, openapitest.PathsSpec(
 		"  /x:\n    get:\n      operationId: g\n      parameters:\n"+
 			"        - name: q\n          in: query\n          schema: "+openapitest.InlineProbeBody+"\n"+
 			"      responses: {\"204\": {description: ok}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	parameter := openapitest.FirstOperation(t, svc).Params[0]
 	openapitest.AssertProbeDocsKept(t, parameter.Docs)
@@ -140,8 +132,7 @@ func TestParams_SchemaAnnotationsReachTheParameter(t *testing.T) {
 	assert.Contains(t, parameter.Unmodeled, "openapi:schema/x-vendor")
 	assert.Contains(t, parameter.Unmodeled, "openapi:schema/not")
 	require.NotNil(t, parameter.Constraints)
-	require.NotNil(t, parameter.Constraints.MaxLength)
-	assert.Equal(t, int64(3), *parameter.Constraints.MaxLength)
+	assert.Equal(t, new(int64(3)), parameter.Constraints.MaxLength)
 }
 
 // TestParams_SchemaAnnotationsSurviveARefNamingTheSchema pins the parameter
@@ -152,14 +143,13 @@ func TestParams_SchemaAnnotationsReachTheParameter(t *testing.T) {
 // annotations, in the only order there is.
 func TestParams_SchemaAnnotationsSurviveARefNamingTheSchema(t *testing.T) {
 	t.Parallel()
-	doc, svc, diags := compileService(t,
+	doc, svc := compileCleanService(t,
 		"openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n"+
 			"  /x:\n    get:\n      operationId: g\n      parameters:\n"+
 			"        - name: q\n          in: query\n          schema: "+openapitest.InlineProbeBody+"\n"+
 			"      responses: {\"204\": {description: ok}}\n"+
 			"components:\n  schemas:\n"+
 			"    Outsider: {$ref: '#/paths/~1x/get/parameters/0/schema'}\n")
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	parameter := openapitest.FirstOperation(t, svc).Params[0]
 	assert.Equal(t, ir.TypeID("type/primitive/string"), parameter.Type.Target,
@@ -169,8 +159,8 @@ func TestParams_SchemaAnnotationsSurviveARefNamingTheSchema(t *testing.T) {
 	assert.Contains(t, parameter.Unmodeled, "openapi:schema/x-vendor")
 	assert.Contains(t, parameter.Unmodeled, "openapi:schema/not")
 
-	sc, ok := doc.Types["type/anonymous/paths/~1x/get/parameters/0/schema"].(*ir.Scalar)
-	require.True(t, ok, "and the referenced pointer still names the schema written there")
+	sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/anonymous/paths/~1x/get/parameters/0/schema"],
+		"and the referenced pointer still names the schema written there")
 	openapitest.AssertProbeDocsKept(t, sc.Docs)
 }
 
@@ -212,8 +202,7 @@ func paramsOf(t *testing.T, svc ir.Service) map[string]ir.Parameter {
 // default — because the position never resolved the target it was holding.
 func TestParams_RefSchemaInheritsFromItsReferent(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, paramRefInheritSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, paramRefInheritSpec)
 
 	parameter := paramsOf(t, svc)["bare"]
 	assert.Equal(t, "REFERENT", parameter.Docs.Description, "the referent's description reaches the parameter")
@@ -230,8 +219,7 @@ func TestParams_RefSchemaInheritsFromItsReferent(t *testing.T) {
 // target, bar a deprecated false, which JSON Schema reads as absent.
 func TestParams_RefSchemaUseSiteWinsOverItsReferent(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, paramRefInheritSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, paramRefInheritSpec)
 
 	parameter := paramsOf(t, svc)["override"]
 	assert.Equal(t, "USE_SITE", parameter.Docs.Description, "the use-site description wins")
@@ -246,8 +234,7 @@ func TestParams_RefSchemaUseSiteWinsOverItsReferent(t *testing.T) {
 // chain to its end reaches Q.
 func TestParams_RefSchemaInheritsThroughARefChain(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, paramRefInheritSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, paramRefInheritSpec)
 
 	parameter := paramsOf(t, svc)["chained"]
 	assert.Equal(t, "REFERENT", parameter.Docs.Description, "one hop reaches Hop, which declares nothing")
@@ -293,8 +280,8 @@ func TestParams_SchemaXMLHintsKeptUnderUnmodeled(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.param, func(t *testing.T) {
 			t.Parallel()
-			entry, ok := params[tc.param].Unmodeled["openapi:"+tc.scope+"/xml"]
-			require.True(t, ok, "an xml hint with no Parameter field is kept raw, not dropped")
+			entry := openapitest.RequireEntry(t, params[tc.param].Unmodeled, "openapi:"+tc.scope+"/xml",
+				"an xml hint with no Parameter field is kept raw, not dropped")
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, tc.want, string(entry.Value), "kept verbatim")
 			assert.Equal(t, jsontext.Pointer(tc.schemaPtr+"/xml"), entry.Provenance.Pointer,
@@ -319,8 +306,7 @@ func TestParams_SchemaXMLHintsStayOnAnOwnedNode(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	parameter := paramsOf(t, svc)["obj"]
-	node, ok := doc.Types[parameter.Type.Target]
-	require.True(t, ok, "the object schema owns a node of its own")
+	node := openapitest.RequireEntry(t, doc.Types, parameter.Type.Target, "the object schema owns a node of its own")
 	require.NotNil(t, node.Common().XML)
 	assert.Equal(t, "XOBJ", node.Common().XML.Name)
 	assert.NotContains(t, parameter.Unmodeled, "openapi:schema/xml", "so the parameter keeps no second copy")
@@ -366,8 +352,7 @@ func TestParams_SchemaRedactionReachesTheParameter(t *testing.T) {
 	for _, name := range []string{"q", "c", "beside", "ref"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			parameter, ok := params[name]
-			require.True(t, ok)
+			parameter := openapitest.RequireEntry(t, params, name)
 			assert.True(t, parameter.Secret, "the parameter is the carrier")
 			assert.NotContains(t, parameter.Unmodeled, "openapi:schema/format", "the field holds it, so nothing is kept beside it")
 		})
@@ -381,19 +366,15 @@ func TestParams_SchemaRedactionReachesTheParameter(t *testing.T) {
 // and one writing a format that names a shape redacts nothing.
 func TestParams_SchemaRedactionStaysOnANode(t *testing.T) {
 	t.Parallel()
-	doc, svc, diags := compileService(t, paramRedactionSpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, svc := compileCleanService(t, paramRedactionSpec)
 	params := paramsOf(t, svc)
 
-	id, ok := params["id"]
-	require.True(t, ok)
+	id := openapitest.RequireEntry(t, params, "id")
 	assert.NotContains(t, id.Unmodeled, "openapi:schema/format", "a format naming a shape is no redaction")
 	assert.False(t, id.Secret, "a format naming a shape is no redaction")
 
-	pick, ok := params["pick"]
-	require.True(t, ok)
-	node, ok := doc.Types[pick.Type.Target]
-	require.True(t, ok, "its type is a node")
+	pick := openapitest.RequireEntry(t, params, "pick")
+	node := openapitest.RequireEntry(t, doc.Types, pick.Type.Target, "its type is a node")
 	assert.True(t, node.Common().Sensitive, "the node holds the redaction")
 	assert.False(t, pick.Secret, "so the parameter takes no copy")
 	assert.NotContains(t, pick.Unmodeled, "openapi:schema/format", "and keeps none")
@@ -437,8 +418,8 @@ func TestParams_SchemaVisibilityKeptUnderUnmodeled(t *testing.T) {
 		t.Run(tc.param, func(t *testing.T) {
 			t.Parallel()
 			at := tc.schemaPtr + "/" + tc.keyword
-			entry, ok := params[tc.param].Unmodeled["openapi:"+tc.scope+"/"+tc.keyword]
-			require.True(t, ok, "%s has no ir.Parameter field, so it is kept raw, not dropped", tc.keyword)
+			entry := openapitest.RequireEntry(t, params[tc.param].Unmodeled, "openapi:"+tc.scope+"/"+tc.keyword,
+				"%s has no ir.Parameter field, so it is kept raw, not dropped", tc.keyword)
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, `true`, string(entry.Value), "kept verbatim")
 			assert.Equal(t, jsontext.Pointer(at), entry.Provenance.Pointer, "located at the keyword itself")
@@ -506,17 +487,15 @@ func TestParams_SchemaDefaultIsNotAlsoKeptVerbatim(t *testing.T) {
 // describes the type, and the more specific of the two wins.
 func TestParams_OwnAnnotationsWinOverTheSchema(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpec(
+	_, svc := compileCleanService(t, openapitest.PathsSpec(
 		"  /x:\n    get:\n      operationId: g\n      parameters:\n"+
 			"        - name: q\n          in: query\n          description: PARAM\n"+
 			"          x-scope: param\n          schema: {type: string, description: SCHEMA, x-scope: schema}\n"+
 			"      responses: {\"204\": {description: ok}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	parameter := openapitest.FirstOperation(t, svc).Params[0]
 	assert.Equal(t, "PARAM", parameter.Docs.Description, "the parameter's own description wins")
-	raw, ok := parameter.Unmodeled["openapi:x-scope"]
-	require.True(t, ok)
+	raw := openapitest.RequireEntry(t, parameter.Unmodeled, "openapi:x-scope")
 	assert.JSONEq(t, `"param"`, string(raw.Value), "and its own extension overlays the schema's")
 }
 
@@ -542,8 +521,8 @@ func TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode(t *testing.T) {
 
 	for i, want := range []string{"openapi:schema/readOnly", "openapi:schema/writeOnly", "openapi:schema/readOnly"} {
 		param := operation.Params[i]
-		entry, ok := param.Unmodeled[want]
-		require.True(t, ok, "%s: %s kept on the carrier that has no field for it", param.Name.Source, want)
+		entry := openapitest.RequireEntry(t, param.Unmodeled, want,
+			"%s: %s kept on the carrier that has no field for it", param.Name.Source, want)
 		assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 		openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 	}
@@ -569,18 +548,15 @@ func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	params := openapitest.IndexBy(openapitest.FirstOperation(t, svc).Params, func(parameter ir.Parameter) string { return parameter.Name.Source })
-	irParameter, ok := params["q"]
-	require.True(t, ok)
+	irParameter := openapitest.RequireEntry(t, params, "q")
 	assert.Empty(t, irParameter.Unmodeled, "the format is the restriction's")
-	restricted, ok := doc.Types[irParameter.Type.Target].(*ir.Scalar)
-	require.True(t, ok, "a restriction of the reference: got %T", doc.Types[irParameter.Type.Target])
+	restricted := openapitest.RequireKind[*ir.Scalar](t, doc.Types[irParameter.Type.Target], "a restriction of the reference")
 	require.NotNil(t, restricted.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Base"), restricted.Base.Target)
 	assert.Equal(t, &ir.Encoding{Name: "email"}, restricted.Encoding)
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "nothing is kept")
 
-	parameter, ok := params["r"]
-	require.True(t, ok)
+	parameter := openapitest.RequireEntry(t, params, "r")
 	assert.Empty(t, parameter.Unmodeled, "a bound at the same position always reached ir.Parameter.Constraints")
 	require.NotNil(t, parameter.Constraints)
 	assert.Equal(t, int64(3), *parameter.Constraints.MinLength)
@@ -598,13 +574,12 @@ func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 // #425).
 func TestParams_CoDeclaredBoundsReachTheParameter(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpec(
+	_, svc := compileCleanService(t, openapitest.PathsSpec(
 		"  /x:\n    get:\n      operationId: g\n      parameters:\n"+
 			"        - {name: low, in: query, schema: {type: integer, minimum: 10, exclusiveMinimum: 0}}\n"+
 			"        - {name: high, in: query, schema: {type: integer, minimum: 0, exclusiveMinimum: 10}}\n"+
 			"        - {name: plain, in: query, schema: {type: integer, minimum: 10}}\n"+
 			"      responses: {\"204\": {description: ok}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	params := paramsOf(t, svc)
 
 	cases := []struct {
@@ -643,8 +618,8 @@ func TestParams_ExclusiveModifierWithNoBoundIsKeptOnTheParameter(t *testing.T) {
 			"      responses: {\"204\": {description: ok}}\n"))
 	params := paramsOf(t, svc)
 
-	entry, ok := params["bare"].Unmodeled["openapi:schema/exclusiveMinimum"]
-	require.True(t, ok, "kept beside the constraints it did not reach; got %v", params["bare"].Unmodeled)
+	entry := openapitest.RequireEntry(t, params["bare"].Unmodeled, "openapi:schema/exclusiveMinimum",
+		"kept beside the constraints it did not reach")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, "true", string(entry.Value))
 	assert.Equal(t, jsontext.Pointer("/paths/~1x/get/parameters/0/schema/exclusiveMinimum"), entry.Provenance.Pointer,
@@ -680,16 +655,13 @@ components:
   parameters:
     Limit: {name: limit, in: query, description: declared, schema: {type: integer}}
 `
-	doc, _, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, _ := compileCleanService(t, spec)
 
-	withSiblings, ok := openapitest.ParamBySource(openapitest.FindOperation(t, doc, "a"), "limit")
-	require.True(t, ok)
+	withSiblings := openapitest.RequireParam(t, openapitest.FindOperation(t, doc, "a"), "limit")
 	assert.Equal(t, "S", withSiblings.Docs.Summary)
 	assert.Equal(t, "D", withSiblings.Docs.Description)
 
-	without, ok := openapitest.ParamBySource(openapitest.FindOperation(t, doc, "b"), "limit")
-	require.True(t, ok)
+	without := openapitest.RequireParam(t, openapitest.FindOperation(t, doc, "b"), "limit")
 	assert.Empty(t, without.Docs.Summary, "no sibling means no summary is invented")
 	assert.Equal(t, "declared", without.Docs.Description,
 		"the other mount keeps the declaration's own description")
@@ -701,7 +673,7 @@ components:
 // keyword that wrote it.
 func TestParameter_AnEntrySpeaksAsItsSchemaDoes(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+	doc := parseClean(t, openapitest.PathsSpec(`  /p:
     get:
       operationId: get
       parameters:
@@ -716,9 +688,7 @@ components:
   schemas:
     Str: {type: string, title: A string}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	param, ok := openapitest.ParamBySource(openapitest.FindOperation(t, doc, "get"), "q")
-	require.True(t, ok)
+	param := openapitest.RequireParam(t, openapitest.FindOperation(t, doc, "get"), "q")
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Str"), param.Type.Target)
 	assert.Equal(t, "mine", param.Docs.Description)
 	assert.Equal(t, "A string", param.Docs.Summary)
@@ -740,7 +710,7 @@ components:
 // keeps them as it does written on its schema, at the keyword that wrote them.
 func TestParameter_APrincipalOwningANodeKeepsItsVisibility(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+	doc := parseClean(t, openapitest.PathsSpec(`  /p:
     get:
       operationId: get
       parameters:
@@ -755,10 +725,8 @@ components:
   schemas:
     Mode: {type: string, enum: [a, b]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	for source, key := range map[string]string{"list": "openapi:schema/readOnly", "narrowed": "openapi:schema/writeOnly"} {
-		param, ok := openapitest.ParamBySource(openapitest.FindOperation(t, doc, "get"), source)
-		require.True(t, ok, source)
+		param := openapitest.RequireParam(t, openapitest.FindOperation(t, doc, "get"), source)
 		entry, kept := param.Unmodeled[key]
 		if assert.True(t, kept, "%s: got %v", source, param.Unmodeled) {
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, source)
@@ -772,7 +740,7 @@ components:
 // at the position over its entries, and the first entry over a later one.
 func TestParameter_AnEntrySeveralWriteIsTheNearest(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+	doc := parseClean(t, openapitest.PathsSpec(`  /p:
     get:
       operationId: get
       parameters:
@@ -791,7 +759,6 @@ components:
   schemas:
     Str: {type: string}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	base := func(i int) string { return "/paths/~1p/get/parameters/" + strconv.Itoa(i) + "/schema" }
 	for _, tc := range []struct {
 		source, key string
@@ -802,10 +769,8 @@ components:
 		{"branches", "openapi:schema/writeOnly", base(1) + "/allOf/1/writeOnly"},
 		{"branches", "openapi:schema/xml", base(1) + "/allOf/1/xml"},
 	} {
-		param, ok := openapitest.ParamBySource(openapitest.FindOperation(t, doc, "get"), tc.source)
-		require.True(t, ok, tc.source)
-		entry, kept := param.Unmodeled[tc.key]
-		require.True(t, kept, tc.key)
+		param := openapitest.RequireParam(t, openapitest.FindOperation(t, doc, "get"), tc.source)
+		entry := openapitest.RequireEntry(t, param.Unmodeled, tc.key)
 		assert.Equal(t, tc.at, string(entry.Provenance.Pointer), tc.source)
 	}
 }
@@ -817,7 +782,7 @@ components:
 // ir.Parameter holds xml hints.
 func TestParameter_AnEntryWritingXMLOtherwiseKeepsItAsTheParameterDoes(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+	doc := parseClean(t, openapitest.PathsSpec(`  /p:
     get:
       operationId: get
       parameters:
@@ -828,14 +793,12 @@ components:
   schemas:
     Str: {type: string}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FindOperation(t, doc, "get")
 	for source, want := range map[string]map[string]string{
 		"beside":  {"openapi:schema/allOf/1": `{"xml":{"name":"a"}}`, "openapi:schema/xml": `{"name":"b"}`},
 		"entries": {"openapi:schema/allOf/1": `{"xml":{"name":"a"}}`, "openapi:schema/allOf/2": `{"xml":{"name":"b"}}`},
 	} {
-		param, ok := openapitest.ParamBySource(operation, source)
-		require.True(t, ok, source)
+		param := openapitest.RequireParam(t, operation, source)
 		got := map[string]string{}
 		for key, entry := range param.Unmodeled {
 			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, "%s: %s", source, key)
@@ -849,7 +812,7 @@ components:
 // across a value set narrowing its $ref, as a property's reads.
 func TestParameter_ADefaultReadsOnlyWhereTheNarrowingTakesIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+	doc := parseClean(t, openapitest.PathsSpec(`  /p:
     get:
       operationId: get
       parameters:
@@ -860,13 +823,10 @@ components:
   schemas:
     Mode: {type: string, enum: [a, b], default: a}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FindOperation(t, doc, "get")
-	taken, ok := openapitest.ParamBySource(operation, "taken")
-	require.True(t, ok)
+	taken := openapitest.RequireParam(t, operation, "taken")
 	assert.NotNil(t, taken.Default)
-	dropped, ok := openapitest.ParamBySource(operation, "dropped")
-	require.True(t, ok)
+	dropped := openapitest.RequireParam(t, operation, "dropped")
 	assert.Nil(t, dropped.Default)
 }
 
@@ -906,12 +866,10 @@ func TestParams_ABoundBesideAReferenceIsReadByItsNamedType(t *testing.T) {
 	t.Run("row 38: a bound a string cannot take is kept", func(t *testing.T) {
 		t.Parallel()
 		for i, name := range []string{"q", "r"} {
-			parameter, ok := openapitest.ParamBySource(operation, name)
-			require.True(t, ok, name)
+			parameter := openapitest.RequireParam(t, operation, name)
 			assert.Equal(t, ir.ParameterID("parameter/openapi/paths/~1a/get/parameters/"+name+"/query"), parameter.ID, name)
 			assert.Nil(t, parameter.Constraints, name)
-			entry, ok := parameter.Unmodeled["openapi:schema/minimum"]
-			require.True(t, ok, "%s: got %v", name, parameter.Unmodeled)
+			entry := openapitest.RequireEntry(t, parameter.Unmodeled, "openapi:schema/minimum", "%s", name)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, name)
 			at := "/paths/~1a/get/parameters/" + strconv.Itoa(i) + "/schema"
 			assert.Equal(t, jsontext.Pointer(at+"/minimum"), entry.Provenance.Pointer, name)
@@ -921,8 +879,7 @@ func TestParams_ABoundBesideAReferenceIsReadByItsNamedType(t *testing.T) {
 	})
 	t.Run("row 39: the bounds a type takes are held beside the kept one", func(t *testing.T) {
 		t.Parallel()
-		parameter, ok := openapitest.ParamBySource(operation, "h")
-		require.True(t, ok)
+		parameter := openapitest.RequireParam(t, operation, "h")
 		assert.Equal(t, &ir.Constraints{MinLength: new(int64(2))}, parameter.Constraints)
 		assert.Contains(t, parameter.Unmodeled, "openapi:schema/minimum")
 		assert.NotContains(t, parameter.Unmodeled, "openapi:schema/minLength")
@@ -932,8 +889,7 @@ func TestParams_ABoundBesideAReferenceIsReadByItsNamedType(t *testing.T) {
 		header := operation.Responses[0].Headers[0]
 		assert.Equal(t, ir.PropertyID("property/openapi/paths/~1a/get/responses/200/headers/X-Names"), header.ID)
 		assert.Equal(t, &ir.Constraints{MaxItems: new(int64(3))}, header.Constraints)
-		entry, ok := header.Unmodeled["openapi:schema/maxLength"]
-		require.True(t, ok, "got %v", header.Unmodeled)
+		entry := openapitest.RequireEntry(t, header.Unmodeled, "openapi:schema/maxLength", "got")
 		assert.Equal(t, jsontext.Pointer("/paths/~1a/get/responses/200/headers/X-Names/schema/maxLength"),
 			entry.Provenance.Pointer)
 		assert.NotContains(t, header.Unmodeled, "openapi:schema/maxItems")

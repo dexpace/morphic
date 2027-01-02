@@ -225,8 +225,7 @@ func TestMembers_AMemberAPartIntersectsIsJudgedAtEachDeclarationItHolds(t *testi
 		} {
 			name := fmt.Sprintf("%s, leaf first %v", model, leafFirst)
 			b := propertyOf(t, doc, model, "b")
-			list, isList := doc.Types[b.Type.Target].(*ir.List)
-			require.True(t, isList, name)
+			list := openapitest.RequireKind[*ir.List](t, doc.Types[b.Type.Target], name)
 			assert.Equal(t, &ir.Constraints{MinItems: &three, MaxItems: &five}, list.Constraints, name)
 			assert.Nil(t, b.Default, name)
 			refusals := diagsAtPointer(diags, diag.DegradedConstruct, writtenAt)
@@ -273,8 +272,7 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		require.Empty(t, irverify.Verify(doc), name)
 
 		b := propertyOf(t, doc, "Ref", "b")
-		enum, isEnum := doc.Types[b.Type.Target].(*ir.Enum)
-		require.True(t, isEnum, name)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[b.Type.Target], name)
 		assert.Len(t, enum.Members, testCase.members, name)
 		assert.Equal(t, testCase.want, b.Constraints, name)
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/Ref/"), name)
@@ -354,16 +352,15 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 // other entry's, and chooses no Base (SelectBase).
 func TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S1: {allOf: [{type: object, properties: {a: {description: about a}}}, "+
 			"{type: object, properties: {a: {type: object, properties: {x: {type: string}}}}}]}\n"+
 			"    S2: {type: object, properties: {a: {type: object, properties: {y: {type: string}}}}}\n"+
 			"    Ref: {allOf: [{$ref: '#/components/schemas/S1'}, {$ref: '#/components/schemas/S2'}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	require.Empty(t, irverify.Verify(doc))
 
-	composed, isModel := doc.Types[propertyOf(t, doc, "Ref", "a").Type.Target].(*ir.Model)
-	require.True(t, isModel, "two inline objects compose")
+	composed := openapitest.RequireKind[*ir.Model](t, doc.Types[propertyOf(t, doc, "Ref", "a").Type.Target],
+		"two inline objects compose")
 	assert.Nil(t, composed.Base, "no $ref names either object")
 	assert.Equal(t, []ir.TypeRef{
 		{Target: "type/anonymous/components/schemas/S1/allOf/1/properties/a"},
@@ -399,8 +396,7 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
       allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
       discriminator: {propertyName: kind}
 `)
-	required, ok := typeByName(doc, "Required").(*ir.Model)
-	require.True(t, ok)
+	required := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Required"))
 	assert.True(t, propertyOf(t, doc, "Required", "kind").Required)
 	assert.Empty(t, required.RequiredProperties)
 
@@ -409,8 +405,7 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
 		"Shared":  "property/composed/components/schemas/Shared/allOf/properties/kind",
 		"Brought": "property/composed/components/schemas/Brought/allOf/properties/kind",
 	} {
-		tagged, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, name)
+		tagged := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		kind := propertyOf(t, doc, name, "kind")
 		assert.Equal(t, want, kind.ID, name)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), kind.Type.Target, name)
@@ -499,8 +494,7 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
 		doc, diags := composedDoc(t, parts+"    M: {allOf: "+entries+"}\n")
 
 		property := propertyOf(t, doc, "M", "q")
-		composed, ok := doc.Types[property.Type.Target].(*ir.Model)
-		require.True(t, ok, "got %T", doc.Types[property.Type.Target])
+		composed := openapitest.RequireKind[*ir.Model](t, doc.Types[property.Type.Target], "got")
 		require.Len(t, composed.Properties, 1, "its own r")
 		assert.Equal(t, testCase.later, composed.Properties[0].Type.Target, entries)
 		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedeclaration, testCase.passedOver), 1, "%s: %+v", entries, diags)
@@ -537,21 +531,19 @@ func TestMembers_CompositionsNestedPastTheRoundsAreReported(t *testing.T) {
 // second settlement of it would declare again, so it holds that member once.
 func TestMembers_AModelSettlesOnceHoweverManyRoundsReachIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 		"    X: {type: object, properties: {r: {type: string}}}\n    Y: {type: object, properties: {r: {type: string, maxLength: 9}}}\n"+
 			"    A1: {allOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}]}\n"+
 			"    B1: {type: object, properties: {r: {type: integer}}}\n"+
 			"    A: {type: object, properties: {q: {$ref: '#/components/schemas/A1'}}}\n"+
 			"    B: {type: object, properties: {q: {$ref: '#/components/schemas/B1'}}}\n"+
 			"    M: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	require.Empty(t, irverify.Verify(doc))
 
-	composed, isModel := doc.Types[propertyOf(t, doc, "M", "q").Type.Target].(*ir.Model)
-	require.True(t, isModel, "the fold composes A1 and B1")
+	composed := openapitest.RequireKind[*ir.Model](t, doc.Types[propertyOf(t, doc, "M", "q").Type.Target],
+		"the fold composes A1 and B1")
 	require.Len(t, composed.Properties, 1, "settled in the round after")
-	first, isModel := doc.Types["type/openapi/components/schemas/A1"].(*ir.Model)
-	require.True(t, isModel)
+	first := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/A1"])
 	assert.Len(t, first.Properties, 1, "its member only entries declare, once")
 }
 
@@ -643,10 +635,10 @@ func TestMembers_AModelTheMergeComposesNamesItsMembersApart(t *testing.T) {
 			if space == "composed" {
 				id = ir.PropertyID("property/composed/" + at + "/allOf/allOf/properties/y")
 			}
-			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+at)].(*ir.Model)
-			require.True(t, ok, "%s: the %s model", name, space)
-			property, ok := openapitest.PropertiesByWire(model.Properties)["y"]
-			require.True(t, ok, "%s: the %s model settles y", name, space)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/"+space+"/"+at)],
+				"%s: the %s model", name, space)
+			property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(model.Properties), "y",
+				"%s: the %s model settles y", name, space)
 			assert.Equal(t, id, property.ID, "%s: the %s model", name, space)
 		}
 	}

@@ -182,8 +182,7 @@ func TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts(t *tes
 	reads = 0
 	got := warm.counts.of("type/Sub", warmSub)
 	require.NotNil(t, got)
-	require.NotNil(t, got.MinProperties)
-	assert.Equal(t, int64(2), *got.MinProperties)
+	assert.Equal(t, new(int64(2)), got.MinProperties)
 	assert.Positive(t, reads, "warm path reads PropertyCountBounds")
 }
 

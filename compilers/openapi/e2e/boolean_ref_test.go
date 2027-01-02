@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,9 +47,7 @@ func TestCompile_ARefToABooleanSchemaResolvesInEitherOrder(t *testing.T) {
 		for _, order := range [][]string{components, {components[1], components[0]}} {
 			src := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
 				strings.Join(order, "")
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "spec.yaml", Data: []byte(src)}}, compilers.Options{})
-			require.NoError(t, err, tc.name)
+			doc, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{}, tc.name)
 			for _, diagnostic := range diags {
 				assert.NotEqual(t, "openapi/unresolved-ref", diagnostic.Code, "%s: %s", tc.name, diagnostic.Message)
 			}
@@ -59,8 +57,7 @@ func TestCompile_ARefToABooleanSchemaResolvesInEitherOrder(t *testing.T) {
 		if tc.base == "" {
 			continue
 		}
-		scalar, ok := types[0]["type/openapi/components/schemas/O"].(*ir.Scalar)
-		require.True(t, ok, tc.name)
+		scalar := openapitest.RequireKind[*ir.Scalar](t, types[0]["type/openapi/components/schemas/O"], tc.name)
 		require.NotNil(t, scalar.Base, tc.name)
 		assert.Equal(t, tc.base, scalar.Base.Target, tc.name)
 		assert.Contains(t, types[0], tc.base, tc.name)

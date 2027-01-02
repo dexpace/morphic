@@ -51,8 +51,7 @@ func TestUnhomedApplicator_AFormatOnAnArrayIsKeptNotRead(t *testing.T) {
       items: {type: string}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	list, ok := typeByName(doc, "Tags").(*ir.List)
-	require.True(t, ok, "it is a list")
+	list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "Tags"))
 	assert.Contains(t, list.Unmodeled, "openapi:format", "the format has no home on a list, so it is kept")
 	assert.True(t, list.Constraints == nil || !list.Constraints.UniqueItems, "and nothing reads it as uniqueItems")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Tags"))
@@ -64,15 +63,13 @@ func TestUnhomedApplicator_AFormatOnAnArrayIsKeptNotRead(t *testing.T) {
 // read as though the object were an array.
 func TestUnhomedApplicator_ObjectCarriesNoItemKeyword(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    Odd:
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(`    Odd:
       type: object
       properties: {p: {type: string}}
       items: {type: string}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	model, ok := typeByName(doc, "Odd").(*ir.Model)
-	require.True(t, ok, "it is still a model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Odd"))
 	assert.Contains(t, model.Unmodeled, "openapi:items", "a model has no home for items")
 	assert.Len(t, model.Properties, 1, "and the applicators it does have a home for still land")
 }
@@ -89,8 +86,7 @@ func TestUnhomedApplicator_AKeptKeywordDropsAnExtensionNoJSONHolds(t *testing.T)
       items: {type: string`+unconvertibleExtension+`}
 `), unconvertibleExtension, "/components/schemas/Odd/items")
 
-	model, ok := typeByName(doc, "Odd").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Odd"))
 	require.Contains(t, model.Unmodeled, "openapi:items", "the keyword is kept")
 	assert.JSONEq(t, `{"type":"string"}`, string(model.Unmodeled["openapi:items"].Value))
 }
@@ -196,8 +192,7 @@ func TestUnhomedKeywords_BoundsThatLandedAreNotAlsoKept(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+testCase.body+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := schema.LowerClean(t, unreadKeywordSpec("    S: "+testCase.body+"\n"))
 
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef)
@@ -215,12 +210,10 @@ func TestUnhomedKeywords_BoundsThatLandedAreNotAlsoKept(t *testing.T) {
 // looks.
 func TestUnhomedKeywords_ArrayBoundsKeepWhatCollectionConstraintsDoesNotRead(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, unreadKeywordSpec(
+	doc := schema.LowerClean(t, unreadKeywordSpec(
 		"    S: {type: array, items: {type: string}, minItems: 1, minLength: 3}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	list, ok := typeByName(doc, "S").(*ir.List)
-	require.True(t, ok)
+	list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "S"))
 	require.NotNil(t, list.Constraints)
 	assert.Equal(t, int64(1), *list.Constraints.MinItems, "the collection bound lowers as it always did")
 	assert.Equal(t, []string{"openapi:minLength"}, unmodeledKeys(list.Unmodeled),
@@ -249,8 +242,7 @@ func TestUnplacedDiscriminator_IsKeptAtEveryUnionSite(t *testing.T) {
 	// Beside a $ref to an object a union distributes as beside an allOf of it,
 	// its variants routed by the discriminator (#2010).
 	for _, id := range []ir.TypeID{componentID("RefSite"), "type/anonymous/components/schemas/Holder/properties/r"} {
-		union, ok := doc.Types[id].(*ir.Union)
-		require.True(t, ok, "%s distributes", id)
+		union := openapitest.RequireKind[*ir.Union](t, doc.Types[id], "%s distributes", id)
 		require.NotNil(t, union.Discriminator, id)
 		assert.NotContains(t, union.Unmodeled, "openapi:discriminator", id)
 	}
@@ -287,13 +279,11 @@ func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 		}), "%s reports what it kept", pointer)
 	}
 
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	operation := doc.Services[0].Groups[0].Operations[0]
 	require.Len(t, operation.Params, 1)
 	for _, id := range []ir.TypeID{componentID("RefD"), componentID("Sub"), holder.Properties[0].Type.Target, operation.Params[0].Type.Target} {
-		model, isModel := doc.Types[id].(*ir.Model)
-		require.True(t, isModel, "%s is the model over the object", id)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], "%s is the model over the object", id)
 		require.NotNil(t, model.Discriminator, id)
 		assert.Equal(t, "kind", model.Discriminator.PropertyName, id)
 		require.NotNil(t, model.Base, id)
@@ -320,12 +310,10 @@ func TestHeldDiscriminator_IsNotKeptTwice(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, validated(t, doc))
 
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	assert.NotNil(t, union.Discriminator)
 	for _, name := range []string{"Base", "Untyped"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 		assert.NotNil(t, model.Discriminator, name)
 	}
 	assert.NotContains(t, marshalForTest(t, doc), "openapi:discriminator")
@@ -509,8 +497,7 @@ func withoutRefSites(spec string) string {
 // as a degraded lowering, whole.
 func assertKeptDiscriminator(t *testing.T, unmodeled ir.Unmodeled, where string) {
 	t.Helper()
-	entry, ok := unmodeled["openapi:discriminator"]
-	require.True(t, ok, "%s keeps its discriminator", where)
+	entry := openapitest.RequireEntry(t, unmodeled, "openapi:discriminator", "%s keeps its discriminator", where)
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, where)
 	assert.JSONEq(t, `{"propertyName":"kind"}`, string(entry.Value), where)
 }
@@ -558,8 +545,8 @@ components:
 	assert.Empty(t, validated(t, doc))
 
 	const id = ir.TypeID("type/anonymous/components/parameters/P/schema")
-	alias, ok := doc.Types[id].(*ir.Scalar)
-	require.True(t, ok, "revisited shared-primitive schema with unread items hoists one alias")
+	alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id],
+		"revisited shared-primitive schema with unread items hoists one alias")
 	require.NotNil(t, alias.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), alias.Base.Target)
 	assert.Contains(t, alias.Unmodeled, "openapi:items")
@@ -596,8 +583,7 @@ components:
 	assert.Empty(t, validated(t, doc))
 
 	const id = ir.TypeID("type/anonymous/components/parameters/P/schema")
-	list, ok := doc.Types[id].(*ir.List)
-	require.True(t, ok, "reused component parameter lowers to one list")
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[id], "reused component parameter lowers to one list")
 	require.NotNil(t, list.Constraints)
 	assert.Equal(t, new(int64(1)), list.Constraints.MinItems)
 	assert.Equal(t, new(int64(3)), list.Constraints.MaxItems)
@@ -615,8 +601,7 @@ func TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn(t *testing.
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: {type: string, format: \"\"}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "got")
 	assert.Equal(t, []string{"openapi:format"}, unmodeledKeys(scalar.Unmodeled))
 	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S")
 	require.Len(t, reports, 1)

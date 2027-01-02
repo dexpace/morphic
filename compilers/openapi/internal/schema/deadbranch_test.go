@@ -32,8 +32,7 @@ func TestOneOf_ADeadBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
       oneOf: [{$ref: '#/components/schemas/A'}, {type: string`+unconvertibleExtension+`}]
 `), unconvertibleExtension, "/components/schemas/Combo/oneOf/1")
 
-	union, ok := typeByName(doc, "Combo").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Combo"))
 	require.Len(t, union.Variants, 1)
 	require.Contains(t, union.Unmodeled, "openapi:oneOf/1", "the dead branch is kept")
 	assert.JSONEq(t, `{"type":"string"}`, string(union.Unmodeled["openapi:oneOf/1"].Value))
@@ -50,8 +49,7 @@ func TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "S").(*ir.Union)
-	require.True(t, ok, "%T", typeByName(doc, "S"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "S"))
 	assert.Len(t, union.Variants, 1, "the string branch is no variant")
 	reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S")
 	require.Len(t, reports, 1, "%+v", diags)
@@ -79,13 +77,11 @@ func TestOneOf_ADeadBranchIsReadForTheNullTheBodyAdmits(t *testing.T) {
 		doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{NullableInference: schemactx.NullableInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
 
-		typed, ok := typeByName(doc, "Typed").(*ir.Union)
-		require.True(t, ok)
+		typed := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Typed"))
 		assert.Len(t, typed.Variants, 2, "the string or null lives beside a body admitting null, policy off %t", off)
 		assert.Equal(t, []string{"openapi:oneOf/1"}, slices.Sorted(maps.Keys(typed.Unmodeled)), "the string alone is dead, policy off %t", off)
 
-		flagged, ok := typeByName(doc, "Flagged").(*ir.Union)
-		require.True(t, ok)
+		flagged := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Flagged"))
 		want := map[bool]int{false: 2, true: 1}[off]
 		assert.Len(t, flagged.Variants, want, "policy off %t", off)
 		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Flagged"), 2-want,

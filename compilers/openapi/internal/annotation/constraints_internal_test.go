@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -463,8 +464,7 @@ func TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported(t *testing.T) 
 		{"openapi:exclusiveMinimum", "/p/exclusiveMinimum"},
 		{"openapi:exclusiveMaximum", "/p/exclusiveMaximum"},
 	} {
-		entry, ok := kept[want.key]
-		require.True(t, ok, "%s survives the other side", want.key)
+		entry := openapitest.RequireEntry(t, kept, want.key, "%s survives the other side", want.key)
 		assert.Equal(t, "true", string(entry.Value), "the boolean is the whole of what it said")
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 		assert.Equal(t, ir.Provenance{Source: 3, Pointer: want.pointer}, entry.Provenance)
@@ -490,8 +490,7 @@ func TestConstraints_AttributesAKeptModifierAtItsKeyword(t *testing.T) {
 		AllBounds, true, "/p", overlaid("/p/exclusiveMinimum"))
 	diags := diagsReports.Diagnostics()
 
-	entry, ok := kept["openapi:exclusiveMinimum"]
-	require.True(t, ok)
+	entry := openapitest.RequireEntry(t, kept, "openapi:exclusiveMinimum")
 	assert.Equal(t, ir.Provenance{Pointer: "/p/exclusiveMinimum", WrittenBy: 1}, entry.Provenance)
 	require.Len(t, diags, 1, "the orphaned modifier is still reported")
 }

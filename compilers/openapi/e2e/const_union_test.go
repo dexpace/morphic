@@ -49,10 +49,8 @@ func TestStringConstUnion_NormalizesToItsEnumSpelling(t *testing.T) {
 		"Compass":   {{}, {}, {}},
 	}
 	for name, facts := range said {
-		enum, ok := got.Types[componentID(name)].(*ir.Enum)
-		require.True(t, ok, "%s is an enum", name)
-		want, ok := spelled.Types[componentID(name)].(*ir.Enum)
-		require.True(t, ok)
+		enum := openapitest.RequireKind[*ir.Enum](t, got.Types[componentID(name)], name)
+		want := openapitest.RequireKind[*ir.Enum](t, spelled.Types[componentID(name)])
 		assert.Equal(t, want.ValueType, enum.ValueType, name)
 		assert.Equal(t, want.Closed, enum.Closed, name)
 		require.Len(t, enum.Members, len(facts), name)
@@ -97,8 +95,7 @@ func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
 	require.Empty(t, diags)
 	want := &ir.Constraints{MaxLength: new(int64(1))}
 	for _, id := range []ir.TypeID{componentID("Union"), "type/anonymous/components/schemas/H/properties/u"} {
-		enum, ok := doc.Types[id].(*ir.Enum)
-		require.True(t, ok, "%s compiles to an enum, got %T", id, doc.Types[id])
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[id], "%s compiles to an enum", id)
 		assert.Same(t, enum, got.Types[id], "%s: the pass leaves it", id)
 		assert.Equal(t, ir.PrimitiveString, enum.ValueType, id)
 		require.Len(t, enum.Members, 2, id)
@@ -107,16 +104,13 @@ func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
 		assert.Empty(t, enum.Unmodeled, "%s holds the union whole", id)
 	}
 	for _, id := range []ir.TypeID{componentID("Enum"), "type/anonymous/components/schemas/H/properties/e"} {
-		enum, ok := got.Types[id].(*ir.Enum)
-		require.True(t, ok, "%s is an enum, got %T", id, got.Types[id])
+		enum := openapitest.RequireKind[*ir.Enum](t, got.Types[id], id)
 		assert.Equal(t, want, enum.Constraints, id)
 		assert.Empty(t, enum.Unmodeled, id)
 	}
-	model, ok := typeByName(got, "H").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(got, "H"))
 	for _, wire := range []string{"u", "e"} {
-		property, ok := propertyByWire(model, wire)
-		require.True(t, ok)
+		property := requireProperty(t, model, wire)
 		assert.Nil(t, property.Constraints, wire)
 	}
 }

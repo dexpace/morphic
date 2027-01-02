@@ -20,13 +20,7 @@ import (
 
 // conflicts returns the conflicting-redeclaration reports of diags.
 func conflicts(diags []ir.Diagnostic) []ir.Diagnostic {
-	var out []ir.Diagnostic
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedeclaration {
-			out = append(out, diagnostic)
-		}
-	}
-	return out
+	return byCode(diags, diag.ConflictingRedeclaration)
 }
 
 // onceParts declares Common and Failure, whose success disagrees, Other, whose

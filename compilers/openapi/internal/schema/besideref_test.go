@@ -27,14 +27,12 @@ func TestBesideRef_ContentBesideAnotherEncodingIsKeptAsAFormatIs(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    SX: {type: string, format: x-other}\n"+
 		"    Use: {$ref: '#/components/schemas/SX', contentEncoding: base64, contentMediaType: text/plain}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	use, ok := typeByName(doc, "Use").(*ir.Scalar)
-	require.True(t, ok)
+	use := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Use"))
 	require.NotNil(t, use.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/SX"), use.Base.Target)
 	assert.Nil(t, use.Encoding)
 	for _, key := range []string{"openapi:contentEncoding", "openapi:contentMediaType"} {
-		entry, kept := use.Unmodeled[key]
-		require.True(t, kept, key)
+		entry := openapitest.RequireEntry(t, use.Unmodeled, key)
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
 	}
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Use")
@@ -47,11 +45,9 @@ func TestBesideRef_ContentBesideAnotherEncodingIsKeptAsAFormatIs(t *testing.T) {
 // to a Scalar over the reference whose Encoding names the format alone.
 func TestBesideRef_ARestrictionOfANumberCarriesTheFormatAlone(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    I: {type: integer}\n"+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    I: {type: integer}\n"+
 		"    Use: {$ref: '#/components/schemas/I', format: uuid}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	use, ok := typeByName(doc, "Use").(*ir.Scalar)
-	require.True(t, ok)
+	use := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Use"))
 	require.NotNil(t, use.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/I"), use.Base.Target)
 	assert.Equal(t, &ir.Encoding{Name: "uuid"}, use.Encoding)
@@ -84,13 +80,11 @@ func TestBesideRef_AChainPastItsBoundIsReportedAtThePosition(t *testing.T) {
 			assert.Contains(t, diagnostic.Message, "more than 1024 schemas")
 		}
 	}
-	within, ok := typeByName(doc, "Within").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "Within"))
+	within := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Within"), "got")
 	require.NotNil(t, within.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/C1"), within.Base.Target, "within the bound the reference is restricted")
 	assert.Equal(t, &ir.Encoding{Name: "x-fmt"}, within.Encoding)
-	use, ok := typeByName(doc, "Use").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "Use"))
+	use := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Use"), "got")
 	if use.Base != nil {
 		assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/C0"), use.Base.Target, "past it the reference is not restricted")
 	}
@@ -109,8 +103,7 @@ func TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString(t *testing.
 		"    Use: {$ref: '#/components/schemas/T', contentEncoding: base64, contentMediaType: text/plain}\n"+
 		"    Media: {$ref: '#/components/schemas/T', contentMediaType: text/plain}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	use, ok := typeByName(doc, "Use").(*ir.Scalar)
-	require.True(t, ok)
+	use := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Use"))
 	require.NotNil(t, use.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), use.Base.Target, "the encoding's text")
 	assert.Equal(t, &ir.Encoding{Name: "base64", MediaType: "text/plain"}, use.Encoding)
@@ -118,8 +111,7 @@ func TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString(t *testing.
 	assert.Equal(t, ir.ReasonDegradedLowering, use.Unmodeled["openapi:$ref"].Reason, "the passed-over $ref is kept")
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Use")
 	assert.Contains(t, message, "that encoding's text")
-	media, ok := typeByName(doc, "Media").(*ir.Scalar)
-	require.True(t, ok)
+	media := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Media"))
 	require.NotNil(t, media.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/T"), media.Base.Target, "a restriction of the reference")
 	assert.Equal(t, &ir.Encoding{MediaType: "text/plain"}, media.Encoding)
@@ -150,12 +142,10 @@ func TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain(t *testing.T) {
 		"Split":      {Name: "base64", MediaType: "text/plain"},
 		"Restricted": {Name: "base64", MediaType: "text/plain"},
 	} {
-		use, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, name)
+		use := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), name)
 		assert.Equal(t, want, use.Encoding, name)
 	}
-	kept, ok := typeByName(doc, "Kept").(*ir.Scalar)
-	require.True(t, ok)
+	kept := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Kept"))
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Unmodeled["openapi:contentEncoding"].Reason)
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Kept/allOf/1")
 	assert.Contains(t, message, "no home for contentEncoding")

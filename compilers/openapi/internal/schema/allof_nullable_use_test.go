@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -33,15 +32,12 @@ func TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef(t *testing.T) {
 		"says nothing": {"{allOf: [{type: object, properties: {a: {type: string}}, nullable: true}, " + obj + "]}", true, false},
 		"widened":      {"{allOf: [" + obj + "], nullable: true}", false, true},
 	} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {a: {type: string}}}
+		doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {a: {type: string}}}
     H: {type: object, properties: {p: `+testCase.schema+`}}
     L: {type: array, items: `+testCase.schema+`}
 `))
-		openapitest.RequireNoErrorDiags(t, diags)
-		holder, ok := typeByName(doc, "H").(*ir.Model)
-		require.True(t, ok, name)
-		list, ok := typeByName(doc, "L").(*ir.List)
-		require.True(t, ok, name)
+		holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "H"), name)
+		list := openapitest.RequireKind[*ir.List](t, typeByName(doc, "L"), name)
 		property := openapitest.PropertiesByWire(holder.Properties)["p"].Type
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Obj"), property.Target, "%s at the property", name)
 		assert.Equal(t, testCase.itemsAlone, list.ElementType.Target == "type/openapi/components/schemas/Obj", "%s at items: %v", name, list.ElementType.Target)

@@ -33,8 +33,7 @@ func TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties(t *testi
         id: {type: integer}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
-	model, ok := doc.Types[componentID("Plain")].(*ir.Model)
-	require.True(t, ok, "Plain should be a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Plain")])
 	require.Len(t, model.Properties, 1)
 	assert.True(t, model.Properties[0].Required, "id is declared, so it is required on its property")
 	assert.Equal(t, []string{"ghost"}, model.RequiredProperties, "ghost is listed once, however often it is written")
@@ -55,10 +54,8 @@ func TestModel_FourOptionalityStates(t *testing.T) {
         optPlain: {type: string}
         optNull: {type: [string, "null"]}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok)
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	require.Len(t, model.Properties, 4)
 	byName := openapitest.PropertiesByWire(model.Properties)
 	assert.True(t, byName["reqPlain"].Required)
@@ -78,8 +75,7 @@ func TestModel_AdditionalPropertiesFalseClosed(t *testing.T) {
       properties: {a: {type: string}}
       additionalProperties: false
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 	model := doc.Types[componentID("S")].(*ir.Model)
 	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 }
@@ -112,8 +108,7 @@ func TestObject_MapAndNothingElseLowersToMap(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
 			assert.Empty(t, diags, "a map holds everything the position declared")
-			mt, ok := doc.Types[componentID("S")].(*ir.Map)
-			require.True(t, ok, "a map and nothing else is a Map; got %T", doc.Types[componentID("S")])
+			mt := openapitest.RequireKind[*ir.Map](t, doc.Types[componentID("S")], "a map and nothing else is a Map")
 			assert.Nil(t, mt.Key, "JSON object keys are strings, which a nil Key states")
 			assert.Equal(t, ir.TypeRef{Target: testCase.value}, mt.Value)
 			assert.Empty(t, cmp.Diff(testCase.bounds, mt.Constraints), "(-want +got)")
@@ -134,8 +129,7 @@ func TestObject_MapKeepsItsDeclaration(t *testing.T) {
       additionalProperties: {type: string}
 `))
 	assert.Empty(t, diags)
-	mt, ok := doc.Types[componentID("S")].(*ir.Map)
-	require.True(t, ok, "got %T", doc.Types[componentID("S")])
+	mt := openapitest.RequireKind[*ir.Map](t, doc.Types[componentID("S")], "got")
 	assert.Equal(t, "Labels by key.", mt.Docs.Description)
 	assert.NotNil(t, mt.Deprecation)
 	assert.Contains(t, mt.Unmodeled, "openapi:x-owner")
@@ -154,8 +148,7 @@ func TestObject_ACatchAllBesideARequiredNameStaysAModel(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(spec))
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "got %T", doc.Types[componentID("S")])
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "got")
 			assert.Equal(t, []string{"a"}, model.RequiredProperties)
 			require.NotNil(t, model.AdditionalProperties)
 			assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, model.AdditionalProperties.Value)
@@ -196,10 +189,8 @@ func TestObject_CatchAllBesideAnotherFactStaysModel(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+"    S: "+testCase.schema+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "got %T", doc.Types[componentID("S")])
+			doc := schema.LowerClean(t, openapitest.ComponentSpec(base+"    S: "+testCase.schema+"\n"))
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "got")
 			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties), "(-want +got)")
 		})
 	}
@@ -226,10 +217,8 @@ func TestModel_PatternPropertiesOrder(t *testing.T) {
         %q: {type: string}
         %q: {type: integer}
 `, testCase.patterns[0], testCase.patterns[1]))
-			doc, diags := schema.LowerSpec(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "got %T", doc.Types[componentID("S")])
+			doc := schema.LowerClean(t, spec)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "got")
 			require.NotNil(t, model.AdditionalProperties)
 			var got []string
 			for _, patternProperties := range model.AdditionalProperties.Patterns {
@@ -280,11 +269,9 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
 			assert.Empty(t, irverify.Verify(doc), "the IR holds its invariants")
-			model, ok := doc.Types[componentID("S")].(*ir.Model)
-			require.True(t, ok, "got %T", doc.Types[componentID("S")])
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")], "got")
 			assert.Equal(t, testCase.mode, model.AdditionalPropertiesMode)
 			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties), "(-want +got)")
 			if testCase.kept == "" {
@@ -303,11 +290,9 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 // nothing.
 func TestObject_AClosureSayingNothingLeavesAMap(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
+	doc := parseClean(t, openapitest.ComponentSpec(
 		"    S: {type: object, additionalProperties: {type: integer}, unevaluatedProperties: false}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	mt, ok := doc.Types[componentID("S")].(*ir.Map)
-	require.True(t, ok, "got %T", doc.Types[componentID("S")])
+	mt := openapitest.RequireKind[*ir.Map](t, doc.Types[componentID("S")], "got")
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/integer"}, mt.Value)
 	require.Contains(t, mt.Unmodeled, "openapi:unevaluated")
 	assert.Equal(t, `{"additionalProperties":{"type":"integer"},"unevaluatedProperties":false}`,

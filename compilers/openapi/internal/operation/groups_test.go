@@ -48,8 +48,7 @@ paths:
   /tagged: {get: {operationId: tagged, tags: [default], responses: {"200": {description: ok}}}}
   /untagged: {get: {operationId: untagged, responses: {"200": {description: ok}}}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 
 	require.Len(t, svc.Groups, 2)
 	declared, fallback := svc.Groups[0], svc.Groups[1]
@@ -151,19 +150,16 @@ paths:
       operationId: misc
       responses: {"200": {description: ok}}
 `
-	doc, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, svc := compileCleanService(t, spec)
 	require.Len(t, svc.Groups, 2)
 	byName := openapitest.IndexBy(svc.Groups, func(operationGroup ir.OperationGroup) string { return operationGroup.Name.Source })
-	users, ok := byName["users"]
-	require.True(t, ok)
+	users := openapitest.RequireEntry(t, byName, "users")
 	assert.Equal(t, "User ops", users.Docs.Description)
 	require.Len(t, users.Operations, 1)
 	operation := users.Operations[0]
 	assert.Equal(t, ir.OperationID("operation/openapi/paths/~1users/get"), operation.ID)
 	assert.Equal(t, []string{"users", "admin"}, operation.Tags)
-	def, ok := byName[""]
-	require.True(t, ok, "untagged op lands in the default group")
+	def := openapitest.RequireEntry(t, byName, "", "untagged op lands in the default group")
 	assert.Equal(t, "default", def.Name.Hint)
 	require.Len(t, doc.TagDefs, 1) // declared tag metadata registered once
 }
@@ -241,8 +237,7 @@ paths:
       tags: [beta, books]
       responses: {"200": {description: ok}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	require.Len(t, svc.Groups, 1, "the badge tag contributes no group")
 	books, ok := groupBySource(svc.Groups, "books")
 	require.True(t, ok)
@@ -268,8 +263,7 @@ paths:
       tags: [beta]
       responses: {"200": {description: ok}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	require.Len(t, svc.Groups, 1)
 	assert.Equal(t, "default", svc.Groups[0].Name.Hint)
 	assert.Empty(t, svc.Groups[0].Name.Source)
@@ -295,8 +289,7 @@ paths:
       tags: [books]
       responses: {"200": {description: ok}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	require.Len(t, svc.Groups, 1, "the child is nested, not a second top-level group")
 	catalog := svc.Groups[0]
 	assert.Equal(t, "catalog", catalog.Name.Source)
@@ -338,8 +331,7 @@ paths:
 `
 	tree := func(spec string) []ir.OperationGroup {
 		t.Helper()
-		_, svc, diags := compileService(t, spec)
-		openapitest.RequireNoErrorDiags(t, diags)
+		_, svc := compileCleanService(t, spec)
 		return svc.Groups
 	}
 	assert.Empty(t, cmp.Diff(tree(childFirst), tree(parentFirst)),
@@ -386,8 +378,7 @@ paths:
       tags: [books]
       responses: {"200": {description: ok}}
 `
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	require.Len(t, svc.Groups, 1)
 	assert.Equal(t, "books", svc.Groups[0].Name.Source)
 }
@@ -441,13 +432,12 @@ paths:
 // 3.1 tag does and stays top-level.
 func TestGrouping_UndeclaredTagIsNavigational(t *testing.T) {
 	t.Parallel()
-	_, svc, diags := compileService(t, openapitest.PathsSpec(`  /x:
+	_, svc := compileCleanService(t, openapitest.PathsSpec(`  /x:
     get:
       operationId: x
       tags: [adHoc]
       responses: {"200": {description: ok}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	require.Len(t, svc.Groups, 1)
 	assert.Equal(t, "adHoc", svc.Groups[0].Name.Source)
 }
@@ -491,8 +481,7 @@ tags:
   - {name: catalog}
 paths: {}
 `
-	doc, _, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, _ := compileCleanService(t, spec)
 	require.Len(t, doc.TagDefs, 3)
 	assert.Equal(t, ir.TagDef{Name: "books", Docs: ir.Docs{}, Parent: "catalog", Kind: "nav"}, doc.TagDefs[0])
 	assert.Equal(t, "badge", doc.TagDefs[1].Kind)
@@ -537,8 +526,7 @@ tags:
 ` + paths
 	tree := func(spec string) []ir.OperationGroup {
 		t.Helper()
-		_, svc, diags := compileService(t, spec)
-		openapitest.RequireNoErrorDiags(t, diags)
+		_, svc := compileCleanService(t, spec)
 		return svc.Groups
 	}
 	got := tree(childFirst)

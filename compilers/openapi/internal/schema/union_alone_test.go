@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -31,16 +30,13 @@ func TestAllOf_AUnionAloneOnAnEntryLowersAsItsBareSpelling(t *testing.T) {
     NarrowingEntry: {allOf: [{type: object}, {oneOf: [{type: object, required: [a]}, {type: object, required: [b]}]}]}
 `))
 	for _, name := range []string{"Bare", "Entry", "Typed"} {
-		alias, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is a use of X", name)
+		alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s is a use of X", name)
 		assert.Equal(t, &ir.TypeRef{Target: componentID("X"), Nullable: true}, alias.Base, name)
 		assert.Empty(t, alias.Unmodeled, "%s keeps nothing", name)
 	}
 	for _, name := range []string{"NarrowingBare", "NarrowingEntry"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s is a model", name)
-		kept, ok := model.Unmodeled["openapi:oneOf"]
-		require.True(t, ok, "%s keeps its oneOf", name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
+		kept := openapitest.RequireEntry(t, model.Unmodeled, "openapi:oneOf", "%s keeps its oneOf", name)
 		assert.Equal(t, ir.ReasonValidationOnly, kept.Reason, name)
 	}
 	for _, diagnostic := range diags {

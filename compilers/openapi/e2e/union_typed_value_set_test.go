@@ -258,7 +258,7 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 				assert.Equal(t, stringMembers("a", "b"), at.View.Members, label)
 			}
 			for _, member := range []string{"/enum/0", "/enum/1"} {
-				assert.Zero(t, unsatisfiableAt(diags,
+				assert.Zero(t, countCode(diags, diag.UnsatisfiableSchema,
 					"/components/schemas/"+row.Name+"_"+spelling+typedSetEntry(spelling)+member), "%s %s", label, member)
 			}
 		}
@@ -500,10 +500,8 @@ func compileTypedSetRows(t *testing.T, version string, rows []openapitest.Row) [
 		}
 	}
 	schemas = append(schemas, "Props: {type: object, properties: {"+strings.Join(properties, ", ")+"}}")
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{
-		{Path: "typed.yaml", Data: []byte(admissionSpec(version, "", schemas...))},
-	}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: "typed.yaml", Data: []byte(admissionSpec(version, "", schemas...))},
+		compilers.Options{})
 	requireVerifies(t, doc, diags)
 	return diags
 }

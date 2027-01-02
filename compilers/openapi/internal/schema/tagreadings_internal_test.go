@@ -518,8 +518,7 @@ func TestTagSetMemo_ReadAModelAsTheMapItSwapsFor(t *testing.T) {
 		return []tagSet{memo.object(withAliasIndex, flat, flatProperty, declared, "kind"), valueOf(memo, withAliasIndex, to("type/m"))}
 	}
 	before := read()
-	model, ok := reg["type/m"].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, reg["type/m"])
 	swapped, isMap := ir.AsMap(model)
 	require.True(t, isMap, "the model is its map")
 	reg["type/m"] = swapped

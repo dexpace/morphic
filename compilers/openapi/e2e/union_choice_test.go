@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -122,8 +123,7 @@ func TestChoice_TwoInlineEntriesTieOnTheOneWritingItems(t *testing.T) {
 				})
 				requireErrorsAndWarnings(t, diags, nil)
 
-				list, ok := kindNode(t, doc, componentID(tc.name)).(*ir.List)
-				require.True(t, ok, "the position is the list")
+				list := openapitest.RequireKind[*ir.List](t, kindNode(t, doc, componentID(tc.name)), "the position is the list")
 				assert.Equal(t, primitive(ir.PrimitiveString), list.ElementType.Target)
 				assert.Empty(t, keptOn(list))
 				assert.Zero(t, degradedInfosAt(diags, tc.name))
@@ -211,8 +211,7 @@ func TestChoice_TwoUnionsBesideARestDistributeTheOneOf(t *testing.T) {
 			})
 			requireErrorsAndWarnings(t, diags, nil)
 
-			union, ok := kindNode(t, doc, componentID("ObjTwo")).(*ir.Union)
-			require.True(t, ok, "the oneOf distributes")
+			union := openapitest.RequireKind[*ir.Union](t, kindNode(t, doc, componentID("ObjTwo")), "the oneOf distributes")
 			assert.True(t, union.Exclusive)
 			require.Len(t, union.Variants, 2)
 			assert.Equal(t, degradedKept("openapi:anyOf"), keptOn(union), "the anyOf, written first, once on the Union")

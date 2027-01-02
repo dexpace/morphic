@@ -46,23 +46,18 @@ func TestDiscriminatorMapping_DefsValueNamesItsOwnInternedSibling(t *testing.T) 
 	}
 
 	petID := ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Pet"))
-	union, ok := doc.Types[petID].(*ir.Union)
-	require.True(t, ok, "a discriminated oneOf lowers to a Union")
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types[petID], "a discriminated oneOf lowers to a Union")
 	require.NotNil(t, union.Discriminator)
 
-	catID, ok := union.Discriminator.Mapping["cat"]
-	require.True(t, ok)
-	dogID, ok := union.Discriminator.Mapping["dog"]
-	require.True(t, ok)
+	catID := openapitest.RequireEntry(t, union.Discriminator.Mapping, "cat")
+	dogID := openapitest.RequireEntry(t, union.Discriminator.Mapping, "dog")
 	assert.NotEqual(t, catID, dogID, "each mapping value names its own definition, not a shared one")
 
-	catModel, ok := doc.Types[catID].(*ir.Model)
-	require.True(t, ok)
+	catModel := openapitest.RequireKind[*ir.Model](t, doc.Types[catID])
 	_, hasMeow := propertyIDByName(catModel, "meow")
 	assert.True(t, hasMeow, "cat's own property, not dog's")
 
-	dogModel, ok := doc.Types[dogID].(*ir.Model)
-	require.True(t, ok)
+	dogModel := openapitest.RequireKind[*ir.Model](t, doc.Types[dogID])
 	_, hasBark := propertyIDByName(dogModel, "bark")
 	assert.True(t, hasBark, "dog's own property, not cat's")
 
@@ -91,8 +86,8 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, owner := range []string{"Pet", "Toy"} {
-				model, ok := doc.Types[ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))].(*ir.Model)
-				require.True(t, ok, owner)
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[ids.DocNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))],
+					owner)
 				require.NotNil(t, model.Discriminator, owner)
 
 				want := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", owner, "$defs", "cat"))

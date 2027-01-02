@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -58,11 +59,9 @@ func TestTextBounds_AReferenceToTextOfAnotherKindKeepsItsBounds(t *testing.T) {
 			assert.Equal(t, kept, keptNoHome(node.Common().Unmodeled), "%s keeps", name)
 			assert.Equal(t, len(kept), infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/"+name, ""), "%s reports each once", name)
 		}
-		byLoose, ok := doc.Types["type/openapi/components/schemas/ByLoose"].(*ir.Scalar)
-		require.True(t, ok)
+		byLoose := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi/components/schemas/ByLoose"])
 		assert.Equal(t, []string{"maxLength"}, heldMembers(t, byLoose.Constraints), "a format beside no type selects nothing: the top type's text")
-		refI, ok := doc.Types["type/openapi/components/schemas/RefI"].(*ir.Scalar)
-		require.True(t, ok)
+		refI := openapitest.RequireKind[*ir.Scalar](t, doc.Types["type/openapi/components/schemas/RefI"])
 		assert.Equal(t, ir.ReasonDegradedLowering, refI.Unmodeled["openapi:minimum"].Reason, "a bound of no kind an instant takes, as at the base")
 		for wire, keyword := range map[string]string{
 			"viaEntry": "openapi:minLength", "viaRef": "openapi:maxLength",
@@ -93,8 +92,7 @@ func TestTextBounds_AnEnumOrATypeListOfAnotherKindsTextKeepsIt(t *testing.T) {
 		"ES: {type: string, enum: [a, b], maxLength: 3}",
 		"TL: {type: [string, integer], format: date, maxLength: 5}"))
 	for name, kept := range map[string]bool{"EU": true, "EV": true, "EC": true, "EB": true, "ES": false} {
-		enum, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)].(*ir.Enum)
-		require.True(t, ok, name)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)], name)
 		if !kept {
 			require.NotNil(t, enum.Constraints, name)
 			assert.NotNil(t, enum.Constraints.MaxLength, "%s holds the length of its strings", name)
@@ -105,16 +103,14 @@ func TestTextBounds_AnEnumOrATypeListOfAnotherKindsTextKeepsIt(t *testing.T) {
 		assert.Equal(t, []string{"openapi:maxLength"}, keptNoHome(enum.Unmodeled), name)
 		assert.Equal(t, 1, infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/"+name, ""), name)
 	}
-	both, ok := doc.Types["type/openapi/components/schemas/EP"].(*ir.Enum)
-	require.True(t, ok)
+	both := openapitest.RequireKind[*ir.Enum](t, doc.Types["type/openapi/components/schemas/EP"])
 	assert.Equal(t, []string{"openapi:maxLength", "openapi:minLength"}, keptNoHome(both.Unmodeled), "the position's and the principal's")
 	assert.Equal(t, 2, infosAt(diags, diag.UnmodeledConstruct, "/components/schemas/EP", ""))
-	union, ok := doc.Types["type/openapi/components/schemas/TL"].(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, doc.Types["type/openapi/components/schemas/TL"])
 	assert.Empty(t, union.Unmodeled)
 	require.Len(t, union.Variants, 2)
-	variant, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
-	require.True(t, ok, "the date variant is hoisted to keep the length")
+	variant := openapitest.RequireKind[*ir.Scalar](t, doc.Types[union.Variants[0].Type.Target],
+		"the date variant is hoisted to keep the length")
 	assert.Nil(t, variant.Constraints)
 	assert.Equal(t, []string{"openapi:maxLength"}, keptNoHome(variant.Unmodeled))
 }

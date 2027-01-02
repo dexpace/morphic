@@ -21,8 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -57,9 +57,7 @@ func compileFile(t *testing.T, dir, file, srcPath string) (*ir.Document, []ir.Di
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, file))
 	require.NoError(t, err)
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: srcPath, Data: data}}, compilers.Options{})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: srcPath, Data: data}, compilers.Options{})
 	require.NotNil(t, doc)
 	return doc, diags
 }
@@ -180,15 +178,13 @@ func TestDanglingRefs_f07(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileFile(t, danglingDir, "f07-discriminator.yaml", "f07.yaml")
 	assert.False(t, diag.HasError(diags))
-	pet, ok := doc.Types[componentID("Pet")].(*ir.Union)
-	require.True(t, ok)
+	pet := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Pet")])
 	require.NotNil(t, pet.Discriminator)
-	target, ok := pet.Discriminator.Mapping["x"]
-	require.True(t, ok, "the mapping entry survives")
+	target := openapitest.RequireEntry(t, pet.Discriminator.Mapping, "x", "the mapping entry survives")
 	// The schema is literally named "A/B"; its pointer segment is RFC 6901-escaped.
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/A~1B"), target,
 		"resolves to the existing schema named A/B")
-	_, ok = doc.Types[target]
+	_, ok := doc.Types[target]
 	assert.True(t, ok, "the resolved target is present in the registry")
 }
 
@@ -215,12 +211,10 @@ func TestDanglingRefs_f30(t *testing.T) {
 func TestDanglingRefs_f10(t *testing.T) {
 	t.Parallel()
 	doc, _ := compileFile(t, danglingDir, "f10-refs.yaml", "f10.yaml")
-	foo, ok := doc.Types[componentID("Foo")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(foo, "x")
-	require.True(t, ok)
+	foo := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Foo")])
+	property := requireProperty(t, foo, "x")
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Foo/properties/bar"), property.Type.Target)
-	_, ok = doc.Types[property.Type.Target]
+	_, ok := doc.Types[property.Type.Target]
 	assert.True(t, ok, "the referenced sub-schema is interned under its pointer-derived ID")
 }
 

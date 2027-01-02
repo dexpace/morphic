@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
@@ -63,11 +64,10 @@ func TestCompile_ADynamicRefAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 		require.NotNil(t, doc, name)
 		require.Empty(t, byCode(diags, "openapi/unresolved-ref"), "%s: %+v", name, diags)
 
-		items, ok := doc.Types[dynListItems].(*ir.Scalar)
-		require.True(t, ok, "%s: %v", name, doc.Types[dynListItems])
+		items := openapitest.RequireKind[*ir.Scalar](t, doc.Types[dynListItems], "%s", name)
 		require.NotNil(t, items.Base, name)
 		assert.Equal(t, ir.TypeID("type/primitive/any"), items.Base.Target, name)
-		entry := unmodeledEntry(t, items.Unmodeled, "openapi:$dynamicRef")
+		entry := openapitest.RequireEntry(t, items.Unmodeled, "openapi:$dynamicRef")
 		assert.JSONEq(t, `"#items"`, string(entry.Value), name)
 		assert.Empty(t, byCode(diags, "openapi/dynamic-ref-expanded"), name)
 
@@ -98,8 +98,7 @@ func TestCompile_ADynamicRefNoOtherDocumentDeclaresTheNameExpands(t *testing.T) 
 
 		_, hoisted := doc.Types[dynListItems]
 		assert.False(t, hoisted, "%s: the expansion is the items' type, as a $ref's would be", name)
-		list, ok := doc.Types[dynList].(*ir.List)
-		require.True(t, ok, name)
+		list := openapitest.RequireKind[*ir.List](t, doc.Types[dynList], name)
 		assert.Equal(t, dynListAnchor, list.ElementType.Target, name)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAtSource(diags, "openapi/dynamic-ref-expanded", dynListPoint, 1), name)
 		assert.Empty(t, dynKeptIn(diags, 1), name)

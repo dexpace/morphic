@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -133,8 +134,7 @@ func TestFlowFields_ReadTheFieldTheirNameSays(t *testing.T) {
 	for _, field := range flowFields() {
 		t.Run(field.name, func(t *testing.T) {
 			t.Parallel()
-			name, ok := goName[field.name]
-			require.True(t, ok, "%s names no known source field", field.name)
+			name := openapitest.RequireEntry(t, goName, field.name, "%s names no known source field", field.name)
 			value := "https://a.example/" + field.name
 			var src soa.OAuthFlow
 			reflect.ValueOf(&src).Elem().FieldByName(name).Set(reflect.ValueOf(&value))

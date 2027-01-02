@@ -144,12 +144,11 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 			doc, diags := LowerSpec(t, openapitest.ComponentSpec(spec.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			choice, ok := doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Choice"))].(*ir.Union)
-			require.True(t, ok, "Choice should be a union")
+			choice := openapitest.RequireKind[*ir.Union](t, doc.Types[ids.DocNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Choice"))])
 			variant := choice.Variants[0]
 			assert.Equal(t, testCase.variant, variant.Name.Hint)
-			node, ok := doc.Types[variant.Type.Target]
-			require.True(t, ok, "the variant's target %s is interned", variant.Type.Target)
+			node := openapitest.RequireEntry(t, doc.Types, variant.Type.Target,
+				"the variant's target %s is interned", variant.Type.Target)
 			assert.Equal(t, "t", node.Common().Name.Hint, "the node the variant holds reaches T either way")
 		})
 	}

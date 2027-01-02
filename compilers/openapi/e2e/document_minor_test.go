@@ -64,10 +64,8 @@ func compileMinors(t *testing.T, root, ext string, widening openapi.NullableInfe
 	memory, err := docloader.NewMemory([]compilers.Source{{Path: filepath.Join(dir, "ext.yaml"), Data: []byte(ext)}})
 	require.NoError(t, err)
 	opts := openapi.Options{AllowExternalRefs: true, NullableInference: widening}
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)},
 		compilers.Options{Reader: memory, FormatOptions: opts})
-	require.NoError(t, err)
 	require.NotNil(t, doc, "%+v", diags)
 	require.Len(t, doc.Sources, 2, "the root and ext.yaml")
 	return doc, diags
@@ -223,12 +221,7 @@ func TestDocumentMinor_ANullIsReadInTheDialectOfItsDocument(t *testing.T) {
 // position takes as it takes the alias written without it.
 func TestDocumentMinor_AdmissionReadsEachSchemaInItsDialect(t *testing.T) {
 	t.Parallel()
-	root := `openapi: 3.0.3
-info: {title: Root, version: "1"}
-paths: {}
-components:
-  schemas:
-    H:
+	root := openapitest.ComponentSpecVer("3.0.3", `    H:
       allOf:
         - {$ref: 'ext.yaml#/components/schemas/S'}
         - {type: string}
@@ -236,15 +229,13 @@ components:
       type: object
       properties:
         p: {$ref: '#/components/schemas/H'}
-`
+`)
 	defaultOf := func(alias string) *ir.Value {
 		ext := minorExt(declaring("3.1.0"), alias+"    U: {default: null}\n", minorResponse)
 		doc, diags := compileMinors(t, root, ext, openapi.NullableInference{})
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := doc.Types[componentID("M")].(*ir.Model)
-		require.True(t, ok)
-		property, ok := propertyByWire(model, "p")
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("M")])
+		property := requireProperty(t, model, "p")
 		return property.Default
 	}
 	plain := defaultOf("    S: {$ref: '#/components/schemas/U', type: string}\n")
@@ -266,21 +257,14 @@ func TestDocumentMinor_DocumentsOfTwoMinorsAreEachReadAtTheirOwn(t *testing.T) {
 			"    S: {type: integer, exclusiveMinimum: 6}\n", minorResponse))},
 	})
 	require.NoError(t, err)
-	root := `openapi: 3.2.0
-info: {title: Root, version: "1"}
-paths: {}
-components:
-  schemas:
-    Holder:
+	root := openapitest.ComponentSpecVer("3.2.0", `    Holder:
       type: object
       properties:
         a: {$ref: 'a.yaml#/components/schemas/S'}
         b: {$ref: 'b.yaml#/components/schemas/S'}
-`
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
+`)
+	doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)},
 		compilers.Options{Reader: memory, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 	formats := make([]string, 0, len(doc.Sources))
@@ -323,8 +307,7 @@ paths:
           schema: {type: object, properties: {blob: {}}}
 `, openapi.NullableInference{})
 			openapitest.RequireNoErrorDiags(t, diags)
-			upload, ok := operationByName(doc, "upload")
-			require.True(t, ok)
+			upload := openapitest.FindOperation(t, doc, "upload")
 			var files []bool
 			for _, pe := range requestContent(t, upload).Encoding {
 				files = append(files, pe.HasFilename)

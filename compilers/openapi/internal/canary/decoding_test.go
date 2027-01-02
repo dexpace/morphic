@@ -790,10 +790,9 @@ func undecodedScalar(t *testing.T) {
 		assert.Empty(t, rs.GetSummary()+rs.GetDescription(), "beside the $ref of %s: %s", written, revisit(t, result{}))
 		core := rs.GetCore()
 		assert.Equal(t, text, core.Reference.ValueNode.Value, "the core of %s: %s", written, revisit(t, result{}))
-		require.NotNil(t, core.Summary.Value, "the core's summary beside %s: %s", written, revisit(t, result{}))
-		assert.Equal(t, "sum", *core.Summary.Value)
-		require.NotNil(t, core.Description.Value, "the core's description beside %s: %s", written, revisit(t, result{}))
-		assert.Equal(t, "text", *core.Description.Value)
+		assert.Equal(t, new("sum"), core.Summary.Value, "the core's summary beside %s: %s", written, revisit(t, result{}))
+		assert.Equal(t, new("text"), core.Description.Value,
+			"the core's description beside %s: %s", written, revisit(t, result{}))
 	}
 }
 

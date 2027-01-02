@@ -35,10 +35,7 @@ func responseSchema(path string) []string {
 // "/a+b" and the type it interns, whose ID spells "~1a+b", never "~1a b".
 func TestCompile_APlusInAPointerNamesAPlus(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /a+b:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a+b:
     get:
       operationId: g
       responses:
@@ -52,7 +49,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/paths/~1a+b/get/responses/200/content/application~1json/schema'}
-`)
+`))
 
 	openapitest.RequireNoErrorDiags(t, diags)
 	want := ids.DocNamespace{}.ForPointer(jsonpointer.Append("", responseSchema("/a+b")...))
@@ -338,11 +335,8 @@ components:
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(ext), 0o600))
 		root := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n" + paths + tail
 
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
+		doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)},
 			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-
-		require.NoError(t, err)
 		require.NotNil(t, doc)
 		got := make([]string, 0, len(diags))
 		for _, diagnostic := range diags {
@@ -350,10 +344,9 @@ components:
 		}
 		slices.Sort(got)
 		reported = append(reported, got)
-		body, ok := doc.Types[theirs.AnonymousType(schema)].(*ir.Model)
-		require.True(t, ok, "ext.yaml's /a schema is lowered where ext.yaml declares it")
-		pet, ok := propertyByWire(body, "pet")
-		require.True(t, ok)
+		body := openapitest.RequireKind[*ir.Model](t, doc.Types[theirs.AnonymousType(schema)],
+			"ext.yaml's /a schema is lowered where ext.yaml declares it")
+		pet := requireProperty(t, body, "pet")
 		assert.Equal(t, theirs.NamedType("/components/schemas/Pet"), pet.Type.Target, "ext.yaml's Pet, not the source's")
 	}
 	assert.Empty(t, reported[0], "every reference resolves")
@@ -369,32 +362,23 @@ components:
 func TestCompile_FieldsBesideARefReachedPastAPlusKeyAreInTheOtherDocument(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(`openapi: 3.1.0
-info: {title: E, version: "1"}
-paths:
-  /a:
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(openapitest.PathsSpec(`  /a:
     x-n:
       $ref: './ext.yaml#/paths/~1b'
       put: {operationId: putBeside, responses: {"200": {description: ok}}}
   /b:
     get:
       responses: {"200": {description: ok}}
-`), 0o600))
+`)), 0o600))
 	// /0 names /a+b first, so the resolver has followed its $ref before any
 	// pointer passes it.
-	const root = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /0: {$ref: '#/paths/~1a+b'}
+	root := openapitest.PathsSpec(`  /0: {$ref: '#/paths/~1a+b'}
   /a+b: {$ref: './ext.yaml#/paths/~1a'}
   /m: {$ref: '#/paths/~1a+b/x-n'}
-`
+`)
 
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	openapitest.RequireNoErrorDiags(t, diags)
 	put := operationWithID(t, doc, "operation/openapi/paths/~1m/put")

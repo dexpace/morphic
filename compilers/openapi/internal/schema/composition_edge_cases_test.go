@@ -43,14 +43,13 @@ func TestCutRead_DisjointAndNarrowedChainsPastBudget(t *testing.T) {
 		{schema.MaxAdmissionReads/2 + 1, "{type: 'null'}"},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", makeChain(tc.hops, tc.leaf, "{type: integer}")))
-		model, ok := typeByName(doc, "R").(*ir.Model)
-		require.True(t, ok, "hops=%d leaf=%s: disjoint conjuncts must lower to closed Model, got %T", tc.hops, tc.leaf, typeByName(doc, "R"))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "R"),
+			"hops=%d leaf=%s: disjoint conjuncts must lower to closed Model", tc.hops, tc.leaf)
 		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "hops=%d leaf=%s", tc.hops, tc.leaf)
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/R"), "hops=%d leaf=%s", tc.hops, tc.leaf)
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", makeChain(schema.MaxAdmissionReads/2+1, "{type: [string, integer]}", "{type: integer}")))
-	scalar, ok := typeByName(doc, "R").(*ir.Scalar)
-	require.True(t, ok, "narrowed chain past budget lowers to scalar, got %T", typeByName(doc, "R"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "R"), "narrowed chain past budget lowers to scalar")
 	require.NotNil(t, scalar.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), scalar.Base.Target)
 	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
@@ -100,8 +99,7 @@ func TestNullIntersection_UnchosenUnionsSharingNullAlone(t *testing.T) {
         twice: {$ref: '#/components/schemas/OneOfNullTwice'}
         coDeclared: {$ref: '#/components/schemas/OneOfAndAnyOfNullAlone'}
 `)
-	doc, diags := parseFull(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, spec)
 	for _, row := range []struct {
 		schemaName, prop string
 	}{
@@ -112,8 +110,8 @@ func TestNullIntersection_UnchosenUnionsSharingNullAlone(t *testing.T) {
 		{"NullPureAnyOf", "pure"},
 		{"OneOfAndAnyOfNullAlone", "coDeclared"},
 	} {
-		enum, ok := typeByName(doc, row.schemaName).(*ir.Enum)
-		require.True(t, ok, "%s lowers to closed empty Enum; got %T", row.schemaName, typeByName(doc, row.schemaName))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, row.schemaName),
+			"%s lowers to closed empty Enum", row.schemaName)
 		assert.True(t, enum.Closed, row.schemaName)
 		assert.Empty(t, enum.Members, row.schemaName)
 		assert.True(t, propertyOf(t, doc, "Holder", row.prop).Type.Nullable, "%s reference must be nullable", row.schemaName)
@@ -127,24 +125,23 @@ func TestNullIntersection_UnchosenUnionsSharingNullAlone(t *testing.T) {
 // fitting the format keeps format.
 func TestValueSet_RefWithFormatHoldsFormatWithoutFalseKeep(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
     Int: {type: integer}
     UUIDEnum: {$ref: '#/components/schemas/Str', format: uuid, enum: ['00000000-0000-0000-0000-000000000000']}
     Int32Enum: {$ref: '#/components/schemas/Int', format: int32, enum: [1, 2]}
     UUIDConst: {$ref: '#/components/schemas/Str', format: uuid, const: '00000000-0000-0000-0000-000000000000'}
     BadUUID: {$ref: '#/components/schemas/Str', format: uuid, enum: ['not-a-uuid']}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
-	uuidEnum := asKind[*ir.Enum](t, typeByName(doc, "UUIDEnum"))
+	uuidEnum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "UUIDEnum"))
 	assert.Equal(t, ir.PrimitiveUUID, uuidEnum.ValueType)
 	assert.NotContains(t, uuidEnum.Unmodeled, "openapi:format")
-	int32Enum := asKind[*ir.Enum](t, typeByName(doc, "Int32Enum"))
+	int32Enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Int32Enum"))
 	assert.Equal(t, ir.PrimitiveInt32, int32Enum.ValueType)
 	assert.NotContains(t, int32Enum.Unmodeled, "openapi:format")
-	uuidConst := asKind[*ir.Literal](t, typeByName(doc, "UUIDConst"))
+	uuidConst := openapitest.RequireKind[*ir.Literal](t, typeByName(doc, "UUIDConst"))
 	assert.Equal(t, ir.PrimitiveUUID, uuidConst.ValueType)
 	assert.NotContains(t, uuidConst.Unmodeled, "openapi:format")
-	badUUID := asKind[*ir.Enum](t, typeByName(doc, "BadUUID"))
+	badUUID := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "BadUUID"))
 	assert.Equal(t, ir.PrimitiveString, badUUID.ValueType)
 	assert.Contains(t, badUUID.Unmodeled, "openapi:format")
 }
@@ -294,8 +291,7 @@ func TestAdmission_CycleOrderIndependenceAndLinearRing(t *testing.T) {
 		}
 		fmt.Fprintf(&ring, "    R%d: {allOf: [{$ref: '#/components/schemas/R%d'}%s]}\n", i, (i+1)%200, extra)
 	}
-	docRing, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ring.String()))
-	openapitest.RequireNoErrorDiags(t, diags)
+	docRing := parseClean(t, openapitest.ComponentSpecVer("3.1.0", ring.String()))
 	_, ok := typeByName(docRing, "R100").(*ir.Model)
 	assert.True(t, ok, "typed ring settles every node to Model")
 }
@@ -326,10 +322,9 @@ func TestKeepEntriesUnread_CollidingAndDuplicateEntriesAreDeterministic(t *testi
 // collisions in pendingKeeps nor in keepEntriesUnread.
 func TestWritesKeywordLeftOut_PendingKeepsAndUnreadKeysGuards(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Pending: {type: string, uniqueItems: false, allOf: [{uniqueItems: true}]}
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", `    Pending: {type: string, uniqueItems: false, allOf: [{uniqueItems: true}]}
     NullUnion: {oneOf: [{type: 'null'}], uniqueItems: false, allOf: [{uniqueItems: true}]}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, []string{"openapi:uniqueItems"}, unmodeledKeys(typeByName(doc, "Pending").Common().Unmodeled))
 	assert.Equal(t, []string{"openapi:oneOf", "openapi:uniqueItems"}, unmodeledKeys(typeByName(doc, "NullUnion").Common().Unmodeled))
 }
@@ -366,7 +361,7 @@ func TestValueSetFilter_PastMaxMemberJudgmentsFallsBackCleanly(t *testing.T) {
 	}
 	assert.NotNil(t, typeByName(doc, "BigFilter"))
 	assert.NotNil(t, typeByName(doc, "Ring0"))
-	d0 := asKind[*ir.Model](t, typeByName(doc, "D0"))
+	d0 := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "D0"))
 	require.NotNil(t, d0.Discriminator)
 	assert.Len(t, d0.Discriminator.Mapping, 31)
 }

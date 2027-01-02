@@ -43,8 +43,7 @@ func TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike(t *testi
 		doc, diags, _ := compileFiles(t, map[string]string{"old.yaml": document("3.0.3", testCase.oldX), "new.yaml": document("3.1.0", testCase.newX)},
 			root, openapi.Options{AllowExternalRefs: true})
 
-		model, isModel := typeByName(doc, "M").(*ir.Model)
-		require.True(t, isModel, name)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"), name)
 		at := slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "a" })
 		require.GreaterOrEqual(t, at, 0, "%s: M declares a", name)
 		var kept []string
@@ -80,8 +79,7 @@ func TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder(t *testing.T
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Obj: {type: object, properties: {x: {type: string}}}\n"+
 			"    Alias: {$ref: '#/components/schemas/Obj'}\n    M:\n      allOf:\n"+entries.String()))
 
-		model, isModel := typeByName(doc, "M").(*ir.Model)
-		require.True(t, isModel, "%v", order)
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"), "%v", order)
 		at := slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "p" })
 		require.GreaterOrEqual(t, at, 0, "%v: M declares p", order)
 		assert.Equal(t, componentID("Alias"), model.Properties[at].Type.Target, "%v", order)

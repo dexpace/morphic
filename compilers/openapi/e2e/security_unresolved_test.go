@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -64,8 +65,7 @@ paths:
 				assert.Equal(t, ir.SeverityWarning, diagnostic.Severity, "in whichever document")
 			}
 			for _, id := range []string{"here", "there"} {
-				operation, ok := operationByName(doc, id)
-				require.True(t, ok, id)
+				operation := openapitest.FindOperation(t, doc, id)
 				require.Len(t, operation.Auth, 1, id)
 				assert.Equal(t, minted, operation.Auth[0].Schemes[0].Scheme, id)
 			}

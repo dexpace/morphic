@@ -91,8 +91,7 @@ func TestMembers_ReadsGrowWithAHierarchysSizeNotItsDepthSquared(t *testing.T) {
 		read := func(n int) int {
 			doc, diags, reads := settledUnder(t, hierarchy(n, wide, false), budget.Unbounded())
 			openapitest.RequireNoErrorDiags(t, diags)
-			last, ok := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", n-1))].(*ir.Model)
-			require.True(t, ok)
+			last := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", n-1))])
 			assert.Equal(t, ir.TypeID("type/primitive/integer"), last.Properties[0].Type.Target, "wide %v: the base's integer", wide)
 			return reads
 		}
@@ -110,17 +109,14 @@ func TestMembers_ReadsPastTheBudgetFoldTheirOwnDeclarationsAlone(t *testing.T) {
 	doc, diags, _ := settledUnder(t, hierarchy(40, false, true), budget.AtMost(100))
 
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.BudgetExceeded, ir.SeverityError), "%+v", diags)
-	first, ok := doc.Types["type/openapi/components/schemas/A1"].(*ir.Model)
-	require.True(t, ok)
+	first := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/A1"])
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), first.Properties[0].Type.Target, "settled before the bound")
-	last, ok := doc.Types["type/openapi/components/schemas/A39"].(*ir.Model)
-	require.True(t, ok)
+	last := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/A39"])
 	assert.Equal(t, ir.TypeID("type/primitive/number"), last.Properties[0].Type.Target, "past it, its own")
 
 	cut := 1
 	for ; cut < 40; cut++ {
-		model, isModel := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", cut))].(*ir.Model)
-		require.True(t, isModel)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", cut))])
 		if model.Properties[0].Type.Target == "type/primitive/number" {
 			break
 		}
@@ -218,8 +214,7 @@ func TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth(t *testi
 		doc, diags, _ := settledUnder(t, deepLeaf(depth), budget.Unbounded())
 
 		openapitest.RequireNoErrorDiags(t, diags)
-		model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M"])
 		assert.Empty(t, model.Properties, "at depth %d", depth)
 		flat := ir.FlattenedProperties(doc.Types, "type/openapi/components/schemas/M")
 		require.Len(t, flat.Properties, 1, "at depth %d", depth)
@@ -271,8 +266,7 @@ func TestMembers_ACutFallsAlikeInEveryRun(t *testing.T) {
 	_, _, all := settledUnder(t, twoDeepLeaves(100), budget.Unbounded())
 	cut := func() ([]jsontext.Pointer, []string) {
 		doc, diags, _ := settledUnder(t, twoDeepLeaves(100), budget.AtMost(all-60))
-		model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M"])
 		wires := make([]string, 0, len(model.Properties))
 		for _, property := range model.Properties {
 			wires = append(wires, property.WireName)
@@ -315,8 +309,7 @@ func TestMembers_ACycleReadsNoMemberAsItIs(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.Zero(t, reads, "%d models", n)
 		for i := range n {
-			model, ok := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/K%d", i))].(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/K%d", i))])
 			require.Len(t, model.Properties, 1, "%d models: K%d", n, i)
 			assert.Equal(t, "x", model.Properties[0].WireName)
 		}

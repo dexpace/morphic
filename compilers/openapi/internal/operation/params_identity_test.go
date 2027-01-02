@@ -66,8 +66,7 @@ func paramIDs(operation ir.Operation) map[ir.HTTPLocation]ir.ParameterID {
 
 func TestParams_SameNameInTwoLocationsGetsDistinctIDs(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, paramIdentitySpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, paramIdentitySpec)
 	operation := openapitest.FindOperation(t, doc, "getItem")
 
 	require.Len(t, operation.Params, 2)
@@ -82,18 +81,14 @@ func TestParams_SameNameInTwoLocationsGetsDistinctIDs(t *testing.T) {
 func TestParams_IDsFollowNameNotPosition(t *testing.T) {
 	t.Parallel()
 	byName := func(first, second string) map[string]ir.ParameterID {
-		doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /items:
+		doc := parseClean(t, openapitest.PathsSpec(`  /items:
     get:
       operationId: getItem
       parameters:
         - {name: `+first+`, in: query, schema: {type: string}}
         - {name: `+second+`, in: query, schema: {type: string}}
       responses: {"200": {description: ok}}
-`)
-		openapitest.RequireNoErrorDiags(t, diags)
+`))
 		out := map[string]ir.ParameterID{}
 		for _, parameter := range openapitest.FindOperation(t, doc, "getItem").Params {
 			out[parameter.Name.Source] = parameter.ID
@@ -107,8 +102,7 @@ paths:
 
 func TestParams_PathItemParamIsScopedPerOperation(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, paramIdentitySpec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, paramIdentitySpec)
 	get, post := openapitest.FindOperation(t, doc, "getItem"), openapitest.FindOperation(t, doc, "postItem")
 
 	require.Len(t, post.Params, 1)
@@ -382,17 +376,14 @@ func TestParams_RepeatInAnotherDocumentIsReportedOnce(t *testing.T) {
     responses: {"200": {description: ok}}
 Limit: {name: limit, in: query, schema: {type: integer}}
 `
-	const root = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x: {$ref: "./other.yaml#/X"}
+	root := openapitest.PathsSpec(`  /x: {$ref: "./other.yaml#/X"}
   /y:
     get:
       parameters:
         - $ref: "./other.yaml#/Limit"
         - $ref: "./other.yaml#/Limit"
       responses: {"200": {description: ok}}
-`
+`)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
 	path := filepath.Join(dir, "root.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
@@ -448,8 +439,7 @@ func TestParameters_PathItemSharedAcrossOperationsInternsOnce(t *testing.T) {
         - {name: force, in: query, schema: {type: boolean}}
       responses: {"200": {description: ok}}
 `)
-	doc, _, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, _ := compileCleanService(t, spec)
 	getPet := openapitest.FindOperation(t, doc, "getPet")
 	deletePet := openapitest.FindOperation(t, doc, "deletePet")
 	require.Len(t, getPet.Params, 1, "get inherits only the shared path-item parameter")
@@ -461,8 +451,8 @@ func TestParameters_PathItemSharedAcrossOperationsInternsOnce(t *testing.T) {
 	byName := openapitest.IndexBy(deletePet.Params, func(parameter ir.Parameter) string { return parameter.Name.Source })
 	assert.Equal(t, wantID, byName["petId"].Type.Target, "delete resolves the same shared schema, not a copy")
 
-	typeDef, ok := doc.Types[wantID]
-	require.True(t, ok, "the shared schema is registered under the path item's own pointer")
+	typeDef := openapitest.RequireEntry(t, doc.Types, wantID,
+		"the shared schema is registered under the path item's own pointer")
 	assert.Equal(t, jsontext.Pointer("/paths/~1pets~1{petId}/parameters/0/schema"), typeDef.Common().Provenance.Pointer)
 
 	_, fabricatedGet := doc.Types[ir.TypeID("type/anonymous/paths/~1pets~1{petId}/get/parameters/0/schema")]
@@ -499,10 +489,8 @@ func TestParameters_PathItemSchemaIDStableAcrossOperationParamChanges(t *testing
         - {name: verbose, in: query, schema: {type: boolean}}
       responses: {"200": {description: ok}}
 `)
-	_, svcBefore, diagsBefore := compileService(t, before)
-	openapitest.RequireNoErrorDiags(t, diagsBefore)
-	_, svcAfter, diagsAfter := compileService(t, after)
-	openapitest.RequireNoErrorDiags(t, diagsAfter)
+	_, svcBefore := compileCleanService(t, before)
+	_, svcAfter := compileCleanService(t, after)
 
 	operationBefore := openapitest.FirstOperation(t, svcBefore)
 	operationAfter := openapitest.FirstOperation(t, svcAfter)
@@ -532,15 +520,13 @@ webhooks:
       operationId: onPetEvent
       responses: {"200": {description: ok}}
 `
-	doc, _, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, _ := compileCleanService(t, spec)
 	operation := openapitest.FindOperation(t, doc, "onPetEvent")
 	require.Len(t, operation.Params, 1)
 
 	wantID := ir.TypeID("type/anonymous/webhooks/petEvent/parameters/0/schema")
 	assert.Equal(t, wantID, operation.Params[0].Type.Target)
-	typeDef, ok := doc.Types[wantID]
-	require.True(t, ok)
+	typeDef := openapitest.RequireEntry(t, doc.Types, wantID)
 	assert.Equal(t, jsontext.Pointer("/webhooks/petEvent/parameters/0/schema"), typeDef.Common().Provenance.Pointer)
 }
 
@@ -565,16 +551,14 @@ func TestParameters_CallbackPathItemParameterPointer(t *testing.T) {
               responses: {"200": {description: ok}}
       responses: {"200": {description: ok}}
 `)
-	doc, _, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, _ := compileCleanService(t, spec)
 	cbOperation := openapitest.FindOperation(t, doc, "onEvent")
 	require.Len(t, cbOperation.Params, 1)
 
 	wantPointer := "/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/parameters/0/schema"
 	wantID := ir.TypeID("type/anonymous" + wantPointer)
 	assert.Equal(t, wantID, cbOperation.Params[0].Type.Target)
-	typeDef, ok := doc.Types[wantID]
-	require.True(t, ok)
+	typeDef := openapitest.RequireEntry(t, doc.Types, wantID)
 	assert.Equal(t, jsontext.Pointer(wantPointer), typeDef.Common().Provenance.Pointer)
 }
 
@@ -599,16 +583,14 @@ func TestParameters_ShadowedPathItemParamUsesOperationPointer(t *testing.T) {
           schema: {type: string, enum: [c, d]}
       responses: {"200": {description: ok}}
 `)
-	doc, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 1, "the operation parameter shadows the path-item one; no duplicate")
 
 	wantID := ir.TypeID("type/anonymous/paths/~1pets~1{petId}/get/parameters/0/schema")
 	assert.Equal(t, wantID, operation.Params[0].Type.Target, "the operation's own schema wins, at the operation's pointer")
 
-	enum, ok := doc.Types[wantID].(*ir.Enum)
-	require.True(t, ok)
+	enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[wantID])
 	require.Len(t, enum.Members, 2)
 	assert.Equal(t, "c", enum.Members[0].Value.String, "the operation-level schema's own values are used")
 
@@ -644,12 +626,10 @@ paths:
   parameters:
     Limit: {name: limit, in: query, description: declared, schema: {type: integer}}
 `
-		doc, _, diags := compileService(t, spec)
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc, _ := compileCleanService(t, spec)
 		out := map[string]string{}
 		for _, name := range []string{"a", "b"} {
-			parameter, ok := openapitest.ParamBySource(openapitest.FindOperation(t, doc, name), "limit")
-			require.True(t, ok)
+			parameter := openapitest.RequireParam(t, openapitest.FindOperation(t, doc, name), "limit")
 			out[name] = parameter.Docs.Description
 		}
 		return out

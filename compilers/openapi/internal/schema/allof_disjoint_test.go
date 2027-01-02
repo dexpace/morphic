@@ -314,8 +314,7 @@ func TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom(t *testing.T) {
 		spec := disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/`+testCase.target+`'}]}`, testCase.extra)
 		on, onDiags := compileNullable(t, spec, false)
 		assert.Empty(t, disjointReports(onDiags), "%s: the null widens the reference", testCase.target)
-		alias, ok := typeByName(on, "S").(*ir.Scalar)
-		require.True(t, ok, "%s: the position is the reference", testCase.target)
+		alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(on, "S"), "%s: the position is the reference", testCase.target)
 		require.NotNil(t, alias.Base, testCase.target)
 		assert.Equal(t, inferred(componentID(testCase.target)), *alias.Base, testCase.target)
 		off, offDiags := compileNullable(t, spec, true)
@@ -342,8 +341,7 @@ func TestAllOf_DisjointInlineEntryReportsItsUnreadKeywordsAsInfo(t *testing.T) {
 			"the entry draws no report: %s", diagnostic.Message)
 	}
 	require.Len(t, disjointReports(doc.Diagnostics), 1)
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"))
 	assert.Equal(t, []string{"openapi:$ref", "openapi:allOf/1"}, unmodeledKeys(model.Unmodeled))
 	assert.JSONEq(t, `{"type":"string","maxLength":3}`, string(model.Unmodeled["openapi:allOf/1"].Value), "the entry whole")
 }

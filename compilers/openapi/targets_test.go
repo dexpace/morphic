@@ -201,12 +201,7 @@ func TestSeedDiscardedLandings_SeedsDroppedProvenances(t *testing.T) {
 // retained Unmodeled entry before pruning.
 func TestCompile_UnreferencedComponentDiscriminatorTargets(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Cat:
+	spec := openapitest.ComponentSpec(`    Cat:
       type: object
       properties: {kind: {type: string}}
     Holder:
@@ -228,7 +223,7 @@ components:
               mapping:
                 cat: '#/components/schemas/Cat'
                 hidden: '#/components/schemas/Holder/$defs/Hidden'
-`
+`)
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(spec)}, compilers.Options{})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
@@ -241,8 +236,8 @@ components:
 	assert.Contains(t, doc.Types, catID, "component schema target stays in the type registry")
 	assert.Contains(t, doc.Types, hiddenID, "anonymous $defs target routed from an unreferenced component discriminator is reserved and kept")
 
-	kept, ok := doc.Unmodeled["openapi:components/responses/Unused"]
-	require.True(t, ok, "unreferenced response is retained under Document.Unmodeled")
+	kept := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:components/responses/Unused",
+		"unreferenced response is retained under Document.Unmodeled")
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{
 		"/content/application~1json/schema/discriminator/mapping/cat":    catID,
 		"/content/application~1json/schema/discriminator/mapping/hidden": hiddenID,

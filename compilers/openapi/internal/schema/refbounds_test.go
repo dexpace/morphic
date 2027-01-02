@@ -47,8 +47,7 @@ func TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		enums := map[string]*ir.Enum{}
 		for _, name := range []string{"ByAlias", "ByChain", "ByEntries", "Filtered"} {
-			enum, ok := typeByName(doc, name).(*ir.Enum)
-			require.True(t, ok, name)
+			enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), name)
 			require.NotNil(t, enum.Constraints, name)
 			assert.Equal(t, int64(3), *enum.Constraints.MaxLength, name)
 			assert.Contains(t, enum.Unmodeled, "openapi:$ref", name)
@@ -147,22 +146,18 @@ func TestRefBounds_DisagreeingPatternsAreOmittedInEitherOrder(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets+
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", targets+
 				"    Both: {allOf: "+entryOrder+", enum: [ab, a1, bc]}\n"+
 				"    OwnDisagree: {$ref: '#/components/schemas/RefA', pattern: '^b', enum: [ab, a1, bc]}\n"+
 				"    OwnAgree: {$ref: '#/components/schemas/RefA', pattern: '^a', enum: [ab, a1]}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
-			both, ok := typeByName(doc, "Both").(*ir.Enum)
-			require.True(t, ok)
+			both := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Both"))
 			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, both.Constraints)
 
-			ownDisagree, ok := typeByName(doc, "OwnDisagree").(*ir.Enum)
-			require.True(t, ok)
+			ownDisagree := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "OwnDisagree"))
 			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), Pattern: "^b"}, ownDisagree.Constraints)
 
-			ownAgree, ok := typeByName(doc, "OwnAgree").(*ir.Enum)
-			require.True(t, ok)
+			ownAgree := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "OwnAgree"))
 			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), Pattern: "^a"}, ownAgree.Constraints)
 		})
 	}
@@ -200,13 +195,11 @@ func TestRefBounds_InlinePatternPreservedBesideDisagreeingRef(t *testing.T) {
 				"    FilteredOverlap: {$ref: '#/components/schemas/PatA', pattern: 'b$', oneOf: [{const: ab}, {const: ac}, {const: cb}]}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			partial, ok := typeByName(doc, "PartialOutside").(*ir.Enum)
-			require.True(t, ok)
+			partial := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "PartialOutside"))
 			require.NotNil(t, partial.Constraints)
 			assert.Equal(t, "^b", partial.Constraints.Pattern)
 
-			allOutside, ok := typeByName(doc, "AllOutside").(*ir.Enum)
-			require.True(t, ok)
+			allOutside := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "AllOutside"))
 			require.NotNil(t, allOutside.Constraints)
 			assert.Equal(t, "^b", allOutside.Constraints.Pattern)
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/AllOutside"))
@@ -215,20 +208,17 @@ func TestRefBounds_InlinePatternPreservedBesideDisagreeingRef(t *testing.T) {
 			assert.True(t, openapitest.HasDiagCodeAt(passDiags, "pass/enum-value-out-of-bounds", "/components/schemas/PartialOutside"),
 				"inline pattern preserved on Constraints must trigger pass/enum-value-out-of-bounds")
 
-			multiRef, ok := typeByName(doc, "MultiRefOnly").(*ir.Enum)
-			require.True(t, ok)
+			multiRef := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "MultiRefOnly"))
 			if multiRef.Constraints != nil {
 				assert.Empty(t, multiRef.Constraints.Pattern)
 			}
 
-			filteredDisagree, ok := typeByName(doc, "FilteredDisagree").(*ir.Enum)
-			require.True(t, ok)
+			filteredDisagree := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "FilteredDisagree"))
 			require.NotNil(t, filteredDisagree.Constraints)
 			assert.Equal(t, "^b", filteredDisagree.Constraints.Pattern)
 			assert.Empty(t, filteredDisagree.Members)
 
-			filteredOverlap, ok := typeByName(doc, "FilteredOverlap").(*ir.Enum)
-			require.True(t, ok)
+			filteredOverlap := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "FilteredOverlap"))
 			require.NotNil(t, filteredOverlap.Constraints)
 			assert.Equal(t, "b$", filteredOverlap.Constraints.Pattern)
 			require.Len(t, filteredOverlap.Members, 1)

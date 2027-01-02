@@ -13,6 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compilerkit"
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servicectx/servicectxtest"
@@ -75,18 +76,15 @@ func names(operations []ir.Operation) []string {
 // 3+1+3, naming a server and writing a parameter weighing 25, beneath a get,
 // a LINK writing what link gives it, and an UNLINK.
 func copyingItem(link string) string {
-	return `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /p:
+	return openapitest.PathsSpecVer("3.2.0", `  /p:
     x-k: v
     servers: [{url: 'https://a.test'}]
     parameters: [{name: q, in: query, schema: {type: string}}]
     get: {operationId: g, responses: {"200": {description: ok}}}
     additionalOperations:
-      LINK: {operationId: link, responses: {"200": {description: ok}}` + link + `}
+      LINK: {operationId: link, responses: {"200": {description: ok}}`+link+`}
       UNLINK: {operationId: unlink, responses: {"200": {description: ok}}}
-`
+`)
 }
 
 // TestLowerService_APathItemsCopiesStopAtTheBudget pins where a mount's copies
@@ -126,10 +124,7 @@ func TestLowerService_APathItemsCopiesStopAtTheBudget(t *testing.T) {
 // would copy past the budget, does not.
 func TestLowerService_NoAdditionalOperationLowersPastTheBudget(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /p:
+	spec := openapitest.PathsSpecVer("3.2.0", `  /p:
     x-k: v
     get: {operationId: g, responses: {"200": {description: ok}}}
     additionalOperations:
@@ -140,7 +135,7 @@ paths:
     put: {operationId: p2, responses: {"200": {description: ok}}}
     additionalOperations:
       LINK: {operationId: link2, responses: {"200": {description: ok}}}
-`
+`)
 	operations, refused := lowerUnder(t, spec, budget.AtMost(1))
 	assert.Equal(t, []string{"g", "link", "g2", "p2"}, names(operations))
 	assert.True(t, refused)

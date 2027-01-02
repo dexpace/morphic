@@ -36,21 +36,17 @@ type promotionCarrier struct {
 // of being covered by a neighbour.
 func promotionCarriers(t *testing.T, doc *ir.Document) map[string]promotionCarrier {
 	t.Helper()
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getX")
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
 	header := operation.Responses[0].Headers[0]
 	require.Len(t, operation.Params, 1)
 	param := operation.Params[0]
 
-	model, ok := doc.Types[componentID("Old")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(model, "p")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Old")])
+	property := requireProperty(t, model, "p")
 
-	scheme, ok := doc.Auth["auth/openapi/components/securitySchemes/k"]
-	require.True(t, ok)
+	scheme := openapitest.RequireEntry(t, doc.Auth, "auth/openapi/components/securitySchemes/k")
 
 	return map[string]promotionCarrier{
 		"operation":   {operation.Deprecation, operation.Provenance, operation.Unmodeled},
@@ -80,14 +76,13 @@ func assertExtensionPromotion(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		assert.Equal(t, want[name], carrier.deprecation.Message, "%s message", name)
 		assert.Equal(t, ir.Inferred("extension-promotion"), carrier.provenance.Inferred,
 			"%s records that the field was read by a heuristic", name)
-		entry, kept := carrier.unmodeled["openapi:x-deprecated-reason"]
-		require.True(t, kept, "%s keeps the extension it was promoted from", name)
+		entry := openapitest.RequireEntry(t, carrier.unmodeled, "openapi:x-deprecated-reason",
+			"%s keeps the extension it was promoted from", name)
 		assert.Equal(t, ir.ReasonVendorExtension, entry.Reason,
 			"%s promotion does not reclassify what it read", name)
 	}
 
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getX")
 	assert.Equal(t, "1.2.0", operation.Deprecation.Since)
 	assert.Equal(t, "2026-08-01", operation.Deprecation.RemovalDate,
 		"x-sunset is a date, so it reaches the date field")
@@ -110,19 +105,13 @@ func assertExtensionPromotion(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // path that stops reading the key fails on its own row.
 func assertKeyDeprecates(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	operation, ok := operationByName(doc, "keyDeprecates")
-	require.True(t, ok)
-	param, ok := openapitest.ParamBySource(operation, "byKey")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "keyDeprecates")
+	param := openapitest.RequireParam(t, operation, "byKey")
 	require.Len(t, operation.Responses, 1)
-	header, ok := headerByWire(operation.Responses[0].Headers, "X-By-Key")
-	require.True(t, ok)
-	model, ok := doc.Types[componentID("ByKey")].(*ir.Model)
-	require.True(t, ok)
-	property, ok := propertyByWire(model, "p")
-	require.True(t, ok)
-	scheme, ok := doc.Auth["auth/openapi/components/securitySchemes/byKey"]
-	require.True(t, ok)
+	header := requireHeader(t, operation.Responses[0].Headers, "X-By-Key")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("ByKey")])
+	property := requireProperty(t, model, "p")
+	scheme := openapitest.RequireEntry(t, doc.Auth, "auth/openapi/components/securitySchemes/byKey")
 
 	for name, carrier := range map[string]promotionCarrier{
 		"operation":   {operation.Deprecation, operation.Provenance, operation.Unmodeled},
@@ -153,8 +142,7 @@ func assertMemberKeys(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		{"numberForAMember", ir.Deprecation{}},
 		{"firstKeyWins", ir.Deprecation{Message: "the first key"}},
 	} {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation)
 		require.NotNil(t, operation.Deprecation, tc.operation)
 		assert.Equal(t, tc.want, *operation.Deprecation, tc.operation)
 	}
@@ -189,8 +177,7 @@ func assertEnumOpenness(t *testing.T, doc *ir.Document) {
 		{"Fixed", true, ""},
 	}
 	for _, tc := range tests {
-		enum, ok := doc.Types[componentID(tc.schema)].(*ir.Enum)
-		require.True(t, ok, "%s lowers to an enum", tc.schema)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID(tc.schema)], tc.schema)
 		assert.Equal(t, tc.closed, enum.Closed, "%s openness", tc.schema)
 		assert.Equal(t, tc.inferred, enum.Provenance.Inferred, "%s heuristic marker", tc.schema)
 	}
@@ -206,17 +193,15 @@ func assertEnumOpenness(t *testing.T, doc *ir.Document) {
 		{"MixedFixed", true, ""},
 		{"NotAnEnum", true, ""},
 	} {
-		union, ok := doc.Types[componentID(tc.schema)].(*ir.Union)
-		require.True(t, ok, "%s lowers to a union", tc.schema)
+		union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID(tc.schema)], tc.schema)
 		assert.Equal(t, tc.closed, union.Closed, "%s openness", tc.schema)
 		assert.Equal(t, tc.inferred, union.Provenance.Inferred, "%s heuristic marker", tc.schema)
 	}
 
 	for _, schema := range []string{"Size", "Shade"} {
-		enum, ok := doc.Types[componentID(schema)].(*ir.Enum)
-		require.True(t, ok)
-		entry, kept := enum.Unmodeled["openapi:x-extensible-enum"]
-		require.True(t, kept, "%s keeps the extension whether or not it was read", schema)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID(schema)])
+		entry := openapitest.RequireEntry(t, enum.Unmodeled, "openapi:x-extensible-enum",
+			"%s keeps the extension whether or not it was read", schema)
 		assert.Equal(t, ir.ReasonVendorExtension, entry.Reason,
 			"%s promotion does not reclassify what it read", schema)
 	}
@@ -228,16 +213,13 @@ func assertEnumOpenness(t *testing.T, doc *ir.Document) {
 // meaning something else by the key.
 func assertPromotionDeclined(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
-	live, ok := operationByName(doc, "getY")
-	require.True(t, ok)
+	live := openapitest.FindOperation(t, doc, "getY")
 	assert.Nil(t, live.Deprecation, "the operation is not deprecated")
 	assert.Contains(t, live.Unmodeled, "openapi:x-deprecated-reason")
 	assert.Empty(t, live.Provenance.Inferred, "nothing was inferred, so nothing is marked")
 
-	model, ok := doc.Types[componentID("Old")].(*ir.Model)
-	require.True(t, ok)
-	numeric, ok := propertyByWire(model, "n")
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Old")])
+	numeric := requireProperty(t, model, "n")
 	require.NotNil(t, numeric.Deprecation)
 	assert.Empty(t, numeric.Deprecation.Message, "a non-string value fills no field")
 	assert.Contains(t, numeric.Unmodeled, "openapi:x-deprecated-reason")
@@ -270,8 +252,7 @@ func TestPromotion_DisabledKeepsExtensionsAndNothingElse(t *testing.T) {
 	t.Parallel()
 	doc := compileClean(t, deprecatedOperationSpec,
 		openapi.Options{Promotions: openapi.ExtensionPromotions{Disabled: true}})
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getX")
 	require.NotNil(t, operation.Deprecation)
 	assert.Empty(t, operation.Deprecation.Message)
 	assert.Empty(t, operation.Provenance.Inferred)
@@ -290,8 +271,7 @@ func TestPromotion_TargetsReplaceTheDefaults(t *testing.T) {
 		},
 	}}
 	doc := compileClean(t, deprecatedOperationSpec, own)
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getX")
 	require.NotNil(t, operation.Deprecation)
 	assert.Equal(t, "9.0.0", operation.Deprecation.RemovalVersion, "the caller's key is read")
 	assert.Empty(t, operation.Deprecation.Message, "a default the caller replaced is not read")
@@ -305,12 +285,7 @@ func TestPromotion_TargetsReplaceTheDefaults(t *testing.T) {
 // names no key for it, the key opens nothing.
 func TestPromotion_AMappedKeyOpensAUnion(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    One:
+	spec := openapitest.ComponentSpec(`    One:
       oneOf: [{type: string}, {type: integer}]
       x-open-union: true
     Any:
@@ -318,7 +293,7 @@ components:
       x-open-union: true
     Plain:
       oneOf: [{type: string}, {type: integer}]
-`
+`)
 	mapped := openapi.Options{Promotions: openapi.ExtensionPromotions{
 		Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{openapi.TargetUnionOpen: {{Key: "x-open-union"}}},
 	}}
@@ -335,8 +310,7 @@ components:
 			doc := compileClean(t, spec, tc.opts)
 
 			for name, open := range tc.open {
-				union, ok := doc.Types[componentID(name)].(*ir.Union)
-				require.True(t, ok, "%s is a union, not %T", name, doc.Types[componentID(name)])
+				union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID(name)], name)
 				assert.Equal(t, !open, union.Closed, name)
 				var guess ir.Inferred
 				if open {
@@ -355,14 +329,9 @@ components:
 // once, however many targets a mapping lists it under.
 func TestPromotion_AMixedEnumsUnionReadsTheEnumTargetAlone(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    UnionKey: {enum: [1, a], x-u: true}
+	spec := openapitest.ComponentSpec(`    UnionKey: {enum: [1, a], x-u: true}
     Conflict: {enum: [1, a], x-a: false, x-b: [1, a]}
-`
+`)
 	doc := compileClean(t, spec, openapi.Options{Promotions: openapi.ExtensionPromotions{
 		Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
 			openapi.TargetEnumOpen:  {{Key: "x-a"}, {Key: "x-b"}},
@@ -371,8 +340,7 @@ components:
 	}})
 
 	for _, name := range []string{"UnionKey", "Conflict"} {
-		union, ok := doc.Types[componentID(name)].(*ir.Union)
-		require.True(t, ok, "%s is a union, not %T", name, doc.Types[componentID(name)])
+		union := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID(name)], name)
 		assert.True(t, union.Closed, "%s stays closed", name)
 		assert.Empty(t, union.Provenance.Inferred, name)
 	}
@@ -478,19 +446,15 @@ func TestPromotion_DefaultTargetsAreTheOnesApplied(t *testing.T) {
 		if target == openapi.TargetStreamTerminator || target == openapi.TargetParamChoices {
 			continue // each needs a stream or parameters; the stream-terminator and param-choices cases read it
 		}
-		read, known := defaultTargetRead[target]
-		require.True(t, known, "%s is a default target this test reads no field for", target)
+		read := openapitest.RequireEntry(t, defaultTargetRead, target,
+			"%s is a default target this test reads no field for", target)
 		for _, src := range sources {
 			t.Run(string(target)+"/"+src.String(), func(t *testing.T) {
 				t.Parallel()
-				doc, _, err := openapi.New().Compile(t.Context(),
-					[]compilers.Source{{Path: "spec.yaml", Data: []byte(defaultKeySpec(src, read.value))}},
+				doc, _ := compileUnder(t, compilers.Source{Path: "spec.yaml", Data: []byte(defaultKeySpec(src, read.value))},
 					compilers.Options{FormatOptions: openapi.Options{}})
-				require.NoError(t, err)
-				deprecated, ok := operationByName(doc, "getX")
-				require.True(t, ok)
-				plain, ok := operationByName(doc, "putX")
-				require.True(t, ok)
+				deprecated := openapitest.FindOperation(t, doc, "getX")
+				plain := openapitest.FindOperation(t, doc, "putX")
 				require.NotNil(t, deprecated.Deprecation)
 
 				assert.Equal(t, "filled", read.field(doc, deprecated, plain), "%s is filled by %s", target, src)
@@ -521,10 +485,7 @@ func filledWhen(promoted bool) string {
 // was the key that sorted last, in silence.
 func TestPromotion_TwoKeysResolveByThePolicyNotTheirSpelling(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x:
+	spec := openapitest.PathsSpec(`  /x:
     get:
       operationId: getX
       deprecated: true
@@ -533,7 +494,7 @@ paths:
       responses:
         "200":
           description: ok
-`
+`)
 	alpha, zulu := openapi.ExtensionSource{Key: "x-alpha-msg"}, openapi.ExtensionSource{Key: "x-zulu-msg"}
 	for _, tc := range []struct {
 		order      []openapi.ExtensionSource
@@ -545,16 +506,12 @@ paths:
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			t.Parallel()
-			doc, diags, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-				compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
-					Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
-						openapi.TargetDeprecationMessage: tc.order,
-					},
-				}}})
-			require.NoError(t, err)
-			operation, ok := operationByName(doc, "getX")
-			require.True(t, ok)
+			doc, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
+				Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
+					openapi.TargetDeprecationMessage: tc.order,
+				},
+			}}})
+			operation := openapitest.FindOperation(t, doc, "getX")
 			require.NotNil(t, operation.Deprecation)
 			assert.Equal(t, tc.want, operation.Deprecation.Message)
 			assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", tc.passedOver))
@@ -569,26 +526,17 @@ paths:
 // to read reaches the compile's list rather than ending at the node.
 func TestPromotion_AnEnumsKeysReportWhatTheyLoseToo(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    Disagrees: {type: string, enum: [a, b], x-first: false, x-second: true}
+	spec := openapitest.ComponentSpec(`    Disagrees: {type: string, enum: [a, b], x-first: false, x-second: true}
     NotAnObject: {type: string, enum: [a, b], x-holder: open}
-`
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
-			Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
-				openapi.TargetEnumOpen: {{Key: "x-first"}, {Key: "x-second"}, {Key: "x-holder", Member: "open"}},
-			},
-		}}})
-	require.NoError(t, err)
+`)
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
+		Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
+			openapi.TargetEnumOpen: {{Key: "x-first"}, {Key: "x-second"}, {Key: "x-holder", Member: "open"}},
+		},
+	}}})
 
 	for _, name := range []string{"Disagrees", "NotAnObject"} {
-		enum, ok := doc.Types[componentID(name)].(*ir.Enum)
-		require.True(t, ok, name)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[componentID(name)], name)
 		assert.True(t, enum.Closed, name)
 		assert.Empty(t, enum.Provenance.Inferred, name)
 	}
@@ -610,10 +558,7 @@ func TestPromotion_RemovalDateAndVersionAreSeparateFacts(t *testing.T) {
 			openapi.TargetDeprecationRemovalVersion: {{Key: "x-gone-in"}},
 		},
 	}}
-	spec := `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x:
+	spec := openapitest.PathsSpec(`  /x:
     get:
       operationId: getX
       deprecated: true
@@ -622,10 +567,9 @@ paths:
       responses:
         "200":
           description: ok
-`
+`)
 	doc := compileClean(t, spec, both)
-	operation, ok := operationByName(doc, "getX")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getX")
 	require.NotNil(t, operation.Deprecation)
 	assert.Equal(t, "2026-08-01", operation.Deprecation.RemovalDate)
 	assert.Equal(t, "9.0.0", operation.Deprecation.RemovalVersion,
@@ -666,27 +610,21 @@ components:
     Old: {type: object, deprecated: true, x-replaced-by: New}
     New: {type: object}
 `
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
-			Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
-				openapi.TargetDeprecationReplacedBy: {{Key: "x-replaced-by"}},
-			},
-		}}})
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
+		Targets: map[openapi.ExtensionTarget][]openapi.ExtensionSource{
+			openapi.TargetDeprecationReplacedBy: {{Key: "x-replaced-by"}},
+		},
+	}}})
 
-	getOld, ok := operationByName(doc, "getOld")
-	require.True(t, ok)
-	getNew, ok := operationByName(doc, "getNew")
-	require.True(t, ok)
+	getOld := openapitest.FindOperation(t, doc, "getOld")
+	getNew := openapitest.FindOperation(t, doc, "getNew")
 	require.NotNil(t, getOld.Deprecation)
 	assert.Equal(t, []ir.EntityRef{{Operation: getNew.ID}}, getOld.Deprecation.ReplacedBy)
 	require.NotNil(t, getOld.Params[0].Deprecation)
 	assert.Equal(t, []ir.EntityRef{{Param: getOld.Params[1].ID}}, getOld.Params[0].Deprecation.ReplacedBy)
 	assert.Equal(t, []ir.EntityRef{{Type: componentID("New")}}, doc.Types[componentID("Old")].Common().Deprecation.ReplacedBy)
 
-	getGone, ok := operationByName(doc, "getGone")
-	require.True(t, ok)
+	getGone := openapitest.FindOperation(t, doc, "getGone")
 	assert.Empty(t, getGone.Deprecation.ReplacedBy, "a list naming one entity that does not exist fills nothing")
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", "/paths/~1gone/get/x-replaced-by"))
 	assert.Contains(t, getGone.Unmodeled, "openapi:x-replaced-by", "the extension survives its promotion")
@@ -719,12 +657,9 @@ components:
   schemas:
     S: {type: string, x-acme-schema: 1}
 `
-	_, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
-		compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
-			Prefixes: []string{"x-acme-"},
-		}}})
-	require.NoError(t, err)
+	_, diags := compileUnder(t, openapitest.SourceOf(spec), compilers.Options{FormatOptions: openapi.Options{Promotions: openapi.ExtensionPromotions{
+		Prefixes: []string{"x-acme-"},
+	}}})
 	for _, pointer := range []string{
 		"/x-acme-root", "/info/x-acme-info", "/info/contact/x-acme-contact", "/info/license/x-acme-license",
 		"/tags/0/x-acme-tag", "/paths/~1x/get/x-acme-op", "/components/x-acme-components",
@@ -741,25 +676,21 @@ components:
 // under it nothing reads still is. Grouped by tags, nothing reads either key.
 func TestPromotion_AnOwnedPrefixCountsEveryGroupingKeyRead(t *testing.T) {
 	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /x:
+	spec := openapitest.PathsSpec(`  /x:
     get:
       operationId: getX
       x-forge-group: a
       x-forge-aliases: [{x-forge-group: b.c}]
       x-forge-alises: [{x-forge-group: d}]
       responses: {"200": {description: ok}}
-`
+`)
 	unread := func(grouping map[string]string) []string {
 		settings := map[string]string{"promotion-prefixes": "x-forge"}
 		maps.Copy(settings, grouping)
 		opts, err := openapi.New().DecodeOptions(compilers.OptionSet{Settings: settings})
 		require.NoError(t, err)
-		_, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}}, compilers.Options{FormatOptions: opts})
-		require.NoError(t, err)
+		_, diags := compileUnder(t, openapitest.SourceOf(spec),
+			compilers.Options{FormatOptions: opts})
 		var pointers []string
 		for _, diagnostic := range diags {
 			if diagnostic.Code == "openapi/unknown-extension" {

@@ -35,11 +35,10 @@ func TestLower_NamedScalarComponentResolves(t *testing.T) {
       properties:
         id: {$ref: "#/components/schemas/MyId"}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := schema.LowerClean(t, spec)
 
-	scalar, ok := doc.Types[componentID("MyId")].(*ir.Scalar)
-	require.True(t, ok, "named scalar component registers a Scalar at its own ID")
+	scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("MyId")],
+		"named scalar component registers a Scalar at its own ID")
 	require.NotNil(t, scalar.Base)
 	assert.Equal(t, ir.TypeID("type/primitive/uuid"), scalar.Base.Target)
 	assert.Equal(t, "MyId", scalar.Name.Source, "the component name is preserved")
@@ -60,10 +59,8 @@ func TestLower_RecursiveSchemaTerminates(t *testing.T) {
       properties:
         next: {$ref: "#/components/schemas/Node"}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	node, ok := doc.Types[componentID("Node")].(*ir.Model)
-	require.True(t, ok)
+	doc := schema.LowerClean(t, spec)
+	node := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Node")])
 	require.Equal(t, ir.TypeRef{Target: "type/openapi/components/schemas/Node"}, node.Properties[0].Type)
 }
 
@@ -336,8 +333,7 @@ func TestCoDeclaredFamily_PassedOverKeywordIsKept(t *testing.T) {
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef)
 			assert.Equal(t, testCase.lowered, typeDef.Kind(), "the picked family still lowers")
-			entry, ok := typeDef.Common().Unmodeled[testCase.key]
-			require.True(t, ok, "%s is kept verbatim; got %v", testCase.key, typeDef.Common().Unmodeled)
+			entry := openapitest.RequireEntry(t, typeDef.Common().Unmodeled, testCase.key, "%s is kept verbatim", testCase.key)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.JSONEq(t, testCase.raw, string(entry.Value))
 			assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, "routable to where it was written")
@@ -474,7 +470,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: object\n      properties:\n        p: null\n",
 			equivalent: "    A:\n      type: object\n      properties:\n        p: {}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				require.Len(t, model.Properties, 1)
 				assert.Equal(t, top, model.Properties[0].Type, "the top type, and no node of its own")
 			},
@@ -484,7 +480,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      allOf:\n        - null\n        - {type: object, properties: {q: {type: string}}}\n",
 			equivalent: "    A:\n      allOf:\n        - true\n        - {type: object, properties: {q: {type: string}}}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				assert.Empty(t, model.AdditionalPropertiesMode, "the composed model is not closed")
 				require.Len(t, model.Properties, 1)
 				assert.Equal(t, "q", model.Properties[0].WireName, "the other branch still composes")
@@ -495,7 +491,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      oneOf:\n        - null\n        - {type: string}\n",
 			equivalent: "    A:\n      oneOf:\n        - {}\n        - {type: string}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				union := asKind[*ir.Union](t, typeDef)
+				union := openapitest.RequireKind[*ir.Union](t, typeDef)
 				require.Len(t, union.Variants, 2)
 				assert.Equal(t, top, union.Variants[0].Type)
 			},
@@ -505,7 +501,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A: null\n",
 			equivalent: "    A: {}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				scalar := asKind[*ir.Scalar](t, typeDef)
+				scalar := openapitest.RequireKind[*ir.Scalar](t, typeDef)
 				assert.Equal(t, &top, scalar.Base, "a scalar alias over the top type")
 			},
 		},
@@ -514,7 +510,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      items: null\n",
 			equivalent: "    A:\n      type: array\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Equal(t, top, asKind[*ir.List](t, typeDef).ElementType, "as an absent items")
+				assert.Equal(t, top, openapitest.RequireKind[*ir.List](t, typeDef).ElementType, "as an absent items")
 			},
 		},
 		{
@@ -522,7 +518,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      prefixItems: [{type: string}, null]\n",
 			equivalent: "    A:\n      type: array\n      prefixItems: [{type: string}, {}]\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				tup := asKind[*ir.Tuple](t, typeDef)
+				tup := openapitest.RequireKind[*ir.Tuple](t, typeDef)
 				require.Len(t, tup.ElementTypes, 2)
 				assert.Equal(t, top, tup.ElementTypes[1])
 			},
@@ -532,7 +528,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      prefixItems: [{type: string}]\n      items: null\n",
 			equivalent: "    A:\n      type: array\n      prefixItems: [{type: string}]\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				tup := asKind[*ir.Tuple](t, typeDef)
+				tup := openapitest.RequireKind[*ir.Tuple](t, typeDef)
 				assert.Equal(t, &top, tup.Rest, "an absent items admits anything after; false would admit nothing")
 			},
 		},
@@ -542,7 +538,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 				"      additionalProperties: null\n",
 			equivalent: "    A:\n      type: object\n      properties: {a: {type: string}}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				assert.Empty(t, model.AdditionalPropertiesMode, "the model stays open")
 				assert.Nil(t, model.AdditionalProperties, "no catch-all is written")
 			},
@@ -552,7 +548,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: object\n      patternProperties:\n        '^x': null\n",
 			equivalent: "    A:\n      type: object\n      patternProperties:\n        '^x': {}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				require.NotNil(t, model.AdditionalProperties)
 				require.Len(t, model.AdditionalProperties.Patterns, 1)
 				assert.Equal(t, top, model.AdditionalProperties.Patterns[0].Value)
@@ -563,7 +559,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: string\n      contentMediaType: application/json\n      contentSchema: null\n",
 			equivalent: "    A:\n      type: string\n      contentMediaType: application/json\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				scalar := asKind[*ir.Scalar](t, typeDef)
+				scalar := openapitest.RequireKind[*ir.Scalar](t, typeDef)
 				require.NotNil(t, scalar.Encoding, "the media type is still written")
 				assert.Equal(t, "application/json", scalar.Encoding.MediaType)
 				assert.Nil(t, scalar.Encoding.Schema, "no Encoding.Schema")
@@ -574,7 +570,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: object\n      unevaluatedProperties: null\n",
 			equivalent: "    A:\n      type: object\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Empty(t, asKind[*ir.Model](t, typeDef).AdditionalPropertiesMode, "the model stays open")
+				assert.Empty(t, openapitest.RequireKind[*ir.Model](t, typeDef).AdditionalPropertiesMode, "the model stays open")
 			},
 		},
 		{
@@ -582,7 +578,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      unevaluatedItems: null\n",
 			equivalent: "    A:\n      type: array\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Equal(t, top, asKind[*ir.List](t, typeDef).ElementType)
+				assert.Equal(t, top, openapitest.RequireKind[*ir.List](t, typeDef).ElementType)
 			},
 		},
 		{
@@ -591,7 +587,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      items: null\n      unevaluatedItems: {type: string}\n",
 			equivalent: "    A:\n      type: array\n      unevaluatedItems: {type: string}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), asKind[*ir.List](t, typeDef).ElementType.Target)
+				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), openapitest.RequireKind[*ir.List](t, typeDef).ElementType.Target)
 			},
 		},
 		{
@@ -599,7 +595,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: string\n      not: null\n",
 			equivalent: "    A:\n      type: string\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, asKind[*ir.Scalar](t, typeDef).Base)
+				assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, openapitest.RequireKind[*ir.Scalar](t, typeDef).Base)
 			},
 		},
 		{
@@ -607,7 +603,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: object\n      propertyNames: null\n",
 			equivalent: "    A:\n      type: object\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Empty(t, asKind[*ir.Model](t, typeDef).AdditionalPropertiesMode)
+				assert.Empty(t, openapitest.RequireKind[*ir.Model](t, typeDef).AdditionalPropertiesMode)
 			},
 		},
 		{
@@ -636,7 +632,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      contains: null\n      minContains: 2\n",
 			equivalent: "    A:\n      type: array\n      minContains: 2\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Equal(t, top, asKind[*ir.List](t, typeDef).ElementType)
+				assert.Equal(t, top, openapitest.RequireKind[*ir.List](t, typeDef).ElementType)
 			},
 			kept: map[string]string{"openapi:contains": `{"minContains":2}`},
 		},
@@ -647,7 +643,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			equivalent: "    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
 				"            - true\n            - {type: [string, 'null']}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				require.Len(t, model.Properties, 1)
 				assert.True(t, model.Properties[0].Type.Nullable, "a null branch no longer forbids null")
 			},
@@ -659,7 +655,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			equivalent: "    N: {}\n    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
 				"            - {$ref: '#/components/schemas/N'}\n            - {type: [string, 'null']}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				require.Len(t, model.Properties, 1)
 				assert.True(t, model.Properties[0].Type.Nullable, "what the $ref lands on no longer forbids null")
 			},
@@ -670,7 +666,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: array\n      items: null\n",
 			equivalent: "    A:\n      type: array\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Equal(t, top, asKind[*ir.List](t, typeDef).ElementType)
+				assert.Equal(t, top, openapitest.RequireKind[*ir.List](t, typeDef).ElementType)
 			},
 		},
 	}
@@ -686,7 +682,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       target + "{$ref: '#/components/schemas/B', " + keyword + ": null}\n",
 			equivalent: target + "{$ref: '#/components/schemas/B'}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				model := asKind[*ir.Model](t, typeDef)
+				model := openapitest.RequireKind[*ir.Model](t, typeDef)
 				require.Len(t, model.Properties, 1)
 				assert.Equal(t, ir.TypeRef{Target: "type/openapi/components/schemas/B"}, model.Properties[0].Type,
 					"the target itself, with no alias over it")
@@ -764,7 +760,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec(fmt.Sprintf(spec, "null")))
 		equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpec(fmt.Sprintf(spec, "{}")))
 
-		model := asKind[*ir.Model](t, typeByName(doc, "A"))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "A"))
 		require.Len(t, model.Properties, 1)
 		assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, model.Properties[0].Type)
 		assert.Empty(t, model.Properties[0].Unmodeled, "the top type says nothing the string loses")
@@ -780,7 +776,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		lowerer.Ctx.Limits = schemactx.Limits{MaxEnumMembers: budget.AtMost(1)}
 		diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 
-		model := asKind[*ir.Model](t, typeByName(lowerer.Document(t), "A"))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(lowerer.Document(t), "A"))
 		require.Len(t, model.Properties, 1)
 		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/A/allOf/1/properties/p"), model.Properties[0].Type.Target,
 			"the later declaration remains")
@@ -796,42 +792,28 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 // nullShape asserts what a position lowers to, read off the component A.
 type nullShape func(t *testing.T, typeDef ir.TypeDef)
 
-// asKind returns typeDef as a T, failing the test where it is another kind.
-func asKind[T ir.TypeDef](t *testing.T, typeDef ir.TypeDef) T {
-	t.Helper()
-	got, ok := typeDef.(T)
-	require.True(t, ok, "lowered to %T", typeDef)
-	return got
-}
-
 // TestLowerComponentSchema_RefSiblingConstraintBindsTheSite locks in the
 // $ref-sibling-constraint behaviour at a named component: lowerReferenceTarget
 // reads the component's own site, so a bound written beside the $ref
 // (S: {$ref: Target, minimum: 5}) binds S, not Target.
 func TestLowerComponentSchema_RefSiblingConstraintBindsTheSite(t *testing.T) {
 	t.Parallel()
-	lowerer, _ := schema.LoweredFor(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths: {}
-components:
-  schemas:
-    Target: {type: integer}
+	lowerer, _ := schema.LoweredFor(t, openapitest.ComponentSpec(`    Target: {type: integer}
     S:
       $ref: '#/components/schemas/Target'
       minimum: 5
-`)
+`))
 	lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 
-	sc, ok := typeByName(lowerer.Document(t), "S").(*ir.Scalar)
-	require.True(t, ok, "S aliases Target and must own a Scalar node")
+	sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(lowerer.Document(t), "S"),
+		"S aliases Target and must own a Scalar node")
 	require.NotNil(t, sc.Constraints, "a bound beside a $ref binds S, not Target")
 	require.NotNil(t, sc.Constraints.Min)
 	assert.Equal(t, "5", sc.Constraints.Min.String())
 
 	target := typeByName(lowerer.Document(t), "Target")
 	require.NotNil(t, target)
-	tsc, ok := target.(*ir.Scalar)
-	require.True(t, ok, "Target aliases a primitive and must own a Scalar node")
+	tsc := openapitest.RequireKind[*ir.Scalar](t, target, "Target aliases a primitive and must own a Scalar node")
 	assert.Nil(t, tsc.Constraints, "the referent must not acquire the site's bound")
 }
 
@@ -853,13 +835,11 @@ func TestLowerComponentSchemas_PercentEncodedRefResolves(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
+			doc := schema.LowerClean(t, openapitest.ComponentSpec(
 				"    "+testCase.decl+": {type: string}\n"+
 					"    User: {type: object, properties: {x: {$ref: '#/components/schemas/"+testCase.encoded+"'}}}\n"))
-			openapitest.RequireNoErrorDiags(t, diags)
 
-			user, ok := typeByName(doc, "User").(*ir.Model)
-			require.True(t, ok, "User must own a Model node")
+			user := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "User"), "User must own a Model node")
 			require.Len(t, user.Properties, 1)
 			assert.Equal(t, componentID(testCase.decl), user.Properties[0].Type.Target,
 				"the encoded fragment names the declared component")
@@ -877,15 +857,13 @@ func TestLowerComponentSchemas_PercentEncodedRefResolves(t *testing.T) {
 // alone lands on one node either way, and only its name would be wrong.
 func TestLowerComponentSchemas_PercentEncodedRefHoistsAtTheDeclaredCoordinate(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(
 		"    Foo-Bar: {type: object, properties: {inner: {type: object, properties: {n: {type: integer}}}}}\n"+
 			"    User:\n      type: object\n      properties:\n"+
 			"        a: {$ref: '#/components/schemas/Foo-Bar/properties/inner'}\n"+
 			"        b: {$ref: '#/components/schemas/Foo%2DBar/properties/inner'}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	user, ok := typeByName(doc, "User").(*ir.Model)
-	require.True(t, ok, "User must own a Model node")
+	user := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "User"), "User must own a Model node")
 	properties := openapitest.PropertiesByWire(user.Properties)
 	require.Len(t, properties, 2)
 
@@ -908,14 +886,12 @@ func TestLowerComponentSchemas_PercentEncodedRefHoistsAtTheDeclaredCoordinate(t 
 // mappings alongside $ref; nothing exercised that half.
 func TestLowerComponentSchemas_PercentEncodedDiscriminatorMapping(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(
 		"    Cat-A: {type: object, properties: {kind: {type: string}}}\n"+
 			"    Pet:\n      oneOf: [{$ref: '#/components/schemas/Cat-A'}]\n"+
 			"      discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat%2DA'}}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	pet, ok := typeByName(doc, "Pet").(*ir.Union)
-	require.True(t, ok, "Pet must own a Union node")
+	pet := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Pet"), "Pet must own a Union node")
 	require.NotNil(t, pet.Discriminator, "the discriminator survives lowering")
 	assert.Equal(t, map[string]ir.TypeID{"cat": componentID("Cat-A")}, pet.Discriminator.Mapping,
 		"the encoded mapping target names the declared component, and the entry is kept")
@@ -934,8 +910,7 @@ func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 		doc, diags := schema.LowerSpecWith(t, spec, schemactx.Policy{KindInference: schemactx.KindInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
 		typeDef := typeByName(doc, "A")
-		union, ok := typeDef.(*ir.Union)
-		require.True(t, ok, "off %v: the oneOf distributes across the declared object, got %T", off, typeDef)
+		union := openapitest.RequireKind[*ir.Union](t, typeDef, "off %v: the oneOf distributes across the declared object", off)
 		require.Len(t, union.Variants, 1)
 		variant := doc.Types[union.Variants[0].Type.Target]
 		assert.Equal(t, ir.KindModel, variant.Kind(), "off %v", off)

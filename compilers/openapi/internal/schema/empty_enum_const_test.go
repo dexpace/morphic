@@ -31,8 +31,7 @@ type emptyBeside struct{ at, key, kept string }
 func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 	t.Parallel()
 	equivalent, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, enum: []}\n"))
-	want, ok := typeByName(equivalent, "S").(*ir.Enum)
-	require.True(t, ok)
+	want := openapitest.RequireKind[*ir.Enum](t, typeByName(equivalent, "S"))
 	for schema, testCase := range map[string]emptyBeside{
 		"{enum: [], const: a}":                              {"", "openapi:const", `"a"`},
 		"{const: a, enum: []}":                              {"", "openapi:const", `"a"`},
@@ -53,8 +52,7 @@ func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 		"{allOf: [{enum: []}], enum: [a]}":                  {"/allOf/0", "openapi:enum", `["a"]`},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s", schema)
 		assert.Empty(t, cmp.Diff(want, enum, cmpopts.IgnoreFields(ir.TypeCommon{}, "Docs", "Unmodeled")), "%s (-want +got)", schema)
 		require.Equal(t, []string{testCase.key}, unmodeledKeys(enum.Unmodeled), schema)
 		assert.JSONEq(t, testCase.kept, string(enum.Unmodeled[testCase.key].Value), schema)
@@ -81,8 +79,7 @@ func TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType(t *testing.T) {
 		"{allOf: [{const: {a: 1}}, {enum: []}]}": ir.PrimitiveAny,
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "S"), "%s", schema)
 		assert.Equal(t, want, enum.ValueType, schema)
 		assert.Empty(t, enum.Members, schema)
 		assert.Equal(t, []string{"openapi:const"}, unmodeledKeys(enum.Unmodeled), schema)
@@ -98,8 +95,7 @@ func TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType(t *testing.T) {
 func TestEmptyEnum_BesideSetsSharingNoneStaysApart(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Apart: {allOf: [{enum: []}, {enum: [a]}, {enum: [b]}]}\n"))
-	enum, ok := typeByName(doc, "Apart").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "Apart"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Apart"), "got")
 	assert.Empty(t, enum.Members)
 	assert.ElementsMatch(t, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"}, unmodeledKeys(enum.Unmodeled))
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Apart"))
@@ -125,8 +121,7 @@ func TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget(t *testing.T) {
 	for name, target := range emptyEnumTargets {
 		ref := "{$ref: '#/components/schemas/" + name + "'}"
 		equivalent, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+target.equivalent+"\n"))
-		want, ok := typeByName(equivalent, "S").(*ir.Enum)
-		require.True(t, ok, name)
+		want := openapitest.RequireKind[*ir.Enum](t, typeByName(equivalent, "S"), name)
 		for schema, at := range map[string]string{
 			"{allOf: [" + ref + ", {enum: []}]}":                    "/allOf/1",
 			"{allOf: [{enum: []}, " + ref + "]}":                    "/allOf/0",
@@ -136,8 +131,7 @@ func TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget(t *testing.T) {
 			"{enum: [], $ref: '#/components/schemas/" + name + "'}": "",
 		} {
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    "+name+": "+target.body+"\n    P: "+schema+"\n"))
-			enum, ok := typeByName(doc, "P").(*ir.Enum)
-			require.True(t, ok, "%s: got %T", schema, typeByName(doc, "P"))
+			enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "P"), "%s", schema)
 			assert.Empty(t, cmp.Diff(want, enum, cmpopts.IgnoreFields(ir.TypeCommon{}, "ID", "Name", "Provenance")), "%s (-want +got)", schema)
 			require.Len(t, diags, 1, "%s: %+v", schema, diags)
 			assert.Equal(t, diag.EmptyEnum, diags[0].Code, schema)
@@ -162,15 +156,12 @@ func TestEmptyEnum_TheEntrySpellingLowersAsBesideTheAllOf(t *testing.T) {
     EntryFull: {allOf: [{$ref: '#/components/schemas/S'}, {enum: [a]}]}
 `))
 	for _, pair := range [][2]string{{"EntryObj", "WrapObj"}, {"EntryStr", "WrapStr"}} {
-		entry, ok := typeByName(doc, pair[0]).(*ir.Enum)
-		require.True(t, ok, "%s: got %T", pair[0], typeByName(doc, pair[0]))
-		wrap, ok := typeByName(doc, pair[1]).(*ir.Enum)
-		require.True(t, ok, "%s: got %T", pair[1], typeByName(doc, pair[1]))
+		entry := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, pair[0]), "%s", pair[0])
+		wrap := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, pair[1]), "%s", pair[1])
 		assert.Empty(t, cmp.Diff(wrap, entry, cmpopts.IgnoreFields(ir.TypeCommon{}, "ID", "Name", "Provenance")), "%s (-want +got)", pair[0])
 		assert.Empty(t, entry.Unmodeled, pair[0])
 	}
-	full, ok := typeByName(doc, "EntryFull").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "EntryFull"))
+	full := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "EntryFull"), "got")
 	assert.Len(t, full.Members, 1)
 	assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(full.Unmodeled))
 	codes := make([]string, 0, len(diags))
@@ -192,8 +183,7 @@ func TestEmptyEnum_BesideARefStatingNoKindKeepsTheRef(t *testing.T) {
     G: {allOf: [{$ref: '#/components/schemas/Missing'}, {enum: []}]}
 `))
 	for _, name := range []string{"P", "G"} {
-		enum, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s", name)
 		assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(enum.Unmodeled), name)
 	}
 	assert.NotEmpty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/P/allOf/0"))

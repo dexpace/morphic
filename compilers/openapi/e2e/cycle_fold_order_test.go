@@ -49,13 +49,11 @@ func TestCompile_AThreeModelCycleIntersectsItsEnumsInEveryOrder(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.NotContains(t, codesOf(diags), compilerkit.RegistryRefused, "%v", order)
 		for _, name := range []string{"A", "B", "C"} {
-			model, isModel := typeByName(doc, name).(*ir.Model)
-			require.True(t, isModel, "%v: %s", order, name)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%v: %s", order, name)
 			require.Len(t, model.Properties, 1, "%v: %s", order, name)
 			assert.Equal(t, minted, model.Properties[0].Type.Target, "%v: %s", order, name)
 		}
-		enum, isEnum := doc.Types[minted].(*ir.Enum)
-		require.True(t, isEnum, "%v: %s", order, minted)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[minted], "%v: %s", order, minted)
 		values := make([]string, 0, len(enum.Members))
 		for _, member := range enum.Members {
 			values = append(values, member.Value.String)
@@ -165,8 +163,7 @@ func compiledRing(t *testing.T, spec string, order []int, composes map[string][]
 	doc, diags := parseFull(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	for id, parts := range composes {
-		model, isModel := doc.Types[ir.TypeID(id)].(*ir.Model)
-		require.True(t, isModel, "%v: %s is a model", order, id)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID(id)], "%v: %s is a model", order, id)
 		var got []string
 		for _, part := range ir.ComposedOf(model) {
 			got = append(got, strings.TrimPrefix(string(part), "type/anonymous/components/schemas/"))
@@ -212,8 +209,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 					want[i] = "/components/schemas/" + passedOver + "/properties/id"
 				}
 				for member := range tc.declarations {
-					model, isModel := typeByName(doc, member).(*ir.Model)
-					require.True(t, isModel, "%v: %s", order, member)
+					model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, member), "%v: %s", order, member)
 					require.Len(t, model.Properties, 1, "%v: %s", order, member)
 					var kept []string
 					for key, entry := range model.Properties[0].Unmodeled {

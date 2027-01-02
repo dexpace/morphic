@@ -91,17 +91,14 @@ func TestHTTPDate_ParameterRows(t *testing.T) {
 		if location == "path" {
 			template += "/{" + name + "}"
 		}
-		return `openapi: 3.0.3
-info: {title: t, version: "1"}
-paths:
-  ` + template + `:
+		return openapitest.PathsSpecVer("3.0.3", `  `+template+`:
     get:
       operationId: getA
       parameters:
-        - {name: ` + name + `, in: ` + location + `, required: ` + strconv.FormatBool(location == "path") +
-			`, schema: ` + schema + `}
+        - {name: `+name+`, in: `+location+`, required: `+strconv.FormatBool(location == "path")+
+			`, schema: `+schema+`}
       responses: {"204": {description: ok}}
-`
+`)
 	}
 	const instant = "{type: string, format: date-time}"
 	for _, tc := range []struct {
@@ -154,27 +151,22 @@ components:
 		require.Len(t, get.Params, 1)
 		assert.Equal(t, &ir.Encoding{Name: "http-date"}, get.Params[0].Encoding)
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Stamp"), get.Params[0].Type.Target, "its type is still the component")
-		stamp, ok := doc.Types[get.Params[0].Type.Target].(*ir.Scalar)
-		require.True(t, ok)
+		stamp := openapitest.RequireKind[*ir.Scalar](t, doc.Types[get.Params[0].Type.Target])
 		assert.Nil(t, stamp.Encoding, "the component is shared and says nothing of one use")
 
-		body, ok := doc.Types[openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "postB").Request)].(*ir.Model)
-		require.True(t, ok)
+		body := openapitest.RequireKind[*ir.Model](t, doc.Types[openapitest.BodyTarget(t, openapitest.FindOperation(t, doc, "postB").Request)])
 		require.Len(t, body.Properties, 1)
 		assert.Nil(t, body.Properties[0].Encoding, "the member that names it is read as declared")
 		assert.Len(t, httpDateReports(t, diags), 1)
 	})
 	t.Run("a path item parameter of two operations", func(t *testing.T) {
 		t.Parallel()
-		doc, diags := compileUnder(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /a:
+		doc, diags := compileUnder(t, openapitest.PathsSpec(`  /a:
     parameters:
       - {name: If-Modified-Since, in: header, schema: {type: string, format: date-time}}
     get: {operationId: getA, responses: {"204": {description: ok}}}
     put: {operationId: putA, responses: {"204": {description: ok}}}
-`, openapi.Options{})
+`), openapi.Options{})
 		for _, name := range []string{"getA", "putA"} {
 			operation := openapitest.FindOperation(t, doc, name)
 			require.Len(t, operation.Params, 1, name)

@@ -27,8 +27,7 @@ func redeclared(t *testing.T, a, b string) (ir.Property, *ir.Document, []ir.Diag
 	t.Helper()
 	doc, diags := schema.LowerSpec(t, nonBareSpec("", a, b))
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("T")].(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("T")])
 	require.Len(t, model.Properties, 1)
 	return model.Properties[0], doc, diags
 }
@@ -128,8 +127,7 @@ func TestAllOf_ANodesBoundsReachTheFieldInEitherOrder(t *testing.T) {
 			for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 				property, doc, diags := redeclared(t, order[0], order[1])
 
-				typeDef, ok := doc.Types[property.Type.Target]
-				require.True(t, ok, "the field's type is in the document")
+				typeDef := openapitest.RequireEntry(t, doc.Types, property.Type.Target, "the field's type is in the document")
 				assert.Equal(t, testCase.want, openapitest.NodeConstraints(t, typeDef))
 				assert.Contains(t, string(property.Type.Target), map[bool]string{true: "type/composed/", false: "type/anonymous/"}[testCase.minted])
 				assert.Empty(t, diags)
@@ -253,8 +251,7 @@ func TestAllOf_ACountNoFieldStatesIsKeptInEitherOrder(t *testing.T) {
 	for i, order := range [][2]string{{entry, other}, {other, entry}} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    T: {allOf: ["+order[0]+", "+order[1]+"]}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		scalar, ok := doc.Types[componentID("T")].(*ir.Scalar)
-		require.True(t, ok, "%v", order)
+		scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("T")], "%v", order)
 		assert.Equal(t, &ir.Constraints{MinLength: new(int64(2))}, scalar.Constraints, "%v", order)
 		assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(scalar.Unmodeled), "%v", order)
 		require.Len(t, diags, 1, "%v", order)
@@ -361,8 +358,7 @@ func TestAllOf_AnEntryBoundTheTypeCannotTakeStaysWithIt(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    M: {type: object, properties: {a: {type: string}}, allOf: [{minLength: 1}, {minProperties: 1}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "M").(*ir.Model)
-	require.True(t, ok, "got %T", typeByName(doc, "M"))
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"), "got")
 	assert.Equal(t, &ir.Constraints{MinProperties: new(int64(1))}, model.Constraints)
 	assert.Equal(t, []string{"openapi:minLength"}, unmodeledKeys(model.Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
@@ -385,14 +381,11 @@ func TestAllOf_ABoundBesideACompositionIsReadByItsType(t *testing.T) {
 			"      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	held := &ir.Constraints{MinProperties: new(int64(1))}
-	comp, ok := typeByName(doc, "Comp").(*ir.Model)
-	require.True(t, ok, "got %T", typeByName(doc, "Comp"))
+	comp := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Comp"), "got")
 	assert.Equal(t, held, comp.Constraints)
-	dist, ok := typeByName(doc, "Dist").(*ir.Union)
-	require.True(t, ok, "got %T", typeByName(doc, "Dist"))
+	dist := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Dist"), "got")
 	for _, variant := range dist.Variants {
-		model, isModel := doc.Types[variant.Type.Target].(*ir.Model)
-		require.True(t, isModel, "got %T", doc.Types[variant.Type.Target])
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[variant.Type.Target], "got")
 		assert.Equal(t, held, model.Constraints)
 	}
 	for name, typeDef := range map[string]ir.TypeDef{"Comp": comp, "Dist": dist} {

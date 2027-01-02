@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -25,7 +26,7 @@ func assertBodyAlias(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Empty(t, diags, "a body read through an alias draws no finding")
 	nextCursor := &ir.PropertyPath{Segments: []ir.PropertyID{componentProperty("Page/properties/next_cursor")}}
 
-	pets := linkOperation(t, doc, "listPets")
+	pets := openapitest.FindOperation(t, doc, "listPets")
 	require.Len(t, pets.Responses, 1)
 	require.Len(t, pets.Responses[0].Links, 1, "the link is lowered, not kept verbatim")
 	link := pets.Responses[0].Links[0]
@@ -45,7 +46,7 @@ func assertBodyAlias(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.True(t, pets.Pagination.IsInferred)
 	assert.Equal(t, nextCursor, pets.Pagination.NextCursor)
 
-	dogs := linkOperation(t, doc, "listDogs")
+	dogs := openapitest.FindOperation(t, doc, "listDogs")
 	cursor := ir.ParameterID("parameter/openapi/paths/~1dogs/get/parameters/cursor/query")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,

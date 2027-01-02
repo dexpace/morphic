@@ -35,10 +35,7 @@ func compile(t *testing.T, src string, opts openapi.Options) (*ir.Document, []ir
 // parameters params and answering 200 with the JSON body, each written as a
 // YAML flow sequence or mapping.
 func listing(params, body string) string {
-	return fmt.Sprintf(`openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /things:
+	return openapitest.PathsSpec(fmt.Sprintf(`  /things:
     get:
       operationId: listThings
       parameters: %s
@@ -48,7 +45,7 @@ paths:
           content:
             application/json:
               schema: %s
-`, params, body)
+`, params, body))
 }
 
 // listOperation compiles src under opts and returns its listThings operation,

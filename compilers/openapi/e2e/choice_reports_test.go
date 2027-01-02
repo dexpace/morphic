@@ -55,9 +55,9 @@ func TestAllOfRefine_ASetAsideRefIsReportedTrulyWhereNoKindIsDeclared(t *testing
 		_, diags := compileAnnotationSpec(t, "undeclared", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, nil)
 		for _, at := range []string{"/components/schemas/Inferred/allOf/0", "/components/schemas/Inferred/allOf/1"} {
-			assert.NotContains(t, diagMessageOf(t, diags, at), "declare", at)
+			assert.NotContains(t, messageAt(t, diags, diag.DegradedConstruct, at), "declare", at)
 		}
-		assert.NotContains(t, diagMessageOf(t, diags, "/components/schemas/Untyped/allOf/0"), "declare")
+		assert.NotContains(t, messageAt(t, diags, diag.DegradedConstruct, "/components/schemas/Untyped/allOf/0"), "declare")
 	})
 }
 
@@ -81,7 +81,7 @@ func TestChoice_AnAllOfChoosingNoEntryIsReportedAsChoosingNone(t *testing.T) {
 		for _, name := range []string{"Unions", "Formats"} {
 			for _, entry := range []string{"/allOf/0", "/allOf/1"} {
 				at := "/components/schemas/" + name + entry
-				assert.NotContains(t, diagMessageOf(t, diags, at), "a use of one of its conjuncts", at)
+				assert.NotContains(t, messageAt(t, diags, diag.DegradedConstruct, at), "a use of one of its conjuncts", at)
 			}
 		}
 	})

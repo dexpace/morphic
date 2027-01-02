@@ -73,6 +73,14 @@ func parseFull(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 	return doc, diags
 }
 
+// parseClean is parseFull of a spec no error diagnostic is drawn on.
+func parseClean(t *testing.T, src string) *ir.Document {
+	t.Helper()
+	doc, diags := parseFull(t, src)
+	openapitest.RequireNoErrorDiags(t, diags)
+	return doc
+}
+
 // lowerSpecOnly is schema.LowerSpec without the load phase's diagnostics
 // mixed in. A $ref the lowering cannot follow is reported both by the load
 // phase, which binds it, and by the lowering itself, at the same pointer
@@ -138,13 +146,7 @@ func unionReading(doc *ir.Document, name string) string {
 
 // conflictDiags returns every conflicting-redeclaration diagnostic in diags.
 func conflictDiags(diags []ir.Diagnostic) []ir.Diagnostic {
-	var out []ir.Diagnostic
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.ConflictingRedeclaration {
-			out = append(out, diagnostic)
-		}
-	}
-	return out
+	return withCode(diags, diag.ConflictingRedeclaration)
 }
 
 // settledSpec is nonBareSpec with the components after the schema composing
@@ -241,8 +243,7 @@ func assertProbeAnnotationsKept(t *testing.T, sc *ir.Scalar) {
 		assert.Equal(t, ir.ReasonValidationOnly, not.Reason)
 	}
 	if assert.NotNil(t, sc.Constraints, "value constraints") {
-		require.NotNil(t, sc.Constraints.MaxLength)
-		assert.Equal(t, int64(3), *sc.Constraints.MaxLength)
+		assert.Equal(t, new(int64(3)), sc.Constraints.MaxLength)
 	}
 }
 
@@ -288,10 +289,9 @@ func orderInvariantIR() []cmp.Option {
 // name.
 func propertyOf(t *testing.T, doc *ir.Document, model, wire string) ir.Property {
 	t.Helper()
-	irModel, ok := doc.Types[componentID(model)].(*ir.Model)
-	require.True(t, ok, "%s lowers to a model", model)
-	property, ok := openapitest.PropertiesByWire(irModel.Properties)[wire]
-	require.True(t, ok, "%s declares a property %q", model, wire)
+	irModel := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID(model)], model)
+	property := openapitest.RequireEntry(t, openapitest.PropertiesByWire(irModel.Properties), wire,
+		"%s declares a property %q", model, wire)
 	return property
 }
 

@@ -82,8 +82,7 @@ func TestNullAnswer_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.
 			doc, diags := parseVerified(t, openapitest.ComponentSpecVer(tc.version, schemas.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 			for i, spelling := range tc.spellings {
-				alias, ok := doc.Types[componentID("S"+strconv.Itoa(i))].(*ir.Scalar)
-				require.True(t, ok, spelling)
+				alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S"+strconv.Itoa(i))], spelling)
 				require.NotNil(t, alias.Base, spelling)
 				assert.Equal(t, tc.want, nullOf(*alias.Base), "%s: the Scalar's Base is what its own schema admits", spelling)
 			}

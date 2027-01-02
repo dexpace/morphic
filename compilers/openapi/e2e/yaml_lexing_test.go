@@ -144,11 +144,8 @@ func TestCompile_AJSONDocumentReadsAlikeBehindEverySpelling(t *testing.T) {
 	for _, scheme := range schemes {
 		src := srMin + "components: {schemas: {S: {$ref: \"" + scheme + "://" + host + "/doc.json#/a\"}}}\n"
 
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: "root.yaml", Data: []byte(src)}},
-			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-
-		require.NoError(t, err, scheme)
+		doc, diags := compileUnder(t, compilers.Source{Path: "root.yaml", Data: []byte(src)},
+			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}, scheme)
 		require.NotNil(t, doc, scheme)
 		assert.Empty(t, diags, scheme)
 		docs = append(docs, doc)

@@ -227,14 +227,12 @@ func TestDiscriminatorInference_LeavesALoneOrNullableVariant(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", rest))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", rest))
 			union := taggedUnion(t, doc)
 			assert.Nil(t, union.Discriminator, "got %+v", union.Variants)
 		})
 	}
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    U: {oneOf: [{$ref: '#/components/schemas/A'}]}\n"+a))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", "    U: {oneOf: [{$ref: '#/components/schemas/A'}]}\n"+a))
 	assert.Nil(t, taggedUnion(t, doc).Discriminator, "one variant needs no tag")
 }
 
@@ -256,14 +254,12 @@ func TestDiscriminatorInference_DisabledReadsNothing(t *testing.T) {
 	union := taggedUnion(t, doc)
 	require.NotNil(t, union.Discriminator)
 	assert.Nil(t, union.Discriminator.Mapping)
-	irUnion, ok := typeByName(doc, "V").(*ir.Union)
-	require.True(t, ok)
+	irUnion := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "V"))
 	assert.Nil(t, irUnion.Discriminator)
 	for _, unionValue := range []*ir.Union{union, irUnion} {
 		assert.Empty(t, unionValue.Provenance.Inferred)
 	}
-	sub, ok := typeByName(doc, "Sub").(*ir.Model)
-	require.True(t, ok)
+	sub := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Sub"))
 	assert.Equal(t, "Sub", sub.DiscriminatorValue)
 	assert.Empty(t, sub.Provenance.Inferred)
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.InferredDiscriminator, ir.SeverityInfo))
@@ -286,13 +282,11 @@ func TestDiscriminatorInference_CombinesTheMarksANodeCarries(t *testing.T) {
 	for _, doc := range taggedOrders(t, union, rest) {
 		assert.Equal(t, mappingOf(map[string]string{"json": "Json", "text": "Text"}), taggedUnion(t, doc).Discriminator.Mapping)
 		assert.Equal(t, want, taggedUnion(t, doc).Provenance.Inferred)
-		union, ok := typeByName(doc, "V").(*ir.Union)
-		require.True(t, ok, "V lowers to a union; got %T", typeByName(doc, "V"))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "V"))
 		require.NotNil(t, union.Discriminator)
 		assert.True(t, union.Discriminator.IsInferred, "V's discriminator is read in")
 		assert.Equal(t, want, union.Provenance.Inferred)
-		sub, ok := typeByName(doc, "Sub").(*ir.Model)
-		require.True(t, ok, "Sub lowers to a model; got %T", typeByName(doc, "Sub"))
+		sub := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Sub"))
 		assert.Equal(t, "sub", sub.DiscriminatorValue)
 		assert.Equal(t, want, sub.Provenance.Inferred)
 	}
@@ -369,8 +363,7 @@ func taggedOrders(t *testing.T, union, rest string, drawn ...string) []*ir.Docum
 // taggedUnion returns the union U lowers to.
 func taggedUnion(t *testing.T, doc *ir.Document) *ir.Union {
 	t.Helper()
-	union, ok := typeByName(doc, "U").(*ir.Union)
-	require.True(t, ok, "U lowers to a union; got %T", typeByName(doc, "U"))
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "U"))
 	return union
 }
 

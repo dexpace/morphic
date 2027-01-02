@@ -75,13 +75,11 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(testCase.schemas))
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := schema.LowerClean(t, openapitest.ComponentSpec(testCase.schemas))
 
-			sc, ok := typeByName(doc, "A").(*ir.Scalar)
-			require.True(t, ok, "the preserved union hoists an alias over the shared primitive")
-			entry, ok := sc.Unmodeled[testCase.unionKey]
-			require.True(t, ok, "and keeps the union on it")
+			sc := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "A"),
+				"the preserved union hoists an alias over the shared primitive")
+			entry := openapitest.RequireEntry(t, sc.Unmodeled, testCase.unionKey, "and keeps the union on it")
 			assert.Equal(t, testCase.reason, entry.Reason)
 			require.NotNil(t, sc.Constraints, "while keeping the bounds written beside it")
 			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints), "(-want +got)")
@@ -106,12 +104,10 @@ func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "S").(*ir.Union)
-	require.True(t, ok, "the chosen branch set still becomes the union")
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "S"), "the chosen branch set still becomes the union")
 	assert.Len(t, union.Variants, 1, "one variant per live oneOf branch")
 	assert.Contains(t, union.Unmodeled, "openapi:oneOf", "the oneOf holding a dead branch is kept")
-	entry, ok := union.Unmodeled["openapi:anyOf"]
-	require.True(t, ok, "the set loweredKeyword passed over is kept; got %v", union.Unmodeled)
+	entry := openapitest.RequireEntry(t, union.Unmodeled, "openapi:anyOf", "the set loweredKeyword passed over is kept")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, `[{"type":"number"},{"type":"boolean"}]`, string(entry.Value))
 	assert.Contains(t,
@@ -133,8 +129,7 @@ func TestUnionCombinators_NullBranchDoesNotCollapsePastTheAnyOf(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "the collapse is declined; got %v", typeByName(doc, "S"))
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"), "the collapse is declined")
 	assert.Contains(t, scalar.Unmodeled, "openapi:oneOf")
 	assert.Contains(t, scalar.Unmodeled, "openapi:anyOf", "and the node the position owns carries the set passed over")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S"))
@@ -152,8 +147,7 @@ func TestUnionCombinators_AKeptBranchSetDropsAnExtensionNoJSONHolds(t *testing.T
       anyOf: [{type: number`+unconvertibleExtension+`}]
 `), unconvertibleExtension, "/components/schemas/S/anyOf/0")
 
-	union, ok := typeByName(doc, "S").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "S"))
 	require.Contains(t, union.Unmodeled, "openapi:anyOf", "the branch set is kept")
 	assert.JSONEq(t, `[{"type":"number"}]`, string(union.Unmodeled["openapi:anyOf"].Value))
 }
@@ -177,14 +171,12 @@ func TestUnionCombinators_KeepingIsOrderIndependent(t *testing.T) {
       anyOf: [{type: number}, {type: boolean}]
 `
 	outsider := "    Outsider: {$ref: '#/components/schemas/S/oneOf/0'}\n"
-	first, diags := parseFull(t, openapitest.ComponentSpec(outsider+host))
-	openapitest.RequireNoErrorDiags(t, diags)
-	last, diags := parseFull(t, openapitest.ComponentSpec(host+outsider))
-	openapitest.RequireNoErrorDiags(t, diags)
+	first := parseClean(t, openapitest.ComponentSpec(outsider+host))
+	last := parseClean(t, openapitest.ComponentSpec(host+outsider))
 
 	for _, doc := range []*ir.Document{first, last} {
-		scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-		require.True(t, ok, "every branch is dead, so the position keeps both sets")
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "S"),
+			"every branch is dead, so the position keeps both sets")
 		assert.Contains(t, scalar.Unmodeled, "openapi:anyOf")
 		require.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/S/oneOf/0"),
 			"the $ref lowers the branch at its own node")
@@ -207,24 +199,21 @@ func TestCollapsedUnion_KeepsItsDiscriminatorAtEveryPosition(t *testing.T) {
 	assert.Empty(t, validated(t, doc))
 	cat := componentID("Cat")
 
-	scalar, ok := typeByName(doc, "W").(*ir.Scalar)
-	require.True(t, ok, "the component is an alias over the nullable reference")
+	scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "W"),
+		"the component is an alias over the nullable reference")
 	assert.Equal(t, ir.TypeRef{Target: cat, Nullable: true}, *scalar.Base, "the reference is unchanged")
-	entry, ok := scalar.Unmodeled["openapi:discriminator"]
-	require.True(t, ok, "the component keeps its discriminator")
+	entry := openapitest.RequireEntry(t, scalar.Unmodeled, "openapi:discriminator", "the component keeps its discriminator")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.Contains(t, string(entry.Value), "defaultMapping", "the whole object is kept, not just the property name")
 	assert.Contains(t, string(entry.Value), `"mapping"`)
 
-	holder, ok := typeByName(doc, "Holder").(*ir.Model)
-	require.True(t, ok)
+	holder := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Holder"))
 	require.Len(t, holder.Properties, 1)
 	assert.Equal(t, ir.TypeRef{Target: cat, Nullable: true}, holder.Properties[0].Type, "the property's reference is unchanged")
 	assert.Contains(t, holder.Properties[0].Unmodeled, "openapi:discriminator", "the property carrier keeps it")
 
 	for _, id := range []ir.TypeID{"type/anonymous/components/schemas/L/items", "type/anonymous/components/schemas/M/additionalProperties"} {
-		node, ok := doc.Types[id]
-		require.True(t, ok, id)
+		node := openapitest.RequireEntry(t, doc.Types, id)
 		assert.Contains(t, node.Common().Unmodeled, "openapi:discriminator", "%s keeps it on the node it hoists", id)
 	}
 
@@ -258,15 +247,13 @@ func TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold(t *testing.T) {
 	doc, diags := parseFull(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	bounded, ok := typeByName(doc, "Bounded").(*ir.Scalar)
-	require.True(t, ok)
+	bounded := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Bounded"))
 	assert.Equal(t, []string{"openapi:format", "openapi:maxItems"}, slices.Sorted(maps.Keys(bounded.Unmodeled)))
 	assert.Nil(t, bounded.Constraints)
 	assert.Regexp(t, "no home for format, maxItems declared", openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct,
 		ir.SeverityInfo, "/components/schemas/Bounded"))
 
-	nullTyped, ok := typeByName(doc, "NullTyped").(*ir.Enum)
-	require.True(t, ok, "NullTyped is null alone; got %T", typeByName(doc, "NullTyped"))
+	nullTyped := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "NullTyped"), "NullTyped is null alone")
 	assert.Empty(t, nullTyped.Members)
 	assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(nullTyped.Unmodeled)))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/NullTyped"))
@@ -292,8 +279,7 @@ func TestCollapsedUnion_ANullTypeKillsEveryOtherBranch(t *testing.T) {
 `))
 		openapitest.RequireNoErrorDiags(t, diags)
 		for _, name := range []string{"Flat", "Beside"} {
-			bottom, ok := typeByName(doc, name).(*ir.Enum)
-			require.True(t, ok, "%s %s is the closed empty Enum; got %T", version, name, typeByName(doc, name))
+			bottom := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, name), "%s %s is the closed empty Enum", version, name)
 			assert.True(t, bottom.Closed, name)
 			assert.Empty(t, bottom.Members, name)
 			assert.Equal(t, []string{"openapi:anyOf"}, slices.Sorted(maps.Keys(bottom.Unmodeled)), "%s %s", version, name)
@@ -435,8 +421,7 @@ func TestCollapsedUnion_AWidenedNullReportsTheBranchesAClosureRefuses(t *testing
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    W: {type: object, nullable: true, properties: {a: {type: string}}, additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	enum, ok := typeByName(doc, "W").(*ir.Enum)
-	require.True(t, ok, "got %T", typeByName(doc, "W"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "W"), "got")
 	assert.Empty(t, enum.Members)
 	var warned []ir.Diagnostic
 	for _, diagnostic := range diagsUnder(diags, "/components/schemas/W") {

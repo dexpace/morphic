@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
@@ -221,8 +222,7 @@ func TestFold_AFormatIntersectsTheKindItNarrows(t *testing.T) {
 				assert.Equal(t, primitiveRef(ir.PrimitiveUUID).Target, got.Type.Target, "swapped %v", swapped)
 				continue
 			}
-			intersected, ok := reg[got.Type.Target].(*ir.Scalar)
-			require.True(t, ok, "swapped %v", swapped)
+			intersected := openapitest.RequireKind[*ir.Scalar](t, reg[got.Type.Target], "swapped %v", swapped)
 			assert.Equal(t, composedAt(foldKey), intersected.ID)
 			assert.Equal(t, &ir.TypeRef{Target: primitiveRef(ir.PrimitiveUUID).Target}, intersected.Base)
 			assert.Equal(t, docs, intersected.Docs)

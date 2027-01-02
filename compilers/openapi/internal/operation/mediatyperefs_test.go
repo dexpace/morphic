@@ -104,16 +104,11 @@ components:
 // without a reader (docs/parser-library.md#media-type-references).
 func TestMediaTypeRef_OneDeclarationIsOneType(t *testing.T) {
 	t.Parallel()
-	const other = `openapi: 3.2.0
-info: {title: O, version: "1"}
-paths: {}
-components:
-  schemas:
-    Name: {type: string, maxLength: 9}
+	other := openapitest.ComponentSpecVer("3.2.0", `    Name: {type: string, maxLength: 9}
   mediaTypes:
     Pet:
       schema: {type: object, properties: {name: {$ref: '#/components/schemas/Name'}}}
-`
+`)
 	for name, tc := range map[string]struct {
 		ref, id, hint string
 		withReader    bool
@@ -138,8 +133,8 @@ components:
 			openapitest.RequireNoErrorDiags(t, backDiags)
 
 			assert.Empty(t, cmp.Diff(forward.Types, backward.Types), "the types must not follow the declaration order (-forward +backward)")
-			typeDef, ok := forward.Types[ir.TypeID(tc.id)]
-			require.True(t, ok, "types: %v", slices.Collect(maps.Keys(forward.Types)))
+			typeDef := openapitest.RequireEntry(t, forward.Types, ir.TypeID(tc.id),
+				"types: %v", slices.Collect(maps.Keys(forward.Types)))
 			assert.Equal(t, tc.hint, typeDef.Common().Name.Hint)
 			post, get := openapitest.FindOperation(t, forward, "postA"), openapitest.FindOperation(t, forward, "getB")
 			for _, target := range []ir.TypeID{post.Request.Contents[0].Type.Target,
@@ -147,8 +142,7 @@ components:
 				get.Responses[0].Headers[0].Type.Target} {
 				assert.Equal(t, ir.TypeID(tc.id), target)
 			}
-			model, ok := typeDef.(*ir.Model)
-			require.True(t, ok)
+			model := openapitest.RequireKind[*ir.Model](t, typeDef)
 			require.Len(t, model.Properties, 1)
 			assert.NotEqual(t, ir.PrimitiveTypeID(ir.PrimitiveAny), model.Properties[0].Type.Target,
 				"what the declaration holds, a schema $ref included, resolves where it is declared")
@@ -203,7 +197,7 @@ components:
 // $ref, each lowering with what it names rather than in no form.
 func TestMediaTypeRef_ReferencesInsideTheDeclarationResolve(t *testing.T) {
 	t.Parallel()
-	doc, svc, diags := compileService(t, openapitest.PathsSpecVer("3.2.0", `  /a:
+	doc, svc := compileCleanService(t, openapitest.PathsSpecVer("3.2.0", `  /a:
     post:
       operationId: a
       requestBody:
@@ -227,7 +221,6 @@ components:
           headers:
             X-Rate: {$ref: '#/components/headers/Rate'}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 	assert.Equal(t, typeByName(doc, "Upload").Common().ID, content.Type.Target)
 	require.Len(t, content.Examples, 1)
@@ -305,8 +298,8 @@ components:
 	get := openapitest.FindOperation(t, doc, "getB")
 	assert.Equal(t, ir.Docs{Description: "From the alias."}, get.Responses[0].Payload.Contents[0].Docs)
 	require.Len(t, get.Params, 1)
-	kept, ok := get.Params[0].Unmodeled["openapi:content/application~1json/reference/1/description"]
-	require.True(t, ok, "the alias's description is kept")
+	kept := openapitest.RequireEntry(t, get.Params[0].Unmodeled, "openapi:content/application~1json/reference/1/description",
+		"the alias's description is kept")
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/mediaTypes/Alias/description"}, kept.Provenance,
 		"where the alias writes it")
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct,
@@ -382,7 +375,7 @@ func assertFoldsAlike(t *testing.T, key string, writes [3]string) {
 		return map[string]string{"absent": "", "empty": ", " + key + ": ''", "null": ", " + key + ": null",
 			"text": ", " + key + ": From the " + positions[i] + "."}[writes[i]]
 	}
-	_, svc, diags := compileService(t, openapitest.PathsSpecVer("3.2.0", `  /a:
+	_, svc := compileCleanService(t, openapitest.PathsSpecVer("3.2.0", `  /a:
     get:
       operationId: a
       parameters:
@@ -400,7 +393,6 @@ components:
     Alias: {$ref: '#/components/mediaTypes/M'`+sibling(1)+`}
     M: {schema: {type: string}`+sibling(2)+`}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	written := [3]string{
 		"/paths/~1a/get/parameters/0/content/application~1json/",
 		"/components/mediaTypes/Alias/",
@@ -473,16 +465,14 @@ components:
 	get := openapitest.FindOperation(t, doc, "getB")
 
 	require.Len(t, get.Params, 1)
-	kept, ok := get.Params[0].Unmodeled["openapi:content/application~1json/schema/readOnly"]
-	require.True(t, ok, "kept: %v", get.Params[0].Unmodeled)
+	kept := openapitest.RequireEntry(t, get.Params[0].Unmodeled, "openapi:content/application~1json/schema/readOnly", "kept")
 	require.Less(t, kept.Provenance.Source, len(doc.Sources))
 	assert.Equal(t, "other.yaml", filepath.Base(doc.Sources[kept.Provenance.Source].Path), "placed where declared")
 	assert.Equal(t, "/components/mediaTypes/Q/schema/readOnly", string(kept.Provenance.Pointer))
 
 	require.Len(t, get.Responses[0].Headers, 1)
 	header := get.Responses[0].Headers[0]
-	list, ok := doc.Types[header.Type.Target].(*ir.List)
-	require.True(t, ok, "the header's type: %s", header.Type.Target)
+	list := openapitest.RequireKind[*ir.List](t, doc.Types[header.Type.Target], "the header's type: %s", header.Type.Target)
 	require.NotNil(t, list.Constraints)
 	assert.Equal(t, int64(3), *list.Constraints.MaxItems, "the list node holds the bound")
 	assert.Nil(t, header.Constraints, "so the header holds no copy of it")

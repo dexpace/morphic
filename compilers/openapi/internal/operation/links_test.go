@@ -224,14 +224,13 @@ func TestLinks_EveryValueKindLowers(t *testing.T) {
 // default lower their links as a success response does.
 func TestLinks_ErrorsAndDefaultsCarryLinks(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /a:
+	doc := parseClean(t, openapitest.PathsSpec(`  /a:
     get:
       operationId: a
       responses:
         "404": {description: gone, links: {Again: {operationId: a}}}
         default: {description: any, links: {Again: {operationId: a, x-k: v}}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FindOperation(t, doc, "a")
 	require.Len(t, operation.Errors, 1)
 	require.Len(t, operation.Errors[0].Links, 1)
@@ -246,7 +245,7 @@ func TestLinks_ErrorsAndDefaultsCarryLinks(t *testing.T) {
 // request is the parameter of the operation it answers.
 func TestLinks_ASharedResponseResolvesPerOperation(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
+	doc := parseClean(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /a/{id}:
@@ -265,7 +264,6 @@ components:
       description: ok
       links: {Self: {operationId: a, parameters: {id: '$request.path.id'}}}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"a", "b"} {
 		operation := openapitest.FindOperation(t, doc, name)
 		require.Len(t, operation.Responses[0].Links, 1, name)
@@ -322,8 +320,7 @@ func TestLinks_AHeaderIsReadOffItsOwnResponse(t *testing.T) {
       responses:
 ` + response("200") + response("201") + response("404") + response("default")
 	}
-	doc, diags := parseFull(t, openapitest.PathsSpec("  /a:\n"+operation("a")+"  /b:\n"+operation("b")))
-	openapitest.RequireNoErrorDiags(t, diags)
+	doc := parseClean(t, openapitest.PathsSpec("  /a:\n"+operation("a")+"  /b:\n"+operation("b")))
 	own := map[ir.PropertyID]string{}
 	reads := func(label string, headers []ir.Header, links []ir.OperationLink) {
 		t.Helper()
@@ -352,7 +349,7 @@ func TestLinks_AHeaderIsReadOffItsOwnResponse(t *testing.T) {
 // overriding the declaration's field it names and leaving the other in place.
 func TestLinks_UseSiteDocsFoldOverTheDeclaration(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
+	doc := parseClean(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
 paths:
   /a:
@@ -368,7 +365,6 @@ components:
   links:
     L: {operationId: a, description: declared description}
 `)
-	openapitest.RequireNoErrorDiags(t, diags)
 	links := openapitest.FindOperation(t, doc, "a").Responses[0].Links
 	require.Len(t, links, 2)
 	assert.Equal(t, ir.Docs{Summary: "use summary", Description: "use description"}, links[0].Docs)

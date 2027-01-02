@@ -13,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -98,8 +99,7 @@ func TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion(t *testing.T) {
 // typeOfR is the type the property r of the component model gives.
 func typeOfR(t *testing.T, doc *ir.Document, model string) ir.TypeRef {
 	t.Helper()
-	irModel, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+model)].(*ir.Model)
-	require.True(t, ok, "%s lowers to a model", model)
+	irModel := openapitest.RequireKind[*ir.Model](t, doc.Types[ir.TypeID("type/openapi/components/schemas/"+model)], model)
 	for _, property := range irModel.Properties {
 		if property.WireName == "r" {
 			return property.Type

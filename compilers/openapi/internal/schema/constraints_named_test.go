@@ -348,8 +348,7 @@ func TestConstraints_ATypeBesideANamedSchemaStillNarrowsTheRead(t *testing.T) {
 	doc, diags := parseFull(t, namedSpec("3.1.0", "{type: array, allOf: ["+refTo("Open")+"], minLength: 1, maxItems: 2}", "", false))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for at, id := range map[string]ir.TypeID{namedS: componentID("S"), namedP: "type/anonymous" + namedP} {
-		list, ok := doc.Types[id].(*ir.List)
-		require.True(t, ok, "%s: got %T", at, doc.Types[id])
+		list := openapitest.RequireKind[*ir.List](t, doc.Types[id], "%s", at)
 		assert.Equal(t, &ir.Constraints{MaxItems: new(int64(2))}, list.Constraints, at)
 		assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:minLength"}, unmodeledKeys(list.Unmodeled), at)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at+"/allOf/0"),
@@ -381,11 +380,9 @@ func TestConstraints_AUnionIsReadByWhatItsBranchesAdmit(t *testing.T) {
 			assert.Equal(t, ir.TypeID(union), property.Type.Target)
 			assert.Nil(t, property.Constraints)
 			assert.Empty(t, property.Unmodeled)
-			irUnion, ok := doc.Types[property.Type.Target].(*ir.Union)
-			require.True(t, ok, "got %T", doc.Types[property.Type.Target])
+			irUnion := openapitest.RequireKind[*ir.Union](t, doc.Types[property.Type.Target], "got")
 			assert.Nil(t, irUnion.Constraints)
-			entry, ok := irUnion.Unmodeled["openapi:minLength"]
-			require.True(t, ok, "got %v", unmodeledKeys(irUnion.Unmodeled))
+			entry := openapitest.RequireEntry(t, irUnion.Unmodeled, "openapi:minLength", "got %v", unmodeledKeys(irUnion.Unmodeled))
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, namedP),
 				`a node of kind "union"`)
@@ -393,14 +390,12 @@ func TestConstraints_AUnionIsReadByWhatItsBranchesAdmit(t *testing.T) {
 	}
 	t.Run("row 21: a string or an object", func(t *testing.T) {
 		t.Parallel()
-		doc, diags := parseFull(t, namedSpec("3.1.0", "{anyOf: ["+refTo("Str")+", "+refTo("Obj")+"], minLength: 1}", "", false))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, namedSpec("3.1.0", "{anyOf: ["+refTo("Str")+", "+refTo("Obj")+"], minLength: 1}", "", false))
 		want := &ir.Constraints{MinLength: new(int64(1))}
 		property := propertyOf(t, doc, "Holder", "p")
 		assert.Nil(t, property.Constraints)
 		for _, id := range []ir.TypeID{property.Type.Target, componentID("S")} {
-			union, ok := doc.Types[id].(*ir.Union)
-			require.True(t, ok, "%s: got %T", id, doc.Types[id])
+			union := openapitest.RequireKind[*ir.Union](t, doc.Types[id], "%s", id)
 			assert.Equal(t, want, union.Constraints, id)
 			assert.Empty(t, union.Unmodeled, id)
 		}
@@ -491,13 +486,11 @@ func TestConstraints_AnEntryBoundIsReadByTheTypesItsSchemaNames(t *testing.T) {
 			doc, diags := parseFull(t, namedSpec("3.1.0", "{allOf: ["+strings.Join(order, ", ")+"]}", "", false))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			model, ok := typeByName(doc, "S").(*ir.Model)
-			require.True(t, ok, "got %T", typeByName(doc, "S"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "got")
 			require.NotNil(t, model.Base)
 			assert.Equal(t, componentID("Obj"), model.Base.Target)
 			assert.Nil(t, model.Constraints)
-			entry, ok := model.Unmodeled["openapi:minLength"]
-			require.True(t, ok, "got %v", unmodeledKeys(model.Unmodeled))
+			entry := openapitest.RequireEntry(t, model.Unmodeled, "openapi:minLength", "got %v", unmodeledKeys(model.Unmodeled))
 			assert.JSONEq(t, `1`, string(entry.Value))
 			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 				fmt.Sprintf("/components/schemas/S/allOf/%d", at))
@@ -518,8 +511,7 @@ func TestAllOf_ACompositionReadsBoundsByTheTypesItComposes(t *testing.T) {
 
 	t.Run("row 30: the model holds what an object takes", func(t *testing.T) {
 		t.Parallel()
-		model, ok := typeByName(doc, "S").(*ir.Model)
-		require.True(t, ok, "got %T", typeByName(doc, "S"))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "got")
 		require.NotNil(t, model.Base)
 		assert.Equal(t, componentID("Obj"), model.Base.Target)
 		assert.Equal(t, want, model.Constraints)
@@ -538,8 +530,7 @@ func TestAllOf_ACompositionReadsBoundsByTheTypesItComposes(t *testing.T) {
 		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Holder/properties/p"), property.Type.Target)
 		assert.Nil(t, property.Constraints)
 		assert.Empty(t, property.Unmodeled)
-		node, ok := doc.Types[property.Type.Target].(*ir.Model)
-		require.True(t, ok, "got %T", doc.Types[property.Type.Target])
+		node := openapitest.RequireKind[*ir.Model](t, doc.Types[property.Type.Target], "got")
 		assert.Equal(t, want, node.Constraints)
 		assert.Subset(t, unmodeledKeys(node.Unmodeled), []string{"openapi:minLength", "openapi:minimum"})
 	})
@@ -557,8 +548,7 @@ func TestAllOf_AnEmptyConjunctionKeepsEveryBound(t *testing.T) {
 		"    ArrAndObj: {allOf: ["+refTo("Arr")+", "+refTo("Obj")+"]}\n", false))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	model, ok := typeByName(doc, "S").(*ir.Model)
-	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "S"), "got")
 	assert.Nil(t, model.Constraints)
 	assert.Contains(t, model.Unmodeled, "openapi:minLength")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "p").Constraints)
@@ -619,15 +609,13 @@ func TestUnion_ADistributedBodyReadsBoundsByTheTypesItComposes(t *testing.T) {
 		t.Parallel()
 		for _, branch := range []string{"0", "1"} {
 			id := ir.TypeID("type/composed/components/schemas/D/oneOf/" + branch)
-			model, ok := doc.Types[id].(*ir.Model)
-			require.True(t, ok, "%s: got %T", id, doc.Types[id])
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], "%s", id)
 			assert.Equal(t, &ir.Constraints{MinProperties: new(int64(2))}, model.Constraints, id)
 		}
 	})
 	t.Run("row 35: the union keeps minLength and reports it", func(t *testing.T) {
 		t.Parallel()
-		union, ok := typeByName(doc, "D").(*ir.Union)
-		require.True(t, ok, "got %T", typeByName(doc, "D"))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "D"), "got")
 		assert.Contains(t, union.Unmodeled, "openapi:minLength")
 		assert.NotContains(t, union.Unmodeled, "openapi:minProperties")
 		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/D")
@@ -637,8 +625,7 @@ func TestUnion_ADistributedBodyReadsBoundsByTheTypesItComposes(t *testing.T) {
 	})
 	t.Run("the union beside a schema admitting every kind holds both", func(t *testing.T) {
 		t.Parallel()
-		union, ok := typeByName(doc, "E").(*ir.Union)
-		require.True(t, ok, "got %T", typeByName(doc, "E"))
+		union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "E"), "got")
 		assert.Equal(t, &ir.Constraints{MinLength: new(int64(1)), MinProperties: new(int64(2))}, union.Constraints)
 		assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(union.Unmodeled))
 		assert.EqualValues(t, "/components/schemas/E/allOf/0", union.Unmodeled["openapi:$ref"].Provenance.Pointer)
@@ -672,8 +659,7 @@ func TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder(t *testing.T) {
 			for _, wire := range []string{"wideFirst", "arrFirst"} {
 				property := propertyOf(t, doc, "H", wire)
 				assert.Nil(t, property.Constraints, wire)
-				node, ok := doc.Types[property.Type.Target].(*ir.List)
-				require.True(t, ok, "%s: got %T", wire, doc.Types[property.Type.Target])
+				node := openapitest.RequireKind[*ir.List](t, doc.Types[property.Type.Target], "%s", wire)
 				assert.Contains(t, node.Unmodeled, "openapi:minLength", wire)
 				assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/H/properties/"+wire), 1, wire)
 			}
@@ -718,8 +704,7 @@ func TestConstraints_AnExpandedReferenceIsNamedByItsKeyword(t *testing.T) {
 		assert.Contains(t, message, "minLength", testCase.at)
 	}
 	for _, name := range []string{"Tree", "Dyn"} {
-		items, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/items")]
-		require.True(t, ok, name)
+		items := openapitest.RequireEntry(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/"+name+"/items"), name)
 		assert.Contains(t, items.Common().Unmodeled, "openapi:minLength", name)
 		assert.Nil(t, irtest.ConstraintsOf(items), name)
 	}
@@ -781,12 +766,10 @@ func TestConstraints_AReferenceLandingOnAPropertyReadsItsNode(t *testing.T) {
 
 	want := &ir.Constraints{MinLength: new(int64(1))}
 	for _, doc := range []*ir.Document{first, later} {
-		union, ok := doc.Types["type/anonymous/components/schemas/H/properties/u"].(*ir.Union)
-		require.True(t, ok, "got %T", doc.Types["type/anonymous/components/schemas/H/properties/u"])
+		union := openapitest.RequireKind[*ir.Union](t, doc.Types["type/anonymous/components/schemas/H/properties/u"], "got")
 		assert.Equal(t, want, union.Constraints)
 		assert.Nil(t, propertyOf(t, doc, "H", "u").Constraints)
-		enum, ok := doc.Types["type/anonymous/components/schemas/H/properties/e"].(*ir.Enum)
-		require.True(t, ok, "got %T", doc.Types["type/anonymous/components/schemas/H/properties/e"])
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types["type/anonymous/components/schemas/H/properties/e"], "got")
 		assert.Equal(t, want, enum.Constraints)
 		assert.NotContains(t, enum.Unmodeled, "openapi:minLength")
 		assert.Nil(t, propertyOf(t, doc, "H", "e").Constraints)
@@ -812,12 +795,11 @@ func TestConstraints_ABoundBesideAUnionItsTypeExcludesIsKept(t *testing.T) {
 	property := propertyOf(t, doc, "Holder", "p")
 	assert.Nil(t, property.Constraints)
 	for at, id := range map[string]ir.TypeID{namedS: componentID("S"), namedP: "type/anonymous" + namedP} {
-		alias, ok := doc.Types[id].(*ir.Scalar)
-		require.True(t, ok, "%s: got %T", at, doc.Types[id])
+		alias := openapitest.RequireKind[*ir.Scalar](t, doc.Types[id], "%s", at)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), alias.Base.Target, at)
 		assert.Nil(t, alias.Constraints, at)
-		entry, kept := alias.Unmodeled["openapi:minLength"]
-		require.True(t, kept, "%s: got %v", at, unmodeledKeys(alias.Unmodeled))
+		entry := openapitest.RequireEntry(t, alias.Unmodeled, "openapi:minLength",
+			"%s: got %v", at, unmodeledKeys(alias.Unmodeled))
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, at)
 		assert.Equal(t, at+"/minLength", string(entry.Provenance.Pointer), at)
 		assert.Contains(t, alias.Unmodeled, "openapi:oneOf", at)
@@ -857,8 +839,7 @@ func TestAllOf_ABoundBesideAnEntrysOwnRefIsThePositions(t *testing.T) {
 
 			at := namedS + "/allOf/0"
 			assert.NotContains(t, doc.Types, "type/anonymous"+ir.TypeID(at), "no node at the entry")
-			scalar, ok := doc.Types[componentID("S")].(*ir.Scalar)
-			require.True(t, ok, "got %T", doc.Types[componentID("S")])
+			scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("S")], "got")
 			assert.Equal(t, testCase.held, scalar.Constraints)
 			if testCase.held != nil {
 				assert.Empty(t, scalar.Unmodeled)
@@ -898,8 +879,7 @@ func TestConstraints_ATypeListReadsWhatThePositionAdmits(t *testing.T) {
 
 			assert.Nil(t, propertyOf(t, doc, "Holder", "p").Constraints)
 			for at, id := range map[string]ir.TypeID{namedS: componentID("S"), namedP: "type/anonymous" + namedP} {
-				union, ok := doc.Types[id].(*ir.Union)
-				require.True(t, ok, "%s: got %T", at, doc.Types[id])
+				union := openapitest.RequireKind[*ir.Union](t, doc.Types[id], "%s", at)
 				var held []*ir.Constraints
 				for _, variant := range union.Variants {
 					if cons := irtest.ConstraintsOf(doc.Types[variant.Type.Target]); cons != nil {
@@ -907,8 +887,8 @@ func TestConstraints_ATypeListReadsWhatThePositionAdmits(t *testing.T) {
 					}
 				}
 				assert.Equal(t, []*ir.Constraints{{MinLength: new(int64(2))}}, held, at)
-				entry, kept := union.Unmodeled["openapi:"+testCase.key]
-				require.True(t, kept, "%s: got %v", at, unmodeledKeys(union.Unmodeled))
+				entry := openapitest.RequireEntry(t, union.Unmodeled, "openapi:"+testCase.key,
+					"%s: got %v", at, unmodeledKeys(union.Unmodeled))
 				assert.JSONEq(t, testCase.value, string(entry.Value), at)
 				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at+testCase.reportAt),
 					"minimum", at)

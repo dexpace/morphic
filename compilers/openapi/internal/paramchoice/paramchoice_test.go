@@ -23,10 +23,7 @@ const key = "/paths/~1r/get/x-mutually-exclusive-parameter-groups"
 // parameter req, optional query parameters a, b and c, and a header c, whose
 // default key is groups, indented as the key's value.
 func spec(groups string) string {
-	return `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /r:
+	return openapitest.PathsSpec(`  /r:
     get:
       operationId: getR
       parameters:
@@ -37,7 +34,7 @@ paths:
         - {name: c, in: header, schema: {type: string}}
       x-mutually-exclusive-parameter-groups:
 ` + groups + `      responses: {"204": {description: ok}}
-`
+`)
 }
 
 // compile runs the compiler over src and returns getR and the reports of keys
@@ -129,16 +126,13 @@ func TestPromote_ReadsNoKeyThatIsNoObject(t *testing.T) {
 // no key the policy maps states no choice and is not marked.
 func TestPromote_ReadsNothingWhereNoKeyIsWritten(t *testing.T) {
 	t.Parallel()
-	operation, found := compile(t, `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /r:
+	operation, found := compile(t, openapitest.PathsSpec(`  /r:
     get:
       operationId: getR
       parameters:
         - {name: a, in: query, schema: {type: string}}
       responses: {"204": {description: ok}}
-`)
+`))
 	assert.Empty(t, operation.ParamChoices)
 	assert.Empty(t, operation.Provenance.Inferred)
 	assert.Empty(t, found)

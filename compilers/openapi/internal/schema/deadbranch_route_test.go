@@ -70,8 +70,7 @@ func TestDiscriminator_ARouteToADeadBranchRoutesNowhere(t *testing.T) {
 	assert.NotContains(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Twice")[0].Message,
 		"no tag", "a name two branches name routes to neither")
 
-	written, ok := doc.Types[componentID("Written")].(*ir.Union)
-	require.True(t, ok)
+	written := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Written")])
 	require.Len(t, written.Variants, 1)
 	variant := written.Variants[0].Type.Target
 	assert.Equal(t, map[string]ir.TypeID{"a": variant, "Int": variant}, written.Discriminator.Mapping,
@@ -81,15 +80,13 @@ func TestDiscriminator_ARouteToADeadBranchRoutesNowhere(t *testing.T) {
 		"openapi:discriminator/mapping/z":      "/components/schemas/Written/discriminator/mapping/z",
 		"openapi:discriminator/defaultMapping": "/components/schemas/Written/discriminator/defaultMapping",
 	} {
-		kept, ok := written.Unmodeled[key]
-		require.True(t, ok, key)
+		kept := openapitest.RequireEntry(t, written.Unmodeled, key)
 		assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept.Value), key)
 		assert.Equal(t, at, string(kept.Provenance.Pointer), key)
 	}
 	assert.NotContains(t, written.Unmodeled, "openapi:discriminator/mapping/a")
 
-	unlocated, ok := doc.Types[componentID("Unlocated")].(*ir.Union)
-	require.True(t, ok)
+	unlocated := openapitest.RequireKind[*ir.Union](t, doc.Types[componentID("Unlocated")])
 	assert.Nil(t, unlocated.Discriminator, "an empty propertyName is no tag the Union can hold")
 	assert.Contains(t, unlocated.Unmodeled, "openapi:discriminator", "it is kept whole, unread")
 	assert.NotContains(t, unlocated.Unmodeled, "openapi:discriminator/mapping/s", "and its routes with it")

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -169,13 +170,12 @@ func TestCompile_AUseOfATargetAdmittingNoKindLowersAlikePastTheCaps(t *testing.T
 			"U_note: {$ref: '#/components/schemas/C', description: d}", "U_one: {allOf: [{$ref: '#/components/schemas/C'}]}"},
 			capTarget("union", n)...)
 		doc, diags := compileAnnotationSpec(t, "none", admissionSpec("3.1.0", "", schemas...))
-		note, ok := typeByName(doc, "U_note").(*ir.Scalar)
-		require.True(t, ok, "size %d: the note's use is an alias, got %T", n, typeByName(doc, "U_note"))
+		note := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "U_note"), "size %d: the note's use is an alias", n)
 		require.NotNil(t, note.Base)
 		assert.Equal(t, componentID("C"), note.Base.Target, "size %d: the alias to the bottom", n)
 		assert.Equal(t, "d", note.Docs.Description, "size %d: carrying the note", n)
-		one, ok := typeByName(doc, "U_one").(*ir.Scalar)
-		require.True(t, ok, "size %d: the use saying nothing more is the reference", n)
+		one := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "U_one"),
+			"size %d: the use saying nothing more is the reference", n)
 		assert.Equal(t, componentID("C"), one.Base.Target)
 		got := useLoweringOf(doc, diags)
 		if within == nil {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -41,9 +42,8 @@ func compileFilesAt(t *testing.T, dir string, allow bool, maxDocs int) (*ir.Docu
 	t.Helper()
 	path := filepath.Join(dir, "spec.yaml")
 	data := readFileText(t, path)
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(data)}},
+	doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(data)},
 		compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: allow, Limits: openapi.Limits{MaxExternalDocuments: maxDocs}}})
-	require.NoError(t, err)
 	require.NotNil(t, doc)
 	return doc, diags
 }
@@ -84,8 +84,7 @@ func TestCompile_AURLADocumentDeclaresIsNotRequestedBesideTheDocumentDeclaringIt
 		assert.Empty(t, rootErrors(diags), "%s: %v", name, lines(diags))
 		assert.Zero(t, hits.Load(), "%s: the server saw no request", name)
 		for _, k := range []string{"0", "1", "2", "3", "4"} {
-			sc, ok := doc.Types[componentID("U"+k)].(*ir.Scalar)
-			require.True(t, ok, name)
+			sc := openapitest.RequireKind[*ir.Scalar](t, doc.Types[componentID("U"+k)], name)
 			require.NotNil(t, sc.Base, name)
 			assert.Equal(t, ir.TypeID("type/anonymous@lib~1bundle.yaml/s"+k), sc.Base.Target, "%s: U%s", name, k)
 		}

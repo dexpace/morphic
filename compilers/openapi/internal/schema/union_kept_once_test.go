@@ -36,12 +36,10 @@ func TestOneOf_AKeptBranchIsHeldOnceAndReportedOnce(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "S").(*ir.Union)
-	require.True(t, ok)
+	union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "S"))
 	require.Len(t, union.Variants, 4)
 	for i := 1; i < len(union.Variants); i++ {
-		model, ok := doc.Types[union.Variants[i].Type.Target].(*ir.Model)
-		require.True(t, ok, "variant %d", i)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[union.Variants[i].Type.Target], "variant %d", i)
 		assert.Contains(t, model.Unmodeled, fmt.Sprintf("openapi:oneOf/%d", i), "variant %d keeps its branch", i)
 		at := fmt.Sprintf("/components/schemas/S/oneOf/%d", i)
 		assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+at), "no node nothing names holds branch %d again", i)

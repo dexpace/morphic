@@ -12,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -23,13 +24,10 @@ import (
 func TestGroupingByExtension_ReportsInTheDocumentDeclaringTheOperation(t *testing.T) {
 	t.Parallel()
 	sources := []compilers.Source{
-		{Path: "root.yaml", Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /items:
+		{Path: "root.yaml", Data: []byte(openapitest.PathsSpec(`  /items:
     $ref: './other.yaml#/components/pathItems/Item'
     post: {operationId: besideRef, x-fern-sdk-group-name: items, responses: {"200": {description: ok}}}
-`)},
+`))},
 		{Path: "other.yaml", Data: []byte(`openapi: 3.1.0
 info: {title: O, version: "1"}
 paths: {}
@@ -61,11 +59,8 @@ components:
 func TestGroupingByExtension_RefusesBeforeReadingADocument(t *testing.T) {
 	t.Parallel()
 	sources := []compilers.Source{
-		{Path: "root.yaml", Data: []byte(`openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /items: {$ref: './other.yaml#/components/pathItems/Item'}
-`)},
+		{Path: "root.yaml", Data: []byte(openapitest.PathsSpec(`  /items: {$ref: './other.yaml#/components/pathItems/Item'}
+`))},
 		{Path: "other.yaml", Data: []byte(`openapi: 3.1.0
 info: {title: O, version: "1"}
 paths: {}

@@ -51,10 +51,8 @@ func TestNullAlone_ALiftedBranchKeepsTheMembersItsTypeExcludes(t *testing.T) {
 		"    X: {type: object, properties: {a: {type: string}}}\n"+
 			"    P: {oneOf: [{$ref: '#/components/schemas/X'}, {type: 'null', enum: [null, a]}]}\n"), false)
 	assert.True(t, holderP(t, doc).Nullable)
-	alias, ok := typeByName(doc, "P").(*ir.Scalar)
-	require.True(t, ok, "P collapses to its $ref")
-	kept, ok := alias.Unmodeled["openapi:oneOf/1"]
-	require.True(t, ok, "%+v", alias.Unmodeled)
+	alias := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "P"), "P collapses to its $ref")
+	kept := openapitest.RequireEntry(t, alias.Unmodeled, "openapi:oneOf/1", "%+v", alias.Unmodeled)
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 	assert.Contains(t, string(kept.Value), `"a"`)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/P/oneOf/1/enum/1"))
@@ -88,8 +86,7 @@ func TestNullAnswer_AnEmptyEnumBesideAReferenceSaysNoNullAlone(t *testing.T) {
 			"    X: {type: object, properties: {a: {type: string}}}\n"), false)
 		ref := holderP(t, doc)
 		assert.Equal(t, testCase.nullable, ref.Nullable, testCase.beside)
-		enum, ok := doc.Types[ref.Target].(*ir.Enum)
-		require.True(t, ok, "%s: %T", testCase.beside, doc.Types[ref.Target])
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[ref.Target], "%s", testCase.beside)
 		assert.Empty(t, enum.Members, testCase.beside)
 		assert.Equal(t, testCase.nullable, len(withCode(diags, diag.InferredNullable)) == 1, testCase.beside)
 	}
@@ -241,8 +238,7 @@ func TestNullableInference_OneOfAndAnyOfSharingAnInferredNullAreNotApart(t *test
 		"    P1: {oneOf: [{type: object, nullable: true, enum: [null]}, {type: string}], anyOf: [{type: 'null'}, {type: integer}]}\n")
 	on, onDiags := compileNullable(t, src, false)
 	assert.Equal(t, inferred(componentID("P1")), holderP(t, on))
-	enum, ok := typeByName(on, "P1").(*ir.Enum)
-	require.True(t, ok, "the pair leaves the policy's null alone; got %T", typeByName(on, "P1"))
+	enum := openapitest.RequireKind[*ir.Enum](t, typeByName(on, "P1"), "the pair leaves the policy's null alone")
 	assert.Empty(t, enum.Members)
 	reported := withCode(diagsUnder(onDiags, "/components/schemas/P1"), diag.UnsatisfiableSchema)
 	require.Len(t, reported, 1)

@@ -73,15 +73,7 @@ func compiledAndValidated(t *testing.T, spec string) (*ir.Document, []ir.Diagnos
 // whose wire name is wire.
 func componentMemberOf(t *testing.T, doc *ir.Document, name, wire string) ir.Property {
 	t.Helper()
-	model, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)].(*ir.Model)
-	require.True(t, ok, "%s is a model", name)
-	for _, property := range model.Properties {
-		if property.WireName == wire {
-			return property
-		}
-	}
-	require.Failf(t, "no member", "%s declares no %s", name, wire)
-	return ir.Property{}
+	return requireProperty(t, requireModelOf(t, doc, name), wire, name)
 }
 
 // fieldComparisonReports lists the findings of diags saying how declarations
@@ -179,8 +171,7 @@ func TestFoldJudgment_TwoValueSetsSharingOnlyNullIntersectAtNull(t *testing.T) {
 				member := componentMemberOf(t, doc, "F", "f")
 				assert.Equal(t, ir.TypeID("type/composed/components/schemas/F/allOf/properties/f"), member.Type.Target, version)
 				assert.True(t, member.Type.Nullable, version)
-				enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
-				require.True(t, ok, "%s: the intersection is an enum", version)
+				enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[member.Type.Target], "%s: the intersection is an enum", version)
 				assert.Empty(t, enum.Members, version)
 				assert.True(t, enum.Closed, version)
 				assert.Empty(t, fieldComparisonReports(diags), version)
@@ -333,10 +324,8 @@ func TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap(t *testing.T) {
 		path := filepath.Join(dir, "root.yaml")
 		require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
+		doc, diags := compileUnder(t, compilers.Source{Path: path, Data: []byte(root)},
 			compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-
-		require.NoError(t, err)
 		openapitest.RequireNoErrorDiags(t, diags)
 		requireVerifies(t, doc, diags)
 		later := ir.TypeID("type/openapi/components/schemas/N")
@@ -371,8 +360,8 @@ func TestFoldJudgment_TwoUnionsAlikeIntersectTheirBounds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 				doc, diags := compiledAndValidated(t, spec)
-				node, ok := doc.Types[componentMemberOf(t, doc, "T", "p").Type.Target].(*ir.Union)
-				require.True(t, ok, "%s: the member is the union", tc.name)
+				node := openapitest.RequireKind[*ir.Union](t, doc.Types[componentMemberOf(t, doc, "T", "p").Type.Target],
+					"%s: the member is the union", tc.name)
 				assert.Equal(t, tc.want, node.Constraints, tc.name)
 				assert.Empty(t, fieldComparisonReports(diags), tc.name)
 			})
@@ -440,12 +429,11 @@ func TestFoldJudgment_AFieldsCompositionChoosesItsBaseAsAWrittenAllOfDoes(t *tes
 		"Holder: {allOf: [{type: object, properties: {p: {$ref: '#/components/schemas/Other'}}}, {type: object, properties: {p: {$ref: '#/components/schemas/Y'}}}]}")
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		doc, _ := compiledAndValidated(t, spec)
-		written, ok := doc.Types["type/openapi/components/schemas/Written"].(*ir.Model)
-		require.True(t, ok)
+		written := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/Written"])
 		require.NotNil(t, written.Base)
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Y"), written.Base.Target)
-		minted, ok := doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
-		require.True(t, ok, "the member is a model composing both")
+		minted := openapitest.RequireKind[*ir.Model](t, doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target],
+			"the member is a model composing both")
 		require.NotNil(t, minted.Base, "it chooses a Base as Written does")
 		assert.Equal(t, written.Base.Target, minted.Base.Target)
 		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi/components/schemas/Other"}}, minted.Mixins)
@@ -527,12 +515,7 @@ func TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered(t *testing.
 // source composes a hierarchy through, in either order of the entries.
 func TestFoldJudgment_AHierarchyIsReadInTheDeclarationsOwnDocument(t *testing.T) {
 	t.Parallel()
-	const other = `openapi: 3.1.0
-info: {title: o, version: "1"}
-paths: {}
-components:
-  schemas:
-    A: {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}
+	other := openapitest.ComponentSpec(`    A: {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}
     B: {type: object, required: [kind], properties: {kind: {type: string}, b: {type: string}}}
     S: {type: object, properties: {s: {type: string}}}
     T: {type: object, properties: {t: {type: string}}}
@@ -541,7 +524,7 @@ components:
     Other: {type: object, properties: {x: {type: string}}}
     HOther: {type: object, properties: {p: {$ref: '#/components/schemas/Other'}}}
     HY: {type: object, properties: {p: {$ref: '#/components/schemas/Y'}}}
-`
+`)
 	main := admissionSpec("3.1.0", "",
 		"Holder: {allOf: [{$ref: './other.yaml#/components/schemas/HOther'}, {$ref: './other.yaml#/components/schemas/HY'}]}")
 	inBothAllOfOrders(t, main, func(t *testing.T, spec string) {
@@ -550,8 +533,8 @@ components:
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.yaml"), []byte(spec), 0o600))
 		doc, diags := compileDir(t, dir, openapi.Options{})
 		openapitest.RequireNoErrorDiags(t, diags)
-		minted, ok := doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
-		require.True(t, ok, "the member is a model composing both")
+		minted := openapitest.RequireKind[*ir.Model](t, doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target],
+			"the member is a model composing both")
 		require.NotNil(t, minted.Base, "it chooses a Base as one document does")
 		assert.Equal(t, ir.TypeID("type/openapi@other.yaml/components/schemas/Y"), minted.Base.Target)
 		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi@other.yaml/components/schemas/Other"}}, minted.Mixins)
@@ -769,8 +752,7 @@ func TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce(t *testin
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		doc, diags := compiledAndValidated(t, spec)
 		member := componentMemberOf(t, doc, "F", "f")
-		enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
-		require.True(t, ok, "the intersection is an enum")
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[member.Type.Target], "the intersection is an enum")
 		assert.Empty(t, enum.Members)
 		assert.ElementsMatch(t, []string{"openapi:allOf/0/properties/f", "openapi:allOf/1/properties/f"}, slices.Collect(maps.Keys(enum.Unmodeled)))
 		for key, entry := range enum.Unmodeled {

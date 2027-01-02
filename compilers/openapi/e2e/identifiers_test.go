@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -53,11 +54,9 @@ func TestCompile_WhatAnotherDocumentDeclaresAnswersAReference(t *testing.T) {
 
 		other := ids.ForDocument("other.yaml")
 		assert.Equal(t, other.ForPointer("/Pet"), useTarget(t, doc, "ById"))
-		model, ok := doc.Types[other.ForPointer("/Pet")].(*ir.Model)
-		require.True(t, ok)
+		model := openapitest.RequireKind[*ir.Model](t, doc.Types[other.ForPointer("/Pet")])
 		for _, wire := range []string{"a", "b"} {
-			property, found := propertyByWire(model, wire)
-			require.True(t, found)
+			property := requireProperty(t, model, wire)
 			assert.Equal(t, other.ForPointer("/Pet/$defs/Tag"), property.Type.Target, wire)
 		}
 		assert.Len(t, doc.Sources, 2)
@@ -82,10 +81,8 @@ func TestCompile_AnIdentifierIsNotRequested(t *testing.T) {
 		dir := t.TempDir()
 		layout(t, dir, map[string]string{"other.yaml": splitPet})
 		recorded := &recordingReader{inner: docloader.Default{}}
-		doc, diags, err := openapi.New().Compile(t.Context(),
-			[]compilers.Source{{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(specNaming(schemas...))}},
+		doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "spec.yaml"), Data: []byte(specNaming(schemas...))},
 			compilers.Options{Reader: recorded, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-		require.NoError(t, err)
 		require.NotNil(t, doc)
 		assertNoErrorDiags(t, diags)
 		for _, location := range recorded.locations() {
@@ -124,18 +121,13 @@ func TestCompile_ADocumentNothingReachedIsNoSource(t *testing.T) {
 // and the list names that type as its element.
 func TestCompile_ADynamicRefExpandsInTheDocumentItIsWrittenIn(t *testing.T) {
 	t.Parallel()
-	const other = `openapi: 3.1.0
-info: {title: O, version: "1"}
-paths: {}
-components:
-  schemas:
-    Tree:
+	other := openapitest.ComponentSpec(`    Tree:
       $dynamicAnchor: node
       type: object
       properties:
         children: {type: array, items: {$dynamicRef: "#node"}}
     Leaf: {$dynamicRef: "#node"}
-`
+`)
 	tree := "    Tree: {$ref: './other.yaml#/components/schemas/Tree'}\n"
 	leaf := "    Leaf: {$ref: './other.yaml#/components/schemas/Leaf'}\n"
 	docs := make([]*ir.Document, 0, 2)
@@ -148,8 +140,8 @@ components:
 
 		in := ids.ForDocument("other.yaml")
 		target := in.ForPointer("/components/schemas/Tree")
-		children, ok := doc.Types[in.ForPointer("/components/schemas/Tree/properties/children")].(*ir.List)
-		require.True(t, ok, "%+v", diags)
+		children := openapitest.RequireKind[*ir.List](t, doc.Types[in.ForPointer("/components/schemas/Tree/properties/children")],
+			"%+v", diags)
 		assert.Equal(t, target, children.ElementType.Target, "the expansion is the items' type, as a $ref's would be")
 		assert.Equal(t, 1, countCode(diags, "openapi/dynamic-ref-expanded", "/components/schemas/Tree/properties/children/items/$dynamicRef"))
 	}

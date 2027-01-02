@@ -278,9 +278,7 @@ func TestCompile_ALoneSurrogateIsRefusedWhereItIsWritten(t *testing.T) {
 	t.Run("in the source", func(t *testing.T) {
 		t.Parallel()
 		src := fill(map[string]string{"DESC": halfEscape})
-		_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
-
-		require.NoError(t, err)
+		_, diags := compileUnder(t, openapitest.SourceOf(src), compilers.Options{})
 		message := openapitest.DiagMessageAt(t, diags, diag.ParseError, ir.SeverityError, "")
 		assert.Contains(t, message, "line 3, column "+columnOf(t, src, halfEscape)+": "+want)
 	})
@@ -298,10 +296,8 @@ func TestCompile_ALoneSurrogateIsRefusedWhereItIsWritten(t *testing.T) {
 		t.Parallel()
 		patch := "{\n  \"overlay\": \"1.0.0\",\n  \"info\": {\"title\": \"P\", \"version\": \"1\"},\n" +
 			"  \"actions\": [{\"target\": \"$.info\", \"update\": {\"description\": \"" + halfEscape + "\"}}]\n}\n"
-		_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(overlaySpec)},
+		_, diags := compileUnder(t, openapitest.SourceOf(overlaySpec),
 			compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.json", Data: []byte(patch)}}})
-
-		require.NoError(t, err)
 		message := openapitest.DiagMessageAt(t, diags, diag.InvalidOverlay, ir.SeverityError, "")
 		assert.Contains(t, message, "cannot parse overlay: line 4, column "+columnOf(t, patch, halfEscape)+": "+want)
 	})

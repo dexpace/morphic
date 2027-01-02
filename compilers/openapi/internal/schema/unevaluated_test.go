@@ -105,8 +105,7 @@ func TestUnevaluated_ACatchAllReadsTheMembersTheCompositionLeaves(t *testing.T) 
     Composed: {allOf: [{$ref: '#/components/schemas/Open'}], unevaluatedProperties: {type: integer}}
     Wide: {allOf: `+manyEntries(256)+`, unevaluatedProperties: {type: integer}}
 `))
-	twice, ok := typeByName(doc, "Twice").(*ir.Model)
-	require.True(t, ok)
+	twice := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Twice"))
 	require.NotNil(t, twice.AdditionalProperties)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), twice.AdditionalProperties.Value.Target)
 	assert.NotContains(t, twice.Unmodeled, "openapi:unevaluated")
@@ -152,8 +151,7 @@ func TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch(t *testing.T) {
 				"    Branches: {allOf: [{"+ref+"Base'}], unevaluatedProperties: false}\n"+
 				"    BranchChain: {allOf: [{"+ref+"BaseChain'}], unevaluatedProperties: false}\n"))
 			for schema, kept := range testCase.kept {
-				model, ok := typeByName(doc, schema).(*ir.Model)
-				require.True(t, ok, schema)
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, schema), schema)
 				_, keeps := model.Unmodeled["openapi:unevaluated"]
 				assert.Equal(t, kept, keeps, "%s keeps the keyword", schema)
 				if kept {
@@ -215,12 +213,10 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 			name := "W" + strings.Repeat("a", i+1)
 			spec.WriteString("    " + name + ": {allOf: [{$ref: '#/components/schemas/Base'}], unevaluatedProperties: false}\n")
 		}
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
 		for i := range 20 {
 			name := "W" + strings.Repeat("a", i+1)
-			model, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, name)
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), name)
 			assert.NotContains(t, model.Unmodeled, "openapi:unevaluated", name)
 			assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode, name)
 		}
@@ -232,21 +228,18 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 
 	t.Run("exact step budget boundary 65536 closes and 65537 degrades", func(t *testing.T) {
 		t.Parallel()
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0",
 			"    AtBudgetBase: {type: object, properties: {k: {type: string}}, oneOf: "+exactStepBudgetOneOf(false)+"}\n"+
 				"    PastBudgetBase: {type: object, properties: {k: {type: string}}, oneOf: "+exactStepBudgetOneOf(true)+"}\n"+
 				"    AtBudget: {allOf: [{$ref: '#/components/schemas/AtBudgetBase'}], unevaluatedProperties: false}\n"+
 				"    PastBudget: {allOf: [{$ref: '#/components/schemas/PastBudgetBase'}], unevaluatedProperties: false}\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
 
-		atBudget, ok := typeByName(doc, "AtBudget").(*ir.Model)
-		require.True(t, ok)
+		atBudget := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "AtBudget"))
 		assert.NotContains(t, atBudget.Unmodeled, "openapi:unevaluated",
 			"65536 steps stays within maxOneOfExclusiveSteps and closes after composition")
 		assert.Equal(t, ir.AdditionalClosedAfterComposition, atBudget.AdditionalPropertiesMode)
 
-		pastBudget, ok := typeByName(doc, "PastBudget").(*ir.Model)
-		require.True(t, ok)
+		pastBudget := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "PastBudget"))
 		assert.Contains(t, pastBudget.Unmodeled, "openapi:unevaluated",
 			"65537 steps exceeds maxOneOfExclusiveSteps and keeps unevaluatedProperties verbatim")
 		assert.Equal(t, ir.AdditionalUnspecified, pastBudget.AdditionalPropertiesMode)
@@ -278,10 +271,8 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 					"    Multi: {allOf: [{$ref: '#/components/schemas/MultiBase'}], unevaluatedProperties: false}\n")
 		}
 
-		baselineDoc, baselineDiags := parseFull(t, buildSpec(true, false))
-		openapitest.RequireNoErrorDiags(t, baselineDiags)
-		baselineModel, ok := typeByName(baselineDoc, "Multi").(*ir.Model)
-		require.True(t, ok)
+		baselineDoc := parseClean(t, buildSpec(true, false))
+		baselineModel := openapitest.RequireKind[*ir.Model](t, typeByName(baselineDoc, "Multi"))
 		assert.NotContains(t, baselineModel.Unmodeled, "openapi:unevaluated")
 		assert.Equal(t, ir.AdditionalClosedAfterComposition, baselineModel.AdditionalPropertiesMode)
 		baselineJSON, err := json.Marshal(baselineModel, json.Deterministic(true))
@@ -289,10 +280,8 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 
 		for run := range 8 {
 			for _, sharedFirst := range []bool{true, false} {
-				doc, diags := parseFull(t, buildSpec(sharedFirst, false))
-				openapitest.RequireNoErrorDiags(t, diags)
-				model, isModel := typeByName(doc, "Multi").(*ir.Model)
-				require.True(t, isModel)
+				doc := parseClean(t, buildSpec(sharedFirst, false))
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Multi"))
 				assert.NotContains(t, model.Unmodeled, "openapi:unevaluated")
 				assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode)
 				gotJSON, marshalErr := json.Marshal(model, json.Deterministic(true))
@@ -302,10 +291,8 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 			}
 		}
 
-		reversedDoc, reversedDiags := parseFull(t, buildSpec(true, true))
-		openapitest.RequireNoErrorDiags(t, reversedDiags)
-		reversedModel, ok := typeByName(reversedDoc, "Multi").(*ir.Model)
-		require.True(t, ok)
+		reversedDoc := parseClean(t, buildSpec(true, true))
+		reversedModel := openapitest.RequireKind[*ir.Model](t, typeByName(reversedDoc, "Multi"))
 		assert.NotContains(t, reversedModel.Unmodeled, "openapi:unevaluated")
 		assert.Equal(t, ir.AdditionalClosedAfterComposition, reversedModel.AdditionalPropertiesMode)
 	})

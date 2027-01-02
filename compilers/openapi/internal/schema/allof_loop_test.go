@@ -31,8 +31,7 @@ func TestAllOf_ALoopBesideAnUntypedUnionComposesAsItsTwin(t *testing.T) {
       properties: {html: {type: string}}
 `))
 	for _, name := range []string{"Self", "Bare"} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s", name)
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID(name), model.Base.Target, "%s composes itself", name)
 		assert.NotContains(t, model.Unmodeled, "openapi:$ref", name)
@@ -55,11 +54,9 @@ func TestAllOf_ATypeNoDialectDefinesLowersAsItsFlatTwin(t *testing.T) {
     Beside: {allOf: [{description: d}], type: file}
     Apart: {type: widget, allOf: [{$ref: '#/components/schemas/Obj'}]}
 `))
-	flat, ok := typeByName(doc, "Flat").(*ir.Scalar)
-	require.True(t, ok, "got %T", typeByName(doc, "Flat"))
+	flat := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Flat"), "got")
 	for _, name := range []string{"Entry", "Alone", "Beside"} {
-		scalar, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, name), "%s", name)
 		assert.Equal(t, flat.Base, scalar.Base, name)
 		assert.Equal(t, "d", scalar.Docs.Description, name)
 		assert.Empty(t, scalar.Unmodeled, name)

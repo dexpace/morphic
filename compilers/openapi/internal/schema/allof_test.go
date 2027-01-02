@@ -31,10 +31,8 @@ func TestAllOf_SoleRefBecomesBase(t *testing.T) {
           properties:
             bark: {type: string}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
-	require.True(t, ok, "Dog should be a model")
+	doc := schema.LowerClean(t, spec)
+	dog := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("Dog")])
 	require.NotNil(t, dog.Base, "sole $ref becomes Base")
 	assert.Equal(t, componentID("Animal"), dog.Base.Target)
 	assert.Empty(t, dog.Mixins, "no extra refs, no mixins")
@@ -62,10 +60,8 @@ func TestAllOf_ExtraRefsBecomeMixins(t *testing.T) {
           properties:
             c: {type: string}
 `)
-	doc, diags := schema.LowerSpec(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types[componentID("C")].(*ir.Model)
-	require.True(t, ok, "C should be a model")
+	doc := schema.LowerClean(t, spec)
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("C")])
 	assert.Nil(t, model.Base, "two non-hierarchy refs, neither sole: no Base")
 	require.Len(t, model.Mixins, 2, "both refs become mixins")
 	assert.Equal(t, componentID("A"), model.Mixins[0].Target)
@@ -106,8 +102,7 @@ func TestAllOf_ARefToAHierarchyMemberIsTheBase(t *testing.T) {
 			"Leaf": {"Mid", []string{"Other"}}, "Deeper": {"Low", []string{"Other"}}, "First": {"Mid", []string{"Other"}},
 			"Two": {"Mid", []string{"Other", "Mid2"}}, "Declaring": {"Root", []string{"Other"}}, "None": {"", []string{"Other", "Extra"}},
 		} {
-			model, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, "%s composes; got %T", name, typeByName(doc, name))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, name), "%s composes", name)
 			mixins := make([]string, 0, len(model.Mixins))
 			for _, typeRef := range model.Mixins {
 				mixins = append(mixins, strings.TrimPrefix(string(typeRef.Target), string(componentID(""))))
@@ -196,8 +191,7 @@ func TestAllOf_AUnionItNamesComposesAsWritten(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			for _, doc := range taggedOrders(t, c.union, c.rest) {
-				model, ok := typeByName(doc, "Stored").(*ir.Model)
-				require.True(t, ok, "Stored lowers to a model; got %T", typeByName(doc, "Stored"))
+				model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Stored"))
 				assert.Equal(t, &ir.TypeRef{Target: componentID(c.base)}, model.Base)
 				var mixins []ir.TypeRef
 				for _, m := range c.mixins {
@@ -210,8 +204,7 @@ func TestAllOf_AUnionItNamesComposesAsWritten(t *testing.T) {
 				}
 				assert.Equal(t, []string{"id"}, properties, "Stored declares its own members alone")
 
-				union, ok := typeByName(doc, "Rule").(*ir.Union)
-				require.True(t, ok, "Rule lowers to a union; got %T", typeByName(doc, "Rule"))
+				union := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Rule"))
 				assert.Equal(t, c.discriminated, union.Discriminator != nil)
 				var variants []ir.TypeID
 				for _, variant := range union.Variants {
@@ -261,13 +254,11 @@ func TestAllOf_ARefEntryNamingNothingIsReportedByTheLowering(t *testing.T) {
 			assert.Equal(t, jsontext.Pointer("/components/schemas/Y/allOf/0"), diags[0].Provenance.Pointer)
 
 			if testCase.reference {
-				scalar, ok := typeByName(doc, "Y").(*ir.Scalar)
-				require.True(t, ok, "Y is the reference, got %T", typeByName(doc, "Y"))
+				scalar := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Y"), "Y is the reference")
 				assert.Equal(t, ir.TypeID("type/primitive/any"), scalar.Base.Target)
 				return
 			}
-			model, ok := typeByName(doc, "Y").(*ir.Model)
-			require.True(t, ok, "Y is a Model, got %T", typeByName(doc, "Y"))
+			model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Y"))
 			assert.Nil(t, model.Base, "the entry naming nothing is not the base")
 			assert.Equal(t, testCase.mixins, model.Mixins, "the entry naming nothing is not a mixin")
 		})
@@ -307,8 +298,7 @@ func TestAllOf_EmptyAllOfBesideNonObjectTypeNamesBoth(t *testing.T) {
         - {type: [string, 'null'], allOf: []}
         - {oneOf: [{type: object, properties: {u: {type: string}}}, {type: 'null'}]}
 `))
-	node, ok := typeByName(doc, "M").(*ir.Enum)
-	require.True(t, ok, "the null type; got %T", typeByName(doc, "M"))
+	node := openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "M"), "the null type")
 	assert.True(t, node.Closed)
 	assert.Empty(t, node.Members)
 	message := openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct,
@@ -341,14 +331,12 @@ func TestAllOf_FalseEntryClosesTheCatchAllItForbids(t *testing.T) {
 			const entries = "      allOf: [false, {type: object, required: [a]}]\n"
 			spec := openapitest.ComponentSpec(pq + "    M:\n" + entries + testCase.beside +
 				"    U:\n      oneOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]\n" + entries + testCase.beside)
-			doc, diags := schema.LowerSpec(t, spec)
-			openapitest.RequireNoErrorDiags(t, diags)
+			doc := schema.LowerClean(t, spec)
 
 			for _, id := range []ir.TypeID{
 				componentID("M"), "type/composed/components/schemas/U/oneOf/0", "type/composed/components/schemas/U/oneOf/1",
 			} {
-				model, ok := doc.Types[id].(*ir.Model)
-				require.True(t, ok, "%s is a model, not %T", id, doc.Types[id])
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], id)
 				assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, id)
 				entry, raw := model.Unmodeled["openapi:additionalProperties"]
 				require.Equal(t, testCase.raw, raw, "%s: what the source writes is kept, and only that: %+v", id, model.Unmodeled)
@@ -375,15 +363,13 @@ func TestAllOf_FalseEntryClosesTheCatchAllItForbids(t *testing.T) {
 // beside the catch-all that leaves it saying nothing.
 func TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    M:
+	doc := schema.LowerClean(t, openapitest.ComponentSpec(`    M:
       allOf: [{type: object, required: [a]}]
       additionalProperties: {type: integer}
       unevaluatedProperties: false
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	model, ok := typeByName(doc, "M").(*ir.Model)
-	require.True(t, ok, "M is a model, not %T", typeByName(doc, "M"))
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "M"))
 	assert.Empty(t, model.AdditionalPropertiesMode, "the catch-all, not the closure, says what the model admits")
 	require.NotNil(t, model.AdditionalProperties)
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/integer"}, model.AdditionalProperties.Value)
@@ -421,11 +407,9 @@ func TestAllOf_FalseEntryBesideUnionClosesEveryVariant(t *testing.T) {
 					"type/composed/components/schemas/U/oneOf/0",
 					"type/composed/components/schemas/U/oneOf/1",
 				} {
-					model, ok := doc.Types[id].(*ir.Model)
-					require.True(t, ok, "%s should be a model", id)
+					model := openapitest.RequireKind[*ir.Model](t, doc.Types[id], id)
 					assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, id)
-					entry, ok := model.Unmodeled[testCase.key]
-					require.True(t, ok, "%s: the false is kept under %s; got %+v", id, testCase.key, model.Unmodeled)
+					entry := openapitest.RequireEntry(t, model.Unmodeled, testCase.key, "%s: the false is kept under %s", id, testCase.key)
 					assert.Equal(t, "false", string(entry.Value))
 					assert.Equal(t, jsontext.Pointer(testCase.pointer), entry.Provenance.Pointer)
 				}
@@ -456,8 +440,7 @@ func TestAllOf_FalseEntryClosesTheComposition(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	model, ok := typeByName(doc, "Never").(*ir.Model)
-	require.True(t, ok, "the composition still lowers to a model")
+	model := openapitest.RequireKind[*ir.Model](t, typeByName(doc, "Never"), "the composition still lowers to a model")
 	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, "an entry matching nothing closes the composition")
 	require.Len(t, model.Unmodeled, 1, "the entry is kept verbatim")
 	assert.Equal(t, ir.RawValue("false"), model.Unmodeled["openapi:allOf/0"].Value,
@@ -475,8 +458,7 @@ func nestedOrders(t *testing.T, first, last string) []*ir.Document {
 	require.NotEmpty(t, last, "one block compiles the same document twice")
 	docs := make([]*ir.Document, 0, 2)
 	for _, src := range []string{first + last, last + first} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(src))
-		openapitest.RequireNoErrorDiags(t, diags)
+		doc := parseClean(t, openapitest.ComponentSpec(src))
 		assert.Empty(t, validated(t, doc), "the document must validate")
 		docs = append(docs, doc)
 	}
@@ -497,16 +479,14 @@ const nestedAB = `    A: {type: object, properties: {a: {type: string}}}
 // for a target of one type that is no object.
 func TestAllOf_AnEntryNamingATypeListOfNoObjectComposesNone(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    SI: {type: [string, integer]}
+	doc := schema.LowerClean(t, openapitest.ComponentSpecVer("3.1.0", `    SI: {type: [string, integer]}
     S:
       allOf:
         - $ref: '#/components/schemas/SI'
         - {type: object, properties: {a: {type: string}}}
 `))
-	openapitest.RequireNoErrorDiags(t, diags)
 
-	model, ok := doc.Types[componentID("S")].(*ir.Model)
-	require.True(t, ok, "%T", doc.Types[componentID("S")])
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types[componentID("S")])
 	assert.Nil(t, model.Base)
 	assert.Empty(t, model.Mixins)
 	assert.Contains(t, model.Unmodeled, "openapi:$ref")

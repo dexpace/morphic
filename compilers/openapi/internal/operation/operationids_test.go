@@ -115,39 +115,30 @@ func TestOperations_OperationIDUniqueness(t *testing.T) {
 		},
 		{
 			name: "a ref to a path mounts its declaration twice (GitHub #502)",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: {$ref: "#/paths/~1b"}
+			spec: openapitest.PathsSpec(`  /a: {$ref: "#/paths/~1b"}
   /b:
     get: {operationId: dup, responses: {"200": {description: ok}}}
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1a/get"},
 		},
 		{
 			name: "a path-item alias mounts one declaration twice (GitHub #502)",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: &item
+			spec: openapitest.PathsSpec(`  /a: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
   /b: *item
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1b/get"},
 		},
 		{
 			name: "a path-item alias sorting before its anchor is the mount warned",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /z: &item
+			spec: openapitest.PathsSpec(`  /z: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
   /a: *item
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1a/get"},
 		},
 		{
@@ -161,81 +152,63 @@ paths:
 		},
 		{
 			name: "an operation alias mounts one declaration twice across paths",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+			spec: openapitest.PathsSpec(`  /a:
     get: &op
       operationId: dup
       responses: {"200": {description: ok}}
   /b:
     get: *op
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1b/get"},
 		},
 		{
 			name: "an operation alias sorting before its anchor is the mount warned",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /z:
+			spec: openapitest.PathsSpec(`  /z:
     get: &op
       operationId: dup
       responses: {"200": {description: ok}}
   /a:
     get: *op
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1a/get"},
 		},
 		{
 			name: "an operation alias mounts one declaration twice across methods",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+			spec: openapitest.PathsSpec(`  /a:
     get: &op
       operationId: dup
       responses: {"200": {description: ok}}
     put: *op
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1a/put"},
 		},
 		{
 			name: "a merge key mounts one declaration twice",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: &item
+			spec: openapitest.PathsSpec(`  /a: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
   /b:
     <<: *item
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1b/get"},
 		},
 		{
 			name: "a merge key sorting before its anchor is the mount warned",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /z: &item
+			spec: openapitest.PathsSpec(`  /z: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
   /a:
     <<: *item
-`,
+`),
 			want: []string{"warning openapi/duplicate-operation-id /paths/~1a/get"},
 		},
 		{
 			// The pair /b writes itself overrides the one the merge key names, so
 			// /b declares an operation of its own that repeats the id.
 			name: "an operation overriding the one a merge key names is a second declaration",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: &item
+			spec: openapitest.PathsSpec(`  /a: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
@@ -244,7 +217,7 @@ paths:
     get:
       operationId: dup
       responses: {"200": {description: ok}}
-`,
+`),
 			want: []string{"error openapi/conflicting-operation-id /paths/~1b/get"},
 		},
 		{
@@ -263,10 +236,7 @@ components:
 		},
 		{
 			name: "a callback operation genuinely repeats a path operation's id",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+			spec: openapitest.PathsSpec(`  /a:
     post:
       operationId: dup
       responses: {"200": {description: ok}}
@@ -278,7 +248,7 @@ paths:
           '{$request.body#/url}':
             post: {operationId: dup, responses: {"200": {description: ok}}}
       responses: {"200": {description: ok}}
-`,
+`),
 			want: []string{
 				"error openapi/conflicting-operation-id /paths/~1b/post/callbacks/onEvent/{$request.body#~1url}/post",
 			},
@@ -354,17 +324,14 @@ components:
 		},
 		{
 			name: "an alias remount and a genuine repeat both name one id",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: &item
+			spec: openapitest.PathsSpec(`  /a: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
   /b: *item
   /c:
     get: {operationId: dup, responses: {"200": {description: ok}}}
-`,
+`),
 			want: []string{
 				"error openapi/conflicting-operation-id /paths/~1c/get",
 				"warning openapi/duplicate-operation-id /paths/~1b/get",
@@ -374,17 +341,14 @@ paths:
 			// /z writes the second declaration and /b only aliases it, so the
 			// conflict belongs at /z even though /b sorts first of the two.
 			name: "a repeat is reported where it is written, not at an alias of it",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+			spec: openapitest.PathsSpec(`  /a:
     get: {operationId: dup, responses: {"200": {description: ok}}}
   /z: &item
     get:
       operationId: dup
       responses: {"200": {description: ok}}
   /b: *item
-`,
+`),
 			want: []string{
 				"error openapi/conflicting-operation-id /paths/~1z/get",
 				"warning openapi/duplicate-operation-id /paths/~1b/get",
@@ -405,14 +369,11 @@ paths:
 			// the remount they conflict with each other: an error where put writes
 			// the id, and a warning at each of /a's mounts, where the reuse is.
 			name: "a ref'd item declaring get and put that share an id",
-			spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b:
+			spec: openapitest.PathsSpec(`  /b:
     get: {operationId: dup, responses: {"200": {description: ok}}}
     put: {operationId: dup, responses: {"200": {description: ok}}}
   /a: {$ref: '#/paths/~1b'}
-`,
+`),
 			want: []string{
 				"error openapi/conflicting-operation-id /paths/~1b/put",
 				"warning openapi/duplicate-operation-id /paths/~1a/get",
@@ -421,14 +382,11 @@ paths:
 		},
 		{
 			name: "an additionalOperations entry genuinely repeats a method's id",
-			spec: `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /a:
+			spec: openapitest.PathsSpecVer("3.2.0", `  /a:
     get: {operationId: dup, responses: {"200": {description: ok}}}
     additionalOperations:
       COPY: {operationId: dup, responses: {"200": {description: ok}}}
-`,
+`),
 			want: []string{"error openapi/conflicting-operation-id /paths/~1a/get"},
 		},
 	} {
@@ -578,20 +536,14 @@ components:
 		},
 		{
 			name: "a ref remounting the path it names",
-			first: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: {$ref: '#/paths/~1b'}
+			first: openapitest.PathsSpec(`  /a: {$ref: '#/paths/~1b'}
   /b:
     get: {operationId: dup, responses: {"200": {description: ok}}}
-`,
-			then: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /b:
+`),
+			then: openapitest.PathsSpec(`  /b:
     get: {operationId: dup, responses: {"200": {description: ok}}}
   /a: {$ref: '#/paths/~1b'}
-`,
+`),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

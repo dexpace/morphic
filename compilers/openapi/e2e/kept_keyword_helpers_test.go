@@ -324,9 +324,8 @@ func runKeptNullableCases(t *testing.T, check func(t *testing.T, doc *ir.Documen
 				opts := compilers.Options{FormatOptions: openapi.Options{
 					NullableInference: openapi.NullableInference{Disabled: off},
 				}}
-				doc, diags, err := openapi.New().Compile(t.Context(),
-					[]compilers.Source{{Path: "nullable.yaml", Data: []byte(admissionSpec("3.1.0", "", schemas...))}}, opts)
-				require.NoError(t, err)
+				doc, diags := compileUnder(t, compilers.Source{Path: "nullable.yaml", Data: []byte(admissionSpec("3.1.0", "", schemas...))},
+					opts)
 				requireVerifies(t, doc, diags)
 				check(t, doc)
 			})

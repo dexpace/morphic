@@ -5,6 +5,7 @@ package openapitest
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -15,17 +16,24 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// FindOperation returns the operation whose source name matches.
-func FindOperation(tb TB, doc *ir.Document, source string) ir.Operation {
+// FindOperation returns the first operation of doc, in any group of any service,
+// whose source name is source, failing the test where none has it.
+func FindOperation(tb TB, doc *ir.Document, source string, msgAndArgs ...any) ir.Operation {
 	tb.Helper()
-	for _, operationGroup := range doc.Services[0].Groups {
+	var groups []ir.OperationGroup
+	for _, service := range doc.Services {
+		groups = append(groups, service.Groups...)
+	}
+	for len(groups) > 0 {
+		operationGroup := groups[0]
+		groups = slices.Concat(operationGroup.Groups, groups[1:])
 		for _, operation := range operationGroup.Operations {
 			if operation.Name.Source == source {
 				return operation
 			}
 		}
 	}
-	tb.Fatalf("operation %q not found", source)
+	require.Fail(tb, fmt.Sprintf("operation %q not found", source), msgAndArgs...)
 	return ir.Operation{}
 }
 
@@ -39,15 +47,25 @@ func FirstOperation(tb TB, svc ir.Service) ir.Operation {
 	return svc.Groups[0].Operations[0]
 }
 
-// ParamBySource returns the operation's logical parameter with the given
-// source name.
-func ParamBySource(operation ir.Operation, name string) (ir.Parameter, bool) {
+// RequireParam returns the operation's logical parameter with the given source
+// name, failing the test where there is none.
+func RequireParam(tb TB, operation ir.Operation, name string, msgAndArgs ...any) ir.Parameter {
+	tb.Helper()
 	for _, parameter := range operation.Params {
 		if parameter.Name.Source == name {
-			return parameter, true
+			return parameter
 		}
 	}
-	return ir.Parameter{}, false
+	require.Fail(tb, fmt.Sprintf("parameter %q not found", name), msgAndArgs...)
+	return ir.Parameter{}
+}
+
+// RequireEntry returns the value entries holds at key, failing the test where it
+// holds none.
+func RequireEntry[M ~map[K]V, K comparable, V any](tb TB, entries M, key K, msgAndArgs ...any) V {
+	tb.Helper()
+	require.Contains(tb, entries, key, msgAndArgs...)
+	return entries[key]
 }
 
 // IndexBy builds a lookup keyed by key(item), the shape behind every
@@ -77,6 +95,17 @@ func BodyTarget(tb TB, payload *ir.Payload) ir.TypeID {
 	require.NotNil(tb, payload, "the operation declares a body")
 	require.Len(tb, payload.Contents, 1, "the body declares one media type")
 	return payload.Contents[0].Type.Target
+}
+
+// RequireKind returns typeDef as the kind T, failing the test where it is another
+// kind or no node at all. msgAndArgs says which case failed, as testify's does.
+func RequireKind[T ir.TypeDef](tb TB, typeDef ir.TypeDef, msgAndArgs ...any) T {
+	tb.Helper()
+	node, ok := typeDef.(T)
+	if !ok {
+		require.Fail(tb, fmt.Sprintf("a %T, not a %T", typeDef, node), msgAndArgs...)
+	}
+	return node
 }
 
 // NodeConstraints returns the constraints on a Scalar, list, map or tuple, and

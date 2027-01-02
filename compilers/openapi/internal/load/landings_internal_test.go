@@ -14,6 +14,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/refmodel"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
@@ -38,11 +39,8 @@ func TestBuildObjects_ModelsFieldsBesideAForeignPathItemRef(t *testing.T) {
   J:
     get: {responses: {"200": {description: ok}}}
 `})
-	doc, diags := loadExternal(t, dir, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /a: {$ref: 'other.yaml#/items/I'}
-`, Options{})
+	doc, diags := loadExternal(t, dir, openapitest.PathsSpec(`  /a: {$ref: 'other.yaml#/items/I'}
+`), Options{})
 	assert.Empty(t, diags)
 
 	a, ok := doc.Doc.GetPaths().Get("/a")

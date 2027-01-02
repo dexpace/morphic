@@ -123,8 +123,7 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 			} else {
 				assert.Equal(t, []string{tc.at + " " + tc.kept}, sites, "%s, reversed %v", tc.name, reversed)
 			}
-			composed, isModel := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
-			require.True(t, isModel, tc.name)
+			composed := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M"], tc.name)
 			require.Len(t, composed.Properties, 1, tc.name)
 			require.NotNil(t, composed.Properties[0].Constraints, tc.name)
 			assert.Equal(t, tc.step, *composed.Properties[0].Constraints.MultipleOf, "%s, reversed %v", tc.name, reversed)
@@ -255,8 +254,8 @@ func TestFoldReports_TheBudgetCutFollowsTheSource(t *testing.T) {
 				})
 				require.Len(t, reports, 1, "the cut must be reported once, with M0's allOf from %s", entries[0])
 				assert.Equal(t, tc.site, string(reports[0].Provenance.Pointer), "the site, with M0's allOf from %s", entries[0])
-				model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
-				require.True(t, isModel, "M0 must lower to a model")
+				model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M0"],
+					"M0 must lower to a model")
 				require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
 				members = append(members, model.Properties)
 			}
@@ -283,8 +282,7 @@ func TestFoldReports_AMemberRestrictedBothWaysIsReportedByItsReader(t *testing.T
 	require.Len(t, reports, 1, "the declaration must be reported once")
 	assert.Equal(t, "/components/schemas/C/properties/p", string(reports[0].Provenance.Pointer))
 	assert.Empty(t, reports[0].Related, "the report must decide no member of a fold")
-	model, isModel := doc.Types["type/openapi/components/schemas/C"].(*ir.Model)
-	require.True(t, isModel, "C must lower to a model")
+	model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/C"], "C must lower to a model")
 	require.Len(t, model.Properties, 1)
 	assert.Equal(t, ir.Visibility{None: true}, model.Properties[0].Visibility)
 }
@@ -315,8 +313,8 @@ func TestFoldReports_ADeclarationRestrictedBothWaysLeavesTheFoldNothingToReport(
 			require.Len(t, reports, 1, "C's own report alone must be drawn")
 			assert.Equal(t, "/components/schemas/C/properties/p", string(reports[0].Provenance.Pointer))
 			assert.Empty(t, reports[0].Related, "the report must decide no member of a fold")
-			model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
-			require.True(t, isModel, "M0 must lower to a model")
+			model := openapitest.RequireKind[*ir.Model](t, doc.Types["type/openapi/components/schemas/M0"],
+				"M0 must lower to a model")
 			require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
 			assert.Equal(t, ir.Visibility{None: true}, model.Properties[0].Visibility)
 		})
@@ -627,12 +625,7 @@ func writtenAt(t *testing.T, src string) func(pointer string, keywords ...string
 // document's file name.
 func TestFoldReports_CrossDocumentQualifiesReferencedFileName(t *testing.T) {
 	t.Parallel()
-	const rootSpec = `openapi: 3.1.0
-info: {title: Root, version: "1"}
-paths: {}
-components:
-  schemas:
-    ReadOnlyPart:
+	rootSpec := openapitest.ComponentSpec(`    ReadOnlyPart:
       type: object
       properties:
         secret: {type: string, readOnly: true}
@@ -642,17 +635,12 @@ components:
         secret: {type: string, writeOnly: true}
     RefExternal:
       $ref: '../shared/models.yaml#/components/schemas/ExternalModel'
-`
-	const extSpec = `openapi: 3.1.0
-info: {title: External, version: "1"}
-paths: {}
-components:
-  schemas:
-    ExternalModel:
+`)
+	extSpec := openapitest.ComponentSpec(`    ExternalModel:
       allOf:
         - $ref: '../api/root.yaml#/components/schemas/ReadOnlyPart'
         - $ref: '../api/root.yaml#/components/schemas/WriteOnlyPart'
-`
+`)
 	rootSource := compilers.Source{Path: "api/root.yaml", Data: []byte(rootSpec)}
 	extSource := compilers.Source{Path: "shared/models.yaml", Data: []byte(extSpec)}
 	docs, err := docloader.NewMemory([]compilers.Source{rootSource, extSource})

@@ -99,8 +99,7 @@ func assertParamIdentity(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // repeat.
 func assertEnumMemberIdentity(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	memberIDs := func(id ir.TypeID) []ir.EnumMemberID {
-		enum, ok := doc.Types[id].(*ir.Enum)
-		require.True(t, ok, "%s is an enum", id)
+		enum := openapitest.RequireKind[*ir.Enum](t, doc.Types[id], id)
 		got := make([]ir.EnumMemberID, 0, len(enum.Members))
 		for _, enumMember := range enum.Members {
 			got = append(got, enumMember.ID)
@@ -135,8 +134,7 @@ func assertEnumMemberIdentity(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 }
 
 func assertHTTPBinding(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "getItem")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "getItem")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	hb := operation.Bindings.HTTP[0]
 	assert.Equal(t, "GET", hb.Method)
@@ -154,8 +152,7 @@ func assertPathKeyFragments(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	}{
 		"bearerOAuth": {"oauth2", true}, "bearerApiKey": {"apiKey", true}, "bearer": {"", true}, "other": {"", false},
 	} {
-		operation, ok := operationByName(doc, name)
-		require.True(t, ok, name)
+		operation := openapitest.FindOperation(t, doc, name)
 		hb := operation.Bindings.HTTP[0]
 		assert.Equal(t, want.shared, hb.SharedRoute, "%s: whether its route is shared", name)
 		kept, fragmented := hb.Unmodeled["openapi:fragment"]
@@ -214,8 +211,7 @@ func assertTagsGrouping32(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // scope a requirement lists twice for one scheme are each kept once, at the
 // first occurrence, and reported once each, as a warning at the repeat.
 func assertRepeatedTagsAndScopes(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	operation, ok := operationByName(doc, "listPets")
-	require.True(t, ok)
+	operation := openapitest.FindOperation(t, doc, "listPets")
 	assert.Equal(t, []string{"pets", "store"}, operation.Tags)
 	require.Len(t, operation.Auth, 1)
 	assert.Equal(t, []ir.SchemeUse{{Scheme: "auth/openapi/components/securitySchemes/oauth", Scopes: []string{"read", "write"}}},
@@ -239,8 +235,8 @@ func assertPaginationInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		id := linkParam(t, operation, name)
 		return &ir.InputPath{Param: &id}
 	}
-	zones, logs, keys, jobs := linkOperation(t, doc, "listZones"), linkOperation(t, doc, "listLogs"), linkOperation(t, doc, "listKeys"),
-		linkOperation(t, doc, "listJobs")
+	zones, logs, keys, jobs := openapitest.FindOperation(t, doc, "listZones"), openapitest.FindOperation(t, doc, "listLogs"), openapitest.FindOperation(t, doc, "listKeys"),
+		openapitest.FindOperation(t, doc, "listJobs")
 	keysBody := ir.PropertyID("property/openapi/paths/~1keys/get/responses/200/content/application~1json/schema/properties/")
 	for operation, want := range map[*ir.Operation]*ir.Pagination{
 		&zones: {Strategy: ir.PageStrategyPage, IsInferred: true, InputCursor: input(zones, "page"),
@@ -265,7 +261,7 @@ func assertPaginationInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		assert.Equal(t, openapi.PaginationInferenceHeuristic, operation.Provenance.Inferred, operation.Name.Source)
 	}
 
-	events := linkOperation(t, doc, "listEvents")
+	events := openapitest.FindOperation(t, doc, "listEvents")
 	assert.Nil(t, events.Pagination, "two continuations settle no walk")
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/ambiguous-pagination", "/paths/~1events/get"))
 	reported := 0
@@ -299,8 +295,7 @@ func assertIdempotencyInference(t *testing.T, doc *ir.Document, diags []ir.Diagn
 		{"patchPayment", ""},
 		{"deletePayment", ""},
 	} {
-		operation, ok := operationByName(doc, tc.operation)
-		require.True(t, ok, tc.operation)
+		operation := openapitest.FindOperation(t, doc, tc.operation)
 		if tc.token == "" {
 			assert.Equal(t, ir.Idempotency{}, operation.Idempotency, tc.operation)
 			assert.Empty(t, operation.Provenance.Inferred, tc.operation)

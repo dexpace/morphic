@@ -196,15 +196,12 @@ func TestInferWalks_LeavesWhatItCannotSettle(t *testing.T) {
 // no success, and a content that streams is no page, so none of them is read.
 func TestInferWalks_ReadsEveryResponse(t *testing.T) {
 	t.Parallel()
-	head := `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /things:
+	head := openapitest.PathsSpec(`  /things:
     get:
       operationId: listThings
       parameters: [{name: page, in: query, schema: {type: integer}}]
       responses:
-`
+`)
 	body := func(members string) string { return `{type: object, properties: {` + members + `}}` }
 	for name, tc := range map[string]struct{ responses, want string }{
 		"no success response": {`        default: {description: d}
@@ -383,25 +380,22 @@ func TestInferWalks_ReadsOnlyAMethodSafeToSendAgain(t *testing.T) {
 	t.Parallel()
 	page := `{type: object, properties: {result: ` + stringList + `}}`
 	created := `{type: object, properties: {result: {type: object, properties: {tags: ` + stringList + `}}}}`
-	src := `openapi: 3.2.0
-info: {title: t, version: "1"}
-paths:
-  /things:
+	src := openapitest.PathsSpecVer("3.2.0", `  /things:
     parameters: [{name: page, in: query, schema: {type: integer}}, {name: per_page, in: query, schema: {type: integer}}]
     get:
       operationId: listThings
-      responses: {"200": {description: ok, content: {application/json: {schema: ` + page + `}}}}
+      responses: {"200": {description: ok, content: {application/json: {schema: `+page+`}}}}
     query:
       operationId: queryThings
-      responses: {"200": {description: ok, content: {application/json: {schema: ` + page + `}}}}
+      responses: {"200": {description: ok, content: {application/json: {schema: `+page+`}}}}
     post:
       operationId: createThing
-      responses: {"200": {description: ok, content: {application/json: {schema: ` + created + `}}}}
+      responses: {"200": {description: ok, content: {application/json: {schema: `+created+`}}}}
     additionalOperations:
       SEARCH:
         operationId: searchThings
-        responses: {"200": {description: ok, content: {application/json: {schema: ` + page + `}}}}
-`
+        responses: {"200": {description: ok, content: {application/json: {schema: `+page+`}}}}
+`)
 	doc, diags := compile(t, src, openapi.Options{})
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]string{
@@ -683,15 +677,12 @@ func TestInferWalks_ReportsTheSameWhateverTheResponseOrder(t *testing.T) {
 			t.Parallel()
 			src := func(reversed bool) string {
 				var b strings.Builder
-				b.WriteString(`openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /things:
+				b.WriteString(openapitest.PathsSpec(`  /things:
     get:
       operationId: listThings
       parameters: [{name: page, in: query, schema: {type: integer}}]
       responses:
-`)
+`))
 				responses := slices.Clone(tc.responses)
 				if reversed {
 					slices.Reverse(responses)

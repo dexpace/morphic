@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -73,8 +74,7 @@ func TestRefConjunction_AnAllOfOfOneRefToFalseIsTheReference(t *testing.T) {
 		"H: {type: object, properties: {bare: {$ref: '#/components/schemas/F'}, "+
 			"wrapped: {allOf: [{$ref: '#/components/schemas/F'}]}}}")
 	doc, _ := compileUnrefused(t, spec)
-	model, ok := kindNode(t, doc, componentID("H")).(*ir.Model)
-	require.True(t, ok)
+	model := openapitest.RequireKind[*ir.Model](t, kindNode(t, doc, componentID("H")))
 	require.Len(t, model.Properties, 2)
 	assert.Equal(t, model.Properties[0].Type.Target, model.Properties[1].Type.Target, "the wrapped use names what the bare one does")
 	assert.Equal(t, kindNode(t, doc, componentID("Bare")).Kind(), kindNode(t, doc, componentID("Wrapped")).Kind())

@@ -23,10 +23,7 @@ import (
 // no home for it yet, and is neither reported as naming nothing nor judged.
 func TestKeepEntry_ReasonFollowsEffect(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /form:
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /form:
     post:
       operationId: form
       requestBody:
@@ -68,7 +65,7 @@ paths:
             schema: {type: object, properties: {a: {type: string}}, additionalProperties: true}
             encoding: {extra: {contentType: text/plain}}
       responses: {"204": {description: ok}}
-`)
+`))
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, tc := range []struct {

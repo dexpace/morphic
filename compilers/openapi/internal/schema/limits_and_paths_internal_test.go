@@ -677,8 +677,7 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		registry, diags := lowerer.Types.Finish(t.Context())
 		openapitest.RequireNoErrorDiags(t, diags)
 
-		pet, ok := registry["type/openapi/components/schemas/Pet"].(*ir.Model)
-		require.True(t, ok)
+		pet := openapitest.RequireKind[*ir.Model](t, registry["type/openapi/components/schemas/Pet"])
 		require.NotNil(t, pet.Discriminator)
 		assert.Equal(t, map[string]ir.TypeID{
 			"Pet":     "type/openapi/components/schemas/Pet",
@@ -690,13 +689,11 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 			"Bird": "type/openapi/components/schemas/Bird",
 		}, pet.Discriminator.DecodeOnlyRoutes)
 
-		dog, ok := registry["type/openapi/components/schemas/Dog"].(*ir.Model)
-		require.True(t, ok)
+		dog := openapitest.RequireKind[*ir.Model](t, registry["type/openapi/components/schemas/Dog"])
 		assert.Empty(t, dog.DiscriminatorValue, "subtypeTagReading must clear DiscriminatorValue when pattern rejects component name")
 		assert.Equal(t, ir.Inferred("discriminator-inference"), dog.Provenance.Inferred)
 
-		bird, ok := registry["type/openapi/components/schemas/Bird"].(*ir.Model)
-		require.True(t, ok)
+		bird := openapitest.RequireKind[*ir.Model](t, registry["type/openapi/components/schemas/Bird"])
 		assert.Empty(t, bird.DiscriminatorValue, "subtypeTagReading must clear DiscriminatorValue when constrained string Union rejects component name")
 		assert.Equal(t, ir.Inferred("discriminator-inference"), bird.Provenance.Inferred)
 

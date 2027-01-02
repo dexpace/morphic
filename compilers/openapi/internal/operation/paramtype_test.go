@@ -434,10 +434,9 @@ func TestChooseSingleContentEntry_OneEntryReportsNothing(t *testing.T) {
 // to the top type without reporting a loss, since nothing was written to lose.
 func TestChooseTypeSpelling_NeitherSpelling(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec("  /x:\n    get:\n      operationId: untypedHeader\n      responses:\n"+
+	doc := parseClean(t, openapitest.PathsSpec("  /x:\n    get:\n      operationId: untypedHeader\n      responses:\n"+
 		"        \"200\":\n          description: ok\n          headers:\n"+
 		"            H: {description: untyped}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 
 	headers := openapitest.FindOperation(t, doc, "untypedHeader").Responses[0].Headers
 	require.Len(t, headers, 1)
@@ -509,8 +508,7 @@ func TestChooseTypeSpelling_CoDeclaredSpellingsChooseContent(t *testing.T) {
 			assert.Equal(t, "application/json", mediaType,
 				"and the media type it names reaches the field that models it")
 
-			entry, ok := keptMap["openapi:schema"]
-			require.True(t, ok, "the passed-over schema is kept verbatim; got %v", keptMap)
+			entry := openapitest.RequireEntry(t, keptMap, "openapi:schema", "the passed-over schema is kept verbatim")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.JSONEq(t, `{"type":"integer"}`, string(entry.Value))
 			assert.Equal(t, jsontext.Pointer(tc.at+"/schema"), entry.Provenance.Pointer,
@@ -597,8 +595,7 @@ func TestChooseTypeSpelling_ChosenContentWithoutASchemaStillWins(t *testing.T) {
 		"the media type it does state is still modelled")
 
 	at := "/paths/~1x/get/parameters/0/schema"
-	entry, ok := operation.Params[0].Unmodeled["openapi:schema"]
-	require.True(t, ok, "and the passed-over schema is kept; got %v", operation.Params[0].Unmodeled)
+	entry := openapitest.RequireEntry(t, operation.Params[0].Unmodeled, "openapi:schema", "and the passed-over schema is kept")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, `{"type":"integer"}`, string(entry.Value))
 	assert.Equal(t, jsontext.Pointer(at), entry.Provenance.Pointer)
@@ -638,8 +635,8 @@ func TestChooseTypeSpelling_UnusableContentChoosesSchemaAndKeepsIt(t *testing.T)
 		"and there is no media type to record")
 
 	at := "/paths/~1x/get/parameters/0/content"
-	entry, ok := operation.Params[0].Unmodeled["openapi:content"]
-	require.True(t, ok, "the passed-over content map is kept verbatim; got %v", operation.Params[0].Unmodeled)
+	entry := openapitest.RequireEntry(t, operation.Params[0].Unmodeled, "openapi:content",
+		"the passed-over content map is kept verbatim")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, `{}`, string(entry.Value))
 	assert.Equal(t, jsontext.Pointer(at), entry.Provenance.Pointer)
@@ -666,12 +663,11 @@ func TestParamContent_MergedFieldIsKept(t *testing.T) {
               schema: {type: integer}
       responses: {"200": {description: ok}}
 `)
-	_, svc, diags := compileService(t, spec)
-	openapitest.RequireNoErrorDiags(t, diags)
+	_, svc := compileCleanService(t, spec)
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 1)
-	kept, ok := operation.Params[0].Unmodeled["openapi:content/application~1json/itemSchema"]
-	require.True(t, ok, "got %v", slices.Sorted(maps.Keys(operation.Params[0].Unmodeled)))
+	kept := openapitest.RequireEntry(t, operation.Params[0].Unmodeled, "openapi:content/application~1json/itemSchema",
+		"got %v", slices.Sorted(maps.Keys(operation.Params[0].Unmodeled)))
 	assert.JSONEq(t, `{"type":"string"}`, string(kept.Value))
 }
 
@@ -682,10 +678,7 @@ func TestParamContent_MergedFieldIsKept(t *testing.T) {
 // no Unmodeled entry and no diagnostic.
 func TestParamContent_MediaTypeFieldsReachTheParameter(t *testing.T) {
 	t.Parallel()
-	spec := `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /search:
+	spec := openapitest.PathsSpecVer("3.2.0", `  /search:
     get:
       operationId: search
       parameters:
@@ -700,7 +693,7 @@ paths:
               x-note: note
               bogus: B
       responses: {"200": {description: ok}}
-`
+`)
 	_, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	operation := openapitest.FirstOperation(t, svc)
@@ -728,10 +721,7 @@ paths:
 // type fields, so the same fix reaches them on the Property.
 func TestHeaderContent_MediaTypeFieldsReachTheProperty(t *testing.T) {
 	t.Parallel()
-	spec := `openapi: 3.2.0
-info: {title: T, version: "1"}
-paths:
-  /reports:
+	spec := openapitest.PathsSpecVer("3.2.0", `  /reports:
     get:
       operationId: getReport
       responses:
@@ -746,7 +736,7 @@ paths:
                     hit: {summary: One hit, value: {hits: 1}}
                   itemSchema: {type: string}
                   x-hdr: hdr
-`
+`)
 	_, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	header := openapitest.FirstOperation(t, svc).Responses[0].Headers[0]

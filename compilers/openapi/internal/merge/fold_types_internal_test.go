@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -128,8 +129,8 @@ func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 			assert.Equal(t, ir.SeverityInfo, (*recorded)[0].Severity, "a drop not called a conflict is no warning")
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
 			assert.Contains(t, (*recorded)[0].Message, "that the merge does not compare")
-			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/p/allOf/0/properties/id"]
-			require.True(t, ok, "the dropped declaration is kept; got %v", dst.Unmodeled)
+			entry := openapitest.RequireEntry(t, dst.Unmodeled, passedOverDeclarationKey+"/p/allOf/0/properties/id",
+				"the dropped declaration is kept")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 		})
 	}

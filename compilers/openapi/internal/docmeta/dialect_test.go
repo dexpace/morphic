@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -32,8 +31,7 @@ func TestMeta_JSONSchemaDialectIsKept(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, "openapi: "+tc.version+"\n"+tc.line+"\ninfo: {title: T, version: \"1\"}\npaths: {}\n")
-			kept, ok := doc.Unmodeled["openapi:jsonSchemaDialect"]
-			require.True(t, ok, "the dialect is kept on the document")
+			kept := openapitest.RequireEntry(t, doc.Unmodeled, "openapi:jsonSchemaDialect", "the dialect is kept on the document")
 			assert.Equal(t, ir.ReasonOutOfScope, kept.Reason)
 			assert.JSONEq(t, `"`+dialect+`"`, string(kept.Value))
 			openapitest.AssertInfoDiagAt(t, diags, "/jsonSchemaDialect")

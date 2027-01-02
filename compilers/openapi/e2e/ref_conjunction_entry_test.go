@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -169,8 +170,7 @@ func TestRefConjunction_AValueSetBesideAnEntrysRefIsReportedOnce(t *testing.T) {
 		"beside an entry's ref": "{allOf: [{$ref: '#/components/schemas/Str', enum: [a]}]}",
 	} {
 		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", "Str: {type: string}", "Use: "+schema))
-		enum, ok := kindNode(t, doc, componentID("Use")).(*ir.Enum)
-		require.True(t, ok, name)
+		enum := openapitest.RequireKind[*ir.Enum](t, kindNode(t, doc, componentID("Use")), name)
 		assert.Contains(t, enum.Unmodeled, "openapi:$ref", name)
 		assert.Equal(t, 1, degradedInfosUnder(diags, "/components/schemas/Use"), "%s: one report for one $ref kept", name)
 	}

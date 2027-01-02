@@ -28,19 +28,16 @@ import (
 // a branch holds it, that number taking it, and keeps only the length.
 func TestBoundRoot_ANumericBoundBesideANumberAsTextIsKeptWhereNoNumberTakesIt(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    N: {type: string, format: int64}\n"+
 		"    ByRef: {$ref: '#/components/schemas/N', minimum: 5, maxLength: 9}\n"+
 		"    Either: {anyOf: [{$ref: '#/components/schemas/N'}, {type: integer}], minimum: 5, maxLength: 9}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	byRef, ok := typeByName(doc, "ByRef").(*ir.Scalar)
-	require.True(t, ok)
+	byRef := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "ByRef"))
 	assert.Nil(t, byRef.Constraints)
 	for _, key := range []string{"openapi:minimum", "openapi:maxLength"} {
 		assert.Equal(t, ir.ReasonUnimplemented, byRef.Unmodeled[key].Reason, key)
 	}
-	either, ok := typeByName(doc, "Either").(*ir.Union)
-	require.True(t, ok)
+	either := openapitest.RequireKind[*ir.Union](t, typeByName(doc, "Either"))
 	require.NotNil(t, either.Constraints)
 	assert.Equal(t, new(ir.DecimalLiteral("5")), either.Constraints.Min, "the integer takes the minimum")
 	assert.Nil(t, either.Constraints.MaxLength)
@@ -56,11 +53,10 @@ func TestBoundRoot_ANumericBoundBesideANumberAsTextIsKeptWhereNoNumberTakesIt(t 
 func TestBoundRoot_APrincipalWritingABoundOtherwiseKeepsItUnderItsEntry(t *testing.T) {
 	t.Parallel()
 	const uuid = "['123e4567-e89b-12d3-a456-426614174000']"
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+	doc := parseClean(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    Apart: {allOf: [{type: string, format: uuid, enum: "+uuid+", maxLength: 36}], maxLength: 40}\n"+
 		"    Alike: {allOf: [{type: string, format: uuid, enum: "+uuid+", maxLength: 36}], maxLength: 36}\n"+
 		"    Union: {allOf: [{anyOf: [{type: string, format: date-time}, {type: integer}], maxLength: 5}], maxLength: 9}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
 	kept := func(name string) map[string]string {
 		out := map[string]string{}
 		for key, entry := range typeByName(doc, name).Common().Unmodeled {
@@ -128,7 +124,7 @@ func TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept(t *testing.T) {
 			assert.Nil(t, viaRef.Constraints)
 			assert.Equal(t, []string{"openapi:maximum"}, keptWithNoHome(viaRef.Unmodeled))
 			assert.Equal(t, 10, openapitest.CountDiagsAt(diags, diag.UnmodeledConstruct, ir.SeverityInfo), "one info at each bound kept")
-			width := asKind[*ir.Scalar](t, typeByName(doc, "Width"))
+			width := openapitest.RequireKind[*ir.Scalar](t, typeByName(doc, "Width"))
 			require.NotNil(t, width.Constraints, "a width carried as a JSON number holds it")
 			assert.Equal(t, new(ir.DecimalLiteral("6")), width.Constraints.Min)
 		})
@@ -169,14 +165,14 @@ func TestBoundRoot_AnEnumsRootIsItsValueType(t *testing.T) {
 				assert.Equal(t, held, heldFields(irtest.ConstraintsOf(typeByName(doc, name))), name)
 				assert.Empty(t, keptWithNoHome(typeByName(doc, name).Common().Unmodeled), name)
 			}
-			assert.Equal(t, ir.PrimitiveString, asKind[*ir.Enum](t, typeByName(doc, "Listed")).ValueType)
+			assert.Equal(t, ir.PrimitiveString, openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Listed")).ValueType)
 			assert.Equal(t, ir.ReasonDegradedLowering, typeByName(doc, "Text").Common().Unmodeled["openapi:minimum"].Reason,
 				"a numeric bound applies to no string")
 			for _, name := range []string{"Typed", "Formatted", "Instant"} {
 				assert.Nil(t, irtest.ConstraintsOf(typeByName(doc, name)), name)
 				assert.Equal(t, []string{"openapi:maxLength"}, keptWithNoHome(typeByName(doc, name).Common().Unmodeled), name)
 			}
-			assert.Equal(t, ir.PrimitiveDatetimeOffset, asKind[*ir.Enum](t, typeByName(doc, "Typed")).ValueType)
+			assert.Equal(t, ir.PrimitiveDatetimeOffset, openapitest.RequireKind[*ir.Enum](t, typeByName(doc, "Typed")).ValueType)
 			viaRef := propertyOf(t, doc, "Holder", "viaRef")
 			assert.Equal(t, []string{"maxLength"}, heldFields(viaRef.Constraints))
 			assert.Equal(t, 3, openapitest.CountDiagsAt(diags, diag.UnmodeledConstruct, ir.SeverityInfo), "one info at each length kept")

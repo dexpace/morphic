@@ -23,6 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/treescan"
 	"github.com/dexpace/morphic/engine/docloader"
 	"github.com/dexpace/morphic/ir"
@@ -48,9 +49,7 @@ func (s refSpec) compile(t *testing.T, source string) (*ir.Document, []ir.Diagno
 	if s.disk {
 		opts.Reader = docloader.Default{}
 	}
-	doc, diags, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(source)}}, opts)
-	require.NoError(t, err)
+	doc, diags := compileUnder(t, compilers.Source{Path: filepath.Join(dir, "root.yaml"), Data: []byte(source)}, opts)
 	requireVerifies(t, doc, diags)
 	return doc, diags
 }
@@ -81,8 +80,7 @@ func sitedFindings(diags []ir.Diagnostic) []string {
 // requestType is the type the request body of the operation named name holds.
 func requestType(t *testing.T, doc *ir.Document, name string) ir.TypeID {
 	t.Helper()
-	operation, ok := operationByName(doc, name)
-	require.True(t, ok, name)
+	operation := openapitest.FindOperation(t, doc, name)
 	return requestContent(t, operation).Type.Target
 }
 
@@ -98,10 +96,7 @@ func bodyAt(pointer string) ir.TypeID {
 // rather than a second one at the spelling.
 func TestReferenceObjects_APointerThroughAPathItemRefReadsWhereItsChainEnds(t *testing.T) {
 	t.Parallel()
-	refSpec{spec: `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths:
-  /c:
+	refSpec{spec: openapitest.PathsSpec(`  /c:
     post:
       operationId: c
       requestBody: {$ref: '#/paths/~1z/post/requestBody'}
@@ -112,7 +107,7 @@ paths:
       operationId: b
       requestBody: {content: {application/json: {schema: {type: object, properties: {x: {type: string}}}}}}
       responses: {"200": {description: ok}}
-`}.inBothOrders(t, func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+`)}.inBothOrders(t, func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		t.Helper()
 		assertNoErrorDiags(t, diags)
 		assert.Equal(t, bodyAt("/paths/~1b/post"), requestType(t, doc, "c"))
@@ -191,8 +186,7 @@ func TestReferenceObjects_AnEndingSlashNamesAnEmptyMember(t *testing.T) {
 	otherRefSpec.inBothOrders(t, func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		t.Helper()
 		assertNoErrorDiags(t, diags)
-		operation, ok := operationByName(doc, "a")
-		require.True(t, ok)
+		operation := openapitest.FindOperation(t, doc, "a")
 		require.Len(t, operation.Params, 1)
 		assert.Equal(t, ir.TypeID("type/anonymous/x-params/q//schema"), operation.Params[0].Type.Target, "the member keyed \"\"")
 	})
@@ -241,7 +235,7 @@ func TestReferenceObjects_AMergeListIsReadAsTheDecoderMergesIt(t *testing.T) {
 			for _, spec := range []string{written, other} {
 				doc, diags := refSpec{}.compile(t, spec)
 				assert.Empty(t, placedFindings(diags))
-				_, ok := operationByName(doc, "a")
+				ok := hasOperation(doc, "a")
 				assert.True(t, ok, "the operation lowers")
 				registries = append(registries, typesJSON(t, doc))
 				findings = append(findings, placedFindings(diags))
@@ -276,10 +270,9 @@ paths:
 `}.inBothOrders(t, func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		t.Helper()
 		assert.Empty(t, placedFindings(diags))
-		_, ok := operationByName(doc, "g")
+		ok := hasOperation(doc, "g")
 		assert.True(t, ok, "the path item lowers")
-		operation, ok := operationByName(doc, "b")
-		require.True(t, ok)
+		operation := openapitest.FindOperation(t, doc, "b")
 		require.Len(t, operation.Params, 1, "the parameter lowers")
 		assert.Equal(t, "p", operation.Params[0].Name.Source)
 	})
@@ -401,7 +394,7 @@ components:
 		strings.Repeat("{x-next: ", n), strings.Repeat("}", n))
 	doc, diags := refSpec{}.compile(t, b.String())
 	assert.Empty(t, placedFindings(diags))
-	_, ok := operationByName(doc, "deep")
+	ok := hasOperation(doc, "deep")
 	assert.True(t, ok, "/a mounts the item at the end of %d reads, each needing the next", n)
 }
 
@@ -480,8 +473,7 @@ components:
 		assert.Empty(t, placedFindings(diags))
 		operationAt(t, doc, "GET", "/m")
 		assert.Equal(t, "mput", operationAt(t, doc, "PUT", "/m").Name.Source, "the field beside the merged $ref")
-		operation, ok := operationByName(doc, "a")
-		require.True(t, ok)
+		operation := openapitest.FindOperation(t, doc, "a")
 		require.Len(t, operation.Params, 2)
 		assert.ElementsMatch(t, []string{"p", "q"}, []string{operation.Params[0].Name.Source, operation.Params[1].Name.Source})
 		assert.Equal(t, ir.TypeID("type/primitive/string"), firstContent(t, operation).Type.Target, "the response R declares")
@@ -514,8 +506,7 @@ components:
 			"warning " + diag.UnknownObjectKey + " /paths/~1a/get/parameters/0/examples",
 			"warning " + diag.UnknownObjectKey + " /paths/~1a/get/parameters/0/schema",
 		}, slices.Sorted(slices.Values(sitedFindings(diags))))
-		operation, ok := operationByName(doc, "a")
-		require.True(t, ok)
+		operation := openapitest.FindOperation(t, doc, "a")
 		require.Len(t, operation.Params, 1)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), operation.Params[0].Type.Target, "the parameter P declares")
 	})
@@ -551,11 +542,9 @@ components:
 `}.inBothOrders(t, func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 			t.Helper()
 			assert.Empty(t, placedFindings(diags))
-			operation, ok := operationByName(doc, "a")
-			require.True(t, ok)
+			operation := openapitest.FindOperation(t, doc, "a")
 			require.Len(t, operation.Responses, 1)
-			header, ok := headerByWire(operation.Responses[0].Headers, "X-Rate")
-			require.True(t, ok, "the header lowers")
+			header := requireHeader(t, operation.Responses[0].Headers, "X-Rate", "the header lowers")
 			assert.Equal(t, ir.TypeID("type/primitive/integer"), header.Type.Target)
 			assert.Len(t, firstContent(t, operation).Examples, 1, "the example lowers")
 		})
@@ -581,8 +570,7 @@ components:
 			t.Helper()
 			assert.Equal(t, []string{"error " + diag.UnresolvedRef + " /x-items/a/get/parameters/1: unresolved $ref " +
 				`"#/components/parameters/Ghost": it names nothing in the document it points into`}, placedFindings(diags))
-			operation, ok := operationByName(doc, "a")
-			require.True(t, ok)
+			operation := openapitest.FindOperation(t, doc, "a")
 			require.Len(t, operation.Params, 1, "the parameter P declares lowers")
 			assert.Len(t, operation.Responses, 1, "the response R declares lowers")
 		})
@@ -686,8 +674,7 @@ components:
 			require.Len(t, diags, 1)
 			assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/F"}, ir.Provenance{Source: diags[0].Provenance.Source,
 				Pointer: diags[0].Provenance.Pointer}, "where ext.yaml writes the hop that fails")
-			operation, ok := operationByName(doc, "a")
-			require.True(t, ok)
+			operation := openapitest.FindOperation(t, doc, "a")
 			require.Len(t, operation.Params, 1)
 			assert.Equal(t, ir.TypeID("type/primitive/integer"), operation.Params[0].Type.Target, "Q, in the source")
 		})
@@ -724,8 +711,7 @@ components:
     S: {$ref: '#/paths/~1a/get/responses/404/content/application~1json/schema'}
 `)
 	assert.Empty(t, diags)
-	scalar, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/S")].(*ir.Scalar)
-	require.True(t, ok)
+	scalar := openapitest.RequireKind[*ir.Scalar](t, doc.Types[ir.TypeID("type/openapi/components/schemas/S")])
 	assert.Equal(t, ir.TypeID("type/anonymous/components/responses/NotFound/content/application~1json/schema"), scalar.Base.Target)
 }
 
@@ -757,15 +743,12 @@ func TestReferenceObjects_AURLWithASpaceNamesTheDocumentItsEscapeDoes(t *testing
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
-		_, err := w.Write([]byte(`openapi: 3.1.0
-info: {title: c, version: "1"}
-paths:
-  /x:
+		_, err := w.Write([]byte(openapitest.PathsSpec(`  /x:
     get:
       parameters:
         - {name: inline, in: query, schema: {type: object, properties: {i: {type: string}}}}
       responses: {"200": {description: ok}}
-`))
+`)))
 		assert.NoError(t, err)
 	}))
 	t.Cleanup(srv.Close)
@@ -774,10 +757,9 @@ paths:
 		"c d.yaml":   {"error openapi/validation/invalid-format /paths/~1p/$ref"},
 		"c%20d.yaml": {},
 	} {
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "root.yaml", Data: []byte(
+		doc, diags := compileUnder(t, compilers.Source{Path: "root.yaml", Data: []byte(
 			"openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths:\n  /p: {$ref: '" + srv.URL + "/" + spelling +
-				"#/paths/~1x'}\n")}}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
-		require.NoError(t, err, spelling)
+				"#/paths/~1x'}\n")}, compilers.Options{Reader: docloader.Default{}, FormatOptions: openapi.Options{AllowExternalRefs: true}}, spelling)
 		assert.Equal(t, findings, sitedFindings(diags), spelling)
 		params := allOperations(doc)[0].Params
 		require.Len(t, params, 1, spelling)
