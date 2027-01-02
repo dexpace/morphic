@@ -9,9 +9,9 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
 1. For each construct the change writes (an error, a diagnostic, an option, a walk, a limit's
    charge, a test, a doc comment), find how the nearest code writes the same thing, in its package
    first, and hold the change to that idiom (`references/consistency.md#match-the-codebase`).
-2. Hold each name to the one its package, `docs/ir` and `docs/compilers` give the same concept (a
-   second name is a finding; where theirs is no domain term, the change takes the domain's, renames
-   the documents' with it and files the code it leaves alone, by
+2. Hold each name to the one its package, `docs/ir`, `docs/compilers` and `docs/emitters` give the
+   same concept (a second name is a finding; where theirs is no domain term, the change takes the
+   domain's, renames the documents' with it and files the code it leaves alone, by
    `.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
    and to its near-synonyms and the names bound to the same function type in every package, written
    out or named (`references/consistency.md#one-shape-one-name`,

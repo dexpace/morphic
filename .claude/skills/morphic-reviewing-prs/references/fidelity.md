@@ -15,7 +15,7 @@ IR and the passes.
    `.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#every-spelling-of-one-concept`);
    measure a dialect's reading on schemas of that dialect
    (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#dialect-reading-on-real-schemas`).
-3. Hold each `Unmodeled` entry to its reason and the typed home it lacks
+3. Hold each `Unmodeled` entry to its reason and the typed field it lacks
    (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#unmodeled-reason-and-typed-field`),
    each inference to its `Inferred` mark and a policy that disables it, each name to its neutral
    words, and presence apart from null (`CLAUDE.md`, invariants 4, 6 and 8).

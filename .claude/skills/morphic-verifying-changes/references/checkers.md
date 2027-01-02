@@ -45,7 +45,7 @@ own verifier and codecs are in
 - **Why.** A fixture injected `delete`, `clear`, `copy` and `append` directly and only `delete`
   through an alias, so a mutant stopping the other three through an alias passed it, as did one
   dropping arrays from the ranged types (#1447, #1586).
-- **Probe.** In a scratch package each cell's mutant draws a finding, and with the check's
+- **Probe.** In a scratch package each cell's injected form draws a finding, and with the check's
   handling of one route removed, that route's forms draw none.
 
 ## Walk every composite type and every route a value takes, keying a memo on every mode
@@ -59,7 +59,7 @@ own verifier and codecs are in
   cycles keys on every parameter changing the answer. Inject each by
   `references/checkers.md#inject-each-form-by-each-route`.
 - **Why.** `internal/archtest/exportedcollections_test.go` took fix after fix (#2354's `341eb088`
-  and `8ff17fa9`) as each class passed the mutants then held (#2505).
+  and `8ff17fa9`) as each class passed the fixtures then held (#2505).
 - **Probe.** Drop `stored` from the `interfaceRead` and `structRead` keys in
   `internal/archtest/exportedcollections_test.go`: `TestExportedCollections_ExposureForms` loses
   `func GenericStoredIface`.
@@ -144,9 +144,9 @@ own verifier and codecs are in
 ## A new gate target, CI step or check flag catches a synthetic defect
 `gate-target-catches-synthetic-defect`
 
-- **Rule.** A new gate target, CI step or flag turning a check on carries a synthetic finding it
+- **Rule.** A new gate target, CI step or flag turning a check on carries a synthetic defect it
   must report (probing real external tools by `references/claims.md#probe-the-real-external-tool`),
-  and the gate fails when it does not, as `make vet` requires the finding injected in
+  and the gate fails when it does not, as `make vet` requires the finding drawn by the defect in
   `internal/lintrules/testdata/reach`. A target that runs and passes looks the same whether or not
   its tool is on and meets the defect.
 - **Why.** `make race` ran `-race` over a listed set of packages with no injected race, so dropping
@@ -160,7 +160,7 @@ own verifier and codecs are in
 - **Rule.** Run a lint rule's probe with
   `--max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false`: by default golangci-lint
   reports at most three findings of one text, fifty of one linter and one of a line, saying nothing
-  of the rest, so injected findings it catches read as missed. `make lint` keeps these
+  of the rest, so injected defects it catches read as missed. `make lint` keeps these
   defaults, so fixing what it shows can turn up more; whether it should list every finding is
   #1526.
 - **Why.** Five injected `exec.Command` lines drew three `forbidigo` findings by default and five

@@ -25,7 +25,7 @@ What `irverify`, text predicates and custom JSON decoders must reach and reject.
   operation IDs verified clean because the walk saw only TypeIDs or only registry-reached nodes
   (#149, #119).
 - **Probe.** Inject a dangling or malformed value in each reference-bearing field and each ID class
-  in turn and assert a violation fires for each; a field whose mutant stays green is uncovered.
+  in turn and assert a violation fires for each; a field whose value draws none is uncovered.
 
 ## Cover each character class a text predicate decides
 `character-predicate-fixture-per-class`

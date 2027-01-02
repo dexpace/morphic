@@ -167,7 +167,7 @@ restored and removed, is `references/plant-worktrees.md`.
   again, and run it once before merge, even after a merge that touched only comments: a count
   carries nothing over.
 - **Why.** A body cited 70 mutants by class and the repository held none; a set rebuilt from the diff
-  found a check no test held, which none of them had injected (#1191, #1216).
+  found a check no test held, which none of them had broken (#1191, #1216).
 - **Probe.** Run
   `git grep -lF '<condition the change adds>' <head> -- '*.py' '*.sh' '*.txt' ':!<file the condition is in>'`
   to show whether a set survives; the report lists each condition the diff adds beside its mutant.
@@ -350,8 +350,8 @@ restored and removed, is `references/plant-worktrees.md`.
 `split-guard-per-site`
 
 - **Rule.** When a refactor moves a check from a choke point to its callers, keep a choke point, or
-  inject the dropped check at every caller and add a test wherever one survives. An effect turned
-  into a return value is the same move
+  drop the check at each caller in turn and add a test wherever that mutant survives. An effect
+  turned into a return value is the same move
   (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#every-return-path-delivers-diagnostics`).
 - **Why.** Two of six copied `ok` checks survived every test; the shared guard had been tested
   through one site (#1088, #1140).

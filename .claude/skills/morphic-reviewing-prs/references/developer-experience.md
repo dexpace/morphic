@@ -8,7 +8,9 @@ comments and messages let a reader find, follow and extend it without asking. It
    SDK-generator engineer recognizes on sight, never plain English or a document's phrasing
    (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`),
    written out
-   (`.claude/skills/morphic-checking-style/references/departures.md#names-long-at-any-scope`);
+   (`.claude/skills/morphic-checking-style/references/departures.md#names-long-at-any-scope`) and
+   true of what it holds
+   (`.claude/skills/morphic-designing-code/references/design-rules.md#read-each-declared-name`);
    whether it matches its neighbours is Consistency's.
 2. **Placement.** Each declaration sits in the package and file its responsibility names, never a
    `utils`, `helpers` or `common` package (`CLAUDE.md`'s Packages rule), and each test where

@@ -8,8 +8,8 @@ it.
 
 - **Rule.** A new earlier check, a moved validation or a classifier change can stop a fixture
   earlier, where it passes for the wrong reason. Confirm each affected fixture reaches its stage
-  past every earlier error return, assert that precondition before the outcome, and re-inject each
-  refusal arm the earlier check may now shadow.
+  past every earlier error return, assert that precondition before the outcome, and mutate again
+  each refusal arm the earlier check may now shadow.
 - **Why.** Fixtures for the round-trip and order oracles stopped at an unrelated error, and a
   grammar check moved ahead of `ParseFloat` shadowed its `IsInf` arm, all while green (#549, #269).
 - **Probe.** `go run ./cmd/morphic-harness <fixture>` runs `harness.Check` and prints `ok` or each

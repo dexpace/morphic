@@ -9,9 +9,9 @@ and how several declarations of one thing fold into it.
 
 - **Rule.** Decide a fact one phase sets and another reports or acts on once, recording it on the
   value read later or asking the deciding code; a phase that cannot says why in a comment. Call
-  library readings
-  (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#reuse-library-readings`,
-  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#override-a-library-misreading`); a mirror stays only where no library call answers, held by a differential
+  library readings (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#reuse-library-readings`,
+  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#override-a-library-misreading`);
+  a mirror stays only where no library call answers, held by a differential
   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#mirror-library-read-rules-exactly`,
   `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#acyclic-trees`).
 - **Why.** In `compilers/openapi/internal/schema`, `disjoint` parted from `disjointAtoms` (#2077);

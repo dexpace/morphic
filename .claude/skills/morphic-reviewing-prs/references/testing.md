@@ -273,8 +273,8 @@ function-by-class cells and the mutants injected, killed and judged equivalent, 
 `two-mechanisms-one-test`
 
 - **Rule.** When a test survives removing one mechanism and separately survives removing another,
-  inject the pair. Where each has an input only it decides, inject that input and say in the test's
-  doc which test holds each mechanism alone. Where neither has one,
+  remove both at once. Where each has an input only it decides, inject that input and say in the
+  test's doc which test holds each mechanism alone. Where neither has one,
   `references/testing.md#redundant-guard` decides: keep the one the code needs, and name the pair's
   mutant in the comment on it.
 - **Why.** A components test survived removing the recorded declaration hint, and separately
