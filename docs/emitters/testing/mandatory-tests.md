@@ -406,26 +406,28 @@ them.
     each variant, of an open union, a `oneOf` and an `anyOf`, over open and closed models, in a list
     and under a variant that is a union. A member another variant declares leaves the value in its
     variant where the other names fewer members of that object, or refuses the one value the variant
-    lists for its `type`; a value no variant admits only for what an enum of several or a union in
-    it does not list is held in the variant naming the rest of it, where one variant alone takes an
-    object, where two do and where a free-form one admits any, and is unrecognized where a literal
-    or an enum of one value refuses it; and in a `oneOf` two closed variants only their constraints
-    tell apart leave it in the one whose constraints it meets, while a free-form variant listed
-    first takes no value of a model beside it, and of two variants, one typing a member the other
-    leaves free-form, the typed one takes a value, but none whose object there holds only members it
-    does not name; in Go, a struct of a caller's holding an inclusive union, a closed one of a
-    number, a string and a model with a list, and a tagged one that leaves the tag optional reads
-    back equal to what it wrote, through `encoding/json` too, with one text however often it is
-    written, under `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an unmarshaler
-    of its own for a time and one that buffers a model, each element of a list of such unions
-    keeping its own value, two of them their fallbacks; and two closed variants each requiring a
-    member of its own that neither declares are told apart by it, as a free-form object requiring
-    one is from a closed model without it. A `string` variant beside a `datetime_offset` one
-    re-encodes a timestamp as the text it arrived as. A value one set variant holds within its
-    bounds validates though another's bound fails, where the target checks a constraint, and a
-    member one variant marks `Secret` is redacted in the union's rendering though the other declares
-    it plainly. A union of two models that both hold a list of the union decodes a value nested 64
-    deep, each position at most twice per type, and does so under a caller's own json/v2 options,
+    lists for its `type`; a value kept from its variant only by a value of an enum of several that
+    no variant lists, or by one a union beneath it does not recognize, is held in that variant,
+    where it alone takes an object, where two do and where a free-form one does, set beside it in an
+    `anyOf`; one kept from it by a literal, by an enum of one value or by a value a sibling's enum
+    lists, and one a variant that is a union would keep in its fallback alone, is not; and in a
+    `oneOf` two closed variants only their constraints tell apart leave it in the one whose
+    constraints it meets, while a free-form variant listed first takes no value of a model beside
+    it, and of two variants, one typing a member the other leaves free-form, the typed one takes a
+    value, but none whose object there holds only members it does not name; in Go, a struct of a
+    caller's holding an inclusive union, a closed one of a number, a string and a model with a list,
+    and a tagged one that leaves the tag optional reads back equal to what it wrote, through
+    `encoding/json` too, with one text however often it is written, under `json.StringifyNumbers`,
+    `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a time and one that
+    buffers a model, each element of a list of such unions keeping its own value, two of them their
+    fallbacks; and two closed variants each requiring a member of its own that neither declares are
+    told apart by it, as a free-form object requiring one is from a closed model without it. A
+    `string` variant beside a `datetime_offset` one re-encodes a timestamp as the text it arrived
+    as. A value one set variant holds within its bounds validates though another's bound fails,
+    where the target checks a constraint, and a member one variant marks `Secret` is redacted in the
+    union's rendering though the other declares it plainly. A union of two models that both hold a
+    list of the union decodes a value nested 64 deep, each position's admission decided at most
+    twice per type and its value decoded once, and does so under a caller's own json/v2 options,
     which stop at the union, or a caller's own `Json`, whose settings keep applying inside the
     variants; two elements of a list, each an inclusive union reached through a closed one at the
     same place, each decode to their own value. An `anyOf` the plan proves disjoint, by JSON kind,

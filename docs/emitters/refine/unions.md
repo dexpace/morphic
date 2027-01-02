@@ -116,7 +116,7 @@ closed one under `OpenModels` as well, but one with no catch-all does not read a
 members and none it names. A `null` fits where the position admits it, and at an optional member it
 reads as absent, as [outside a union](models.md#optionality--nullability--presence-inv8). A
 polymorphic base reads what its own decode order [below](#a-value-no-variant-recognizes) holds in a
-variant, its fallback aside until the variants are asked again.
+variant, its fallback aside.
 
 **A variant admits a value it reads, unless an object it reaches there, at any depth, holds a member
 it would drop and does not name, another variant names that member, and that other names more of the
@@ -127,12 +127,13 @@ this once, of the variants that read the value as if they were one, which drop w
 holds, and sets all of them or none.
 
 **Where none admits the value, or of an object only ones that name no member of it, each is asked
-once more**, now reading what an enum of several values or a union in it does not list as it would
-[outside a union](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list). So a role of a type
-Okta's document did not list is still read as the custom role whose members it has, Stripe's `anyOf:
-[string, Account]` holds an account with a new error `code`, and an event GitHub gives a new
-`state_reason` is no free-form object. A literal and an enum of one value stay closed, since they
-tell variants apart.
+once more**, now reading what is new to the document as it would outside a union: a value of [an
+enum](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list) of several that no variant lists at
+its position, and one [a union](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know) beneath
+the variant does not recognize. So a role of a type Okta's document did not list is still read as
+the custom role whose members it has, Stripe's `anyOf: [string, Account]` holds an account with a
+new error `code`, and an event GitHub gives a new `state_reason` is no free-form object. A literal,
+an enum of one value and a variant's own fallback answer as before, since they tell variants apart.
 
 So a value its own variant still does not read is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
@@ -142,12 +143,13 @@ variant that read them, and has none under this rule; a host of two addresses wa
 first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The rule also refuses
 some values a document admits: Okta's example of a signing key holds a `use` its variant does not
 declare and the encryption key beside it lists one other value for, and read as the signing key it
-would lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes
-2,779 leave it unrecognized, 9 lose a member to a sibling that names more, and the rest lose at most
-the new member. A rule that asked instead whether the sibling's required and single-valued members
-are there left 2,690, and lost a member in 646 of the 11,324. Over 11 pairs of published revisions
-of four APIs the two differ on 102 of 14,404 values, 100 of which go here to their own variant alone
-and 2 to none. T-29 holds this section.
+would lose it. The cost falls on a value one of whose enums of one value gains a second, and on one
+that gains a member a sibling names: of 11,880 such changes 2,965 leave it unrecognized, 9 lose a
+member to a sibling that names more, and the rest lose at most the new member. A rule that asked
+instead whether the sibling's required and single-valued members are there left 2,690, and lost a
+member in 646 of the 11,324. Over 11 pairs of published revisions of four APIs the two differ on 102
+of 14,404 values, 100 of which go here to their own variant alone and 2 to none. T-29 holds this
+section.
 
 A model names what it declares, a member its shape leaves out among them, and what it requires with
 no property declared. A union, a polymorphic base and a model narrowing a union each name what any
@@ -169,10 +171,10 @@ it is inclusive in the shape it travels in, which the plan proves once
 ([plan.Type](../plan/types.md#variants-that-can-share-a-value)):
 
 - **Not inclusive.** No value the document admits is admitted by two variants, so holding one loses
-  nothing, and the union lowers as a `oneOf` does: the target's closed sum, a value held by the
-  variant [above](#variant-identity-and-recognition) gives it. The ladder is the fast path there:
-  one admission check confirms what it names, and where it names none, or one that refuses the
-  value, each variant is asked.
+  nothing, and the union lowers as a `oneOf` does: the target's closed sum, holding the variant [the
+  rule above](#variant-identity-and-recognition) picks. The ladder is the fast path there: one
+  admission check confirms what it names, and where it names none, or one that refuses the value,
+  each variant is asked.
 - **Inclusive.** The union holds every variant that admits the value, each whole and under its own
   name: an optional member per variant, set when that variant admits the value. Holding only the
   first would misname the value and drop what the others declare. A [free-form
