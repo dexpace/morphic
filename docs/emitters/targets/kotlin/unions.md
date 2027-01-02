@@ -48,10 +48,10 @@ value](types.md#a-json-value) is. It has no factory.
 
 The serializer writes a variant's tag as [the shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. A model's properties are
-`val`s, so it encodes a variant with one own tag, a base's own shape that leaves the member optional
-aside, to a `JsonObject` under the encoder's `Json` and writes that object with the tag at its
-member, in the member's place or first where the object has none. A variant with several tags or
-none is written as it is once its tag is checked. T-56 holds this section.
+`val`s, so it encodes a variant with one own tag to a `JsonObject` under the encoder's `Json` and
+writes that object with the tag at its member, in the member's place or first where the object has
+none. A variant with several tags or none, and a base's own shape that leaves the member optional,
+is written as it is once its tag is checked. T-56 holds this section.
 
 ## An inclusive union
 
@@ -73,7 +73,7 @@ rule](../../refine/unions.md#a-value-several-variants-admit)). Supplying the uni
 `@Contextual` fields instead would fail under a caller's own `Json`, whose module holds no such
 entry.
 
-It encodes the merge, and runs each set property's admission check over it. `validate()` passes when
-a set property's does, reports every set property's failures when none does, and reports a value
-with no property set. `toString` redacts a member any set property redacts, in every property it
-renders.
+It encodes the merge, and checks that the set properties [admit it
+together](../../refine/unions.md#variant-admission). `validate()` passes when a set property's does,
+reports every set property's failures when none does, and reports a value with no property set.
+`toString` redacts a member any set property redacts, in every property it renders.

@@ -69,12 +69,13 @@ seam buys and the fused-pipeline generator cannot have.
 A `oneOf` value is valid in exactly one variant, yet two variants can admit it, since admitting
 leaves constraints to validation ([below](#variant-admission)) and a `pattern` may be all that tells
 two string variants apart. So the variant recognition names holds the value where it admits it and
-meets its constraints. Otherwise each variant is tried in declaration order, as an inclusive union's
-are, and the value is held by the first that admits it and meets its constraints, or, where none
-meets them, by the first that admits it. Under `plan.Type.StrictOneOf` ([plan
-policy](../plan/policy.md)) the variants are tried so whatever recognition names, and a value two of
-them admit is a coded decode error unless its constraints single one out. A `pattern` a target drops
-([constraints](constraints.md)) counts as met there, as its validation counts it.
+meets its constraints. Otherwise, of the variants that admit it, the one naming the most of its
+members holds it, then the first whose constraints it meets, then the first listed: one of the
+events GitHub answers with is `type: object` alone, and listed ninth of 16 it would take each event
+after it. Under `plan.Type.StrictOneOf` ([plan policy](../plan/policy.md)) the variants are tried so
+whatever recognition names, and a value two of them admit is a coded decode error unless its
+constraints single one out. A `pattern` a target drops ([constraints](constraints.md)) counts as met
+there, as its validation counts it.
 
 ## A null a variant admits
 
@@ -122,18 +123,18 @@ decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fal
 **A variant admits a value it reads, unless it would drop a member, at any depth, that it does not
 name and another variant names there and could hold.** Another could hold it where the value has
 each member that variant requires, whatever the member holds, and where, at each member both name
-for which either lists a single value, as a `type` often does, that variant takes the one the value
+for which either lists a single value, as a `type` often does, that variant reads the one the value
 holds. Both are asked of the variant's own members and not of what they hold, and of a variant that
 is a list, of each element's. **An inclusive union asks this once, of the variants that read the
 value together**, which drop what none of them holds, and sets all of them or none.
 
-So a value an API changed stays with its own variant, or is unrecognized and kept whole. So is a
-value its own document gives no variant: Okta's example of a signing key holds a `use` that the
-encryption key beside it alone declares. Changing one place of a full value of each variant of the
-golden spec's untagged unions had 1,073 of 5,802 values lose a member to the first variant that read
-them, and 2 under this rule, of a new kind no variant lists; a user of a new `type` was read as a
-team, and a host of two addresses as one of the first alone (spec @490dda2e). T-29 holds this
-section.
+So most values an API changed stay with their own variant, or are unrecognized and kept whole. That
+refuses some a document admits: Okta's example of a signing key holds a `use` its variant does not
+declare and the encryption key beside it lists one other value for, and read as the signing key it
+would lose it. Changing one place of a full value of each variant of the golden spec's untagged
+unions had 1,073 of 5,802 values lose a member to the first variant that read them, and 2 under this
+rule, of a new kind no variant lists; a user of a new `type` was read as a team, and a host of two
+addresses as one of the first alone (spec @490dda2e). T-29 holds this section.
 
 A model names what it declares and what it requires with no property declared. A union, a
 polymorphic base and a model narrowing a union each name what any of their variants does, require
@@ -201,9 +202,9 @@ type and encoded again, is what the variant itself writes there. A `datetime_off
 write `2025-01-01T00:00:00Z` for a timestamp that arrived as `2025-01-01T00:00:00.000+00:00`, which
 a `string` variant beside it holds as it arrived: the string's text is the one both read back, so it
 is the one written. A position with no such text is an encode error, never a pick that reports
-nothing, as a member two variants hold at different values is. The merged value is then checked
-against each set variant's admission, as a decoded one is. A union with no variant set refuses to
-encode and fails validation, and the fallback is never set beside a variant.
+nothing, as a member two variants hold at different values is. The merged value is then checked as a
+decoded one is: the set variants admit it together. A union with no variant set refuses to encode
+and fails validation, and the fallback is never set beside a variant.
 
 An inclusive union within the nesting limits ([how deep a value
 nests](models.md#how-deep-a-value-nests)) is valid when one set variant is, which is all `anyOf`
@@ -377,10 +378,10 @@ holds the rule.
 does.** Encoding writes that variant's tag into the value, so a guess among several would send a tag
 nobody gave it: of the golden spec's rules, one that arrived with no `action` was read as the first
 its union lists, a rule that blocks, and went back out as one. Where several [admit
-it](#variant-admission), it is the first of those that own no tag, a polymorphic base's
-own shape counted among them whatever routes to it, and where none does, a value no variant
-recognizes. A union with a `Default` gives it that variant before any that owns a tag, as OpenAPI
-3.2 has a missing tag read. Each user GitHub's description gives with no `user_view_type` fits one
+it](#variant-admission), it is the first of those that own no tag, a polymorphic base's own shape
+counted among them whatever routes to it, and where none does, a value no variant recognizes. A
+union with a `Default` gives it that variant before any that owns a tag, as OpenAPI 3.2 has a
+missing tag read. Each user GitHub's description gives with no `user_view_type` is admitted by one
 variant alone, and reads as it. T-56 holds this section.
 
 ## A discriminated union

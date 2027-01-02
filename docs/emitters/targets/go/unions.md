@@ -85,8 +85,9 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   given the value with what they hold taken out ([the shared
   rule](../../refine/unions.md#a-value-several-variants-admit)). Every type keeps its one codec,
   which reaches a variant in another unit with no exported helper, and each variant still reads the
-  bytes beneath it. `MarshalJSONTo` writes the merge and runs each set field's admission check over
-  it, each variant encoded within [the limits](models.md#nesting) of the value around it.
+  bytes beneath it. `MarshalJSONTo` writes the merge and checks that the set fields [admit it
+  together](../../refine/unions.md#variant-admission), each variant encoded within [the
+  limits](models.md#nesting) of the value around it.
 - **It reads and writes the API's own spelling, whatever options the caller passes**, as does every
   union whose variants recognition tells apart, a closed one and one whose tag leaves some to it
   among them. The check reads the wire's kinds, so such a union decodes and encodes its variants
@@ -139,17 +140,17 @@ options.
 
 `MarshalJSONTo` picks tags from `Mapping` alone, never writes a `DecodeOnlyRoutes` tag (a
 `DecodeOnlyRoutes` entry is never an own tag), and writes a variant's tag as [the shared
-rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. Where a variant with one own
-tag, a base's own shape that leaves the member optional aside, is a struct declaring the member and
-its wrapper holds it by value, the method sets the field on its copy and writes that straight to the
-encoder. For any other variant with one, a union, a struct its wrapper holds through a pointer,
-which a copy would write through to the caller's value, or one declaring no such member, it encodes
-the variant under `enc.Options()`, within [the limits](models.md#nesting) of the value around it,
-and writes the object out again with the tag at its member, or first where the object has none,
-reading it once and decoding nothing beneath it. A variant with several own tags, or with none, is
-written as it is once its tag is checked. In a union one of whose variants recognition finds, each
-of these is written under the runtime's options in place of the encoder's
-([above](#an-inclusive-union)).
+rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. A base's own shape that leaves
+the member optional is written as a variant with several own tags is. Where another variant with one
+own tag is a struct declaring the member and its wrapper holds it by value, the method sets the
+field on its copy and writes that straight to the encoder. For any other variant with one, a union,
+a struct its wrapper holds through a pointer, which a copy would write through to the caller's
+value, or one declaring no such member, it encodes the variant under `enc.Options()`, within [the
+limits](models.md#nesting) of the value around it, and writes the object out again with the tag at
+its member, or first where the object has none, reading it once and decoding nothing beneath it. A
+variant with several own tags, or with none, is written as it is once its tag is checked. In a union
+one of whose variants recognition finds, each of these is written under the runtime's options in
+place of the encoder's ([above](#an-inclusive-union)).
 
 A tag routed to a base that reads the same member and does not route it means the base's own shape
 ([the shared rule](../../refine/unions.md#a-polymorphic-base)), and the base's codec, handed it, may
