@@ -60,8 +60,8 @@ would overwrite among those, or the spec lowers to no document, and `2` when the
 filesystem or Morphic itself failed, or the run was stopped. `--explain` reports what compiling
 produced at one place in the spec instead of writing the document.
 
-The [CLI reference](docs/cli.md) covers every flag, the triage file that rates or accepts findings,
-the JSON report, and the options the OpenAPI compiler takes.
+The [CLI reference](docs/cli.md) covers every flag, the triage file that overrides or suppresses
+findings, the JSON report, and the options the OpenAPI compiler takes.
 
 ## Library
 
@@ -82,7 +82,7 @@ if res.Failed {
 }
 
 // Canonical, deterministic bytes, replacing the file atomically as `-o` does.
-return output.ReplaceDocument(ctx, "api.ir.json", res.Document, output.Compact)
+return irwrite.WriteDocumentFile(ctx, "api.ir.json", res.Document, irwrite.Compact)
 ```
 
 [Morphic as a Go library](docs/library.md) covers compiling a spec held in memory, typed options,

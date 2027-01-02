@@ -216,24 +216,25 @@ emitters/*   Layer 2 — each package imports what docs/emitters/packages.md tab
 engine/      Layer 3 — orchestration; imports everything below. It owns every read, write and
              rendering, so a second driver needs nothing from the CLI:
   cache/     what a run compiled, kept on disk between processes, and what names a build.
-             Imports reader and internal/atomicfile.
-  reader/    what a run's references name, from disk, the network or memory. Imports compilers.
+             Imports docloader and internal/atomicfile.
+  docloader/ what a run's references name, from disk, the network or memory. Imports compilers.
   triage/    the rules a caller writes about a run's findings, and the findings as rated.
              Imports ir and jsonerror.
   report/    the findings, as text or a JSON report, and --explain. Imports ir, jsonerror and
              triage.
-  output/    the IR document to a stream or a file, through engine/internal/atomicfile.
+  irwrite/   the IR document to a stream or a file, through engine/internal/atomicfile.
   project/   the project configuration a run generates from: the plan's policy and each
              target's output root and options, decoded and validated. Imports ir, pathfold,
              pathfmt, emitters, emitters/options and emitters/plan.
-  emit/      the emit stage: each target configured before the spec is read, then the plan
+  generation/ the emit stage: each target configured before the spec is read, then the plan
              built once and each target run through the contract's checked calls. No I/O.
              Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
-  artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after, so an interrupted write recovers. Imports ir, panicguard,
-             pathfold, pathfmt, emitters, emitters/manifest and engine/internal/atomicfile.
-cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
-             triage and artifacts) + pathfmt + its command framework (cobra, pflag).
+  filesync/  a generation's writes and prunes under its output root, planned as a Changeset
+             before the run's outcome decision and applied after, so an interrupted write recovers.
+             Imports ir, panicguard, pathfold, pathfmt, emitters, emitters/manifest and
+             engine/internal/atomicfile.
+cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, irwrite,
+             triage and filesync) + pathfmt + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/

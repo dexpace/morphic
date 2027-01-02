@@ -215,12 +215,12 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
 
   A run that is not cut shows its label alone. A line naming no cut reports a fault that needs no
   interruption, in what planning decides or applying does on an ordinary run. Where applying leaves
-  its pending manifest behind, the scenario `change, add, drop` prints these among its lines:
+  its write journal behind, the scenario `change, add, drop` prints these among its lines:
 
   ```text
-  root "empty", uninterrupted 1: a pending manifest left
+  root "empty", uninterrupted 1: a write journal left
   root "empty", (1): a run left 8 trees to cut it at, where its plan takes 9 operations or more
-  root "empty", (2) then 1: a pending manifest left
+  root "empty", (2) then 1: a write journal left
   ```
 
   The first is generation 1 run whole over the root, with no run before it. The second is the same
@@ -241,7 +241,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   Under `TestInterrupted_EveryRandomHistoryRecovers` the subtest names the volume, and the lines
   above `seed N:` say what went wrong at the end of the history below it, one event a line: a run by
   its files, how it ended and after how many operations, and what it found; what its owner saved or
-  deleted; and what a power loss left. Where applying leaves its pending manifest behind, the first
+  deleted; and what a power loss left. Where applying leaves its write journal behind, the first
   history on the volume `joins_none` fails, and this is how its report opens:
 
   ```text
@@ -259,13 +259,13 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   ```
 
   A line `no history reached` names no seed. The histories drew nothing of the kind it goes on to
-  name, such as a run cut with its pending manifest landed, so they show nothing of it: mend the
+  name, such as a run cut with its write journal landed, so they show nothing of it: mend the
   draws.
 
   No record excuses a sequence or a history: the fault is in what planning decides or in the order
   applying does it, never the model's to accept. Find the first run whose plan is wrong, add its
-  root and generation as a row of `TestPlan_ReconcilesEachPathByTheRules`, or a records test where the
-  pending manifest lost what the next run needed, and fix it there, by the rules in
+  root and generation as a row of `TestReconcile_ReconcilesEachPathByTheRules`, or a records test where the
+  write journal lost what the next run needed, and fix it there, by the rules in
   `docs/emitters/write-integrate.md`. The sweep and the histories are what show a rule complete, so
   run `make interrupted` before relying on a change to either half.
 

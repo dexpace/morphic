@@ -1,12 +1,12 @@
-# TypePlan — per-type projections computed once
+# plan.Type — per-type projections computed once
 
 ```go
-type TypePlan struct {
-    Flattened  []ir.PropertyID      // ir.FlattenedProperties over Base+Implements+Mixins+own: the
-                                    // declaration each member takes, in layout order — COMPUTED
-    Required   []ir.PropertyID      // the flattened properties an instance must carry: each one
+type Type struct {
+    FlattenedProperties []ir.PropertyID // ir.FlattenedProperties over Base+Implements+Mixins+own:
+                                    // the declaration each member takes, in layout order — COMPUTED
+    RequiredProperties []ir.PropertyID // the flattened properties an instance must carry: each one
                                     // a declaration marks Required or a Requires names
-    Undeclared []string             // the names Requires lists that no flattened property declares,
+    UndeclaredRequired []string     // the names Requires lists that no flattened property declares,
                                     // in order: members only the catch-all governs
     Redacted   []ir.PropertyID      // the flattened members a value is redacted at: each whose
                                     // ir.FlatProperty.Secret is set, as one of its declarations is
@@ -16,15 +16,16 @@ type TypePlan struct {
                                     // ir.FlatProperty.Deprecation: an overridden declaration's
                                     // where the taken one states none (../refine/deprecation.md)
     Sensitive  bool                 // the type, or one its Base chain reaches, is Sensitive
-    Unflattened []ir.TypeID         // the composition entries naming no model, which Flattened
-                                    // cannot hold: each lowered beside the properties, or degraded
+    NonModelBases []ir.TypeID       // the composition entries naming no model, which
+                                    // FlattenedProperties cannot hold: each lowered beside the
+                                    // properties, or degraded
     Composed   []ComposedVariant    // a model narrowing a union: each shape an instance takes, the
                                     // model with a variant in the union's place; empty otherwise,
                                     // for one adding nothing to its union, and where no
                                     // distribution serves (below)
     Union      UnionShape           // a union's wire shape, one of four (../refine/unions.md); "" = not a union
-    Discrim    *DiscrimFacts        // a union's or hierarchy's discriminator, as variant IDs
-    Open       bool                 // a union, polymorphic base, model narrowing a union or enum
+    Discriminator *DiscriminatorFacts // a union's or hierarchy's discriminator, as variant IDs
+    AllowUnknown bool               // a union, polymorphic base, model narrowing a union or enum
                                     // keeps a value no variant or member recognizes rather than
                                     // refusing it; on a non-flags enum carrying Enum.Constraints,
                                     // decided after ConstraintsAdmit filters members and any
@@ -32,7 +33,7 @@ type TypePlan struct {
                                     // ../refine/enums.md)
     Inclusive  bool                 // an any_of union two of whose variants can admit one value in
                                     // the declaration no shape projects (below); false otherwise
-    Strict     bool                 // a one_of union refuses a value two variants admit unless its
+    StrictOneOf bool                // a one_of union refuses a value two variants admit unless its
                                     // constraints single one out (policy.md, ../refine/unions.md)
     Scalar     *ScalarChain         // a scalar's Base chain, walked once; nil = not a scalar
     Shapes     []ProjectedShape     // the shapes the document exercises it in, sorted (below)
@@ -48,15 +49,15 @@ type TypePlan struct {
 // ComposedVariant is one shape an instance of a model narrowing a union takes: the composition
 // with a variant in the union's place, and in that of each union it narrows in turn (below).
 type ComposedVariant struct {
-    SelectedVariants []ir.TypeID     // the variant taken in each union's place, outermost first
-    Flattened        []ir.PropertyID // these six as TypePlan's own, read over the composition
-    Required         []ir.PropertyID // with SelectedVariants in their unions' places
-    Undeclared       []string
-    Redacted         []ir.PropertyID
-    Deprecated       map[ir.PropertyID]*ir.Deprecation
-    Unflattened      []ir.TypeID
-    Shapes           []ProjectedShape // one for each of the model's, holding what Flattened shows
-                                      // there
+    SelectedVariants    []ir.TypeID     // the variant taken in each union's place, outermost first
+    FlattenedProperties []ir.PropertyID // these six as Type's own, read over the composition
+    RequiredProperties  []ir.PropertyID // with SelectedVariants in their unions' places
+    UndeclaredRequired  []string
+    Redacted            []ir.PropertyID
+    Deprecated          map[ir.PropertyID]*ir.Deprecation
+    NonModelBases       []ir.TypeID
+    Shapes              []ProjectedShape // one for each of the model's, holding what
+                                         // FlattenedProperties shows there
 }
 
 // UnionShape is the wire shape a union's serializer reads, from Exclusive, WireTagged and
@@ -75,8 +76,8 @@ type ScalarChain struct {           // a Scalar's Base chain walked to its root 
                                     // root's own are not among them; nil = none states any
 }
 
-type DiscrimFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
-    Locator           DiscrimLocator       // property | property_name | index
+type DiscriminatorFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
+    Locator           DiscriminatorLocator //  property | property_name | index
     WireKey           string               // wire name of the tag property ("" when Locator == index,
                                            // or no flattened member declares Property)
     TupleElementIndex *int                 // positional tag element (Erlang tagged tuples); nil otherwise
@@ -90,10 +91,10 @@ type DiscrimFacts struct {                 // routes resolved to TypeIDs, never 
     Envelope          string               // "" = inline tag | "object" = {kind,value} wrapper
     EnvelopeValueName string               // wire name of the envelope value property (Envelope=="object")
 }
-type DiscrimLocator string                 // "property" | "property_name" | "index"
+type DiscriminatorLocator string           // "property" | "property_name" | "index"
 ```
 
-`DiscrimFacts` carries both route maps as the IR's `Discriminator` holds them
+`DiscriminatorFacts` carries both route maps as the IR's `Discriminator` holds them
 ([discriminator](../../ir/models.md#discriminator)), bar a union's empty `Mapping`, whose routes it
 writes out ([a discriminator's routes](#a-discriminators-routes)). A decoder routes by `Mapping`,
 then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the
@@ -101,42 +102,43 @@ then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the 
 that a discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes
 only through that discriminator.
 
-Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs a native union, does
-not case anything, does not resolve reserved words, and does not copy a fact the IR states outright
-([plan or refine](plan-or-refine.md)). `Flattened` is the *computed* flattening; the IR keeps
-`Base`, `Implements` and `Mixins` distinct beside it, so a class-based target can map `Base→extends`
-/ `Implements→interfaces` / `Mixins→inline` where the three first targets flatten
+Note what `plan.Type` does *not* do: it does not choose Go's sealed interface vs a native union,
+does not case anything, does not resolve reserved words, and does not copy a fact the IR states
+outright ([plan or refine](plan-or-refine.md)). `FlattenedProperties` is the *computed* flattening;
+the IR keeps `Base`, `Implements` and `Mixins` distinct beside it, so a class-based target can map
+`Base→extends` / `Implements→interfaces` / `Mixins→inline` where the three first targets flatten
 ([inheritance](../refine/models.md#inheritance)). The plan does not decide which — that is
 per-language ([refine](../refine/pipeline.md)).
 
-`Flattened`, `Required`, `Undeclared` and `Unflattened` are one `ir.FlattenedProperties` walk, by
-the rules [models](../../ir/models.md#the-flattening) states: its order, which declaration of a
-redeclared member is taken, and when a member is required. A flattened property is required where
-any of its declarations says so, an overridden one included, or where this model or one it composes
-lists its wire name in `RequiredProperties`, as `allOf: [{$ref: User}, {required: [id]}]` makes `User`'s `id`
-required on the composed model. A name `RequiredProperties` lists that no flattened property declares is
-`Undeclared`: a member only the catch-all governs, whose value the catch-all types —
-`AdditionalProperties.Value`, or the top type where the model has no catch-all or scopes values by
-`Patterns`, since which pattern governs a name is ECMA-262's to say and no target's matcher is held
-to it. A conjunct that is no model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref: Tags}]` when
-`Tags` is a list, is in `Unflattened` as the entry names it: the declaration over `Flattened` does
-not hold what it admits, so each refiner lowers it or degrades with a code of its own; the three
-targets lower a union there as [inheritance](../refine/models.md#inheritance) says.
+`FlattenedProperties`, `RequiredProperties`, `UndeclaredRequired` and `NonModelBases` are one
+`ir.FlattenedProperties` walk, by the rules [models](../../ir/models.md#the-flattening) states: its
+order, which declaration of a redeclared member is taken, and when a member is required. A flattened
+property is required where any of its declarations says so, an overridden one included, or where
+this model or one it composes lists its wire name in `RequiredProperties`, as `allOf: [{$ref: User},
+{required: [id]}]` makes `User`'s `id` required on the composed model. A name `RequiredProperties`
+lists that no flattened property declares is `UndeclaredRequired`: a member only the catch-all
+governs, whose value the catch-all types — `AdditionalProperties.Value`, or the top type where the
+model has no catch-all or scopes values by `Patterns`, since which pattern governs a name is
+ECMA-262's to say and no target's matcher is held to it. A conjunct that is no model, as `Tags` is
+in `allOf: [{$ref: Pet}, {$ref: Tags}]` when `Tags` is a list, is in `NonModelBases` as the entry
+names it: the declaration over `FlattenedProperties` does not hold what it admits, so each refiner
+lowers it or degrades with a code of its own; the three targets lower a union there as
+[inheritance](../refine/models.md#inheritance) says.
 
 ## A discriminator's routes
 
-`Discrim` is set on a discriminated union and on a model holding a discriminator, a polymorphic
-base, and on no other type. A union's `Mapping` is the IR's `Mapping`, or, where that holds none,
-each variant under the source name of its type (`ir.VariantNameRoute`, the first in variant order
-where several share a name, [the tag a variant's value
+`Discriminator` is set on a discriminated union and on a model holding a discriminator, a
+polymorphic base, and on no other type. A union's `Mapping` is the IR's `Mapping`, or, where that
+holds none, each variant under the source name of its type (`ir.VariantNameRoute`, the first in
+variant order where several share a name, [the tag a variant's value
 carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mapping` is the IR's
 `Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them. `WireKey` is `PropertyName`, or the
 effective wire name of the flattened member one of whose declarations is `Property`, and `""` where
 no member declares it, which `passes.Validate` reports as `pass/discriminator-unknown-property`. A
 discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
-nothing: `Discriminator` is nil, and the plan reports an error `emitters/plan/missing-discriminator-locator`.
-`EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
-default is, and `""` without one.
+nothing: `Discriminator` is nil, and the plan reports an error
+`emitters/plan/missing-discriminator-locator`. `EnvelopeValueName` is `"value"` where an `object`
+envelope names no value property, as the IR's default is, and `""` without one.
 
 ## A scalar's chain
 
@@ -211,18 +213,18 @@ A model narrows a union its composition reaches at any distance that does not li
 `ir.NarrowedShapes` reads it: each of its instances is an instance of one of the union's variants
 with the rest of the composition beside it ([the shapes of a model narrowing a
 union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). The union is read through alias
-scalars, so where `Unflattened` names an alias, as a 3.1 `$ref` beside a `description` hoists one
+scalars, so where `NonModelBases` names an alias, as a 3.1 `$ref` beside a `description` hoists one
 ([composition entries](../../ir/models.md#composition-entries)), the model narrows the union the
 alias names, as the bare `$ref` does. `Composed` holds an entry for each shape
-`ir.NarrowedShapes` lists, in its order: its `SelectedVariants`, and the `Flattened`, `Required`, `Undeclared`,
-`Redacted`, `Deprecated` and `Unflattened` read off its flattening as `TypePlan`'s own are read off
-the model's, never off a walk of the plan's own. So the variant's members are laid out, overridden,
-required, redacted and deprecated as any conjunct's are, entries over a union the composition
-narrows in turn are one for each of its variants, and no entry narrows a union. An entry's `Shapes`
-are the model's, each with the model's filter and patch and the `Props` the entry's `Flattened`
-shows there. In each shape the model is inclusive and strict where its union is
-([inheritance](../refine/models.md#inheritance)), which the union's own plan says, so no entry
-repeats it.
+`ir.NarrowedShapes` lists, in its order: its `SelectedVariants`, and the `FlattenedProperties`,
+`RequiredProperties`, `UndeclaredRequired`, `Redacted`, `Deprecated` and `NonModelBases` read off
+its flattening as `plan.Type`'s own are read off the model's, never off a walk of the plan's own. So
+the variant's members are laid out, overridden, required, redacted and deprecated as any conjunct's
+are, entries over a union the composition narrows in turn are one for each of its variants, and no
+entry narrows a union. An entry's `Shapes` are the model's, each with the model's filter and patch
+and the `Props` the entry's `FlattenedProperties` shows there. In each shape the model is inclusive
+and strict where its union is ([inheritance](../refine/models.md#inheritance)), which the union's
+own plan says, so no entry repeats it.
 
 `Composed` is empty for a model adding nothing to its union, which is that union, and for one no
 distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as it
@@ -247,25 +249,26 @@ at morphic @0cd087ff6). The SDK targets alias a model adding nothing, and degrad
 ([inheritance](../refine/models.md#inheritance)).
 
 `Composed` leaves out an entry no value takes. An entry admits no value where a member its
-`Required` lists has two declarations that each admit finitely many values, as the Values rule
-[below](#variants-that-can-share-a-value) counts them, a nullable reference's `null` among them,
-with no value in both: the one the model's own flattening takes, its union set aside, and the one
-the flattening of a model its `SelectedVariants` lists takes. `Item: {allOf: [Leaf, Node]}`, where `Node` is a
-union of `Group` and `Leaf` and each requires `kind` and pins it to its own name, has no instance
-over `Group`, whose `kind` no `Leaf` holds, so `Item` narrows `Node` to its one entry over `Leaf`. A
-member the entry leaves optional proves nothing, since a value may omit it, nor does one a filter
-can leave out, a declaration of it carrying a `Visibility`. The answer is the entry's in every
-shape, a patch shape among them: what a patch relaxes describes a change to an instance, and an
-entry with no instance has none to change. Two declarations on one side prove nothing either. A
-model redeclaring its own member is read as the flattening takes it wherever it is, a variant of
-a union among them, so an error body composing a success shape and then a failure schema, which pins
-`success` both ways, stays a variant of the union listing it and of a model narrowing that union. So
-neither side reads a declaration its flattening overrides: under `SelfBody: {allOf: [Env,
-Failure]}`, the variant `ErrBody: {allOf: [OkB, Failure]}` of `Env` overrides `OkB`'s `true` with
-the `false` the model pins too, and reading the `true` would leave out the one entry every failure
-body takes. Finite value sets alone prove an entry empty: the rule reads no kind, pattern or bound,
-so it is sound and not complete, and an entry it keeps may still admit no value. Such an entry
-declares a variant nothing takes, where one wrongly left out would refuse a value the API sends.
+`RequiredProperties` lists has two declarations that each admit finitely many values, as the Values
+rule [below](#variants-that-can-share-a-value) counts them, a nullable reference's `null` among
+them, with no value in both: the one the model's own flattening takes, its union set aside, and the
+one the flattening of a model its `SelectedVariants` lists takes. `Item: {allOf: [Leaf, Node]}`,
+where `Node` is a union of `Group` and `Leaf` and each requires `kind` and pins it to its own name,
+has no instance over `Group`, whose `kind` no `Leaf` holds, so `Item` narrows `Node` to its one
+entry over `Leaf`. A member the entry leaves optional proves nothing, since a value may omit it, nor
+does one a filter can leave out, a declaration of it carrying a `Visibility`. The answer is the
+entry's in every shape, a patch shape among them: what a patch relaxes describes a change to an
+instance, and an entry with no instance has none to change. Two declarations on one side prove
+nothing either. A model redeclaring its own member is read as the flattening takes it wherever it
+is, a variant of a union among them, so an error body composing a success shape and then a failure
+schema, which pins `success` both ways, stays a variant of the union listing it and of a model
+narrowing that union. So neither side reads a declaration its flattening overrides: under `SelfBody:
+{allOf: [Env, Failure]}`, the variant `ErrBody: {allOf: [OkB, Failure]}` of `Env` overrides `OkB`'s
+`true` with the `false` the model pins too, and reading the `true` would leave out the one entry
+every failure body takes. Finite value sets alone prove an entry empty: the rule reads no kind,
+pattern or bound, so it is sound and not complete, and an entry it keeps may still admit no value.
+Such an entry declares a variant nothing takes, where one wrongly left out would refuse a value the
+API sends.
 
 Where every entry of a model admits no value by that rule, the model keeps them all, each member as
 its flattening takes it. The document as written then admits no value of the model at all, and the
@@ -292,7 +295,7 @@ model of two, and keeps no model's entries whole. Ten are the items of the filte
 be a variant a caller can build and the API refuses. Two are the `4XX` bodies of the audit-log
 listings, a failure schema pinning `success` to `false` beside a `oneOf` of a shape leaving
 `success` a boolean and one pinning it to `true`: kept, the entry over the second would admit every
-failure body the first admits, and a `Strict` union would refuse them all as ambiguous
+failure body the first admits, and a `StrictOneOf` union would refuse them all as ambiguous
 ([unions](../refine/unions.md#variant-identity-and-recognition)).
 
 The plan holds the entries because several artifacts read them: an SDK target declares a variant for
@@ -304,8 +307,8 @@ Two of them reading the shapes apart would show members another lacks, which is 
 [plan or refine](plan-or-refine.md), and the example set is the plan's, which imports no refine
 helper ([packages](../packages.md)), so none can serve it.
 A target with intersection types writes the composition as it is and need not read `Composed`,
-as a class-based one need not read `Flattened`. On the golden spec (spec @bc6fad24, morphic
-@ea70eba79), 23 models narrow a union beside a member of their own, in 158 entries:
+as a class-based one need not read `FlattenedProperties`. On the golden spec (spec @bc6fad24,
+morphic @ea70eba79), 23 models narrow a union beside a member of their own, in 158 entries:
 `rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`, and
 `dns-records_dns-record-batch-patch` over a union of two variants that narrow unions of 8 and 13, so
 21 entries. The 26 others add nothing to their union, and none is a case no distribution serves.
@@ -315,7 +318,7 @@ as a class-based one need not read `Flattened`. On the golden spec (spec @bc6fad
 An `any_of` union is inclusive in a shape when two of its variants can admit one value there, and a
 union of any other wire shape is inclusive nowhere. The plan decides it for each shape the union is
 projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's `ProjectedShape.Inclusive`, and
-for the declaration no shape projects, as `TypePlan.Inclusive`. What admitting a value means is in
+for the declaration no shape projects, as `plan.Type.Inclusive`. What admitting a value means is in
 [unions](../refine/unions.md#a-value-several-variants-admit). The plan proves two variants disjoint,
 admitting no value in common, by these rules, and a pair none of them separates can share one:
 
@@ -341,21 +344,21 @@ admitting no value in common, by these rules, and a pair none of them separates 
   A `Flags` enum's values are its members' combinations, and one with an effective `FallbackMember`
   (one not refused by `Enum.Constraints` on a non-flags enum) takes every value of its `ValueType`,
   substituting that member for one it does not list.
-- **Members.** Both are models laid out by name, read through `Flattened` as the JSON wire lays them
-  out: each member under its JSON name (`WireNameByFormat`'s entry for JSON, else `WireName`), a
-  `Flatten` property's members at its model's own level, and a position's kinds read from the
-  property's own `Encoding` before its type's. One requires a member the other cannot hold: one it
-  does not declare while it is closed and no model in its flattening has a catch-all
+- **Members.** Both are models laid out by name, read through `FlattenedProperties` as the JSON wire
+  lays them out: each member under its JSON name (`WireNameByFormat`'s entry for JSON, else
+  `WireName`), a `Flatten` property's members at its model's own level, and a position's kinds read
+  from the property's own `Encoding` before its type's. One requires a member the other cannot hold:
+  one it does not declare while it is closed and no model in its flattening has a catch-all
   (`AdditionalProperties`), or one it declares at a position disjoint from the first's by these
   rules. Both are read in the shape the union is decided in
-  ([ProjectedShape](#projectedshape--visibility-projection)): a member that shape leaves out is undeclared
-  there, and one separates only where the shape holds and requires it, as `Required` and
-  `Undeclared` say, an overridden declaration counting, so a base requiring `id` separates subtypes
-  that redeclare `id` as different one-value enums. A `readOnly` member separates in a read shape
-  and not in a create one, none separates in a patch shape, which relaxes its members
-  ([below](#what-a-patch-relaxes)), and none `ClientOptional` marks, which a client treats as
-  optional. The declaration no shape projects is decided for every filter at once: a member
-  separates only where no filter can leave it out, its `Visibility` the zero value, and a
+  ([ProjectedShape](#projectedshape--visibility-projection)): a member that shape leaves out is
+  undeclared there, and one separates only where the shape holds and requires it, as
+  `RequiredProperties` and `UndeclaredRequired` say, an overridden declaration counting, so a base
+  requiring `id` separates subtypes that redeclare `id` as different one-value enums. A `readOnly`
+  member separates in a read shape and not in a create one, none separates in a patch shape, which
+  relaxes its members ([below](#what-a-patch-relaxes)), and none `ClientOptional` marks, which a
+  client treats as optional. The declaration no shape projects is decided for every filter at once:
+  a member separates only where no filter can leave it out, its `Visibility` the zero value, and a
   declaration some filter leaves out separates only where its model is closed as well. A catch-all
   beside a closure holds the members it governs, as `patternProperties` beside
   `additionalProperties: false` does ([catch-alls](../../ir/models.md#catch-alls)), so the closure
@@ -409,7 +412,7 @@ that relaxes the members it holds ([below](#what-a-patch-relaxes)). `ProjectedSh
 **computed traversal in the plan layer**; the IR stores only the single logical model plus
 visibility facts and never the projected variants (INV2;
 [properties](../../ir/properties.md#visibility)). The plan keeps one `ProjectedShape` for each shape the
-document exercises a type in, in the type's `TypePlan.Shapes`, sorted by filter, lifecycle by
+document exercises a type in, in the type's `plan.Type.Shapes`, sorted by filter, lifecycle by
 lifecycle, and then by patch, so a refiner knows exactly which shapes to build: those entries are
 the projections the type needs, and nothing else lists them. They are a list, since a filter is a
 set of lifecycles, which no string key holds without an escaping of its own ([the
@@ -429,8 +432,8 @@ type ProjectedShape struct {
 }
 ```
 
-`Props` are drawn from `TypePlan.Flattened`, so a composed model's shapes hold what it inherits and
-mixes in, each member visible as the declaration it takes says
+`Props` are drawn from `plan.Type.FlattenedProperties`, so a composed model's shapes hold what it
+inherits and mixes in, each member visible as the declaration it takes says
 ([models](../../ir/models.md#the-flattening)). A member is visible when its `Only` names a lifecycle
 of the filter, or none of the filter's class: `readOnly → Only:[read, delete, query]`;
 `writeOnly → Only:[create, update]` ([properties](../../ir/properties.md#visibility));
@@ -535,7 +538,7 @@ declaration where they share a name, and one coinciding with the read projection
 one's ([below](#the-declaration-a-shape-takes)), so they take one answer, inclusive where either is.
 A type no shape reaches is declared once, unprojected: it holds every member but those
 `Visibility.None` hides, requires only the required members no filter can leave
-out, and `TypePlan.Inclusive` decides it. A shape reaching a model reaches each union it narrows,
+out, and `plan.Type.Inclusive` decides it. A shape reaching a model reaches each union it narrows,
 too, every value of the model being a value of one of that union's variants
 ([inheritance](../refine/models.md#inheritance)).
 
@@ -576,7 +579,7 @@ render](../docs-and-mock.md#what-the-docs-render)).
 
 A type no shape reaches keeps its own name. The words are neutral, and each target cases them with
 the type's ([naming](../refine/naming.md)). A name that renders as another declaration's is a
-collision `naming.Resolve` resolves
+collision `ident.Resolve` resolves
 ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped)). Two filters of
 one type whose words come out alike, as the custom lifecycles `Foo:BarBaz` and `FooBar:Baz` do, are
 still two shapes and two declarations, told apart there in the order of their keys. Among the names
@@ -648,9 +651,9 @@ IR: `Model{ Properties:[id (readOnly), name (required), email, password (writeOn
 Additional:"closed" }`.
 
 `ProjectedShape(User, {read})` = {id,name,email}; `ProjectedShape(User, {create})` = {name,email,password}.
-`Flattened` walks `Base`, `Implements` and `Mixins` (none here). That `User` is both written and
-read is the derived-fact index's, `Facts.Usage(User)` = Input|Output, which no plan field copies
-([plan or refine](plan-or-refine.md)).
+`FlattenedProperties` walks `Base`, `Implements` and `Mixins` (none here). That `User` is both
+written and read is the derived-fact index's, `Facts.Usage(User)` = Input|Output, which no plan
+field copies ([plan or refine](plan-or-refine.md)).
 
 What refine and emit build from it: [Go](../targets/go/models.md#user-in-go),
 [Kotlin](../targets/kotlin/models.md).

@@ -1,6 +1,6 @@
 # Enums
 
-`TypePlan.Open` tells the refiner whether extensibility must survive, holding every enum
+`plan.Type.AllowUnknown` tells the refiner whether extensibility must survive, holding every enum
 `Enum.Closed` declares open and each the plan's policy opens ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)), and each target lowers an open,
 a closed and a flags enum in forms of its own ([Go](../targets/go/types.md#enums),
@@ -10,7 +10,7 @@ the canonical name for serialization. The open/closed bit, value type, member va
 all survived from the IR to this point — Kiota's string-only-closed-enum mistake is designed out
 because the fact reached refine.
 
-An enum `TypePlan.Open` marks ([plan
+An enum `plan.Type.AllowUnknown` marks ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) lowers to the target's open form
 whatever `Closed` says, so a response carrying a member a later version added decodes and keeps its
 value. Its constants still name only the surviving members the document lists, which is all `Closed`
@@ -22,7 +22,7 @@ and an open one keeps a bit no member names.
 A closed enum with no surviving members — either an empty `Enum.Members` or a closed non-flags enum
 whose every listed member `Enum.Constraints` refuses ([below](#a-member-the-enums-bounds-refuse)) —
 admits no value ([the empty enum](../../ir/enums.md#the-empty-enum)), and `plan` leaves
-`TypePlan.Open` false whatever its `Flags` ([plan
+`plan.Type.AllowUnknown` false whatever its `Flags` ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)): opened, a position the document
 says accepts nothing would keep every value of its `ValueType`, which is the widening the IR
 forbids. A flags one admits no combination either, the empty one, 0, included: the IR states the
@@ -74,25 +74,25 @@ the exact same members rather than diverging by regex engine or caller budget.
 When `Enum.Constraints` refuses every listed member of a non-flags enum, closed and open enums
 diverge. On a closed enum (`Enum.Closed`), refusing every member leaves no valid value: its compiler
 reports the position as unsatisfiable instead of `pass/enum-value-out-of-bounds`, `plan` leaves
-`TypePlan.Open` false so `OpenEnums` never widens an empty value space ([plan
+`plan.Type.AllowUnknown` false so `OpenEnums` never widens an empty value space ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)), and the refiner drops every
 member so the enum lowers as an [enum with no members](#an-enum-with-no-members). Keeping
-`TypePlan.Open` false in `plan` ensures the SDK, docs and mock each read that one field and agree.
-On an open enum (`Enum.Closed` false), refusing every listed member still leaves unlisted values of
-`ValueType` satisfying `Constraints` admitted (unless `Constraints` admits no value of its kind,
-which draws `pass/unsatisfiable-bounds`): `pass` still reports `pass/enum-value-out-of-bounds`,
-`TypePlan.Open` stays true, the refiner drops the refused constants, and the generated open form
-keeps accepting unlisted values held to `Constraints`.
+`plan.Type.AllowUnknown` false in `plan` ensures the SDK, docs and mock each read that one field and
+agree. On an open enum (`Enum.Closed` false), refusing every listed member still leaves unlisted
+values of `ValueType` satisfying `Constraints` admitted (unless `Constraints` admits no value of its
+kind, which draws `pass/unsatisfiable-bounds`): `pass` still reports
+`pass/enum-value-out-of-bounds`, `plan.Type.AllowUnknown` stays true, the refiner drops the refused
+constants, and the generated open form keeps accepting unlisted values held to `Constraints`.
 
 When `Enum.Constraints` refuses the member `Enum.FallbackMember` names on a non-flags enum (such as
 an Avro enum `default`), `plan` treats the enum as having no effective fallback so `OpenEnums`
-governs `TypePlan.Open` as on any closed enum without a fallback ([plan
+governs `plan.Type.AllowUnknown` as on any closed enum without a fallback ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). Refine likewise omits fallback
 substitution — never generating code referencing a dropped constant, and leaving target gates such
 as Kotlin's `@SerialName` choice ([Kotlin](../targets/kotlin/types.md#enums)) to read the effective
 fallback rather than the refused one — and reports a refine `warning` diagnostic at the enum naming
-the dropped fallback member. An unlisted wire value then follows `TypePlan.Open`: kept as unknown
-when open, or refused when closed.
+the dropped fallback member. An unlisted wire value then follows `plan.Type.AllowUnknown`: kept as
+unknown when open, or refused when closed.
 
 A `Flags` enum (`Enum.Flags`) does not drop individual bit constants against `Enum.Constraints`. A
 flags value combines bit constants by bitwise OR, so a numeric bound on the combined bitmask — such
@@ -106,7 +106,7 @@ only an explicit empty `Members: []` closed `Flags` enum as an
 ## A member on the wire
 
 A member's wire form is its `WireName` where it has one, else its `Value` as the JSON kind its
-enum's `ValueType` has, as [TypePlan](../plan/types.md#variants-that-can-share-a-value) gives each
+enum's `ValueType` has, as [plan.Type](../plan/types.md#variants-that-can-share-a-value) gives each
 primitive's: a boolean for `bool`, a number for a numeric kind and a string for any other but `any`,
 under which a member keeps its own value's kind, a `bytes` value in the base64 its row's codec
 writes. Every emitter writes that form, and an SDK and a mock compare a value with the members, or

@@ -32,7 +32,7 @@ IR bug (INV9), not a compiler change.
 | `Property.Secret`, `Parameter.Secret`, `TypeCommon.Sensitive` ([redaction](redaction.md)) | the value on the wire, untouched |
 | `Operation.Stability`, `OperationGroup.Stability` ([stability](../operations/stability.md)) | — |
 | `Deprecation{Message, ReplacedBy}` ([deprecations](deprecation.md)) | — |
-| `Visibility` sets | the members each shape's declaration holds and requires, a `PATCH` body's as its schema states them unless it is a patch shape ([TypePlan](../plan/types.md#what-a-patch-relaxes)) |
+| `Visibility` sets | the members each shape's declaration holds and requires, a `PATCH` body's as its schema states them unless it is a patch shape ([plan.Type](../plan/types.md#what-a-patch-relaxes)) |
 | `Required` ⊥ `Nullable` ⊥ `Presence` | — |
 | `Constraints` | numeric bounds as decimal |
 | `Discriminator{Mapping→ID}` | discriminator wire key |
@@ -43,7 +43,7 @@ IR bug (INV9), not a compiler change.
 | `HTTPBinding.Inbound` ([operations the API sends](../operations/inbound.md)) | the request's bytes as they arrived, checked before they decode |
 | `Channel`/`Message`/`MessageBinding` | address/correlation paths |
 | `ErrorCase{Fault, Retryable}` | status→kind map; an error's raw body |
-| `Response` beside the primary (`OpPlan.OtherResponses`) | the status; the body as it arrived |
+| `Response` beside the primary (`plan.Operation.OtherResponses`) | the status; the body as it arrived |
 | `Auth` OR-of-ANDs | — |
 | `Value{Number DecimalLiteral, Constructor, Ref, symbol}` | — |
 | `Naming{Canonical}` | `WireName`/`WireID` never cased |

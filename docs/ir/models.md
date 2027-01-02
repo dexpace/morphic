@@ -316,12 +316,12 @@ lists that no member declares and the composition entries that name no model. It
   intersection, so it answers every model of a document in time linear in its models and entries,
   where a walk per model grows with the square of a deep hierarchy. Each model's `Constraints` keep
   what its own schema writes, so a mixin's bound is stated once and a model's own stays
-  recoverable, and a reader intersects: `TypePlan` and `passes.Validate`'s model check read the
+  recoverable, and a reader intersects: `plan.Type` and `passes.Validate`'s model check read the
   intersection, never the model's own alone. Writing the intersection into each model was weighed
   and rejected: it restates a mixin's bound on every model composing it and loses each model's
   own.
 - *What it leaves.* A catch-all, `AdditionalProperties` and `Additional`, is not flattened: a
-  consumer reads the model's own ([TypePlan](../emitters/plan/types.md)), so a conjunct closing its
+  consumer reads the model's own ([plan.Type](../emitters/plan/types.md)), so a conjunct closing its
   property set is the consumer's to weigh. A property marked `Flatten` is one member like any other,
   the hoisting of its fields being its wire's ([properties](./properties.md)). Layout order is no
   wire order: a `Positional` model's elements follow their `WireID`.
@@ -628,10 +628,10 @@ model's flattening with a variant of the union in its place:
   whole composition again, so it counts every step of every walk, and one for each shape, against a
   limit its caller sets, and stops once they pass it, finishing the walk it is taking. The emitter
   plan sets `plan.MaxComposedSize`
-  ([TypePlan](../emitters/plan/types.md#a-model-narrowing-a-union)).
+  ([plan.Type](../emitters/plan/types.md#a-model-narrowing-a-union)).
 
 It is a function of `ir`, beside the flattening it extends, and the one reading of these rules: the
-emitter plan's `TypePlan.Composed` takes its shapes, and the docs, the example set, a mock and the
+emitter plan's `plan.Type.Composed` takes its shapes, and the docs, the example set, a mock and the
 SDK targets read those. Two designs were weighed against it:
 
 - **A walk taking the variants to read, each caller listing the shapes.** Every caller would then

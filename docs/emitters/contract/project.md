@@ -35,7 +35,7 @@ type Target struct {
 func Decode(raw []byte, directory string) (Config, []ir.Diagnostic, error)
 
 // Validate holds a project config to what every run needs of one, however it was built.
-func Validate(cfg Config) error
+func Validate(config Config) error
 ```
 
 - **Named, never discovered.** The command that generates takes the file's path, and nothing

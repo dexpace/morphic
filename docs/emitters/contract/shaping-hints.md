@@ -2,7 +2,7 @@
 
 oagen's `OperationHint` / rename / remount / split-union-body / url-builder machinery is *SDK
 ergonomics, not API semantics* — the same category as runtime policy. It lives in
-`EmitterInput.Hints`, keyed by **IR stable ID** (never `"METHOD /path"`), so a rename of anything
+`emitters.Input.Hints`, keyed by **IR stable ID** (never `"METHOD /path"`), so a rename of anything
 the ID is not built from, such as an `operationId`, never drops a hint (INV3). A path rename gives
 the operation a new ID, and its hint is then [a key that matches
 nothing](../write-integrate.md#a-key-that-matches-nothing), reported with the entity its correlation

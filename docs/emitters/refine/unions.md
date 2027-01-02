@@ -5,7 +5,7 @@ Unions are the hardest axis. How a target spells a union is its own ([Go](../tar
 
 ## The wire shapes
 
-`LowerUnions` reads the plan's wire shape (`TypePlan.Union`) and the target's capability. The
+`LowerUnions` reads the plan's wire shape (`plan.Type.Union`) and the target's capability. The
 tag-mode matrix (each a distinct serializer) is normative ([unions](../../ir/unions.md#tag-modes)):
 
 - `WireTagged=false` → untagged: no tag names the variant, which the value's shape decides (JSON
@@ -23,8 +23,8 @@ tag-mode matrix (each a distinct serializer) is normative ([unions](../../ir/uni
 
 A reference to a model with a `Discriminator`, or an `Abstract` one
 ([derived-facts](../../ir/derived-facts.md)), holds any of its subtypes, so it lowers as a union of
-them, and `Discrim` routes it as a union's. The base's own shape, unless it is `Abstract`, is a
-variant too, a declaration of its flattened properties.
+them, and `plan.Type.Discriminator` routes it as a union's. The base's own shape, unless it is
+`Abstract`, is a variant too, a declaration of its flattened properties.
 
 ## Variant identity and recognition
 
@@ -55,7 +55,7 @@ leaves constraints to validation ([below](#a-value-several-variants-admit)) and 
 all that tells two string variants apart. So the variant recognition names holds the value where it
 admits it and meets its constraints. Otherwise each variant is tried in declaration order, as an
 inclusive union's are, and the value is held by the first that admits it and meets its constraints,
-or, where none meets them, by the first that admits it. Under `TypePlan.Strict` ([plan
+or, where none meets them, by the first that admits it. Under `plan.Type.StrictOneOf` ([plan
 policy](../plan/policy.md)) the variants are tried so whatever recognition names, and a value two of
 them admit is a coded decode error unless its constraints single one out. A `pattern` a target drops
 ([constraints](constraints.md)) counts as met there, as its validation counts it.
@@ -91,7 +91,7 @@ envelope `{kind, value}` whose `value` is `null`: the tag names that variant, wh
 
 An `anyOf` lets one value satisfy several variants, and what the union holds then turns on whether
 it is inclusive in the shape it travels in, which the plan proves once
-([TypePlan](../plan/types.md#variants-that-can-share-a-value)):
+([plan.Type](../plan/types.md#variants-that-can-share-a-value)):
 
 - **Not inclusive.** No value is admitted by two variants, so holding the one that admits it loses
   nothing, and the union lowers as a `oneOf` does: the target's closed sum, recognized as above. The
@@ -112,24 +112,24 @@ A tag picks one variant, so a discriminated or key-tagged union is never inclusi
 `Exclusive` says.
 
 A variant admits a value when the value fits it at every position it reaches, read as the JSON wire
-lays it out ([TypePlan](../plan/types.md#variants-that-can-share-a-value)), a polymorphic base
+lays it out ([plan.Type](../plan/types.md#variants-that-can-share-a-value)), a polymorphic base
 admitting what its own decode order [below](#a-value-no-variant-recognizes) holds: its JSON kind is
 one the position's type admits, or, where text carries it, the position's type reads that text;
 `null` only where the position admits `null`; each closed model, literal and closed enum holds it,
-an enum's values counted as [TypePlan](../plan/types.md#variants-that-can-share-a-value) counts
+an enum's values counted as [plan.Type](../plan/types.md#variants-that-can-share-a-value) counts
 them, and a tuple with no `Rest` holds no element past its `ElementTypes`; each scalar's codec reads
 its text; every model it reaches reads its members as the shape it travels in declares them, a
-member that shape leaves out being undeclared, and carries each member its `TypePlan.Required` and
-`Undeclared` list that the shape holds and keeps required
-([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape making
-them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the positions its
-`MinItems` requires ([tuples](../../ir/containers.md#tuples)). Bar what each scalar's codec reads,
-that is a fact of the value and the IR, so targets set the same variants wherever their codecs read
-the same texts, and a target's check decides it from the IR rather than from what its JSON library
-accepts: json/v2 decodes `null` into a Go `string` as `""` without an error. `Constraints` take no
-part, since they are validation's on every decoded value, bar a tuple's `MinItems`, which states its
-required positions rather than bounding them. So whether a variant admits a value never depends on a
-bound.
+member that shape leaves out being undeclared, and carries each member its
+`plan.Type.RequiredProperties` and `UndeclaredRequired` list that the shape holds and keeps required
+([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape
+making them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the
+positions its `MinItems` requires ([tuples](../../ir/containers.md#tuples)). Bar what each scalar's
+codec reads, that is a fact of the value and the IR, so targets set the same variants wherever their
+codecs read the same texts, and a target's check decides it from the IR rather than from what its
+JSON library accepts: json/v2 decodes `null` into a Go `string` as `""` without an error.
+`Constraints` take no part, since they are validation's on every decoded value, bar a tuple's
+`MinItems`, which states its required positions rather than bounding them. So whether a variant
+admits a value never depends on a bound.
 
 Decoding an inclusive union tries each variant whose kinds include the value's JSON kind, or every
 variant where text carries the value, in declaration order, and sets every one that admits the
@@ -209,11 +209,11 @@ recognition finds. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then 
 routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil, then
 by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag that
 names none or no tag at all, the one recognition finds among the variants no tag routes to
-([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on an `Open` union
-([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode error. A tag that
-names a variant whose body fails to decode is an error either way: the variant is known, and the
-value does not match it. The fallback is one more variant, `Unknown`, holding the value as the
-target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
+([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on a union whose
+`AllowUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode
+error. A tag that names a variant whose body fails to decode is an error either way: the variant is
+known, and the value does not match it. The fallback is one more variant, `Unknown`, holding the
+value as the target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
 [Kotlin](../targets/kotlin/unions.md#the-fallback)). It re-encodes as the same JSON value, its
 members in order and each number's text intact. It has no factory, since only a response produces
 one, and one a caller sends back goes out as it came. A closed union declares none.
@@ -244,10 +244,10 @@ that member as 10016. T-56 holds it.
 ## The tag a variant's value carries
 
 A value of a variant has to decode as that variant, so the tag it carries is one the discriminator
-routes there. A tag routes to a variant where `Discrim.Mapping` names the variant under it, compared
-as [above](#discriminators). The plan writes a union's routes out: the entries of the IR's
-`Mapping`, or, where the IR leaves it nil, each variant under the source name of its type, the name
-OpenAPI's implicit mapping routes by, which an anonymous variant lacks
+routes there. A tag routes to a variant where `DiscriminatorFacts.Mapping` names the variant under
+it, compared as [above](#discriminators). The plan writes a union's routes out: the entries of the
+IR's `Mapping`, or, where the IR leaves it nil, each variant under the source name of its type, the
+name OpenAPI's implicit mapping routes by, which an anonymous variant lacks
 ([discriminator](../../ir/models.md#discriminator)). A `Mapping` holding an entry holds, beside the
 routes declared or inferred, the one the source implies to each variant they leave out, so a variant
 it leaves out has none.
@@ -321,9 +321,9 @@ holds the rule.
 IR: `Union{ Variants:[Card, BankTransfer], Exclusive:true, WireTagged:true,
 Discriminator{PropertyName:"type", Mapping:{"card":Card.ID, "bank":BankTransfer.ID}} }`.
 
-`TypePlan.Union` = `discriminated`, `Discrim` maps `card` and `bank` to the two variants' IDs, and
-`Open` says whether a value no variant recognizes is kept ([plan policy](../plan/policy.md)). No
-primary-variant collapse — the union stays whole (INV2).
+`plan.Type.Union` = `discriminated`, `plan.Type.Discriminator` maps `card` and `bank` to the two
+variants' IDs, and `AllowUnknown` says whether a value no variant recognizes is kept ([plan
+policy](../plan/policy.md)). No primary-variant collapse — the union stays whole (INV2).
 
 What refine and emit build from it: [Go](../targets/go/unions.md#payment-in-go),
 [Kotlin](../targets/kotlin/unions.md).
