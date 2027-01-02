@@ -126,12 +126,13 @@ other refuses that value; a variant that is a union or a list lists none. An inc
 this once, of the variants that read the value as if they were one, which drop what none of them
 holds, and sets all of them or none.
 
-**Where none admits the value, each is asked once more**, now reading what an enum of several values
-or a union in it does not list as it would [outside a
-union](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list). So a role of a type Okta's
-document did not list is still read as the custom role whose members it has, and Stripe's `anyOf:
-[string, Account]` holds an account with a new error `code`. A literal and an enum of one value stay
-closed, since they tell variants apart.
+**Where none admits the value, or of an object only ones that name no member of it, each is asked
+once more**, now reading what an enum of several values or a union in it does not list as it would
+[outside a union](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list). So a role of a type
+Okta's document did not list is still read as the custom role whose members it has, Stripe's `anyOf:
+[string, Account]` holds an account with a new error `code`, and an event GitHub gives a new
+`state_reason` is no free-form object. A literal and an enum of one value stay closed, since they
+tell variants apart.
 
 So a value its own variant still does not read is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
@@ -167,14 +168,11 @@ An `anyOf` lets one value satisfy several variants, and what the union holds the
 it is inclusive in the shape it travels in, which the plan proves once
 ([plan.Type](../plan/types.md#variants-that-can-share-a-value)):
 
-- **Not inclusive.** No value is admitted by two variants, so holding the one that admits it loses
-  nothing, and the union lowers as a `oneOf` does: the target's closed sum, recognized as above. The
-  variant recognition names must admit the value: where it does not, as a unique-field strategy can
-  when the value carries the field and fails the variant elsewhere, or the ladder finds no strategy,
-  trying each variant as an inclusive union does recognizes the one, since at most one admits a
-  value. So no proven-disjoint union holds a value in a variant that refuses it. The ladder stays
-  the fast path: one admission check confirms what it names, where trying each of a union's variants
-  would check them all.
+- **Not inclusive.** No value the document admits is admitted by two variants, so holding one loses
+  nothing, and the union lowers as a `oneOf` does: the target's closed sum, a value held by the
+  variant [above](#variant-identity-and-recognition) gives it. The ladder is the fast path there:
+  one admission check confirms what it names, and where it names none, or one that refuses the
+  value, each variant is asked.
 - **Inclusive.** The union holds every variant that admits the value, each whole and under its own
   name: an optional member per variant, set when that variant admits the value. Holding only the
   first would misname the value and drop what the others declare. A [free-form
