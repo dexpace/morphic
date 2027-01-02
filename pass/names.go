@@ -19,11 +19,12 @@ var _ Pass = Names{}
 const NamesName = "names"
 
 // Names reports what a document's names leave to its targets: entities of one
-// scope whose names a target may render alike, which it can then tell apart
-// only by ID, and a name with no word character, which a target names from its
-// characters (docs/ir/naming.md#names-one-scope-shares). It is an analysis, so
-// Run hands back the document it was given, and it holds no state, so it is
-// safe for concurrent use.
+// scope whose names a target may render alike, which only its collision rule
+// can then tell apart (docs/emitters/refine/naming.md), and a name with no word
+// character, which a target names from its characters
+// (docs/ir/naming.md#names-one-scope-shares). It is an analysis, so Run hands
+// back the document it was given, and it holds no state, so it is safe for
+// concurrent use.
 type Names struct{}
 
 // Name returns [NamesName].
