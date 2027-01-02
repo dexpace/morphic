@@ -154,8 +154,7 @@ without a fallback, and downstream targets read that effective fallback rather t
 Turning the policy off leaves every enum as the IR says. The rules proving variants disjoint read
 the declared `Closed` ([plan.Type](types.md#variants-that-can-share-a-value)), so opening an enum
 changes no union's shape. A union first asks its variants for a value by the declared `Closed` too,
-and reads past what no variant lists only where that [does not settle
-it](../refine/unions.md#variant-admission).
+and where that does not settle it [reads past what is new](../refine/unions.md#variant-admission).
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
 are all it admits. The SDK honours that in what it sends: its constants name the surviving listed
