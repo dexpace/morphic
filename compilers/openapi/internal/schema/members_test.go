@@ -76,10 +76,10 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 }
 
 // decides reports whether diagnostic lists member among what it decided
-// (ir.RelatedDecided).
+// (ir.RelatedAffectedNode).
 func decides(diagnostic ir.Diagnostic, member string) bool {
 	return slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool {
-		return related.Role == ir.RelatedDecided && related.Provenance.Node == member
+		return related.Role == ir.RelatedAffectedNode && related.Provenance.Node == member
 	})
 }
 
@@ -373,7 +373,7 @@ func TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt(t *testing.T)
 
 // TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember pins what
 // names a member a composition settles: a composition requiring one it does
-// not declare requires the member it declares, its name leaving Requires; a
+// not declare requires the member it declares, its name leaving RequiredProperties; a
 // model declaring the member itself keeps that declaration's identity; and one
 // whose declaration another model holds too, through a $ref to the allOf
 // entry writing it, takes one in the composed namespace, which a
@@ -402,7 +402,7 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
 	required, ok := typeByName(doc, "Required").(*ir.Model)
 	require.True(t, ok)
 	assert.True(t, propertyOf(t, doc, "Required", "kind").Required)
-	assert.Empty(t, required.Requires)
+	assert.Empty(t, required.RequiredProperties)
 
 	for name, want := range map[string]ir.PropertyID{
 		"Tagged":  "property/openapi/components/schemas/Tagged/properties/kind",

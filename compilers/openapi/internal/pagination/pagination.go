@@ -86,7 +86,7 @@ const methodQuery = "QUERY"
 func build(in inputs, pg page) *ir.Pagination {
 	out := &ir.Pagination{
 		Strategy:    in.strategy,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: in.cursor.input(),
 		Items:       &ir.PropertyPath{Segments: slices.Clone(pg.items)},
 		TotalCount:  pathTo(pg.totalCount),
@@ -99,7 +99,7 @@ func build(in inputs, pg page) *ir.Pagination {
 	if pg.next != nil {
 		out.NextCursor = pathTo(pg.next)
 		if pg.nextHeader {
-			out.NextCursor.In = "header"
+			out.NextCursor.Location = "header"
 		}
 		out.Stop = []ir.PageStop{ir.PageStopNoNext}
 	}

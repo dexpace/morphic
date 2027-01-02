@@ -17,10 +17,10 @@ import (
 // A scan lists them in the order it meets them, so equal lists, the usual case,
 // need no sorting. It enters only what can hold a declaration, skipping
 // examples and defaults, and lists a value two paths reach on each, as its
-// encoding writes it twice, where a [WalkValues] visitor sees a shared pointer
+// encoding writes it twice, where a [WalkDocument] visitor sees a shared pointer
 // once. The zero value is ready.
 type idCounts struct {
-	ids IDReader
+	ids IDLookup
 	// node and change list the IDs the node an update starts from and the one
 	// it ends with declare.
 	node, change []declaredID

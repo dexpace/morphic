@@ -89,7 +89,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:default": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": 41,
           "provenance": {
             "source": 0,
@@ -136,7 +136,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "number",
@@ -167,7 +167,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "number",
@@ -198,7 +198,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "bool",
@@ -229,7 +229,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "null"
@@ -259,7 +259,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "bytes",
@@ -290,7 +290,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "list",
@@ -364,7 +364,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

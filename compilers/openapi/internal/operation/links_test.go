@@ -207,7 +207,7 @@ func TestLinks_EveryValueKindLowers(t *testing.T) {
 			Segments: []ir.PropertyID{"property/openapi/components/schemas/M/properties/id"},
 		}}},
 		{Param: target.Params[2].ID, Value: ir.LinkValue{Kind: ir.LinkResponse, Response: &ir.PropertyPath{
-			In: "header", Segments: []ir.PropertyID{src.Responses[0].Headers[0].ID},
+			Location: "header", Segments: []ir.PropertyID{src.Responses[0].Headers[0].ID},
 		}}},
 		{Param: target.Params[1].ID, Value: ir.LinkValue{Kind: ir.LinkURL}},
 	}, link[0].Params)
@@ -331,7 +331,7 @@ func TestLinks_AHeaderIsReadOffItsOwnResponse(t *testing.T) {
 		require.Len(t, links, 1, label)
 		value := links[0].Params[0].Value.Response
 		require.NotNil(t, value, label)
-		assert.Equal(t, &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{headers[0].ID}}, value, label)
+		assert.Equal(t, &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{headers[0].ID}}, value, label)
 		own[headers[0].ID] = label
 	}
 	for _, name := range []string{"a", "b"} {

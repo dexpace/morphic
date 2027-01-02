@@ -16,9 +16,9 @@ var (
 
 // EmptyReference is one position holding no ID where its position requires one.
 type EmptyReference struct {
-	// Class is the Go type of the ID the position holds.
-	Class reflect.Type
-	// Path locates the position, as [WalkValues] spells it.
+	// IDType is the Go type of the ID the position holds.
+	IDType reflect.Type
+	// Path locates the position, as [WalkDocument] spells it.
 	Path string
 	// locator is set for a Discriminator.Property that is empty while nothing
 	// else locates the tag: what it lacks is a way to find the tag rather than
@@ -27,9 +27,9 @@ type EmptyReference struct {
 }
 
 // Code is the diagnostic code of r: ir/empty-<noun>-ref, the noun naming its
-// class as [RefNoun] does.
+// class as [EntityKindName] does.
 func (r EmptyReference) Code() string {
-	return "ir/empty-" + RefNoun(r.Class) + "-ref"
+	return "ir/empty-" + EntityKindName(r.IDType) + "-ref"
 }
 
 // Message says what is wrong at r, in the one wording every checker reports.
@@ -37,7 +37,7 @@ func (r EmptyReference) Message() string {
 	if r.locator {
 		return "discriminator names no tag property, and neither PropertyName nor TupleElementIndex locates the tag instead"
 	}
-	return RefNoun(r.Class) + " reference is empty, and this position has no empty form"
+	return EntityKindName(r.IDType) + " reference is empty, and this position has no empty form"
 }
 
 // EmptyReferences collects, as a [Visitor], every [EmptyReference] its walk
@@ -132,7 +132,7 @@ func (e *EmptyReferences) appendEmptyValues(value reflect.Value, refField refFie
 
 // record keeps one empty reference of refField's class at path.
 func (e *EmptyReferences) record(refField refField, path string, locator bool) {
-	e.found = append(e.found, EmptyReference{Class: refField.class, Path: path, locator: locator})
+	e.found = append(e.found, EmptyReference{IDType: refField.class, Path: path, locator: locator})
 }
 
 // fieldPath spells the field refField of the struct at structPath, as the

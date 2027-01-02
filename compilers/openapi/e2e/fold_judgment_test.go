@@ -23,7 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // allOfReversed is spec with every allOf's entries in the opposite order, the
@@ -59,12 +59,12 @@ func inBothAllOfOrders(t *testing.T, spec string, check func(t *testing.T, spec 
 }
 
 // compiledAndValidated is spec compiled, written to compile, and the findings
-// of the compile and of pass.Validate over the document, as morphic compile
+// of the compile and of passes.Validate over the document, as morphic compile
 // reports both.
 func compiledAndValidated(t *testing.T, spec string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	validated, err := pass.Validate(t.Context(), doc)
+	validated, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	return doc, append(slices.Clone(diags), validated...)
 }
@@ -90,7 +90,7 @@ func componentMemberOf(t *testing.T, doc *ir.Document, name, wire string) ir.Pro
 func fieldComparisonReports(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedChosen })
+		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedPrevailing })
 		if aboutTwo || strings.Contains(diagnostic.Message, "the type its declarations merge to refuses the ") {
 			out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 		}
@@ -111,7 +111,7 @@ func chainEnd(doc *ir.Document, ref ir.TypeRef) (ir.PrimitiveKind, bool) {
 			}
 			ref = *node.Base
 			continue
-		case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}
 		return "", false
@@ -149,7 +149,7 @@ func TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull(t *testing.T)
 				continue
 			}
 			for _, related := range diagnostic.Related {
-				if related.Role == ir.RelatedDecided {
+				if related.Role == ir.RelatedAffectedNode {
 					conflicts = append(conflicts, related.Provenance.Node)
 				}
 			}
@@ -452,8 +452,8 @@ func TestFoldJudgment_AFieldsCompositionChoosesItsBaseAsAWrittenAllOfDoes(t *tes
 	})
 }
 
-// TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds holds pass
-// to the value admission reader at a position: the default an int32 range, a
+// TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds holds passes
+// to the value checker at a position: the default an int32 range, a
 // date's grammar, a step, uniqueItems, an element type or a minimum refuses
 // is reported at its property, each judged against the type and the bounds
 // written beside it, and the nearest one each admits is not.
@@ -487,7 +487,7 @@ func TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds(t *testing.T
 	for _, name := range slices.Sorted(maps.Keys(refused)) {
 		want = append(want, "/components/schemas/Refused/properties/"+name)
 	}
-	got := codedPointers(diags, "pass/default-outside-type")
+	got := codedPointers(diags, "pass/invalid-default-value")
 	slices.Sort(got)
 	assert.Equal(t, want, got)
 }
@@ -511,7 +511,7 @@ func TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered(t *testing.
 	_, diags := compiledAndValidated(t, spec)
 	refused := map[string]bool{}
 	for _, diagnostic := range diags {
-		if diagnostic.Code == "pass/default-outside-type" {
+		if diagnostic.Code == "pass/invalid-default-value" {
 			refused[strings.TrimPrefix(diagnostic.Provenance.Node, "property/openapi/components/schemas/P/properties/")] = true
 		}
 	}
@@ -586,10 +586,10 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 }
 
 // TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted holds the
-// fold to the value admission reader on a member another declaration types
+// fold to the value checker on a member another declaration types
 // with an enum whose own bound refuses one of its members: the default 2 a
 // declaration writes alone is not adopted, and is reported and kept, in
-// either order of the entries, so pass finds no default to report.
+// either order of the entries, so passes.Validate finds no default to report.
 func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
@@ -601,15 +601,15 @@ func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/E"), member.Type.Target)
 		assert.Nil(t, member.Default, "the default the enum's bound refuses")
 		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/X", "refuses the default"))
-		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+		assert.Empty(t, codedPointers(diags, "pass/invalid-default-value"))
 	})
 }
 
 // TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted holds the fold to the
-// value admission reader where a declaration writes a value beside the type
-// the field keeps: a default the enum's own bound or a pattern the reader reads
+// value checker where a declaration writes a value beside the type
+// the field keeps: a default the enum's own bound or a pattern the checker reads
 // refuses is not adopted, and is reported and kept, while one only a pattern
-// the reader cannot read might refuse is adopted, in either order of the
+// the checker cannot read might refuse is adopted, in either order of the
 // entries.
 func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
@@ -637,7 +637,7 @@ func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 		unjudged := componentMemberOf(t, doc, "Unjudged", "p")
 		assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "b"}, unjudged.Default, "a default only a pattern might refuse")
 		assert.Zero(t, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/Unjudged", "refuses the default"))
-		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+		assert.Empty(t, codedPointers(diags, "pass/invalid-default-value"))
 	})
 }
 
@@ -647,7 +647,7 @@ func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 // On the node the bound makes that type the narrower, so the field keeps it; on
 // the property the field keeps the other's type. Either way a length or a
 // pattern refusing the value keeps it off the field, reported at the
-// declaration, and a pattern outside the subset the reader reads does not.
+// declaration, and a pattern outside the subset the checker reads does not.
 func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 	t.Parallel()
 	field := func(name, valued string) string {
@@ -682,7 +682,7 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 			}
 			assert.Equal(t, refusals, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/"+name, "refuses the default"), name)
 		}
-		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+		assert.Empty(t, codedPointers(diags, "pass/invalid-default-value"))
 	})
 }
 
@@ -730,7 +730,7 @@ func TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants(t *testing.T) {
 
 // TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted holds a value a
 // declaration broader than the field's type writes to a refusal only where the
-// value admission reader says no, in either order of the entries: a default a
+// value checker answers invalid, in either order of the entries: a default a
 // lookahead pattern on the narrower node leaves unjudged is adopted, and one
 // the node's length refuses is reported and kept.
 func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {

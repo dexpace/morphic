@@ -88,7 +88,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -172,7 +172,7 @@
         "source": 0,
         "pointer": "/components/schemas/Target/oneOf/0"
       },
-      "requires": [
+      "requiredProperties": [
         "name"
       ],
       "base": {
@@ -295,7 +295,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -515,7 +515,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

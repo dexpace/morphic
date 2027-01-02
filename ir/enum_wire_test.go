@@ -30,7 +30,7 @@ func TestEnumMemberText_WritesEachKindAsItsWireForm(t *testing.T) {
 		{"null", ir.Value{Kind: ir.ValueNull}, "", false},
 		{"list", ir.Value{Kind: ir.ValueList}, "", false},
 		{"object", ir.Value{Kind: ir.ValueObject}, "", false},
-		{"reference", ir.Value{Kind: ir.ValueRefKind}, "", false},
+		{"reference", ir.Value{Kind: ir.ValueReference}, "", false},
 		{"constructor", ir.Value{Kind: ir.ValueConstructor}, "", false},
 		{"infinity", ir.Value{Kind: ir.ValueInfinity}, "", false},
 		{"negative infinity", ir.Value{Kind: ir.ValueNegativeInfinity}, "", false},
@@ -53,7 +53,7 @@ func TestEnumMemberText_WritesEachKindAsItsWireForm(t *testing.T) {
 func TestEnumMemberNamed_ReadsAWireNameAsTheMembersWireForm(t *testing.T) {
 	t.Parallel()
 	number := func(text string) *ir.EnumMember {
-		return &ir.EnumMember{Value: ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)}}
+		return &ir.EnumMember{Value: ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral(text)}}
 	}
 	tests := []struct {
 		name     string

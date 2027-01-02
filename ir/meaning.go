@@ -3,35 +3,35 @@
 
 package ir
 
-// PlacingJSONMember reports whether name is a JSON object member of a [TypeDef]
+// IsMetadataJSONField reports whether name is a JSON object member of a [TypeDef]
 // encoding that carries placement, naming, documentation, or non-admission
 // metadata rather than which values the type admits. A caller scanning JSON
 // tokens skips "name" only when its value is a [Naming] object, because
-// [Encoding.Name], [Field.Name], and [ConstructorValue.Name] are strings
+// [Encoding.Name], [ObjectField.Name], and [ConstructorValue.Name] are strings
 // carrying meaning.
-func PlacingJSONMember(name string) bool {
+func IsMetadataJSONField(name string) bool {
 	switch name {
 	case "id", "name", "namespace", "anonymous", "docs", "tags", "sensitive",
 		"access", "deprecation", "availability", "wireNameByFormat",
 		"mediaTypeHint", "xml", "examples", "instantiation", "provenance",
 		"discriminatorValue", "secret", "visibility", "clientOptional",
-		"defaultAdded", "patternMessage", "inferred":
+		"defaultAdded", "patternMessage", "inferred", "isInferred":
 		return true
 	default:
 		return false
 	}
 }
 
-// IsBareAlias reports whether typeDef is a non-nil [*Scalar] or [*Model] with
+// AsBareAlias reports whether typeDef is a non-nil [*Scalar] or [*Model] with
 // a non-nil, non-nullable Base and no other admission-bearing fields set,
 // returning its Base reference without allocating.
-func IsBareAlias(typeDef TypeDef) (TypeRef, bool) {
+func AsBareAlias(typeDef TypeDef) (TypeRef, bool) {
 	switch typed := typeDef.(type) {
 	case *Scalar:
 		return bareScalarAlias(typed)
 	case *Model:
 		return bareModelAlias(typed)
-	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+	case *Primitive, *Union, *Enum, *List, *Map, *Tuple, *Literal, *External, *Any:
 		return TypeRef{}, false
 	default:
 		return TypeRef{}, false
@@ -59,9 +59,9 @@ func bareModelAlias(model *Model) (TypeRef, bool) {
 	if model == nil || model.Base == nil || model.Base.Nullable {
 		return TypeRef{}, false
 	}
-	if len(model.Unmodeled) > 0 || len(model.Properties) > 0 || len(model.Requires) > 0 ||
+	if len(model.Unmodeled) > 0 || len(model.Properties) > 0 || len(model.RequiredProperties) > 0 ||
 		len(model.Implements) > 0 || len(model.Mixins) > 0 || model.AdditionalProperties != nil ||
-		model.Additional != AdditionalUnspecified || !model.Constraints.holdsNothing() ||
+		model.AdditionalPropertiesMode != AdditionalUnspecified || !model.Constraints.holdsNothing() ||
 		model.Abstract || model.Positional || len(model.ExtensionRanges) > 0 ||
 		model.Discriminator != nil || model.InputOnly {
 		return TypeRef{}, false

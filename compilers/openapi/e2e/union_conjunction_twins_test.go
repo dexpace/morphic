@@ -82,7 +82,7 @@ func TestUnionBesideRest_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
 				}
 				if policy == "on" {
 					described := readings[false]["Described"]["Flat"]["component"].View
-					assert.Equal(t, ir.ReasonNoIRHome, described.Kept["openapi:oneOf/0"], "the branch's description is kept")
+					assert.Equal(t, ir.ReasonUnimplemented, described.Kept["openapi:oneOf/0"], "the branch's description is kept")
 					passed := readings[false]["PassedOver"]["Flat"]["component"].View
 					assert.Contains(t, passed.Kept, "openapi:anyOf", "the union passed over is kept")
 				}
@@ -203,7 +203,7 @@ func TestUnionBesideRest_ARefRestConjoinsEachBranchAsItsAllOf(t *testing.T) {
 				require.Len(t, union.Variants, len(names), row)
 				assert.Empty(t, union.Constraints, "%s: the target's bounds stay its own, the rest's bind no variant's value", row)
 				if row == "Bounded" {
-					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:maxLength": ir.ReasonNoIRHome}, union.Kept, "%s: the Union keeps the rest's length", row)
+					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:maxLength": ir.ReasonUnimplemented}, union.Kept, "%s: the Union keeps the rest's length", row)
 				} else {
 					assert.Empty(t, union.Kept, "%s: each variant conjoins the rest", row)
 				}

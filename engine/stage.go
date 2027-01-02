@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/panicguard"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // errNoDocument reports a pass that broke its contract by returning no
@@ -71,8 +71,8 @@ func (p plan) runPasses(ctx context.Context, doc *ir.Document, sum fingerprint) 
 }
 
 // run calls the pass on doc behind a barrier and holds what it returns to the
-// duties of pass.Pass that the two documents and the findings let the engine
-// check. A breach is an error naming the pass and wrapping pass.ErrContract,
+// duties of passes.Pass that the two documents and the findings let the engine
+// check. A breach is an error naming the pass and wrapping passes.ErrContract,
 // and a return once ctx is done is ctx's error, the output unjudged.
 func (p namedPass) run(ctx context.Context, doc *ir.Document) (*ir.Document, []ir.Diagnostic, error) {
 	var (
@@ -93,17 +93,17 @@ func (p namedPass) run(ctx context.Context, doc *ir.Document) (*ir.Document, []i
 
 // caught runs f, a call of one of a pass's methods, behind a barrier. A panic in
 // it is a breach of that method: the method, what the barrier recovered, then
-// pass.ErrContract.
+// passes.ErrContract.
 func caught(method string, f func()) error {
 	if perr := panicguard.Catch(f); perr != nil {
-		return fmt.Errorf("%s: %w: %w", method, perr, pass.ErrContract)
+		return fmt.Errorf("%s: %w: %w", method, perr, passes.ErrContract)
 	}
 	return nil
 }
 
 // breach is err, a duty the pass left unmet, as the error a run fails with.
 func (p namedPass) breach(err error) error {
-	return fmt.Errorf("engine: run pass %q: %w: %w", p.name, err, pass.ErrContract)
+	return fmt.Errorf("engine: run pass %q: %w: %w", p.name, err, passes.ErrContract)
 }
 
 // checkOutput holds next, the document a pass returned for prev, and diags, its

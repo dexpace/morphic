@@ -60,7 +60,7 @@ func TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses(t *testing.T) {
 						localDeclared = doc.IDSpaces
 					}
 					assert.Equal(t, localDeclared, doc.IDSpaces, "%s declares a vocabulary of its own", spec)
-					spacesUsed, cut := irtest.SpacesUsed(doc)
+					spacesUsed, cut := irtest.UsedIDSpaces(doc)
 					require.False(t, cut, "%s: the walk read the whole document", spec)
 					for kind, spaces := range spacesUsed {
 						localUsed[kind] = append(localUsed[kind], spaces...)

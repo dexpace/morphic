@@ -133,7 +133,7 @@ func TestTypeEdges_ACutIsTheWalksCut(t *testing.T) {
 		reachedEdges = reachedEdges || edgesCut
 		reachedGroups = reachedGroups || groupsCut
 		if edgesCut || groupsCut {
-			assert.True(t, ir.WalkValuesWithin(8*limit, doc, "document", &shownCounter{}),
+			assert.True(t, ir.WalkDocumentWithin(8*limit, doc, "document", &shownCounter{}),
 				"limit %d: a typed walk was cut, so the walk of eight values a step is", limit)
 		}
 	}

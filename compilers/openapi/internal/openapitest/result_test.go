@@ -279,7 +279,7 @@ func TestAssertProbeDocsKept_ChecksAllThreeDocumentationKeywords(t *testing.T) {
 	kept := ir.Docs{
 		Summary:      "SUM",
 		Description:  "DOC",
-		ExternalDocs: []ir.Link{{URL: "https://e.example", Description: "ED"}},
+		ExternalDocs: []ir.ExternalDoc{{URL: "https://e.example", Description: "ED"}},
 	}
 	openapitest.AssertProbeDocsKept(t, kept)
 
@@ -305,7 +305,7 @@ func TestNodeConstraints_ReadsEachKindThatHoldsThem(t *testing.T) {
 	t.Parallel()
 	constraints := &ir.Constraints{}
 	for _, td := range []ir.TypeDef{
-		&ir.Scalar{Constraints: constraints}, &ir.List{Constraints: constraints}, &ir.MapT{Constraints: constraints}, &ir.Tuple{Constraints: constraints},
+		&ir.Scalar{Constraints: constraints}, &ir.List{Constraints: constraints}, &ir.Map{Constraints: constraints}, &ir.Tuple{Constraints: constraints},
 	} {
 		recorderValue := &recorder{}
 		assert.Same(t, constraints, openapitest.NodeConstraints(recorderValue, td), "%T", td)

@@ -56,7 +56,7 @@ components:
 			cursor := ir.ParameterID("parameter/openapi/paths/~1dogs/get/parameters/cursor/query")
 			assert.Equal(t, ir.Pagination{
 				Strategy:    ir.PageStrategyCursor,
-				Inferred:    true,
+				IsInferred:  true,
 				InputCursor: &ir.InputPath{Param: &cursor},
 				Items:       &ir.PropertyPath{Segments: []ir.PropertyID{"property/openapi/components/schemas/Page/properties/result"}},
 				NextCursor:  &ir.PropertyPath{Segments: []ir.PropertyID{"property/openapi/components/schemas/Page/properties/next_cursor"}},

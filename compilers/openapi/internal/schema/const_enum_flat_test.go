@@ -38,7 +38,7 @@ func TestConstEnum_AFlatPairSharingNoMemberOfNoEnumTypeIsTheBottom(t *testing.T)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
 			assert.Empty(t, model.Properties)
-			assert.Equal(t, ir.AdditionalClosed, model.Additional)
+			assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 			assert.Equal(t, testCase.kept, unmodeledKeys(model.Unmodeled))
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S"),
 				"it lowered as the closed model with no member a false schema lowers to")

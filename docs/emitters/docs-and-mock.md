@@ -145,7 +145,7 @@ A reference is read through `TypePlan.Alias`, as every consumer reads one
 `DocRef` naming it among them, renders and links as one to its `Alias`, and its annotations fold
 onto the position holding it as `CollapseAliases` folds them, the docs reading from the IR those no
 position holds. So a 3.0 `allOf` over a sole `$ref` and the 3.1 `$ref` beside the same annotations
-render alike, as T-16 requires of every artifact. By `ir.Decorated`, 1,610 of the golden spec's
+render alike, as T-16 requires of every artifact. By `ir.UnwrapDecorator`, 1,610 of the golden spec's
 types (spec @57b5196b, morphic @ab953d45) are decorators, 645 of them models, and 758 carry the
 examples of the position they decorate.
 
@@ -158,7 +158,7 @@ synthesized; an SDK's tests and the mock still send it. A sample's placeholder i
 to write, since the call is its code and the docs never edit it.
 
 A description is the spec author's text, CommonMark that may hold raw HTML: `Docs.Description`,
-which the IR states is CommonMark, and `Example.Description` and `Link.Description`, which the docs
+which the IR states is CommonMark, and `Example.Description` and `ExternalDoc.Description`, which the docs
 read as CommonMark too, since OpenAPI writes them so. A generated site that passed that HTML through
 would publish whatever markup or script the document holds, and one that rendered all of it as text
 would show a Smithy model's `<p>` and `<code>` on every page. So pages and agent documents

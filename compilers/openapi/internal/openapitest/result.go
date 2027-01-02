@@ -88,7 +88,7 @@ func NodeConstraints(tb TB, td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.List:
 		return n.Constraints
-	case *ir.MapT:
+	case *ir.Map:
 		return n.Constraints
 	case *ir.Tuple:
 		return n.Constraints

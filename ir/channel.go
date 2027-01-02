@@ -52,7 +52,7 @@ type Message struct {
 	// Avro-defined; and $message.header#/… paths need a type to resolve against).
 	// Emitters compute flat lists per docs/ir/models.md#the-flattening.
 	Headers *TypeRef `json:"headers,omitzero"`
-	// CorrelationID locates the correlation value: In: "header" | "" (payload).
+	// CorrelationID locates the correlation value: Location: "header" | "" (payload).
 	CorrelationID *PropertyPath `json:"correlationID,omitzero"`
 	// ContentType is the message content type.
 	ContentType string `json:"contentType,omitempty"`

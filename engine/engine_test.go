@@ -523,7 +523,7 @@ func TestEngine_ValidateRuns(t *testing.T) {
 	t.Parallel()
 	// A stub compiler yields a Document with a dangling type ref. The validate
 	// pass must surface it when enabled and report nothing when skipped — so
-	// removing the pass.Validate call from Run would break this test.
+	// removing the passes.Validate call from Run would break this test.
 	eng, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
 	path := writeSpec(t, testspec.Tiny)

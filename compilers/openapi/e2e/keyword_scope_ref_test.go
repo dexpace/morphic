@@ -196,7 +196,7 @@ func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 // `contentEncoding`, `contentMediaType` and `contentSchema` beside a $ref to a
 // string, or beside an allOf of one, to a restriction of the reference
 // carrying the Encoding they read as flat over a string, with nothing kept,
-// where the base keeps them under no_ir_home as written on a shape with no
+// where the base keeps them under unimplemented as written on a shape with no
 // Encoding field (GitHub #2326); beside a target carrying an encoding of
 // another name they are kept for want of a home, reported as a format there
 // is.
@@ -547,7 +547,7 @@ func TestKeywordScope_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin(t *t
 			twin, ok := kindNode(t, doc, componentID("Twin")).(*ir.Enum)
 			require.True(t, ok, "the twin is an Enum")
 			want := keptOn(twin)
-			require.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + name: ir.ReasonNoIRHome}, want, "the twin keeps the keyword")
+			require.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + name: ir.ReasonUnimplemented}, want, "the twin keeps the keyword")
 			for _, use := range []string{"Entry", "Beside"} {
 				scalar := requireComponentScalar(t, doc, use, componentID("E"))
 				assert.Nil(t, scalar.Encoding, "%s carries no Encoding", use)

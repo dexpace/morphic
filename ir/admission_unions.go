@@ -7,7 +7,7 @@ import "slices"
 
 // unionEdges returns the edges to the variants of union, the node at id, read
 // once for the reader's life.
-func (reader *ValueAdmissionReader) unionEdges(id TypeID, union *Union) []admissionEdge {
+func (reader *ValueChecker) unionEdges(id TypeID, union *Union) []admissionEdge {
 	if edges, read := reader.unions[id]; read {
 		return edges
 	}
@@ -26,7 +26,7 @@ func (reader *ValueAdmissionReader) unionEdges(id TypeID, union *Union) []admiss
 // object lacking a member it requires is refused there whatever else holds.
 // A model composing nothing is returned alone, read at each judgment
 // (lacksOwnRequired) rather than flattened. Both are nil otherwise.
-func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires *factNode[string], alone *Model) {
+func (reader *ValueChecker) requiredBy(target TypeID) (requires *factNode[string], alone *Model) {
 	end := target
 	typeDef := reader.read(target)
 	if _, alias := typeDef.(*Scalar); alias {
@@ -59,5 +59,5 @@ func lacksOwnRequired(model *Model, members *objectMembers) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(model.Requires, func(name string) bool { return !members.holds(name) })
+	return slices.ContainsFunc(model.RequiredProperties, func(name string) bool { return !members.holds(name) })
 }

@@ -69,7 +69,7 @@ func TestInferWalks_EndsACursorWalkAtItsFlag(t *testing.T) {
 			r, cursor := bodyProperties("changes", "get"), queryParam("changes", "cursor")
 			assert.Equal(t, &ir.Pagination{
 				Strategy:    ir.PageStrategyCursor,
-				Inferred:    true,
+				IsInferred:  true,
 				InputCursor: inputPath(cursor),
 				Items:       propertyPath(r + "/result"),
 				NextCursor:  propertyPath(r+"/result_info", r+"/result_info/properties/next_cursor"),
@@ -198,7 +198,7 @@ func assertFlagWalk(t *testing.T, operation ir.Operation, tc flagCase) {
 	}
 	want := &ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: inputPath(cursor),
 		Items:       propertyPath(r + "/result"),
 		NextCursor:  propertyPath(under(tc.next)...),
@@ -265,7 +265,7 @@ func TestPromote_FillsTheFlag(t *testing.T) {
 		r, cursor := bodyProperties("changes", "get"), queryParam("changes", "cursor")
 		assert.Equal(t, &ir.Pagination{
 			Strategy:    ir.PageStrategyCursor,
-			Inferred:    true,
+			IsInferred:  true,
 			InputCursor: inputPath(cursor),
 			Items:       propertyPath(r + "/result"),
 			NextCursor:  propertyPath(r+"/result_info", r+"/result_info/properties/next_cursor"),

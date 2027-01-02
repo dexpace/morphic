@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// DocumentFacts holds the facts of one [ir.Document]. Each of its indexes is
+// Index holds the facts of one [ir.Document]. Each of its indexes is
 // built in full the first time one of its facts needs it, and never written
 // again. A relation [ir] walks, subtypes and exposed properties, is walked as
 // ir walks it while the walks cost less than indexing would: until they have
@@ -19,7 +19,7 @@ import (
 // An Index never writes its document. Its answers do not follow later changes,
 // so a caller that changes the document builds a new Index. It is safe for
 // concurrent use. Its zero value indexes no document.
-type DocumentFacts struct {
+type Index struct {
 	doc         *ir.Document
 	hierarchy   *hierarchy
 	exposure    *exposure
@@ -32,26 +32,26 @@ type DocumentFacts struct {
 	subtypeWalks  atomic.Int64 // steps left to walk subtype questions before indexing the hierarchy
 	exposureWalks atomic.Int64 // steps left to walk exposure questions before indexing them
 
-	hierarchyOnce   sync.Once
-	exposureOnce    sync.Once
-	graphOnce       sync.Once
-	usageOnce       sync.Once
-	componentsOnce  sync.Once
-	compositionOnce sync.Once
-	correlationOnce sync.Once
-	partialOnce     sync.Once
+	hierarchyOnce           sync.Once
+	exposureOnce            sync.Once
+	graphOnce               sync.Once
+	usageOnce               sync.Once
+	componentsOnce          sync.Once
+	compositionOnce         sync.Once
+	correlationOnce         sync.Once
+	operationsTruncatedOnce sync.Once
 
-	partial bool
+	operationsTruncated bool
 }
 
 // New returns the index of doc's facts. It builds nothing: each index is built
 // when one of its facts first needs it. A nil doc is allowed and has no facts.
-func New(doc *ir.Document) *DocumentFacts {
-	documentFacts := &DocumentFacts{doc: doc}
-	steps := int64(len(documentFacts.registry()))
-	documentFacts.subtypeWalks.Store(steps)
-	documentFacts.exposureWalks.Store(steps)
-	return documentFacts
+func New(doc *ir.Document) *Index {
+	index := &Index{doc: doc}
+	steps := int64(len(index.registry()))
+	index.subtypeWalks.Store(steps)
+	index.exposureWalks.Store(steps)
+	return index
 }
 
 // IsSubtype answers ir.IsSubtype for the index's document. Its first questions
@@ -61,7 +61,7 @@ func New(doc *ir.Document) *DocumentFacts {
 // subtypes has a supertype that is neither base nor below it, as only a model
 // naming two supertypes can bring about; a pair the comparisons leave open is
 // walked.
-func (x *DocumentFacts) IsSubtype(target, base ir.TypeID) bool {
+func (x *Index) IsSubtype(target, base ir.TypeID) bool {
 	if limit := x.subtypeWalks.Load(); limit > 0 {
 		sub, spent, ok := ir.IsSubtypeWithin(x.doc, target, base, int(limit))
 		x.subtypeWalks.Add(-int64(spent))
@@ -75,10 +75,10 @@ func (x *DocumentFacts) IsSubtype(target, base ir.TypeID) bool {
 	return ir.IsSubtype(x.doc, target, base)
 }
 
-// Subtypes returns every type of the document that [DocumentFacts.IsSubtype]
+// Subtypes returns every type of the document that [Index.IsSubtype]
 // holds a subtype of base, in sorted order, as a slice the caller owns. It is
 // nil when there are none.
-func (x *DocumentFacts) Subtypes(base ir.TypeID) []ir.TypeID {
+func (x *Index) Subtypes(base ir.TypeID) []ir.TypeID {
 	return x.hierarchyIndex().descendants(base)
 }
 
@@ -86,21 +86,21 @@ func (x *DocumentFacts) Subtypes(base ir.TypeID) []ir.TypeID {
 // supertypes, as ir.Supertypes reads them, in sorted order, each once for
 // every time it names base. The slice is the index's own: the caller must
 // not modify it.
-func (x *DocumentFacts) DirectSubtypes(base ir.TypeID) []ir.TypeID {
+func (x *Index) DirectSubtypes(base ir.TypeID) []ir.TypeID {
 	return x.hierarchyIndex().childrenOf(base)
 }
 
-// Partial reports whether the facts the index reads from the document's
-// operations, Usage and Correlation, may answer for part of it: whether
-// ir.ForEachOperation, which reads at least what they read, stopped at a bound.
-// A caller taking those answers as the whole document's asks it first.
-func (x *DocumentFacts) Partial() bool {
-	x.partialOnce.Do(func() { x.partial = ir.ForEachOperation(x.doc, func(ir.Operation) {}) })
-	return x.partial
+// OperationsTruncated reports whether the facts the index reads from the
+// document's operations, Usage and CorrelationKey, may answer for part of it:
+// whether ir.ForEachOperation, which reads at least what they read, stopped at
+// a bound. A caller taking those answers as the whole document's asks it first.
+func (x *Index) OperationsTruncated() bool {
+	x.operationsTruncatedOnce.Do(func() { x.operationsTruncated = ir.ForEachOperation(x.doc, func(ir.Operation) {}) })
+	return x.operationsTruncated
 }
 
 // registry returns the document's registry, nil when there is no document.
-func (x *DocumentFacts) registry() ir.TypeRegistry {
+func (x *Index) registry() ir.TypeRegistry {
 	if x.doc == nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func (x *DocumentFacts) registry() ir.TypeRegistry {
 
 // hierarchyIndex returns the subtype index, built once, after which subtype
 // questions stop walking.
-func (x *DocumentFacts) hierarchyIndex() *hierarchy {
+func (x *Index) hierarchyIndex() *hierarchy {
 	x.hierarchyOnce.Do(func() {
 		x.hierarchy = newHierarchy(x.registry())
 		x.subtypeWalks.Store(0)
@@ -119,7 +119,7 @@ func (x *DocumentFacts) hierarchyIndex() *hierarchy {
 
 // exposureIndex returns the index of what each type exposes, built once, after
 // which exposure questions stop walking.
-func (x *DocumentFacts) exposureIndex() *exposure {
+func (x *Index) exposureIndex() *exposure {
 	x.exposureOnce.Do(func() {
 		x.exposure = newExposure(x.registry())
 		x.exposureWalks.Store(0)
@@ -128,19 +128,19 @@ func (x *DocumentFacts) exposureIndex() *exposure {
 }
 
 // typeGraph returns the type graph, built once.
-func (x *DocumentFacts) typeGraph() *typeGraph {
+func (x *Index) typeGraph() *typeGraph {
 	x.graphOnce.Do(func() { x.graph = newTypeGraph(x.registry(), x.hierarchyIndex()) })
 	return x.graph
 }
 
 // usageIndex returns the usage of every type, derived once.
-func (x *DocumentFacts) usageIndex() map[ir.TypeID]UsageFlags {
+func (x *Index) usageIndex() map[ir.TypeID]UsageFlags {
 	x.usageOnce.Do(func() { x.usage = newUsage(x.doc, x.typeGraph()) })
 	return x.usage
 }
 
 // componentIndex returns the components of the type graph, built once.
-func (x *DocumentFacts) componentIndex() *components {
+func (x *Index) componentIndex() *components {
 	x.componentsOnce.Do(func() { x.components = newComponents(x.typeGraph()) })
 	return x.components
 }

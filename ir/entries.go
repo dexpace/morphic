@@ -13,7 +13,7 @@ import (
 )
 
 // entryStack holds the entries of the maps a traversal ranges over, the
-// innermost map's last, each map's in rendered-key order. [WalkValues] and the
+// innermost map's last, each map's in rendered-key order. [WalkDocument] and the
 // deep copy each range through one, so they meet a map's entries in one order.
 //
 // Keys and values are copied into storage kept per map type and reused by the

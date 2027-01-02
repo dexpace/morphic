@@ -26,7 +26,7 @@ func EnumMemberText(value Value) (text string, ok bool) {
 		return strconv.FormatBool(value.Bool), true
 	case ValueBytes:
 		return base64.StdEncoding.EncodeToString(value.Bytes), true
-	case ValueNull, ValueList, ValueObject, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity,
+	case ValueNull, ValueList, ValueObject, ValueReference, ValueConstructor, ValueInfinity, ValueNegativeInfinity,
 		ValueNaN:
 		return "", false
 	default:

@@ -291,7 +291,7 @@ func TestEncoding_NestedEncodingsAreKeptAtEveryVersion(t *testing.T) {
 			kept, ok := content.Unmodeled["openapi:encoding/note/prefixEncoding"]
 			require.True(t, ok, "the nested prefixEncoding is kept under the part's own scope; got %v",
 				slices.Sorted(maps.Keys(content.Unmodeled)))
-			assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 			openapitest.AssertInfoDiagAt(t, diags, at)
 			assert.False(t, openapitest.HasDiag(diags, diag.UnknownObjectKey),
 				"the reader took the keys, so the census must leave them alone")

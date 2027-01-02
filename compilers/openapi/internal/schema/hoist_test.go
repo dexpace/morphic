@@ -422,7 +422,7 @@ func TestPureRefPosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 // homeDeclaration hoists nothing else that could carry them.
 func TestAlias_CarriesTheBoundsWrittenBesideIt(t *testing.T) {
 	t.Parallel()
-	one, two := ir.BigVal("1"), ir.BigVal("2")
+	one, two := ir.DecimalLiteral("1"), ir.DecimalLiteral("2")
 	six := int64(6)
 	want := ir.Constraints{Min: &two, ExclusiveMin: &one, MinLength: &six}
 	doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpec(

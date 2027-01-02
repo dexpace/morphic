@@ -183,7 +183,7 @@ components:
 	assert.Equal(t, "op-level", params[0].Docs.Description)
 	kept, ok := doc.Unmodeled["openapi:components/parameters/PathAccept"]
 	require.True(t, ok, "the overridden component is kept: %v", doc.Unmodeled)
-	assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
+	assert.Equal(t, ir.ReasonUnimplemented, kept.Reason)
 	assert.Contains(t, string(kept.Value), "path-level")
 
 	assert.Equal(t, messageAt(t, diags, diag.ReservedHeaderName, "/paths/~1a/get/parameters/0/name"),

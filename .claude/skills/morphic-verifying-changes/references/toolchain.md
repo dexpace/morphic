@@ -65,7 +65,7 @@
 `cases-before-done`
 
 - **Rule.** A change to any package the schema cases compile through
-  (`go list -deps ./internal/harness/openapicases`), such as `pass`, `ir` or `engine` as well as
+  (`go list -deps ./internal/harness/openapicases`), such as `passes`, `ir` or `engine` as well as
   `compilers/openapi` and `internal/harness`, runs `make cases` at its final head before it is
   called done, and its review runs it again on the merged tree as its own cell: a pull request's
   run reaches the core cases alone, and the nightly `make cases` meets a moved finding only after
@@ -205,7 +205,7 @@
   nothing, and only the failing package's hits appear. Attribute a hit to its test from the
   `runtime.Callers` frame in a `_test.go` file.
 - **Why.** A `println` run without `-v` listed only the failing package's offenders and missed the
-  `pass` fixtures (#544).
+  `passes` fixtures (#544).
 
 ## A full disk or a removed cache reads as a failing build
 `full-disk-reads-as-a-failure`

@@ -20,9 +20,9 @@ type TypePlan struct {
 	// declaration it takes, in layout order ([ir.FlattenedProperties]).
 	Flattened []ir.PropertyID `json:"flattened,omitempty"`
 	// Required are the flattened members an instance must carry: each one a
-	// declaration marks Required or a Requires along the composition names.
+	// declaration marks Required or a RequiredProperties along the composition names.
 	Required []ir.PropertyID `json:"required,omitempty"`
-	// Undeclared are the names a Requires lists that no flattened member
+	// Undeclared are the names a RequiredProperties lists that no flattened member
 	// declares, in order: members only a catch-all governs.
 	Undeclared []string `json:"undeclared,omitempty"`
 	// Redacted are the flattened members a value is redacted at: each with a
@@ -107,9 +107,9 @@ const (
 // findings planning them reports, in type-ID order. An entry that holds no
 // type, a nil one, plans as the zero TypePlan. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
-// depth (GitHub #2206). Its admission reader pre-admits no pattern, where
-// pass.Validate pre-admits every pattern of the document, so where those spend
-// the compile budget the plan can judge an enum's pattern pass leaves unjudged
+// depth (GitHub #2206). Its value checker pre-admits no pattern, where
+// passes.Validate pre-admits every pattern of the document, so where those spend
+// the compile budget the plan can judge an enum's pattern passes leaves unjudged
 // (GitHub #2526).
 func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
 	if len(types) == 0 {
@@ -118,11 +118,11 @@ func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []
 	plans := make(map[ir.TypeID]TypePlan, len(types))
 	readers := typePlanReaders{
 		types:        types,
-		sensitivity:  ir.NewSensitivityReader(types),
-		flattenings:  ir.NewFlatteningReader(types),
+		sensitivity:  ir.NewSensitivityLookup(types),
+		flattenings:  ir.NewFlattenedView(types),
 		aliases:      newDecoratorAliases(types),
 		scalarChains: newScalarChains(types),
-		admission:    ir.NewValueAdmissionReader(nil, nil, nil, nil),
+		admission:    ir.NewValueChecker(nil, nil, nil, nil),
 	}
 	var diags []ir.Diagnostic
 	for _, id := range slices.Sorted(maps.Keys(types)) {
@@ -137,11 +137,11 @@ func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []
 // document.
 type typePlanReaders struct {
 	types        ir.TypeRegistry
-	sensitivity  *ir.SensitivityReader
-	flattenings  *ir.FlatteningReader
+	sensitivity  *ir.SensitivityLookup
+	flattenings  *ir.FlattenedView
 	aliases      *decoratorAliases
 	scalarChains *scalarChains
-	admission    *ir.ValueAdmissionReader
+	admission    *ir.ValueChecker
 }
 
 // planType returns the plan of the type r.types holds at id under policy, the
@@ -186,7 +186,7 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.
 		}
 	case *ir.Scalar:
 		typePlan.Scalar = r.scalarChains.scalar(id)
-	case *ir.Primitive, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind composes members, has a wire shape to classify, keeps
 		// a value it does not list or restricts a base chain.
 	default:
@@ -207,7 +207,7 @@ func (p *TypePlan) markInferred(path string, provenance ir.Provenance, heuristic
 
 // flatten fills the fields read off flattening, the flattening of p's model:
 // its members, and which of them are required, redacted and deprecated.
-func (p *TypePlan) flatten(flattening ir.Flattening) {
+func (p *TypePlan) flatten(flattening ir.FlattenedModel) {
 	p.Undeclared = flattening.Undeclared
 	p.Unflattened = flattening.Unflattened
 	if len(flattening.Properties) > 0 {
@@ -279,8 +279,8 @@ func baseOpen(model *ir.Model, policy Policy) bool {
 // (docs/emitters/plan/policy.md#an-enum-keeps-a-value-it-does-not-list): where
 // the IR declares it open (unmarked), and under OpenEnums unless it has an
 // effective FallbackMember or no surviving members after Enum.Constraints
-// filters a non-flags enum's members through admission.ConstraintsAdmit.
-func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) (open, inferred bool) {
+// filters a non-flags enum's members through admission.CheckConstraints.
+func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueChecker) (open, inferred bool) {
 	if !enum.Closed {
 		return true, false
 	}
@@ -298,18 +298,18 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) 
 }
 
 // survivingEnumFacts counts the members of enum not refused by enum.Constraints
-// (keeping ir.AdmitsYes and ir.AdmitsUnknown) and reports whether enum carries
+// (keeping ir.MatchValid and ir.MatchUnknown) and reports whether enum carries
 // an effective FallbackMember: one naming a member enum.Constraints does not
 // refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
 // no verifier refuses yet (GitHub #2527). It judges every member, each match
-// capped but no budget kept for the document, as pass.Validate keeps one
+// capped but no budget kept for the document, as passes.Validate keeps one
 // (GitHub #2533).
-func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surviving int, hasFallback bool) {
+func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueChecker) (surviving int, hasFallback bool) {
 	fallbackNamed := false
 	fallbackSurvives := false
 	for i := range enum.Members {
 		member := &enum.Members[i]
-		refused := admission.ConstraintsAdmit(enum.Constraints, member.Value) == ir.AdmitsNo
+		refused := admission.CheckConstraints(enum.Constraints, member.Value) == ir.MatchInvalid
 		if !refused {
 			surviving++
 		}

@@ -25,20 +25,20 @@ const draft04 = "'http://json-schema.org/draft-04/schema#'"
 
 // lowerBounds returns the inclusive and exclusive lower bound of each scalar
 // and property the source declares that holds one, by its position.
-func lowerBounds(doc *ir.Document) map[jsontext.Pointer][2]ir.BigVal {
-	out := map[jsontext.Pointer][2]ir.BigVal{}
+func lowerBounds(doc *ir.Document) map[jsontext.Pointer][2]ir.DecimalLiteral {
+	out := map[jsontext.Pointer][2]ir.DecimalLiteral{}
 	add := func(prov ir.Provenance, cons *ir.Constraints) {
 		if prov.Source != 0 || cons == nil {
 			return
 		}
-		var b [2]ir.BigVal
+		var b [2]ir.DecimalLiteral
 		if cons.Min != nil {
 			b[0] = *cons.Min
 		}
 		if cons.ExclusiveMin != nil {
 			b[1] = *cons.ExclusiveMin
 		}
-		if b != [2]ir.BigVal{} {
+		if b != [2]ir.DecimalLiteral{} {
 			out[prov.Pointer] = b
 		}
 	}
@@ -50,7 +50,7 @@ func lowerBounds(doc *ir.Document) map[jsontext.Pointer][2]ir.BigVal {
 			for _, property := range n.Properties {
 				add(property.Provenance, property.Constraints)
 			}
-		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}
 	}
@@ -70,50 +70,50 @@ func TestDocumentDialect_ASchemaIsReadInTheDialectItsRootNames(t *testing.T) {
 	const boolean = "{type: integer, minimum: 5, exclusiveMinimum: true}"
 	for _, tc := range []struct {
 		name, src string
-		bounds    map[jsontext.Pointer][2]ir.BigVal
+		bounds    map[jsontext.Pointer][2]ir.DecimalLiteral
 		refused   []jsontext.Pointer
 	}{
 		{"the issue's schema", openapitest.ComponentSpec(
 			"    T: {$schema: " + draft04 + ", type: integer, minimum: 5, exclusiveMinimum: true}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}}, nil},
 		{"at 3.2, its subschemas alike", openapitest.ComponentSpecVer("3.2.0",
 			"    T: {$schema: "+draft04+", type: object, properties: {a: "+boolean+"}}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T/properties/a": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T/properties/a": {"", "5"}}, nil},
 		{"draft 4 refuses a 3.1 bound", openapitest.ComponentSpec("    T: {$schema: " + draft04 + ", type: integer, exclusiveMinimum: 5}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{}, []jsontext.Pointer{"/components/schemas/T/exclusiveMinimum"}},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{}, []jsontext.Pointer{"/components/schemas/T/exclusiveMinimum"}},
 		{"jsonSchemaDialect is the default", "openapi: 3.1.0\ninfo: {title: T, version: '1'}\njsonSchemaDialect: " + draft04 +
 			"\npaths: {}\ncomponents:\n  schemas:\n    T: " + boolean +
 			"\n    U: {$schema: 'https://json-schema.org/draft/2020-12/schema', type: integer, exclusiveMinimum: 5}\n",
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"", "5"}, "/components/schemas/U": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}, "/components/schemas/U": {"", "5"}}, nil},
 		{"a $schema below a root names nothing", openapitest.ComponentSpec(
 			"    T: {type: object, properties: {a: {$schema: " + draft04 + ", type: integer, minimum: 5, exclusiveMinimum: true}}}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T/properties/a": {"5", ""}},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T/properties/a": {"5", ""}},
 			[]jsontext.Pointer{"/components/schemas/T/properties/a/exclusiveMinimum"}},
 		{"an $id-embedded resource names its own", openapitest.ComponentSpec(
 			"    T: {type: object, properties: {a: {$id: 'https://example.com/a', $schema: " + draft04 +
 				", type: integer, minimum: 5, exclusiveMinimum: true}}}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T/properties/a": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T/properties/a": {"", "5"}}, nil},
 		{"an embedded resource over its root's", openapitest.ComponentSpec("    T: {$schema: " + draft04 +
 			", type: object, properties: {a: {$id: 'https://example.com/a', $schema: 'https://json-schema.org/draft/2020-12/schema'" +
 			", type: integer, exclusiveMinimum: 5}, b: " + boolean + "}}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T/properties/a": {"", "5"}, "/components/schemas/T/properties/b": {"", "5"}},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T/properties/a": {"", "5"}, "/components/schemas/T/properties/b": {"", "5"}},
 			nil},
 		{"a 3.0 document names no dialect", openapitest.ComponentSpecVer("3.0.3",
 			"    T: {$schema: 'https://json-schema.org/draft/2020-12/schema', type: integer, exclusiveMinimum: 5}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{}, []jsontext.Pointer{"/components/schemas/T/exclusiveMinimum"}},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{}, []jsontext.Pointer{"/components/schemas/T/exclusiveMinimum"}},
 		{"beside a $ref", openapitest.ComponentSpec("    B: {type: integer}\n" +
 			"    T: {$schema: " + draft04 + ", $ref: '#/components/schemas/B', minimum: 5, exclusiveMinimum: true}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}}, nil},
 		{"across an allOf", openapitest.ComponentSpec("    T: {$schema: " + draft04 +
 			", allOf: [{type: integer, minimum: 1, exclusiveMinimum: true}, {type: integer, minimum: 3}]}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"3", "1"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"3", "1"}}, nil},
 		{"the OAS dialect by an id it is published under", openapitest.ComponentSpecVer("3.2.0",
 			"    T: {$schema: 'https://spec.openapis.org/oas/3.2/dialect/2025-09-17', type: integer, exclusiveMinimum: 5}\n"),
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}}, nil},
 		{"an allOf reads each entry in its own", "openapi: 3.1.0\ninfo: {title: T, version: '1'}\njsonSchemaDialect: " +
 			draft04 + "\npaths: {}\ncomponents:\n  schemas:\n    T: {allOf: [{$id: 'https://example.com/a', " +
 			"$schema: 'https://json-schema.org/draft/2020-12/schema', type: integer, exclusiveMinimum: 2}, " + boolean + "]}\n",
-			map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"", "5"}}, nil},
+			map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -143,7 +143,7 @@ func TestDocumentDialect_AParameterReadsItsSchemasDialect(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, parameter.Constraints)
 	require.NotNil(t, parameter.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("5"), *parameter.Constraints.ExclusiveMin)
+	assert.Equal(t, ir.DecimalLiteral("5"), *parameter.Constraints.ExclusiveMin)
 	assert.Nil(t, parameter.Constraints.Min)
 }
 
@@ -159,7 +159,7 @@ func TestDocumentDialect_AReferenceReadsWhatItNamesInItsRootsDialect(t *testing.
 	second, secondDiags := parseFull(t, openapitest.ComponentSpec(root+a))
 	openapitest.RequireNoErrorDiags(t, firstDiags)
 	openapitest.RequireNoErrorDiags(t, secondDiags)
-	assert.Equal(t, map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T/properties/a": {"", "1"}}, lowerBounds(first))
+	assert.Equal(t, map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T/properties/a": {"", "1"}}, lowerBounds(first))
 	assert.Empty(t, cmp.Diff(first.Types, second.Types), "the declaration order decides nothing")
 }
 
@@ -172,7 +172,7 @@ func TestDocumentDialect_ADocumentOfSchemasNamesItsDialectAtItsRoot(t *testing.T
 		`{"$schema": "http://json-schema.org/draft-04/schema#", "components": {"schemas": {"S": `+
 			`{"type": "integer", "minimum": 5, "exclusiveMinimum": true}}, "responses": {"R": {"description": "ok"}}}}`, openapi.NullableInference{})
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Equal(t, map[jsontext.Pointer]ir.BigVal{"/components/schemas/S": "5"}, extBounds(doc))
+	assert.Equal(t, map[jsontext.Pointer]ir.DecimalLiteral{"/components/schemas/S": "5"}, extBounds(doc))
 }
 
 // TestDocumentDialect_ADialectWithNoRowsIsReadAsTheMinorsOwn pins what a
@@ -189,7 +189,7 @@ func TestDocumentDialect_ADialectWithNoRowsIsReadAsTheMinorsOwn(t *testing.T) {
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/T/$schema", "/jsonSchemaDialect"},
 		openapitest.PointersOf(diags, diag.UnreadDialect))
 	openapitest.AssertHasCode(t, diags, diag.UnreadDialect, ir.SeverityWarning)
-	assert.Equal(t, map[jsontext.Pointer][2]ir.BigVal{"/components/schemas/T": {"", "5"}, "/components/schemas/U": {"", "6"}},
+	assert.Equal(t, map[jsontext.Pointer][2]ir.DecimalLiteral{"/components/schemas/T": {"", "5"}, "/components/schemas/U": {"", "6"}},
 		lowerBounds(doc))
 }
 
@@ -205,9 +205,9 @@ func TestDocumentDialect_AValueNamingNoDialectChoosesNothing(t *testing.T) {
 		"    R: {$schema: 'rel/x', "+bound+"    M: {$schema: {x: 1}, "+bound)
 	assert.Empty(t, openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
 	assert.False(t, openapitest.HasDiag(diags, diag.UnreadDialect))
-	want := map[jsontext.Pointer][2]ir.BigVal{}
+	want := map[jsontext.Pointer][2]ir.DecimalLiteral{}
 	for _, name := range []string{"E", "N", "R", "M"} {
-		want[jsontext.Pointer("/components/schemas/"+name)] = [2]ir.BigVal{"", "5"}
+		want[jsontext.Pointer("/components/schemas/"+name)] = [2]ir.DecimalLiteral{"", "5"}
 	}
 	assert.Equal(t, want, lowerBounds(doc))
 }

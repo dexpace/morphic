@@ -199,7 +199,7 @@ already. Each target says how its rows read ([Go](../targets/go/types.md#integer
 
 ## A map's key is text
 
-A JSON object's member name is a string, so a key that `MapT.Key` or a catch-all's `Key` types
+A JSON object's member name is a string, so a key that `Map.Key` or a catch-all's `Key` types
 travels as [the text of its value](../refine/text.md#the-text-of-a-value) and is read as [a text
 is](../refine/text.md#reading-a-text), whatever its row does with a value in a body: an integer key
 1 is the name `"1"` and reads back from `"1"`, `"1.0"` and `"1e0"`, a boolean's is `"true"`, an

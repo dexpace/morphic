@@ -49,7 +49,7 @@ func TestInferWalks_ReadsLinks(t *testing.T) {
 				assert.Empty(t, diags)
 				assert.Equal(t, &ir.Pagination{
 					Strategy:    ir.PageStrategyPage,
-					Inferred:    true,
+					IsInferred:  true,
 					InputCursor: inputPath(queryParam("things", "page")),
 					Items:       propertyPath(r + "/result"),
 					NextLink:    tc.next,
@@ -110,7 +110,7 @@ func TestInferWalks_ALinkHeldApartIsLeftUnset(t *testing.T) {
 				assert.Empty(t, diags)
 				assert.Equal(t, &ir.Pagination{
 					Strategy:    ir.PageStrategyPage,
-					Inferred:    true,
+					IsInferred:  true,
 					InputCursor: inputPath(queryParam("things", "page")),
 					Items:       propertyPath("property/openapi/components/schemas/Base/properties/result"),
 					NextLink:    tc.next,
@@ -133,7 +133,7 @@ func TestInferWalks_NextNames(t *testing.T) {
 		assert.Empty(t, diags)
 		assert.Equal(t, &ir.Pagination{
 			Strategy:    ir.PageStrategyCursor,
-			Inferred:    true,
+			IsInferred:  true,
 			InputCursor: inputPath(queryParam("things", "cursor")),
 			Items:       propertyPath(r + "/items"),
 			NextCursor:  propertyPath(r + "/next"),
@@ -183,10 +183,10 @@ func TestInferWalks_ReadsAHeaderCursor(t *testing.T) {
 			assert.Empty(t, diags)
 			assert.Equal(t, &ir.Pagination{
 				Strategy:    ir.PageStrategyCursor,
-				Inferred:    true,
+				IsInferred:  true,
 				InputCursor: inputPath(queryParam("things", "cursor")),
 				Items:       propertyPath(),
-				NextCursor: &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{
+				NextCursor: &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{
 					ir.PropertyID("property/openapi/paths/~1things/get/responses/200/headers/" + name)}},
 				Stop: []ir.PageStop{ir.PageStopNoNext},
 			}, operation.Pagination)
@@ -249,7 +249,7 @@ func TestInferWalks_LinkWalks(t *testing.T) {
 	pageB := `{type: object, properties: {` + itemsList + `, next: ` + uriString + `}}`
 	r := bodyProperties("things", "get")
 	paged := func(strategy ir.PageStrategy, items *ir.PropertyPath, next, prev *ir.PropertyPath) *ir.Pagination {
-		return &ir.Pagination{Strategy: strategy, Inferred: true, Items: items, NextLink: next, PrevLink: prev,
+		return &ir.Pagination{Strategy: strategy, IsInferred: true, Items: items, NextLink: next, PrevLink: prev,
 			Stop: []ir.PageStop{ir.PageStopNoNext}}
 	}
 	for _, tc := range []struct {
@@ -287,7 +287,7 @@ func TestInferWalks_LinkWalks(t *testing.T) {
 			`{type: object, properties: {total_count: {type: integer}, size_in_bytes: {type: integer}}}`), nil, false},
 		{"a page with a next link and a Link header", linkWalkDoc("get", "things", "", link, pageB), nil, true},
 		{"a Link header beside a page number", linkWalkDoc("get", "things", pageParam, link,
-			stringList), &ir.Pagination{Strategy: ir.PageStrategyPage, Inferred: true,
+			stringList), &ir.Pagination{Strategy: ir.PageStrategyPage, IsInferred: true,
 			InputCursor: inputPath(queryParam("things", "page")), Items: propertyPath()}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

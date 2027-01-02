@@ -150,7 +150,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -525,7 +525,7 @@
         "source": 0,
         "pointer": "/components/schemas/Disjoint"
       },
-      "additional": "closed",
+      "additionalPropertiesMode": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -545,7 +545,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:readOnly": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": true,
           "provenance": {
             "source": 0,
@@ -775,7 +775,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1024,7 +1024,7 @@
               "delete",
               "query"
             ],
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1056,7 +1056,7 @@
               "delete",
               "query"
             ],
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "maxLength": 32,
@@ -1090,7 +1090,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1122,7 +1122,7 @@
               "delete",
               "query"
             ],
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1160,7 +1160,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1187,7 +1187,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1232,7 +1232,7 @@
               "delete",
               "query"
             ],
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1262,7 +1262,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "constraints": {
             "minItems": 2,
@@ -1293,7 +1293,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1366,7 +1366,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

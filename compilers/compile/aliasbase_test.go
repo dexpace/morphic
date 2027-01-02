@@ -74,7 +74,7 @@ func aliasesOverEachEnd() *compile.Types {
 		return &ir.Scalar{ID: "type/overTuple", Base: &ir.TypeRef{Target: "type/tuple"}}
 	})
 	types.Intern("/map", "type/map", func() ir.TypeDef {
-		return &ir.MapT{ID: "type/map", Value: ir.TypeRef{Target: "type/string"}}
+		return &ir.Map{ID: "type/map", Value: ir.TypeRef{Target: "type/string"}}
 	})
 	types.Intern("/overMap", "type/overMap", func() ir.TypeDef {
 		return &ir.Scalar{ID: "type/overMap", Base: &ir.TypeRef{Target: "type/map"}}
@@ -183,7 +183,7 @@ func TestTypes_FinishReportsAnAliasASettlementRewrote(t *testing.T) {
 			reg["type/tuple"].(*ir.Tuple).Constraints = &ir.Constraints{MaxItems: new(int64(2))}
 		}},
 		"the map it names, its bounds": {alias: "type/overMap", rewrite: func(reg ir.TypeRegistry) {
-			reg["type/map"].(*ir.MapT).Constraints = &ir.Constraints{MinProperties: new(int64(1))}
+			reg["type/map"].(*ir.Map).Constraints = &ir.Constraints{MinProperties: new(int64(1))}
 		}},
 		"the any it names, given another ID": {alias: "type/overAny", rewrite: func(reg ir.TypeRegistry) {
 			reg["type/any"].Common().ID = "type/elsewhere"
@@ -224,10 +224,10 @@ func TestTypes_FinishLeavesAnAliasNoSettlementChanged(t *testing.T) {
 		"the members of the model it names": func(reg ir.TypeRegistry) {
 			model := reg["type/end"].(*ir.Model)
 			model.Properties = append(model.Properties, ir.Property{WireName: "children", Type: ir.TypeRef{Target: "type/string"}})
-			model.Requires = []string{"x"}
+			model.RequiredProperties = []string{"x"}
 		},
 		"the model it names, swapped for one of other members": func(reg ir.TypeRegistry) {
-			reg["type/end"] = &ir.Model{ID: "type/end", Requires: []string{"x"}}
+			reg["type/end"] = &ir.Model{ID: "type/end", RequiredProperties: []string{"x"}}
 		},
 		"the docs of the model it names": func(reg ir.TypeRegistry) {
 			reg["type/end"].Common().Docs.Description = "settled"
@@ -336,7 +336,7 @@ func TestTypes_FinishCopiesTheAliasesOnceEveryNodeIsBuilt(t *testing.T) {
 // and a node two aliases name swapped for another kind, for each of them.
 func TestTypes_FinishComparesWhatNoEncodingSpells(t *testing.T) {
 	t.Parallel()
-	unencodable := ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}
+	unencodable := ir.Unmodeled{"openapi:x": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`{`)}}
 	for name, tc := range map[string]struct {
 		rewrite func(reg ir.TypeRegistry)
 		reports int

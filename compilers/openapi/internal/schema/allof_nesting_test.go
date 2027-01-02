@@ -46,7 +46,7 @@ func TestAllOf_NestedLowersAsFlat(t *testing.T) {
 // sees the distinctions the pairs rely on, so a pair that agrees does so for a
 // reason: a distributed union has variants, the discriminated subtype has its
 // tag, a false entry closes the model, and a required name the base declares is
-// held in Requires. An unread keyword and the false entry are also kept, which
+// held in RequiredProperties. An unread keyword and the false entry are also kept, which
 // only a positive Kept shows.
 func TestAllOf_NestedLowersAsFlat_ReachesWhatItCompares(t *testing.T) {
 	t.Parallel()
@@ -169,7 +169,7 @@ func TestAllOf_NestedInlineWrapperFlattens(t *testing.T) {
 
 // TestAllOf_NestedWrapperRequiredAttaches pins that a required list inside a
 // wrapper is read like one at the top: it attaches to a property a flattened
-// entry declares, and a name none declares is listed in Model.Requires.
+// entry declares, and a name none declares is listed in Model.RequiredProperties.
 func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
 	t.Parallel()
 	t.Run("wrapper required and nested-nested required attach", func(t *testing.T) {
@@ -189,10 +189,10 @@ func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
 			properties := openapitest.PropertiesByWire(model.Properties)
 			assert.True(t, properties["x"].Required, "the wrapper's required reaches the property it names")
 			assert.True(t, properties["y"].Required, "so does a required two wrappers deep")
-			assert.Empty(t, model.Requires, "every name found its property")
+			assert.Empty(t, model.RequiredProperties, "every name found its property")
 		}
 	})
-	t.Run("a name no own property declares is listed in Requires", func(t *testing.T) {
+	t.Run("a name no own property declares is listed in RequiredProperties", func(t *testing.T) {
 		t.Parallel()
 		m := `    M:
       allOf:
@@ -203,7 +203,7 @@ func TestAllOf_NestedWrapperRequiredAttaches(t *testing.T) {
 		for _, doc := range nestedOrders(t, m, nestedAB) {
 			model, ok := typeByName(doc, "M").(*ir.Model)
 			require.True(t, ok, "M should be a model")
-			assert.Equal(t, []string{"ghost"}, model.Requires, "the wrapper's required list is read")
+			assert.Equal(t, []string{"ghost"}, model.RequiredProperties, "the wrapper's required list is read")
 		}
 	})
 }
@@ -297,7 +297,7 @@ func TestAllOf_NestedFalseEntryClosesModel(t *testing.T) {
 	for _, doc := range nestedOrders(t, m, nestedAB) {
 		model, ok := typeByName(doc, "M").(*ir.Model)
 		require.True(t, ok, "M should be a model")
-		assert.Equal(t, ir.AdditionalClosed, model.Additional)
+		assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 		entry, ok := model.Unmodeled["openapi:allOf/0/allOf/0"]
 		require.True(t, ok, "the false is kept under its nested key; got %+v", model.Unmodeled)
 		assert.Equal(t, "false", string(entry.Value))
@@ -511,7 +511,7 @@ func compileView(t *testing.T, m string) (composedView, []string) {
 	t.Helper()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(equivalenceDefs+m))
 	openapitest.RequireNoErrorDiags(t, diags)
-	return viewOf(doc, componentID("M"), 1), irtest.DiagCodes(diags)
+	return viewOf(doc, componentID("M"), 1), irtest.DiagnosticCodes(diags)
 }
 
 // equivalencePairs are (nested, flat) spellings of one composition M. Each
@@ -734,7 +734,7 @@ func viewOf(doc *ir.Document, id ir.TypeID, depth int) composedView {
 			}
 		}
 		return composedViewValue
-	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return composedView{Base: "not a model or union: " + string(id)}
@@ -744,7 +744,7 @@ func viewOf(doc *ir.Document, id ir.TypeID, depth int) composedView {
 // holds no property for, and its openness.
 func modelView(doc *ir.Document, model *ir.Model) composedView {
 	composedViewValue := composedView{
-		Requires: model.Requires, Additional: model.Additional, DiscValue: model.DiscriminatorValue, Kept: len(model.Unmodeled),
+		Requires: model.RequiredProperties, Additional: model.AdditionalPropertiesMode, DiscValue: model.DiscriminatorValue, Kept: len(model.Unmodeled),
 	}
 	if model.Base != nil {
 		composedViewValue.Base = string(model.Base.Target)

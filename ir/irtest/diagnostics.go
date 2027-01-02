@@ -5,8 +5,8 @@ package irtest
 
 import "github.com/dexpace/morphic/ir"
 
-// DiagCodes lists the code of each of diags, in order.
-func DiagCodes(diags []ir.Diagnostic) []string {
+// DiagnosticCodes lists the code of each of diags, in order.
+func DiagnosticCodes(diags []ir.Diagnostic) []string {
 	out := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
 		out = append(out, diagnostic.Code)

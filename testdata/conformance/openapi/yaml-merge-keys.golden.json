@@ -125,7 +125,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -414,7 +414,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -463,9 +463,9 @@
         "source": "key",
         "canonical": "key"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
-      "in": "header",
+      "location": "header",
       "keyName": "X-Key",
       "unmodeled": {
         "openapi:bearerFormat": {
@@ -490,7 +490,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -501,7 +501,7 @@
         "hint": "https_operation_example"
       },
       "urlTemplate": "https://operation.example",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/paths/~1merged/get/servers/0"
@@ -513,7 +513,7 @@
         "hint": "https_path_example"
       },
       "urlTemplate": "https://path.example",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0,
         "pointer": "/paths/~1merged/servers/0"

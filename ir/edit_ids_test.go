@@ -106,7 +106,7 @@ func TestEditor_UpdateRefusesAChangeAddingAnID(t *testing.T) {
 
 			assert.Equal(t, []string{"internal: edit: update rejected: " + tt.want + "; an edit adds no ID"},
 				refusals(t, diags))
-			assert.Equal(t, irtest.Encoded(t, idsDoc()), irtest.Encoded(t, out), "the refused change was applied")
+			assert.Equal(t, irtest.MarshalJSON(t, idsDoc()), irtest.MarshalJSON(t, out), "the refused change was applied")
 		})
 	}
 }
@@ -281,7 +281,7 @@ func TestEditor_RefusesAMemberIDItsNodeDeclaresAlready(t *testing.T) {
 		`internal: edit: replace rejected: the node for "type/x/e" declares the ir.EnumMemberID "enum-member/x/e/string:a" 2 times, ` +
 			`where the node it replaces does 1 times; an edit adds no ID`,
 	}, refusals(t, diags))
-	assert.Equal(t, irtest.Encoded(t, membersDoc()), irtest.Encoded(t, out))
+	assert.Equal(t, irtest.MarshalJSON(t, membersDoc()), irtest.MarshalJSON(t, out))
 }
 
 // TestEditor_HoldsEachNodeToItsOwnIDs pins that the ID check starts afresh at
@@ -304,7 +304,7 @@ func TestEditor_HoldsEachNodeToItsOwnIDs(t *testing.T) {
 		`internal: edit: replace rejected: the node for "type/e" declares the ir.PropertyID "property/a", ` +
 			`which the node it replaces does not; an edit adds no ID`,
 	}, refusals(t, diags))
-	assert.Equal(t, irtest.Encoded(t, idsDoc()), irtest.Encoded(t, out))
+	assert.Equal(t, irtest.MarshalJSON(t, idsDoc()), irtest.MarshalJSON(t, out))
 }
 
 // TestEditor_ChecksIDsWhereverTheyNestAndOnlyThere pins where the ID check
@@ -398,7 +398,7 @@ func TestEditor_IDCheckSortsOnlyWhatChangedOrder(t *testing.T) {
 // can, an operation group through its groups, is held apart by every update.
 func TestEditor_IDCheckReadsABoundedPartOfANode(t *testing.T) {
 	t.Parallel()
-	var ids ir.IDReader
+	var ids ir.IDLookup
 	apart := map[reflect.Type][]string{
 		reflect.TypeFor[ir.Document]():       keyedFields,
 		reflect.TypeFor[ir.Service]():        {"Groups"},

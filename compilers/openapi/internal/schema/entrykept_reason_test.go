@@ -48,7 +48,7 @@ func readKept(t *testing.T, kept ir.Unmodeled, diags []ir.Diagnostic, written, e
 
 // TestEntryKeptReason_ABoundOnANumberAsTextIsKeptAsBesideIt pins a value bound
 // an inline entry writes where the position's own node carries a number as
-// text, whose Constraints speak of the number: one key, the no_ir_home reason
+// text, whose Constraints speak of the number: one key, the unimplemented reason
 // and the report at the keyword, as the bound written beside the type, at a
 // component and at a property.
 func TestEntryKeptReason_ABoundOnANumberAsTextIsKeptAsBesideIt(t *testing.T) {
@@ -63,7 +63,7 @@ func TestEntryKeptReason_ABoundOnANumberAsTextIsKeptAsBesideIt(t *testing.T) {
 		at := "/components/schemas/"
 		beside := readKept(t, typeByName(doc, "Beside").Common().Unmodeled, diags, at+"Beside/"+keyword, at+"Beside")
 		entry := readKept(t, typeByName(doc, "Entry").Common().Unmodeled, diags, at+"Entry/allOf/0/"+keyword, at+"Entry/allOf/0")
-		assert.Equal(t, ir.ReasonNoIRHome, beside.Reason, bound)
+		assert.Equal(t, ir.ReasonUnimplemented, beside.Reason, bound)
 		assert.Equal(t, beside, entry, bound)
 		typeDef := doc.Types[ir.TypeID("type/anonymous/components/schemas/H/properties/p")]
 		require.NotNil(t, typeDef, bound)

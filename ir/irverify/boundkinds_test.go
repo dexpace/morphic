@@ -13,11 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir/irverify"
 )
 
-// boundViolations returns the violations of ir/bound-of-another-kind in doc.
+// boundViolations returns the violations of ir/constraint-type-mismatch in doc.
 func boundViolations(doc *ir.Document) []irverify.Violation {
 	var found []irverify.Violation
 	for _, violation := range irverify.Verify(doc) {
-		if violation.Code == "ir/bound-of-another-kind" {
+		if violation.Code == "ir/constraint-type-mismatch" {
 			found = append(found, violation)
 		}
 	}
@@ -30,7 +30,7 @@ func boundViolations(doc *ir.Document) []irverify.Violation {
 // verifier draws no violation for them.
 func TestVerify_AScalarOrUnionHoldingAnyBoundIsNotChecked(t *testing.T) {
 	t.Parallel()
-	count, lower := new(int64(1)), ir.BigVal("1")
+	count, lower := new(int64(1)), ir.DecimalLiteral("1")
 	base := ir.TypeRef{Target: "type/x/Leaf"}
 	doc := stamped(closedDoc(
 		&ir.Scalar{ID: "type/x/S", Base: &base, Constraints: &ir.Constraints{MinLength: count, Min: &lower, MinProperties: count}},
@@ -46,7 +46,7 @@ func TestVerify_AScalarOrUnionHoldingAnyBoundIsNotChecked(t *testing.T) {
 // the bounds each of those kinds takes draw none.
 func TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation(t *testing.T) {
 	t.Parallel()
-	count, lower := new(int64(1)), ir.BigVal("1")
+	count, lower := new(int64(1)), ir.DecimalLiteral("1")
 	stringType := ir.TypeRef{Target: "type/x/Leaf"}
 	for _, tc := range []struct {
 		name    string
@@ -62,9 +62,9 @@ func TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation(t *testing.T) {
 		{"a list's item bounds", &ir.List{ElementType: stringType, Constraints: &ir.Constraints{
 			MinItems: count, MaxItems: count, UniqueItems: true,
 		}}, false},
-		{"a map's numeric bound", &ir.MapT{Value: stringType, Constraints: &ir.Constraints{Min: &lower}}, true},
-		{"a map's item count", &ir.MapT{Value: stringType, Constraints: &ir.Constraints{MinItems: count}}, true},
-		{"a map's property counts", &ir.MapT{Value: stringType, Constraints: &ir.Constraints{MinProperties: count, MaxProperties: count}}, false},
+		{"a map's numeric bound", &ir.Map{Value: stringType, Constraints: &ir.Constraints{Min: &lower}}, true},
+		{"a map's item count", &ir.Map{Value: stringType, Constraints: &ir.Constraints{MinItems: count}}, true},
+		{"a map's property counts", &ir.Map{Value: stringType, Constraints: &ir.Constraints{MinProperties: count, MaxProperties: count}}, false},
 		{"a tuple's pattern", &ir.Tuple{ElementTypes: []ir.TypeRef{stringType}, Constraints: &ir.Constraints{Pattern: "a"}}, true},
 		{"a tuple's item bounds", &ir.Tuple{ElementTypes: []ir.TypeRef{stringType}, Constraints: &ir.Constraints{
 			MinItems: count, MaxItems: count, UniqueItems: true,

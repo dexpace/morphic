@@ -132,7 +132,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -140,7 +140,7 @@
   },
   "unmodeled": {
     "openapi:components/callbacks/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "{$request.body#/url}": {
           "post": {
@@ -158,7 +158,7 @@
       }
     },
     "openapi:components/examples/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "summary": "Unused",
         "value": 1
@@ -169,7 +169,7 @@
       }
     },
     "openapi:components/headers/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "schema": {
           "type": "string"
@@ -181,7 +181,7 @@
       }
     },
     "openapi:components/links/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "operationId": "getA"
       },
@@ -191,7 +191,7 @@
       }
     },
     "openapi:components/mediaTypes/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "schema": {
           "type": "string"
@@ -203,7 +203,7 @@
       }
     },
     "openapi:components/parameters/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "in": "query",
         "name": "unused",
@@ -217,7 +217,7 @@
       }
     },
     "openapi:components/pathItems/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "get": {
           "responses": {
@@ -233,7 +233,7 @@
       }
     },
     "openapi:components/requestBodies/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "content": {
           "application/json": {
@@ -249,7 +249,7 @@
       }
     },
     "openapi:components/responses/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "description": "nothing names this one"
       },

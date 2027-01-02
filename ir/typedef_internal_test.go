@@ -17,7 +17,7 @@ func TestTypeDef_MarkerMethods(t *testing.T) {
 		&Union{},
 		&Enum{},
 		&List{},
-		&MapT{},
+		&Map{},
 		&Tuple{},
 		&Literal{},
 		&External{},

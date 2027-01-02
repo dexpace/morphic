@@ -39,9 +39,9 @@ var heldEnums = map[string]string{
 // enumExceptions names each string enum of ir that Verify does not hold, with
 // the reason it need not.
 var enumExceptions = map[string]string{
-	"TypeKind":      "the codec refuses an unknown tag, so no decoded document holds one",
-	"Undistributed": "no Document holds one: it is the answer of a derivation, not a field",
-	"treeClass":     "the editor's own state, never part of a Document",
+	"TypeKind":            "the codec refuses an unknown tag, so no decoded document holds one",
+	"DistributionFailure": "no Document holds one: it is the answer of a derivation, not a field",
+	"treeClass":           "the editor's own state, never part of a Document",
 }
 
 // enumRule is how the walk holds one enum: whether a value is declared, and the
@@ -116,7 +116,7 @@ func checkEnums(*ir.Document) walkCheck {
 	}
 }
 
-// checkModelEnums asserts every model's Additional and each of its properties'
+// checkModelEnums asserts every model's AdditionalPropertiesMode and each of its properties'
 // Presence is a value ir declares. A model is a registry entry, not a field
 // the walk prunes to, so these are read from the registry.
 func checkModelEnums(doc *ir.Document) []Violation {
@@ -126,11 +126,11 @@ func checkModelEnums(doc *ir.Document) []Violation {
 		if !isModel || ir.IsNilTypeDef(typeDef) {
 			continue
 		}
-		if !model.Additional.Valid() {
+		if !model.AdditionalPropertiesMode.Valid() {
 			vs = append(vs, Violation{
 				Code:    "ir/unknown-additional-mode",
-				Message: "model carries undeclared additional mode " + strconv.Quote(string(model.Additional)),
-				Path:    typePath(id) + ".Additional",
+				Message: "model carries undeclared additional mode " + strconv.Quote(string(model.AdditionalPropertiesMode)),
+				Path:    typePath(id) + ".AdditionalPropertiesMode",
 			})
 		}
 		for i, property := range model.Properties {

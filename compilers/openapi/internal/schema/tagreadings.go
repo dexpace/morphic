@@ -57,7 +57,7 @@ func (r *tagSetMemo) stored() bool { return len(r.read) > 0 }
 // property name: what its member admits (member, where declared says flat
 // declares it, else any value), intersected with what each union it composes
 // admits there (conjunctKeys).
-func (r *tagSetMemo) object(types aliasedTypes, flat ir.Flattening, member ir.FlatProperty, declared bool, name string) tagSet {
+func (r *tagSetMemo) object(types aliasedTypes, flat ir.FlattenedModel, member ir.FlatProperty, declared bool, name string) tagSet {
 	got := anything()
 	if declared {
 		got = r.member(types, member)
@@ -347,7 +347,7 @@ func declTypes(decls []ir.PropertyDecl) []ir.TypeRef {
 // conjunctKeys returns the object readings at the property name of the unions
 // flat's composition names, read through alias scalars. One not closed admits
 // any value (closedUnionTagSets), which bounds nothing it is intersected with.
-func conjunctKeys(types aliasedTypes, flat ir.Flattening, name string) []readKey {
+func conjunctKeys(types aliasedTypes, flat ir.FlattenedModel, name string) []readKey {
 	var keys []readKey
 	for _, id := range flat.Unflattened {
 		target := throughAliases(types.aliases, id)

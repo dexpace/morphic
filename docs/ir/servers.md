@@ -11,7 +11,7 @@ type Server struct {
     Name        Naming                  // servers are named entities (AsyncAPI name-keyed servers,
                                         // OpenAPI 3.2 Server.name)
     URLTemplate string                  // may contain {variables}
-    Description Docs
+    Docs        Docs
     Variables   []ServerVariable        // {Name, Default *string, Enum []string, Docs, Unmodeled};
                                         // nil Default = none stated, "" = substitute nothing
     Protocol    string                  // "https" default; "kafka", "wss", … for messaging servers

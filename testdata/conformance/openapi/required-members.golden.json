@@ -88,7 +88,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -101,7 +101,7 @@
           }
         }
       ],
-      "requires": [
+      "requiredProperties": [
         "extra"
       ],
       "abstract": false,
@@ -122,7 +122,7 @@
         "source": 0,
         "pointer": "/components/schemas/CreatedUser"
       },
-      "requires": [
+      "requiredProperties": [
         "id"
       ],
       "base": {
@@ -204,7 +204,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -217,7 +217,7 @@
           }
         }
       ],
-      "requires": [
+      "requiredProperties": [
         "ghost"
       ],
       "abstract": false,
@@ -238,7 +238,7 @@
         "source": 0,
         "pointer": "/components/schemas/Tagged"
       },
-      "requires": [
+      "requiredProperties": [
         "a"
       ],
       "additionalProperties": {
@@ -281,7 +281,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -308,7 +308,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -345,7 +345,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

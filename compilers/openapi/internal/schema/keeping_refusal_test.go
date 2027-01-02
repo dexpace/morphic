@@ -78,12 +78,12 @@ func TestKeeping_ABooleanFlagIsKeptWithItsBound(t *testing.T) {
 			"    T: {allOf: [{type: string, format: int64, minimum: 1, maximum: 9}, {maximum: 8}], minimum: 2}\n"+
 			"    P: {allOf: [{type: string, minimum: 1, maximum: 9}, {maximum: 8}], minimum: 2}\n"))
 	assert.Equal(t, map[string]string{
-		"openapi:allOf/0": `{"exclusiveMaximum":true,"exclusiveMinimum":true,"maximum":9,"minimum":1} [no_ir_home]`,
-		"openapi:minimum": "2 [no_ir_home]",
-		"openapi:maximum": "10 [no_ir_home]",
+		"openapi:allOf/0": `{"exclusiveMaximum":true,"exclusiveMinimum":true,"maximum":9,"minimum":1} [unimplemented]`,
+		"openapi:minimum": "2 [unimplemented]",
+		"openapi:maximum": "10 [unimplemented]",
 	}, keptOn(t, doc, "S"))
-	assert.Equal(t, map[string]string{"openapi:minimum": "2 [no_ir_home]"}, keptOn(t, doc, "N"))
-	assert.Equal(t, map[string]string{"openapi:minimum": "2 [no_ir_home]", "openapi:maximum": "8 [no_ir_home]"}, keptOn(t, doc, "T"))
+	assert.Equal(t, map[string]string{"openapi:minimum": "2 [unimplemented]"}, keptOn(t, doc, "N"))
+	assert.Equal(t, map[string]string{"openapi:minimum": "2 [unimplemented]", "openapi:maximum": "8 [unimplemented]"}, keptOn(t, doc, "T"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/N/allOf/0/exclusiveMinimum"))
 	apart := reportsAt(diags, "/components/schemas/S/allOf/0")
 	require.Len(t, apart, 1)

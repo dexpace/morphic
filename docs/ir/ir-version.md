@@ -59,15 +59,15 @@ document written by another generation is re-compiled from its source spec, not 
 
 **Where it is enforced.** In two places, one for each way a document reaches a consumer. Decoding
 one from JSON refuses it outright: `ir.Document`'s decoder reads `irVersion` before any other member
-and fails with `ir.ErrVersionAbsent` or `ir.ErrVersionIncompatible`, so another generation's
+and fails with `ir.ErrMissingIRVersion` or `ir.ErrIncompatibleIRVersion`, so another generation's
 document is reported as one rather than as whichever renamed key it trips over first. The same
 decoder refuses a member the schema does not define, a duplicate name and invalid UTF-8, whatever
 options the caller passed, since each is a way for a document to be read differently from how it
 was written. A document built in memory never meets that decoder, so `irverify`, the gate every
 consumer runs before trusting a document, checks the stamp too. Two codes, because the two failures
-name different writers: `ir/ir-version-absent` for a document carrying no stamp — a producer that
+name different writers: `ir/missing-version` for a document carrying no stamp — a producer that
 forgot, and the failure `omitempty` hides best, since a document without the key is byte-identical
-to one that never had it — and `ir/ir-version-incompatible` for a stamp this build does not read.
+to one that never had it — and `ir/incompatible-version` for a stamp this build does not read.
 
 **How it is held to the shape.** `TestIRVersion_PinsTheEncodedShape` (`ir/irversion_test.go`)
 describes every type a `Document` reaches through `internal/jsonshape`: each member's JSON name, Go

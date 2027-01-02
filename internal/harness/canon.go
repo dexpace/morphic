@@ -304,7 +304,7 @@ func (r *rewriter) statedOf(o map[string]any, depth int) []byte {
 
 // childPlace is the place of the member name of an object at placeValue, whose
 // provenance's pointer is own: within a verbatim value, or the verbatim value
-// an object keeps beside its provenance; mixins and requires, which mirror
+// an object keeps beside its provenance; mixins and requiredProperties, which mirror
 // allOf and required whatever the source's order; or the unmodeled map.
 func childPlace(name string, placeValue place, own string) place {
 	child := place{how: placeValue.how & noIdentity}
@@ -315,7 +315,7 @@ func childPlace(name string, placeValue place, own string) place {
 		return place{how: child.how | verbatim, at: own}
 	case name == "targets" && own != "":
 		return place{how: child.how | targetNames, at: own}
-	case name == "mixins", name == "requires":
+	case name == "mixins", name == "requiredProperties":
 		child.how |= sortElements
 	case name == "unmodeled":
 		child.how |= relativeNames

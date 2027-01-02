@@ -11,15 +11,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestConstraintsAdmitNoValue_ReadsEachKindsEnds holds the one reading of
+// TestConstraintsUnsatisfiable_ReadsEachKindsEnds holds the one reading of
 // bounds that admit no value: a number's ends, the tighter of a bound and its
 // exclusive form on each side, crossing or meeting where either is exclusive,
 // a bound no Decimal holds passed over; a count's minimum past its maximum for
 // text and bytes, lists and objects; and no other kind, an unknown one among
 // them, nor a nil set, nor a pair with no integer between, judged.
-func TestConstraintsAdmitNoValue_ReadsEachKindsEnds(t *testing.T) {
+func TestConstraintsUnsatisfiable_ReadsEachKindsEnds(t *testing.T) {
 	t.Parallel()
-	big := func(text string) *ir.BigVal { return new(ir.BigVal(text)) }
+	big := func(text string) *ir.DecimalLiteral { return new(ir.DecimalLiteral(text)) }
 	count := func(count int64) *int64 { return new(count) }
 	crossedCounts := &ir.Constraints{MinLength: count(3), MaxLength: count(1), MinItems: count(3), MaxItems: count(1),
 		MinProperties: count(3), MaxProperties: count(1)}
@@ -53,7 +53,7 @@ func TestConstraintsAdmitNoValue_ReadsEachKindsEnds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ir.ConstraintsAdmitNoValue(tc.constraints, tc.kind))
+			assert.Equal(t, tc.want, ir.ConstraintsUnsatisfiable(tc.constraints, tc.kind))
 		})
 	}
 }

@@ -297,7 +297,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -334,7 +334,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -342,7 +342,7 @@
   },
   "unmodeled": {
     "openapi:components/mediaTypes/Unused": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "schema": {
           "type": "string"

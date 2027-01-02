@@ -170,7 +170,7 @@ func TestRefBounds_DisagreeingPatternsAreOmittedInEitherOrder(t *testing.T) {
 
 // TestRefBounds_InlinePatternPreservedBesideDisagreeingRef pins that an inline
 // pattern beside a disagreeing $ref pattern stays on Constraints in either
-// allOf order, letting pass/enum-member-outside-bounds and compiler
+// allOf order, letting pass/enum-value-out-of-bounds and compiler
 // unsatisfiable-schema checks see it, and also stays on filtered value-set
 // oneOf enums while multi-$ref positions without an inline pattern remain
 // order-invariant with Pattern empty.
@@ -212,8 +212,8 @@ func TestRefBounds_InlinePatternPreservedBesideDisagreeingRef(t *testing.T) {
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/AllOutside"))
 
 			passDiags := validated(t, doc)
-			assert.True(t, openapitest.HasDiagCodeAt(passDiags, "pass/enum-member-outside-bounds", "/components/schemas/PartialOutside"),
-				"inline pattern preserved on Constraints must trigger pass/enum-member-outside-bounds")
+			assert.True(t, openapitest.HasDiagCodeAt(passDiags, "pass/enum-value-out-of-bounds", "/components/schemas/PartialOutside"),
+				"inline pattern preserved on Constraints must trigger pass/enum-value-out-of-bounds")
 
 			multiRef, ok := typeByName(doc, "MultiRefOnly").(*ir.Enum)
 			require.True(t, ok)

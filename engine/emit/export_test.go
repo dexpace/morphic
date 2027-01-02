@@ -13,7 +13,7 @@ import (
 
 // RunBuiltBy is Run building the plan through build.
 func RunBuiltBy(ctx context.Context, bound BoundTargets, document *ir.Document,
-	build func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic),
+	build func(*ir.Document, *irfacts.Index, plan.Policy) (*plan.Plan, []ir.Diagnostic),
 ) (Result, error) {
 	return run(ctx, bound, document, build)
 }

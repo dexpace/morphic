@@ -42,14 +42,14 @@ func assertBodyAlias(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	}
 	require.NotNil(t, pets.Pagination, "the walk the link names is a page walk")
 	assert.Equal(t, ir.PageStrategyCursor, pets.Pagination.Strategy)
-	assert.True(t, pets.Pagination.Inferred)
+	assert.True(t, pets.Pagination.IsInferred)
 	assert.Equal(t, nextCursor, pets.Pagination.NextCursor)
 
 	dogs := linkOperation(t, doc, "listDogs")
 	cursor := ir.ParameterID("parameter/openapi/paths/~1dogs/get/parameters/cursor/query")
 	assert.Equal(t, &ir.Pagination{
 		Strategy:    ir.PageStrategyCursor,
-		Inferred:    true,
+		IsInferred:  true,
 		InputCursor: &ir.InputPath{Param: &cursor},
 		Items:       &ir.PropertyPath{Segments: []ir.PropertyID{componentProperty("Page/properties/result")}},
 		NextCursor:  nextCursor,

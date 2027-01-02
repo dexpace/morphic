@@ -41,7 +41,7 @@ func patternCacheOf(loweringContext lowering.Ctx) *ir.PatternCache {
 				for id := range table.Documents() {
 					patterns = append(patterns, table.Document(reftable.DocID(id)).Patterns...)
 				}
-				cache.PreAdmit(patterns)
+				cache.ReserveBudget(patterns)
 			}
 		}
 		stores.patternCache = cache
@@ -49,12 +49,12 @@ func patternCacheOf(loweringContext lowering.Ctx) *ir.PatternCache {
 	return stores.patternCache
 }
 
-// enumBoundsReader returns the run's ir.ValueAdmissionReader backed by
+// enumBoundsReader returns the run's ir.ValueChecker backed by
 // patternCacheOf so boundsRefuseEveryMember compiles each enum pattern once.
-func enumBoundsReader(loweringContext lowering.Ctx) *ir.ValueAdmissionReader {
+func enumBoundsReader(loweringContext lowering.Ctx) *ir.ValueChecker {
 	stores := schemaRunStoresOf(loweringContext)
 	if stores.enumBoundsReader == nil {
-		stores.enumBoundsReader = ir.NewValueAdmissionReader(nil, nil, nil, patternCacheOf(loweringContext))
+		stores.enumBoundsReader = ir.NewValueChecker(nil, nil, nil, patternCacheOf(loweringContext))
 	}
 	return stores.enumBoundsReader
 }
@@ -139,17 +139,17 @@ func keepsOnce(held ir.Unmodeled, keepsPerConjunct []conjunctKeeps) (ir.Unmodele
 	return kept, reports
 }
 
-// modelTakes returns the kinds of takes whose value bounds a Model or a MapT
+// modelTakes returns the kinds of takes whose value bounds a Model or a Map
 // holds: an object's, the property counts. Any other bound applies to instances
 // no such node admits, so it bounds nothing there and is kept on it verbatim
 // (docs/compilers/openapi.md#constraints), as irverify's
-// ir/bound-of-another-kind requires.
+// ir/constraint-type-mismatch requires.
 func modelTakes(takes kindSet) kindSet {
 	return takes & kindObject
 }
 
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
-// unmodeled under openapi:<keyword> with no_ir_home, with an info at each, for
+// unmodeled under openapi:<keyword> with unimplemented, with an info at each, for
 // a position whose value is text of another kind, root says which, so its
 // Constraints hold none (boundRoot). Only the node or carrier holding the
 // position's bounds keeps them.
@@ -158,7 +158,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range bounds {
-		kept, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+		kept, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonUnimplemented, pointer)
 		diags = append(diags, keptDiags...)
 		if kept {
 			diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
@@ -171,7 +171,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword, key string, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
-	kept, diags := annotation.KeepNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
+	kept, diags := annotation.KeepNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonUnimplemented, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 	if kept {
 		diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
 	}
@@ -196,7 +196,7 @@ func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmode
 	if hasKey(schema, keyword) {
 		at = jsonpointer.Append(pointer, keyword)
 	}
-	annotation.KeepInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
+	annotation.KeepInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonUnimplemented, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
 		"%s%s; its writers intersect in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}
 }
@@ -294,7 +294,7 @@ func bindingCount(flattenedConjuncts []annotation.FlattenedAllOfEntry, keyword s
 // keptLiteral returns the decimal literal of the count keyword schema writes,
 // where keptCount keeps it: the value YAML resolved it to
 // (value.NumericLiteral), or its text where that carries a power of ten no
-// ir.BigVal holds.
+// ir.DecimalLiteral holds.
 func keptLiteral(schema *statement.Schema, keyword string) (string, bool) {
 	if !keptCount(schema, keyword, countOf(schema, keyword)) {
 		return "", false

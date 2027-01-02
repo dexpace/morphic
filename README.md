@@ -98,7 +98,7 @@ spec ──▶ compiler ──▶ IR ──▶ passes ──▶ IR ──▶ emi
 - **Compilers** (`compilers/*`) turn one source format into an IR document plus diagnostics. Each
   recognizes its own format from the bytes and owns its options. OpenAPI 3.x is the first; the
   formats planned after it are in [Status](#status).
-- **Passes** (`pass/`) are small, order-explicit IR → IR transforms. `const-unions` rewrites a
+- **Passes** (`passes/`) are small, order-explicit IR → IR transforms. `const-unions` rewrites a
   closed union of strings as the enum of them, `validate` checks referential integrity and the
   well-formedness rules the IR states, and `names` reports names a target may render alike; all
   three run by default. Deduplication, filtering, version slicing and IR overlays are

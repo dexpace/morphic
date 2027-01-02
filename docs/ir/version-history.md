@@ -1547,3 +1547,44 @@ it sees. Changes made together in one bump are listed together under it.
       (and the singular `refers only to itself` for a self-loop), across 23 corpus findings.
     - `openapi/degraded-construct` now writes `a node of kind "scalar"` where it wrote `"primitive"`
       for a scalar node.
+- **0.76.0** — batched domain-standard renames across the IR schema and wire vocabulary:
+  - **JSON member names**: `Server.description` → `docs` (`Server.Docs`),
+    `Visibility.invisibleInEveryLifecycle` → `none` (`Visibility.None`),
+    `AuthScheme.in` → `location` (`AuthScheme.Location`),
+    `AuthScheme.scheme` → `httpScheme` (`AuthScheme.HTTPScheme`),
+    `PropertyPath.in` → `location` (`PropertyPath.Location`),
+    `Model.additional` → `additionalPropertiesMode` (`Model.AdditionalPropertiesMode`),
+    `Model.requires` → `requiredProperties` (`Model.RequiredProperties`),
+    `Pagination.inferred` → `isInferred` (`Pagination.IsInferred`), and
+    `Discriminator.inferred` → `isInferred` (`Discriminator.IsInferred`).
+  - **Wire enum values**: `AuthKindAPIKey` `"apiKey"` → `"api_key"`,
+    `ValueNegativeInfinity` `"negative-infinity"` → `"negative_infinity"`,
+    `UnmodeledReason` `"no_ir_home"` → `"unimplemented"` (`ReasonUnimplemented`), and
+    `RelatedRole` `"chosen"` / `"decided"` → `"prevailing"` / `"affected_node"`
+    (`RelatedPrevailing` / `RelatedAffectedNode`).
+  - **Go IR type names** (recorded in `shape.golden.txt`, unchanged JSON structure):
+    `MapT` → `Map`, `BigVal` → `DecimalLiteral`, `Field` → `ObjectField`, `Link` → `ExternalDoc`,
+    `VersionedBool` → `VersionedRequired`, and `PatternProperties` → `PatternProperty`.
+  - **Codes**, renamed with what draws each unchanged, so a triage rule or a filter naming an old one
+    matches nothing:
+    - `passes` findings: `pass/bounds-admit-no-value` → `pass/unsatisfiable-bounds`,
+      `pass/default-outside-type` → `pass/invalid-default-value`,
+      `pass/discriminator-unrouted-variant` → `pass/discriminator-unmapped-variant`,
+      `pass/discriminator-variant-refuses-tag` → `pass/discriminator-tag-not-admitted`,
+      `pass/enum-member-outside-bounds` → `pass/enum-value-out-of-bounds`,
+      `pass/example-outside-type` → `pass/invalid-example-value`, and
+      `pass/no-finite-value` → `pass/uninhabited-type`.
+    - `irverify` violations: `ir/bigval-not-canonical` → `ir/decimal-literal-not-canonical`,
+      `ir/bigval-not-numeric` → `ir/decimal-literal-not-numeric`,
+      `ir/bigval-out-of-range` → `ir/decimal-literal-out-of-range`,
+      `ir/bound-of-another-kind` → `ir/constraint-type-mismatch`,
+      `ir/dangling-decided-node` → `ir/dangling-affected-node`,
+      `ir/example-outcome-twice` → `ir/multiple-example-outcomes`,
+      `ir/input-body-twice` → `ir/duplicate-input-body`,
+      `ir/ir-version-absent` → `ir/missing-version`,
+      `ir/ir-version-incompatible` → `ir/incompatible-version`,
+      `ir/related-names-no-node` → `ir/affected-node-absent`, and
+      `ir/version-label-repeated` → `ir/version-label-duplicate`.
+  - No ID form moves.
+  - A consumer pinned to 0.75.0 refuses a 0.76.0 document on `irVersion`, and must update to the
+    renamed JSON keys and enum spellings above.

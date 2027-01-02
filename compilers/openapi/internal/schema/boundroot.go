@@ -244,7 +244,7 @@ func valueSetNodeRoot(schema *statement.Schema, typeDef ir.TypeDef, entries []en
 			}
 		}
 		return out
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return rootIsValue

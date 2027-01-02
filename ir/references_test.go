@@ -19,7 +19,7 @@ import (
 // whether the walk was cut short.
 func walkedRefs(doc *ir.Document) (*ir.IDReferences, bool) {
 	refs := ir.NewIDReferences(doc)
-	truncated := ir.WalkValues(doc, ir.DocumentPath, refs)
+	truncated := ir.WalkDocument(doc, ir.DocumentPath, refs)
 	return refs, truncated
 }
 
@@ -50,12 +50,12 @@ func docWithRef(target ir.TypeID) *ir.Document {
 	return &ir.Document{Types: ir.TypeRegistry{holder.ID: holder}}
 }
 
-// TestKeyedClasses_DerivedFromDocumentShape pins the derivation that replaces a
+// TestRegistryIDTypes_DerivedFromDocumentShape pins the derivation that replaces a
 // hand-written registry table in each checker: every ID-keyed map on Document is
 // a registry, labelled by the field that declares it, and a map keyed by plain
 // string — Unmodeled keys on a source construct's name, not an identity — is
 // not.
-func TestKeyedClasses_DerivedFromDocumentShape(t *testing.T) {
+func TestRegistryIDTypes_DerivedFromDocumentShape(t *testing.T) {
 	t.Parallel()
 	want := map[reflect.Type]string{
 		reflect.TypeFor[ir.TypeID]():    "types",
@@ -64,7 +64,7 @@ func TestKeyedClasses_DerivedFromDocumentShape(t *testing.T) {
 		reflect.TypeFor[ir.AuthID]():    "auth",
 		reflect.TypeFor[ir.ServerID]():  "servers",
 	}
-	classes := ir.KeyedClasses()
+	classes := ir.RegistryIDTypes()
 	refs := ir.NewIDReferences(&ir.Document{})
 	for class, label := range want {
 		assert.True(t, classes[class], "%s names a Document registry", class.Name())
@@ -111,9 +111,9 @@ func TestIDReferences_KeepsAnUnresolvedKeyedRef(t *testing.T) {
 	t.Parallel()
 	refs, _ := walkedRefs(docWithRef("type/x/Missing"))
 	assert.Equal(t, []ir.IDReference{{
-		Class: reflect.TypeFor[ir.TypeID](),
-		ID:    "type/x/Missing",
-		Path:  "document.Types[type/x/Holder].Properties[0].Type.Target",
+		IDType: reflect.TypeFor[ir.TypeID](),
+		ID:     "type/x/Missing",
+		Path:   "document.Types[type/x/Holder].Properties[0].Type.Target",
 	}}, refs.Kept())
 }
 
@@ -273,7 +273,7 @@ func TestIDReferences_PropertyIDIsDeclaredButNeverKept(t *testing.T) {
 
 	propertyID := reflect.TypeFor[ir.PropertyID]()
 	for _, ref := range refs.Kept() {
-		assert.NotEqual(t, propertyID, ref.Class, "no PropertyID is kept: %s", ref.Path)
+		assert.NotEqual(t, propertyID, ref.IDType, "no PropertyID is kept: %s", ref.Path)
 	}
 	assert.True(t, refs.Declares(propertyID, "property/x/Holder/f"))
 	assert.False(t, refs.Declares(propertyID, "property/x/ghost"))
@@ -338,7 +338,7 @@ func TestNewIDReferences_NilDocumentKeysNothing(t *testing.T) {
 	assert.Equal(t, "types", refs.Label(reflect.TypeFor[ir.TypeID]()))
 
 	refs = ir.NewIDReferences(nil)
-	ir.WalkValues(docWithRef("type/x/Holder"), ir.DocumentPath, refs)
+	ir.WalkDocument(docWithRef("type/x/Holder"), ir.DocumentPath, refs)
 	assert.Equal(t, []string{
 		"document.Types[type/x/Holder].key=type/x/Holder",
 		"document.Types[type/x/Holder].Properties[0].Type.Target=type/x/Holder",
@@ -381,12 +381,12 @@ func TestNewIDReferences_ReadsKeysWithoutAllocatingEach(t *testing.T) {
 	assert.Less(t, allocs(types)-allocs(0), float64(types)/16, "reading %d keys allocates per key", types)
 }
 
-// TestRefNoun_NamesTheReferenceClass pins the singular both checkers spell a
+// TestEntityKindName_NamesTheReferenceClass pins the singular both checkers spell a
 // dangling-reference code with, so one defect reads under one code whichever of
 // them reports it. PropertyID is included though it addresses no registry: the
-// noun is derived from the type, and pass.Validate reports
+// noun is derived from the type, and passes.Validate reports
 // ir/dangling-property-ref with it.
-func TestRefNoun_NamesTheReferenceClass(t *testing.T) {
+func TestEntityKindName_NamesTheReferenceClass(t *testing.T) {
 	t.Parallel()
 	for want, idType := range map[string]reflect.Type{
 		"type":     reflect.TypeFor[ir.TypeID](),
@@ -395,7 +395,7 @@ func TestRefNoun_NamesTheReferenceClass(t *testing.T) {
 		"auth":     reflect.TypeFor[ir.AuthID](),
 		"property": reflect.TypeFor[ir.PropertyID](),
 	} {
-		assert.Equal(t, want, ir.RefNoun(idType))
+		assert.Equal(t, want, ir.EntityKindName(idType))
 	}
 }
 

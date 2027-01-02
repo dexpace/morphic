@@ -86,7 +86,7 @@ func TestSchemaRef_BooleanAndUntypedShapes(t *testing.T) {
 	nothing := doc.Types[byWire["nothing"].Type.Target]
 	require.NotNil(t, nothing)
 	assert.Equal(t, ir.KindModel, nothing.Kind())
-	assert.Equal(t, ir.AdditionalClosed, nothing.(*ir.Model).Additional)
+	assert.Equal(t, ir.AdditionalClosed, nothing.(*ir.Model).AdditionalPropertiesMode)
 	assert.Equal(t, ir.TypeID("type/primitive/any"), byWire["untyped"].Type.Target)
 	assert.Equal(t, ir.KindModel, doc.Types[byWire["withprops"].Type.Target].Kind())
 
@@ -485,7 +485,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			equivalent: "    A:\n      allOf:\n        - true\n        - {type: object, properties: {q: {type: string}}}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
 				model := asKind[*ir.Model](t, typeDef)
-				assert.Empty(t, model.Additional, "the composed model is not closed")
+				assert.Empty(t, model.AdditionalPropertiesMode, "the composed model is not closed")
 				require.Len(t, model.Properties, 1)
 				assert.Equal(t, "q", model.Properties[0].WireName, "the other branch still composes")
 			},
@@ -543,7 +543,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			equivalent: "    A:\n      type: object\n      properties: {a: {type: string}}\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
 				model := asKind[*ir.Model](t, typeDef)
-				assert.Empty(t, model.Additional, "the model stays open")
+				assert.Empty(t, model.AdditionalPropertiesMode, "the model stays open")
 				assert.Nil(t, model.AdditionalProperties, "no catch-all is written")
 			},
 		},
@@ -574,7 +574,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: object\n      unevaluatedProperties: null\n",
 			equivalent: "    A:\n      type: object\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Empty(t, asKind[*ir.Model](t, typeDef).Additional, "the model stays open")
+				assert.Empty(t, asKind[*ir.Model](t, typeDef).AdditionalPropertiesMode, "the model stays open")
 			},
 		},
 		{
@@ -607,7 +607,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			null:       "    A:\n      type: object\n      propertyNames: null\n",
 			equivalent: "    A:\n      type: object\n",
 			shape: func(t *testing.T, typeDef ir.TypeDef) {
-				assert.Empty(t, asKind[*ir.Model](t, typeDef).Additional)
+				assert.Empty(t, asKind[*ir.Model](t, typeDef).AdditionalPropertiesMode)
 			},
 		},
 		{

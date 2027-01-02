@@ -54,35 +54,35 @@ func TestAllOf_ABoundTakesItsTightestValueInEitherOrder(t *testing.T) {
 		},
 		{
 			"minimum", "{type: number, minimum: 1}", "{type: number, minimum: 5.5}",
-			&ir.Constraints{Min: new(ir.BigVal("5.5"))},
+			&ir.Constraints{Min: new(ir.DecimalLiteral("5.5"))},
 		},
 		{
 			"maximum", "{type: number, maximum: 1e3}", "{type: number, maximum: 999}",
-			&ir.Constraints{Max: new(ir.BigVal("999"))},
+			&ir.Constraints{Max: new(ir.DecimalLiteral("999"))},
 		},
 		{
 			"an exclusive bound, under its own keyword", "{type: number, exclusiveMinimum: 10}", "{type: number, exclusiveMinimum: 20}",
-			&ir.Constraints{ExclusiveMin: new(ir.BigVal("20"))},
+			&ir.Constraints{ExclusiveMin: new(ir.DecimalLiteral("20"))},
 		},
 		{
 			// A magnitude no rational holds still has to be ordered: a bound
 			// waved through at that scale would keep the first declaration's.
 			"a minimum too large for a rational", "{type: number, minimum: 1e1000001}", "{type: number, minimum: 2e1000001}",
-			&ir.Constraints{Min: new(ir.BigVal("2e1000001"))},
+			&ir.Constraints{Min: new(ir.DecimalLiteral("2e1000001"))},
 		},
 		{
 			// A step whose numerator passes the 1,024 digits a step intersection reads
 			// intersects no other, so the scale no rational holds is below one.
 			"a step too fine for a rational", "{type: number, multipleOf: 1e-1000002}", "{type: number, multipleOf: 1e-1000001}",
-			&ir.Constraints{MultipleOf: new(ir.BigVal("1e-1000001"))},
+			&ir.Constraints{MultipleOf: new(ir.DecimalLiteral("1e-1000001"))},
 		},
 		{
 			"multipleOf, one dividing the other", "{type: number, multipleOf: 0.5}", "{type: number, multipleOf: 2}",
-			&ir.Constraints{MultipleOf: new(ir.BigVal("2"))},
+			&ir.Constraints{MultipleOf: new(ir.DecimalLiteral("2"))},
 		},
 		{
 			"multipleOf, neither dividing", "{type: number, multipleOf: 4}", "{type: number, multipleOf: 6}",
-			&ir.Constraints{MultipleOf: new(ir.BigVal("12"))},
+			&ir.Constraints{MultipleOf: new(ir.DecimalLiteral("12"))},
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -302,7 +302,7 @@ func TestAllOf_TheBindingCountIsKeptInEveryOrder(t *testing.T) {
 }
 
 // TestAllOf_TheBindingCountPastTheDecimalRangeIsRefusedInEveryOrder pins two
-// maxima past what a BigVal holds, on entries or beside the allOf: the binding
+// maxima past what a DecimalLiteral holds, on entries or beside the allOf: the binding
 // one is refused as any number past that range kept verbatim is
 // (docs/compilers/openapi.md#verbatim-preservation), with one error where it is
 // written and no entry, in every order.

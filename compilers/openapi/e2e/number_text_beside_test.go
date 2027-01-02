@@ -51,7 +51,7 @@ type textCell struct {
 // TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat pins each value bound
 // written beside an allOf principal carrying a number as text, on another entry
 // in either order or on the principal's own entry, at a component and a
-// property, in both declaration orders: kept once, under no_ir_home with the
+// property, in both declaration orders: kept once, under unimplemented with the
 // number-as-text info, on the node the flat spelling keeps it on, a type list's
 // text variant wherever one conjunct alone writes it, as its node reads the
 // list's conjuncts (docs/compilers/openapi.md#string-formats).
@@ -194,14 +194,14 @@ func TestNumberText_TwoConjunctsIntersectingInAValueNoneWritesKeepIt(t *testing.
 		require.True(t, ok, name)
 		kept := td.Common().Unmodeled
 		assert.Equal(t, "6", string(unmodeledEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
-		assert.Equal(t, ir.ReasonNoIRHome, kept["openapi:multipleOf"].Reason, name)
+		assert.Equal(t, ir.ReasonUnimplemented, kept["openapi:multipleOf"].Reason, name)
 		assert.Len(t, kept, 1, "%s keeps no conjunct apart", name)
 		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
 		assert.Contains(t, message, "intersect in 6", name)
 	}
 	pattern := typeByName(doc, "P")
 	require.NotNil(t, pattern)
-	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:allOf/1": ir.ReasonNoIRHome, "openapi:allOf/2": ir.ReasonNoIRHome}, keptOn(pattern))
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:allOf/1": ir.ReasonUnimplemented, "openapi:allOf/2": ir.ReasonUnimplemented}, keptOn(pattern))
 	for _, at := range []string{"/components/schemas/P/allOf/1", "/components/schemas/P/allOf/2"} {
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "disagree", at)
 	}

@@ -39,13 +39,13 @@ type members struct {
 	registry        ir.TypeRegistry
 	aliases         *ir.AliasChainIndex
 	aliasChainMemos *merge.AliasChainMemos
-	// valueAdmission is the folds' value admission reader over registry and
-	// aliases (runValueAdmissionReader), built with aliasChainMemos.
-	valueAdmission *ir.ValueAdmissionReader
+	// valueAdmission is the folds' value checker over registry and
+	// aliases, built with aliasChainMemos.
+	valueAdmission *ir.ValueChecker
 	// reach answers what the round's composition reaches, from an index over
 	// the registry as the round reads it, and minted holds the nodes the
 	// round's folds minted, which it answers from their edges (isComposedOf).
-	reach  *irfacts.DocumentFacts
+	reach  *irfacts.Index
 	minted map[ir.TypeID]bool
 }
 
@@ -202,7 +202,7 @@ func (rec *members) settleOrder(pending []ir.TypeID) []ir.TypeID {
 // cyclic component's members together once it has reached every one. It
 // reports false where ctx ended the round.
 func (rec *members) settleRound(ctx context.Context, registry ir.TypeRegistry, pending []ir.TypeID, sources []ir.SourceInfo) ([]ir.Diagnostic, bool) {
-	components := irfacts.CompositionStronglyConnectedComponents(registry, pending)
+	components := irfacts.CompositionSCCs(registry, pending)
 	componentOf, unsettled := make(map[ir.TypeID]int, len(pending)), make([]int, len(components))
 	for componentIndex, component := range components {
 		for _, id := range component {
@@ -269,19 +269,19 @@ func (rec *members) mergerFor(registry ir.TypeRegistry, fields modelFields, sour
 		rec.aliasChainMemos = merge.NewAliasChainMemos(registry.Lookup, rec.aliases, fields)
 	}
 	if rec.valueAdmission == nil {
-		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
+		rec.valueAdmission = merge.NewFoldValueChecker(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
 	}
 	trackers := runTrackersOf(fields.loweringContext)
 	return merge.Merger{
-		Reg:                  registry,
-		IDs:                  fields.loweringContext.IDs(),
-		Doc:                  fields.loweringContext.Place(),
-		Sources:              sources,
-		AliasChainMemos:      rec.aliasChainMemos,
-		ValueAdmissionReader: rec.valueAdmission,
-		Discarded:            trackers.discarded,
-		DiscardedSites:       &trackers.discardedSites,
-		Walk:                 fields,
+		Reg:             registry,
+		IDs:             fields.loweringContext.IDs(),
+		Doc:             fields.loweringContext.Place(),
+		Sources:         sources,
+		AliasChainMemos: rec.aliasChainMemos,
+		ValueChecker:    rec.valueAdmission,
+		Discarded:       trackers.discarded,
+		DiscardedSites:  &trackers.discardedSites,
+		Walk:            fields,
 	}
 }
 

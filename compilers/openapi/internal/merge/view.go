@@ -66,18 +66,18 @@ func (memos *AliasChainMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.
 		return scalar, true
 	}
 	bounds := combined.lastBounds.Intersect(combined.bounds)
-	if len(bounds.DisagreeingKeywords()) > 0 {
+	if len(bounds.ConflictingKeywords()) > 0 {
 		return scalar, true
 	}
 	out := *combined.last
-	out.TypeCommon, out.Constraints = viewCommon(combined.common, scalar, out.ID), bounds.AgreedConstraints()
+	out.TypeCommon, out.Constraints = viewCommon(combined.common, scalar, out.ID), bounds.ConsistentConstraints()
 	return &out, true
 }
 
 // viewToEnd is the view of scalar read to the end of its chain, a node of no
 // primitive kind: a copy of it holding what every alias of the chain adds,
 // beside what it holds itself.
-func (memos *AliasChainMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueAdmissionReader) ir.TypeDef {
+func (memos *AliasChainMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueChecker) ir.TypeDef {
 	end, cyclic := memos.index.End(scalar.Base.Target)
 	node, held := memos.lookup(end)
 	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
@@ -94,10 +94,10 @@ func (memos *AliasChainMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueAd
 		return scalar
 	}
 	intersected := ir.ConstraintIntersectionOf(boundsOf(node)).Intersect(combined.bounds.Intersect(combined.lastBounds))
-	if len(intersected.DisagreeingKeywords()) > 0 {
+	if len(intersected.ConflictingKeywords()) > 0 {
 		return scalar
 	}
-	bounds, ok := endBounds(node, intersected.AgreedConstraints(), admission)
+	bounds, ok := endBounds(node, intersected.ConsistentConstraints(), admission)
 	if !ok {
 		return scalar
 	}
@@ -147,7 +147,7 @@ func combineViews(near, far aliasView) aliasView {
 // An Enum holds bounds of its ValueType's kind (docs/ir/enums.md#bounds). A
 // Literal holds none: bounds its value satisfies say nothing of it, and false
 // is returned where they refuse its value or have no judge.
-func endBounds(end ir.TypeDef, bounds *ir.Constraints, admission *ir.ValueAdmissionReader) (*ir.Constraints, bool) {
+func endBounds(end ir.TypeDef, bounds *ir.Constraints, admission *ir.ValueChecker) (*ir.Constraints, bool) {
 	switch node := end.(type) {
 	case *ir.Enum:
 		if !enumAdmitsBounds(node.ValueType, bounds) {
@@ -155,8 +155,8 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints, admission *ir.ValueAdmiss
 		}
 		return bounds, true
 	case *ir.Literal:
-		return nil, admission.ConstraintsAdmit(bounds, node.Value) == ir.AdmitsYes
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+		return nil, admission.CheckConstraints(bounds, node.Value) == ir.MatchValid
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 	return bounds, true
@@ -290,7 +290,7 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
-	case *ir.MapT:
+	case *ir.Map:
 		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true

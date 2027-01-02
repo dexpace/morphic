@@ -116,7 +116,7 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 		"model missing":          {"type/other": &ir.Model{ID: "type/other"}},
 		"another model":          {"type/ghost": &ir.Model{ID: "type/ghost", Discriminator: &ir.Discriminator{PropertyName: "k"}}},
 		"no model":               {"type/ghost": &ir.Scalar{ID: "type/ghost"}},
-		"nil map":                {"type/ghost": (*ir.MapT)(nil)},
+		"nil map":                {"type/ghost": (*ir.Map)(nil)},
 		"the discriminator gone": {"type/ghost": ghostModel},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -173,11 +173,11 @@ func TestModelDiscriminators_ForgetsOnlyTheNodeItWasHanded(t *testing.T) {
 }
 
 // TestModelRouteSettlement_LeavesASettledMapAlone pins a model a settlement
-// already swapped for its MapT: nothing is left to settle, and nothing is
+// already swapped for its Map: nothing is left to settle, and nothing is
 // reported.
 func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	t.Parallel()
-	mt := &ir.MapT{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
+	mt := &ir.Map{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
 	reg := ir.TypeRegistry{"type/pet": mt}
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
 	stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",

@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/scratchmap"
 )
 
-// checkRequires asserts each model's Requires names a member once and names
+// checkRequires asserts each model's RequiredProperties names a member once and names
 // none of its own properties (docs/ir/models.md#required-members). A name an
 // own property declares is that property's Required, so listing it too gives
 // one fact two homes, and a repeat admits nothing more. A repeat is reported at
@@ -23,7 +23,7 @@ func checkRequires(doc *ir.Document) []Violation {
 	var listed scratchmap.Map[string, int]
 	for id, typeDef := range doc.Types {
 		model, isModel := typeDef.(*ir.Model)
-		if !isModel || model == nil || len(model.Requires) == 0 {
+		if !isModel || model == nil || len(model.RequiredProperties) == 0 {
 			continue // a nil entry is checkRegistryKeys's to report
 		}
 		own := owned.Reset()
@@ -31,7 +31,7 @@ func checkRequires(doc *ir.Document) []Violation {
 			own[property.EffectiveWireName()] = true
 		}
 		first := listed.Reset()
-		for i, name := range model.Requires {
+		for i, name := range model.RequiredProperties {
 			if own[name] {
 				vs = append(vs, Violation{
 					Code:    "ir/requires-own-property",
@@ -53,8 +53,8 @@ func checkRequires(doc *ir.Document) []Violation {
 	return vs
 }
 
-// requiresPath spells where entry i of the Requires of the model id sits, for
+// requiresPath spells where entry i of the RequiredProperties of the model id sits, for
 // a violation to be placed there.
 func requiresPath(id ir.TypeID, i int) string {
-	return typePath(id) + ".Requires[" + strconv.Itoa(i) + "]"
+	return typePath(id) + ".RequiredProperties[" + strconv.Itoa(i) + "]"
 }

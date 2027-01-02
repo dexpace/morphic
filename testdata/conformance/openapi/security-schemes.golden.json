@@ -65,12 +65,12 @@
         "source": "apiKeyAuth",
         "canonical": "api_key_auth"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {
         "description": "Static per-tenant key."
       },
       "deprecation": {},
-      "in": "header",
+      "location": "header",
       "keyName": "X-API-Key",
       "unmodeled": {
         "openapi:x-rotation-days": {
@@ -122,7 +122,7 @@
       },
       "kind": "custom",
       "docs": {},
-      "scheme": "digest",
+      "httpScheme": "digest",
       "provenance": {
         "source": 0,
         "pointer": "/components/securitySchemes/digestAuth"
@@ -188,9 +188,9 @@
         "source": "strayFieldAuth",
         "canonical": "stray_field_auth"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
-      "in": "header",
+      "location": "header",
       "keyName": "X-Stray",
       "unmodeled": {
         "openapi:bearerFormat": {
@@ -215,7 +215,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

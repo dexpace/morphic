@@ -20,7 +20,7 @@ func Constraints(dst, src *ir.Constraints) *ir.Constraints {
 	if src == nil {
 		return dst
 	}
-	if intersected := ir.ConstraintIntersectionOf(dst).Intersect(ir.ConstraintIntersectionOf(src)).ConstraintsKeepingReceiverOnDisagreement(); intersected != nil {
+	if intersected := ir.ConstraintIntersectionOf(dst).Intersect(ir.ConstraintIntersectionOf(src)).ConstraintsPreferringReceiver(); intersected != nil {
 		return intersected
 	}
 	return &ir.Constraints{}
@@ -45,7 +45,7 @@ func IntersectsWithoutDisagreement(a, b *ir.Constraints) bool {
 // disagreeingKeywords returns the keywords a and b give values no one value of
 // the keyword states, in ir.ConstraintKeyword order.
 func disagreeingKeywords(a, b *ir.Constraints) []ir.ConstraintKeyword {
-	return ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b)).DisagreeingKeywords()
+	return ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b)).ConflictingKeywords()
 }
 
 // constraintsConflict reports the first keyword, in ir.ConstraintKeyword

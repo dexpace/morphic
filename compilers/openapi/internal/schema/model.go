@@ -33,7 +33,7 @@ const (
 	leavesDiscriminator
 )
 
-// lowerModelAt hoists an object schema as a Model at at, or as a MapT when the
+// lowerModelAt hoists an object schema as a Model at at, or as a Map when the
 // object is a map alone (objectNode), lowering its discriminator as
 // discriminator says. It reads the property-set cardinality itself, as an
 // object-shaped schema owns its node before lowerComponentSchema's internAlias
@@ -73,7 +73,7 @@ func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int,
 }
 
 // modelReads returns what the build of model read of schema, a Model's or a
-// MapT's schema: its members and their catch-alls, a type naming an object, the
+// Map's schema: its members and their catch-alls, a type naming an object, the
 // discriminator model holds, and the value bounds of the kinds held model's
 // reader took.
 func modelReads(schema *statement.Schema, model *ir.Model, held kindSet) keySet {
@@ -84,7 +84,7 @@ func modelReads(schema *statement.Schema, model *ir.Model, held kindSet) keySet 
 	return read
 }
 
-// objectNode is the node an object lowering yields: the MapT model is when it
+// objectNode is the node an object lowering yields: the Map model is when it
 // is a map and nothing else, else model (docs/ir/containers.md). It reads the
 // built Model rather than the schema, so a keyword that comes to fill a Model
 // field keeps the position a Model without a second predicate to update. A
@@ -399,7 +399,7 @@ func redeclarationSource(schemaStatement *statement.Statement) merge.Declaration
 
 // requireMembers lands each name of required on model, once model holds every
 // own property: as Required on the property of that wire name, never cleared
-// once set, and otherwise in model.Requires, once, in the order required names
+// once set, and otherwise in model.RequiredProperties, once, in the order required names
 // it. A name no own property declares is one a Base or Mixin declares, or one
 // only the catch-all governs, and JSON Schema requires it all the same
 // (docs/ir/models.md). Each object lowering calls it once, on a model that
@@ -414,7 +414,7 @@ func requireMembers(model *ir.Model, required []string) {
 		}
 		if !listed[name] {
 			listed[name] = true
-			model.Requires = append(model.Requires, name)
+			model.RequiredProperties = append(model.RequiredProperties, name)
 		}
 	}
 }
@@ -434,7 +434,7 @@ func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int,
 	case additionalProperties.Truth == statement.Unwritten:
 		// Left out, or a null, which states nothing: no catch-all is written.
 	case additionalProperties.Truth.ReadsFalse():
-		model.Additional = ir.AdditionalClosed
+		model.AdditionalPropertiesMode = ir.AdditionalClosed
 	default:
 		ref, refDiags := Ref(loweringContext, types, depth, additionalProperties, jsonpointer.Append(pointer, "additionalProperties"))
 		diags = append(diags, refDiags...)
@@ -458,7 +458,7 @@ func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int,
 	}
 	forbidRest(loweringContext, model)
 	if closes {
-		model.Additional = ir.AdditionalClosedAfterComposition
+		model.AdditionalPropertiesMode = ir.AdditionalClosedAfterComposition
 	}
 	return diags
 }
@@ -468,7 +468,7 @@ func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int,
 // when no pattern is left (docs/ir/models.md#catch-alls). Each conjunct of a
 // closure beside a catch-all calls it once the closure is decided.
 func forbidRest(loweringContext lowering.Ctx, model *ir.Model) {
-	if model.Additional != ir.AdditionalClosed || model.AdditionalProperties == nil {
+	if model.AdditionalPropertiesMode != ir.AdditionalClosed || model.AdditionalProperties == nil {
 		return
 	}
 	if model.AdditionalProperties.Value != nil {
@@ -482,17 +482,17 @@ func forbidRest(loweringContext lowering.Ctx, model *ir.Model) {
 
 // patternProperties lowers patternProperties into pattern/value bindings in
 // source order.
-func patternProperties(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) ([]ir.PatternProperties, []ir.Diagnostic) {
+func patternProperties(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) ([]ir.PatternProperty, []ir.Diagnostic) {
 	pp := schema.ObjectKeywords().PatternProperties
 	if len(pp) == 0 {
 		return nil, nil
 	}
 	var diags []ir.Diagnostic
-	out := make([]ir.PatternProperties, 0, len(pp))
+	out := make([]ir.PatternProperty, 0, len(pp))
 	for _, subschema := range pp {
 		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(subschema), jsonpointer.Append(pointer, "patternProperties", subschema.Name))
 		diags = append(diags, refDiags...)
-		out = append(out, ir.PatternProperties{Pattern: subschema.Name, Value: ref})
+		out = append(out, ir.PatternProperty{Pattern: subschema.Name, Value: ref})
 	}
 	return out, diags
 }

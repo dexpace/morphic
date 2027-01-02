@@ -47,7 +47,7 @@ func TestNewTypeDef_UnknownKind(t *testing.T) {
 // lists against each other can see a variant absent from all of them.
 var allConcreteTypeDefs = []ir.TypeDef{
 	&ir.Primitive{}, &ir.Scalar{}, &ir.Model{}, &ir.Union{}, &ir.Enum{},
-	&ir.List{}, &ir.MapT{}, &ir.Tuple{}, &ir.Literal{}, &ir.External{}, &ir.Any{},
+	&ir.List{}, &ir.Map{}, &ir.Tuple{}, &ir.Literal{}, &ir.External{}, &ir.Any{},
 }
 
 func TestTypeDef_ConcreteTypesImplementInterface(t *testing.T) {
@@ -102,7 +102,7 @@ func TestTypeCommon_JSONContract(t *testing.T) {
 				Template: "Page",
 				Args: []ir.TemplateArg{
 					{Type: &ir.TypeRef{Target: "type/item"}},
-					{Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("10")}},
+					{Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("10")}},
 				},
 			},
 			Unmodeled:  populatedUnmodeled(),
@@ -175,7 +175,7 @@ func TestTemplateInstantiation_JSONContract(t *testing.T) {
 		Template: "Page",
 		Args: []ir.TemplateArg{
 			{Type: &ir.TypeRef{Target: "type/item"}},
-			{Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("10")}},
+			{Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("10")}},
 		},
 	})
 }
@@ -193,7 +193,7 @@ func TestTemplateArg_PopulatedRoundTrip(t *testing.T) {
 	t.Parallel()
 	tests := map[string]ir.TemplateArg{
 		"type":  {Type: &ir.TypeRef{Target: "type/item"}},
-		"value": {Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("10")}},
+		"value": {Value: &ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("10")}},
 	}
 	for name, want := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -78,7 +78,7 @@ func TestCheck_ShapesFollowTheField(t *testing.T) {
 
 // TestCheck_NumbersFollowTheirShape pins the numeric shapes, and that the numeric
 // bounds the schema lowering reads off the raw node are left to it: it reports a
-// value that is no decimal a BigVal holds or is in the other dialect's form, and
+// value that is no decimal a DecimalLiteral holds or is in the other dialect's form, and
 // takes a quoted number as the decimal it spells. A number outside a bound's
 // range, a multipleOf no greater than 0, quoted or not, is the table's, and so
 // is a null, which the lowering reads as the bound left out.
@@ -103,7 +103,7 @@ func TestCheck_NumbersFollowTheirShape(t *testing.T) {
 			[]finding{findingAtPointer(mismatch, "/maxLength")}},
 		{"natural: a fraction past it", "3.1.0", specrules.Schema, `{maxLength: 1e-1000001}`,
 			[]finding{findingAtPointer(mismatch, "/maxLength")}},
-		{"natural: past the range a BigVal holds", "3.1.0", specrules.Schema, `{maxLength: 1e1000000000000000000}`, nil},
+		{"natural: past the range a DecimalLiteral holds", "3.1.0", specrules.Schema, `{maxLength: 1e1000000000000000000}`, nil},
 		{"natural: negative past that range", "3.1.0", specrules.Schema, `{maxLength: -1e1000000000000000000}`,
 			[]finding{findingAtPointer(mismatch, "/maxLength")}},
 		{"natural: a fraction past that range", "3.1.0", specrules.Schema, `{maxLength: 1e-1000000000000000000}`,
@@ -127,7 +127,7 @@ func TestCheck_NumbersFollowTheirShape(t *testing.T) {
 		{"bound: a negative multipleOf below one", "3.1.0", specrules.Schema, `{multipleOf: -1e-1000001}`,
 			[]finding{findingAtPointer(mismatch, "/multipleOf")}},
 		{"bound: a multipleOf above zero below one", "3.1.0", specrules.Schema, `{multipleOf: 1e-1000001}`, nil},
-		{"bound: past the range a BigVal holds", "3.1.0", specrules.Schema,
+		{"bound: past the range a DecimalLiteral holds", "3.1.0", specrules.Schema,
 			`{multipleOf: 1e1000000000000000000}`, []finding{findingAtPointer(literal, "/multipleOf")}},
 		{"bound: a negative multipleOf past that range", "3.1.0", specrules.Schema,
 			`{multipleOf: -1e1000000000000000000}`, []finding{findingAtPointer(mismatch, "/multipleOf")}},

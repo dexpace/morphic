@@ -24,7 +24,7 @@ import (
 var classifyRows = []struct {
 	name, src string
 	kind      value.ScalarKind
-	number    ir.BigVal
+	number    ir.DecimalLiteral
 	text      string
 	refused   bool
 }{
@@ -87,7 +87,7 @@ func TestClassify_ReadsEachSpellingOnce(t *testing.T) {
 }
 
 // TestClassify_RefusesAPlainNumberPastTheExponentRange pins a plain scalar
-// YAML resolves to a string for being past float64's range, where no BigVal
+// YAML resolves to a string for being past float64's range, where no DecimalLiteral
 // holds its power of ten either: it is refused as the number it is, as its
 // !!float spelling is, never read as text (docs/compilers/openapi.md#values).
 func TestClassify_RefusesAPlainNumberPastTheExponentRange(t *testing.T) {
@@ -126,7 +126,7 @@ func TestClassify_ResolvesAnUntaggedNodeByItsText(t *testing.T) {
 	got, err := value.Classify(&yaml.Node{Kind: yaml.ScalarNode, Value: "7"})
 	require.NoError(t, err)
 	assert.Equal(t, value.ScalarNumber, got.Kind)
-	assert.Equal(t, ir.BigVal("7"), got.Number)
+	assert.Equal(t, ir.DecimalLiteral("7"), got.Number)
 }
 
 // TestNumericLiteral_YAMLBases pins the rule that a numeric scalar is captured
@@ -137,7 +137,7 @@ func TestNumericLiteral_YAMLBases(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, src string
-		want      ir.BigVal
+		want      ir.DecimalLiteral
 	}{
 		{"leading zero is base ten", "0644", "644"},
 		{"leading zero negative is base ten", "-017", "-17"},
@@ -176,7 +176,7 @@ func TestNumericLiteral_ExplicitIntBeyondUint64(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, src string
-		want      ir.BigVal
+		want      ir.DecimalLiteral
 	}{
 		{"positive", "!!int 99999999999999999999999", "99999999999999999999999"},
 		{"negative", "!!int -99999999999999999999999", "-99999999999999999999999"},
@@ -237,11 +237,11 @@ func TestNumericLiteral_NonNumericTagReadsAsDecimal(t *testing.T) {
 		name string
 		tag  string
 		val  string
-		want ir.BigVal
+		want ir.DecimalLiteral
 	}{
 		{name: "a quoted integer", tag: "!!str", val: "10", want: "10"},
 		{name: "a quoted decimal", tag: "!!str", val: "1.5", want: "1.5"},
-		// The leading zero is not an octal prefix at this tag, and BigVal is a
+		// The leading zero is not an octal prefix at this tag, and DecimalLiteral is a
 		// canonical decimal, so it is dropped rather than reinterpreted — 0644 is
 		// 644 here, as it is under !!int.
 		{name: "a leading zero is dropped, not read as octal", tag: "!!str", val: "0644", want: "644"},

@@ -67,7 +67,7 @@ func restatedBounds(doc *ir.Document) (restated map[string][]string, owning int)
 			}
 		}
 	}
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
 		if t := v.Type(); t != reflect.TypeFor[ir.Property]() && t != reflect.TypeFor[ir.Parameter]() {
 			return true
 		}

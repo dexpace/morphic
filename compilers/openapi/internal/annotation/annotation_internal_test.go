@@ -447,7 +447,7 @@ func TestEffectiveVisibility_MapsTheFlagsToLifecycles(t *testing.T) {
 	t.Parallel()
 	read := ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery}}
 	write := ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleCreate, ir.LifecycleUpdate}}
-	none := ir.Visibility{InvisibleInEveryLifecycle: true}
+	none := ir.Visibility{None: true}
 
 	tests := []struct {
 		name         string
@@ -534,7 +534,7 @@ func TestFillTypeDocs_AssignsRatherThanAccumulates(t *testing.T) {
 
 	assert.Equal(t, "T", docs.Summary)
 	assert.Equal(t, "D", docs.Description)
-	assert.Equal(t, []ir.Link{{URL: "https://x", Description: "E"}}, docs.ExternalDocs)
+	assert.Equal(t, []ir.ExternalDoc{{URL: "https://x", Description: "E"}}, docs.ExternalDocs)
 }
 
 // TestFillTypeDocs_AnAbsentFieldOverwritesNothing pins the other half: a schema
@@ -542,11 +542,11 @@ func TestFillTypeDocs_AssignsRatherThanAccumulates(t *testing.T) {
 // which is what makes the field-by-field merge in FillCarrierDocs work.
 func TestFillTypeDocs_AnAbsentFieldOverwritesNothing(t *testing.T) {
 	t.Parallel()
-	docs := ir.Docs{Summary: "kept", Description: "kept", ExternalDocs: []ir.Link{{URL: "kept"}}}
+	docs := ir.Docs{Summary: "kept", Description: "kept", ExternalDocs: []ir.ExternalDoc{{URL: "kept"}}}
 
 	FillTypeDocs(&docs, standaloneSchema(schemaFromYAML(t, "type: string\n")))
 
-	assert.Equal(t, ir.Docs{Summary: "kept", Description: "kept", ExternalDocs: []ir.Link{{URL: "kept"}}}, docs)
+	assert.Equal(t, ir.Docs{Summary: "kept", Description: "kept", ExternalDocs: []ir.ExternalDoc{{URL: "kept"}}}, docs)
 }
 
 // TestFillCarrierDocs_MergesFieldByField pins the rule

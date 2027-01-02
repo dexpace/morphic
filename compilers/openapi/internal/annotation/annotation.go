@@ -38,7 +38,7 @@ func EffectiveDeprecated(chain []*statement.Schema) bool {
 // reads both (docs/compilers/openapi.md#ref-use-site).
 //
 // Both in force is contradictory but legal: JSON Schema forbids neither. Read
-// as sets they leave nothing, which Visibility{InvisibleInEveryLifecycle: true}
+// as sets they leave nothing, which Visibility{None: true}
 // states, as merge.mergeVisibility answers for the pair spread over two allOf
 // entries (GitHub #276).
 func EffectiveVisibility(chain []*statement.Schema) (ir.Visibility, bool) {
@@ -47,7 +47,7 @@ func EffectiveVisibility(chain []*statement.Schema) (ir.Visibility, bool) {
 
 	switch {
 	case readOnly && writeOnly:
-		return ir.Visibility{InvisibleInEveryLifecycle: true}, true
+		return ir.Visibility{None: true}, true
 	case readOnly:
 		return ir.Visibility{Only: []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery}}, false
 	case writeOnly:
@@ -87,7 +87,7 @@ func FillTypeDocs(docs *ir.Docs, schema *statement.Schema) {
 		docs.Description = notes.Description
 	}
 	if ed := notes.ExternalDocs; ed != nil {
-		docs.ExternalDocs = []ir.Link{{URL: ed.URL, Description: ed.Description}}
+		docs.ExternalDocs = []ir.ExternalDoc{{URL: ed.URL, Description: ed.Description}}
 	}
 }
 
@@ -518,7 +518,7 @@ func unmodeledAt(schema *statement.Schema, pointer jsontext.Pointer, doc provena
 // its source pointer rather than by `$id` (docs/ir/identity.md), and describes
 // one API surface rather than a JSON Schema resource graph, so it has no
 // dialect axis for `$schema`/`$vocabulary` to land on and none is coming —
-// ReasonOutOfScope rather than ReasonNoIRHome (docs/ir/unmodeled.md#reasons).
+// ReasonOutOfScope rather than ReasonUnimplemented (docs/ir/unmodeled.md#reasons).
 //
 // `$id` is kept and read besides, where docs/compilers/openapi.md#references
 // reads one, as the identifier and base URI a $ref resolves against, and

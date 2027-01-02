@@ -93,7 +93,7 @@
                     },
                     "unmodeled": {
                       "openapi:encoding/doc/encoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": {
                           "inner": {
                             "headers": {
@@ -136,7 +136,7 @@
                         }
                       },
                       "openapi:encoding/parts/itemEncoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": {
                           "headers": {
                             "X-Component": {
@@ -164,7 +164,7 @@
                         }
                       },
                       "openapi:encoding/parts/prefixEncoding": {
-                        "reason": "no_ir_home",
+                        "reason": "unimplemented",
                         "value": [
                           {
                             "headers": {
@@ -240,7 +240,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -337,7 +337,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -383,7 +383,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -429,7 +429,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -456,7 +456,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -502,7 +502,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -566,7 +566,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -666,7 +666,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }
@@ -674,7 +674,7 @@
   },
   "unmodeled": {
     "openapi:components/headers/Shared": {
-      "reason": "no_ir_home",
+      "reason": "unimplemented",
       "value": {
         "schema": {
           "type": "integer"

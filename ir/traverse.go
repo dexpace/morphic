@@ -13,7 +13,7 @@ const MaxGroupDepth = 128
 // MaxWalkSteps bounds a typed walk: [ForEachGroup] takes a step per group,
 // [ForEachOperation] one per group and one per operation, [TypeEdges] one per
 // value it enters, and an [Editor] one per group and operation it reads. A node
-// a step counts shows a visitor of [WalkValues] at least eight values, so a
+// a step counts shows a visitor of [WalkDocument] at least eight values, so a
 // typed walk is cut only in a document a visitor pruning nothing is cut in too.
 const MaxWalkSteps = MaxWalkValues / 8
 
@@ -54,12 +54,12 @@ func forEachOperation(limit int, doc *Document, fn func(Operation)) bool {
 	})
 }
 
-// OperationPlace is where [ForEachOperationAt] finds an operation. Service is
+// OperationContext is where [ForEachOperationAt] finds an operation. Service is
 // a copy of the service holding it, and Groups are copies of the groups
 // enclosing it, outermost first, the group holding it last. Groups is the
 // walk's own and is rewritten once the callback returns, so a caller copies
 // what it keeps.
-type OperationPlace struct {
+type OperationContext struct {
 	Service Service
 	Groups  []OperationGroup
 }
@@ -68,14 +68,14 @@ type OperationPlace struct {
 // [ForEachOperation] visits, in its order, within its bounds and steps and
 // with its report, handing each the place it was found at. A nil doc visits
 // nothing.
-func ForEachOperationAt(doc *Document, fn func(Operation, OperationPlace)) (truncated bool) {
+func ForEachOperationAt(doc *Document, fn func(Operation, OperationContext)) (truncated bool) {
 	return forEachOperationAt(MaxWalkSteps, doc, fn)
 }
 
 // forEachOperationAt is ForEachOperationAt within limit steps. It takes a step
 // for each operation as forEachOperation does, which a test holds the two to.
-func forEachOperationAt(limit int, doc *Document, fn func(Operation, OperationPlace)) bool {
-	place := &OperationPlace{}
+func forEachOperationAt(limit int, doc *Document, fn func(Operation, OperationContext)) bool {
+	place := &OperationContext{}
 	return groupsWithin(limit, doc, place, func(operationGroup OperationGroup, steps *stepLimit) {
 		for _, operation := range operationGroup.Operations {
 			if !steps.take() {
@@ -111,14 +111,14 @@ func forEachGroup(limit int, doc *Document, fn func(OperationGroup)) bool {
 // keeps it current while fn reads a group: the service walked, and the groups
 // enclosing that group, the group itself last. ForEachGroup and
 // ForEachOperation pass nil, so they copy no place.
-func groupsWithin(limit int, doc *Document, place *OperationPlace, fn func(OperationGroup, *stepLimit)) bool {
+func groupsWithin(limit int, doc *Document, place *OperationContext, fn func(OperationGroup, *stepLimit)) bool {
 	if doc == nil {
 		return false
 	}
 	groupWalk := groupWalk{place: place, fn: fn, steps: stepLimit{stepsLeft: limit}}
 	for i := range doc.Services {
 		if place != nil {
-			*place = OperationPlace{Service: doc.Services[i], Groups: place.Groups[:0]}
+			*place = OperationContext{Service: doc.Services[i], Groups: place.Groups[:0]}
 		}
 		groupWalk.groups(doc.Services[i].Groups, 0)
 	}
@@ -129,7 +129,7 @@ func groupsWithin(limit int, doc *Document, place *OperationPlace, fn func(Opera
 // what it does with each group, the group slices it is inside, and the steps
 // it may still take.
 type groupWalk struct {
-	place *OperationPlace
+	place *OperationContext
 	fn    func(OperationGroup, *stepLimit)
 	path  descent
 	steps stepLimit

@@ -40,7 +40,7 @@ func assertCatchAllEncoding(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 
 // TestCatchAllEncoding_IsKeptAndVerifies compiles catch-all-encoding through a
 // verified run, passes included: the field the lowering fills is one the
-// document verifier and pass.Validate accept, and the run draws no finding.
+// document verifier and passes.Validate accept, and the run draws no finding.
 func TestCatchAllEncoding_IsKeptAndVerifies(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "catch-all-encoding.yaml", corpusFile(t, "catch-all-encoding"))

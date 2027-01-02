@@ -26,8 +26,8 @@ func oneBound(t *testing.T, name string) *ir.Constraints {
 	switch f.Interface().(type) {
 	case *int64:
 		f.Set(reflect.ValueOf(new(int64(1))))
-	case *ir.BigVal:
-		f.Set(reflect.ValueOf(new(ir.BigVal("1"))))
+	case *ir.DecimalLiteral:
+		f.Set(reflect.ValueOf(new(ir.DecimalLiteral("1"))))
 	case string:
 		f.SetString("a")
 	case bool:
@@ -39,7 +39,7 @@ func oneBound(t *testing.T, name string) *ir.Constraints {
 }
 
 // TestVerify_EachBoundIsHeldToTheKindsThatTakeIt crosses every field of
-// ir.Constraints with every kind of node holding one. A Model and a MapT take
+// ir.Constraints with every kind of node holding one. A Model and a Map take
 // the property counts alone, a List and a Tuple the item counts and uniqueness
 // alone, and an Enum the bounds of the values its ValueType holds, each as JSON
 // Schema applies them; a Scalar, a Union and an Enum of an undeclared value
@@ -65,7 +65,7 @@ func TestVerify_EachBoundIsHeldToTheKindsThatTakeIt(t *testing.T) {
 	}{
 		{name: "model", node: func(constraints *ir.Constraints) ir.TypeDef { return &ir.Model{Constraints: constraints} }, takes: properties},
 		{name: "map", node: func(constraints *ir.Constraints) ir.TypeDef {
-			return &ir.MapT{Value: leafRef, Constraints: constraints}
+			return &ir.Map{Value: leafRef, Constraints: constraints}
 		}, takes: properties},
 		{name: "list", node: func(constraints *ir.Constraints) ir.TypeDef {
 			return &ir.List{ElementType: leafRef, Constraints: constraints}

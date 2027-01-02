@@ -853,7 +853,7 @@ func TestSettle_AnEntryKeptWholeTakesTheReasonItsKeywordsShare(t *testing.T) {
 		return pendingKeep
 	}
 	unevaluated, conditional := withReason("unevaluatedProperties", "false", ir.ReasonValidationOnly), withReason("if", "{}", ir.ReasonValidationOnly)
-	content, folded := withReason("contentMediaType", `"text/plain"`, ir.ReasonNoIRHome), withReason("x-a", "1", ir.ReasonVendorExtension)
+	content, folded := withReason("contentMediaType", `"text/plain"`, ir.ReasonUnimplemented), withReason("x-a", "1", ir.ReasonVendorExtension)
 	folded.Source = KeptByFold
 	row := func(reason ir.UnmodeledReason, held []string, pendingKeeps ...PendingKeep) fixtureSettleRow {
 		return fixtureSettleRow{

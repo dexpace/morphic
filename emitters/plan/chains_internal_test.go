@@ -63,7 +63,7 @@ func patterned(id, base ir.TypeID, pattern, minimum string, encoded bool) *ir.Sc
 	scalar := &ir.Scalar{
 		ID:          id,
 		Base:        &ir.TypeRef{Target: base},
-		Constraints: &ir.Constraints{Pattern: pattern, Min: new(ir.BigVal(minimum))},
+		Constraints: &ir.Constraints{Pattern: pattern, Min: new(ir.DecimalLiteral(minimum))},
 	}
 	if encoded {
 		scalar.Encoding = &ir.Encoding{Name: string(id)}
@@ -223,12 +223,12 @@ func TestScalarChains_ComparesAFartherEntryWithTheNearerAlone(t *testing.T) {
 // over the next, the last over a scalar stating a floor of 100 digits per
 // scalar over an integer, so the far floor is the tighter at every step, and
 // returns that floor.
-func longBoundChain(size int) (ir.TypeRegistry, ir.BigVal) {
+func longBoundChain(size int) (ir.TypeRegistry, ir.DecimalLiteral) {
 	types := chainOf(size, "type/end")
 	for i := range size {
-		types[link(i)].(*ir.Scalar).Constraints = &ir.Constraints{Min: new(ir.BigVal("0"))}
+		types[link(i)].(*ir.Scalar).Constraints = &ir.Constraints{Min: new(ir.DecimalLiteral("0"))}
 	}
-	floor := ir.BigVal("1." + strings.Repeat("0", 100*size-3) + "1")
+	floor := ir.DecimalLiteral("1." + strings.Repeat("0", 100*size-3) + "1")
 	types["type/end"] = &ir.Scalar{
 		ID: "type/end", Base: &ir.TypeRef{Target: "type/integer"}, Constraints: &ir.Constraints{Min: &floor},
 	}
