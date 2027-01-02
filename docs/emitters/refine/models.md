@@ -134,10 +134,11 @@ output unit ([output units](output-units.md)).
 
 A model adding nothing to its union is that union, which each target's lowering table aliases
 ([Go](../targets/go/lowering.md), [TypeScript](../targets/typescript/lowering.md),
-[Kotlin](../targets/kotlin/lowering.md)). Any other model whose `Composed` the plan leaves empty,
-for a reason [plan.Type](../plan/types.md#a-model-narrowing-a-union) lists, is a diagnosed degrade:
-one narrowing two unions, one no distribution ends, one over a union whose variants are not the
-object values it admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
+[Kotlin](../targets/kotlin/lowering.md)). One composing a union of one free-form object is its own
+members. Any other model whose `Composed` the plan leaves empty, for a reason
+[plan.Type](../plan/types.md#a-model-narrowing-a-union) lists, is a diagnosed degrade: one narrowing
+two unions, one no distribution ends, one over a union whose variants are not the object values it
+admits, and one whose entries would pass the plan's limit. T-46 holds the rule.
 
 ## Unknown members
 

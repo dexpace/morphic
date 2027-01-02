@@ -118,9 +118,10 @@ for a cast, whose value is sent as given.
 
 A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
 variant that states its tag, and a caller could send what it did add. The union's documentation
-names each such tag and the variant it means, and a value carrying one reaches `default`. Every
-`case` keeps a variant that owns no tag where its member is a plain string or number, and `default`
-then keeps every variant, and `Discriminator.Default` is documented on the union.
+names each such tag and the variant it means, and a value carrying one reaches `default`, as one
+does that arrives without a tag its variant leaves optional. Every `case` keeps a variant that owns
+no tag where its member is a plain string or number, and `default` then keeps every variant, and
+`Discriminator.Default` is documented on the union.
 
 A numeric tag compares as JSON compares it, since `10016.0` is 10016 once read.
 
@@ -156,11 +157,11 @@ for `Circle`, and the model narrows nothing ([inheritance](../../refine/models.m
 `Circle` is its own members alone, with no union and no diagnostic.
 
 **A model adding nothing to its union is an alias of it**, `export type Named = Payment`, as on
-every target. Any other whose `Composed` the plan leaves empty is the degrade it is on each: its own
-members beside `{ [member: string]: unknown }`, reported as
-`emitters/typescript/unsupported-composition`. An intersection would serve some of them, such as a
-model narrowing two unions no shape of which disagrees with another, but telling those apart takes a
-rule of its own, and the golden spec has no such model.
+every target. Any other whose `Composed` the plan leaves empty, but one over a union that narrows
+nothing, which is its own members, is the degrade it is on each: its own members beside `{ [member:
+string]: unknown }`, reported as `emitters/typescript/unsupported-composition`. An intersection
+would serve some of them, such as a model narrowing two unions no shape of which disagrees with
+another, but telling those apart takes a rule of its own, and the golden spec has no such model.
 
 ## A polymorphic base
 

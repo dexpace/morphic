@@ -192,12 +192,21 @@ union types:
    position. Where some count none, an inclusive union takes every one. Any other takes those of
    them that pass over the fewest members, named or not, and chooses among these as it does among
    variants that admit a value as declared, by their constraints too.
-3. **Where every variant counts some**, the one that counts fewest alone admits the value, unless a
-   variant naming a member it passes over refuses the value while holding each member that variant
-   requires. Such a value is that variant's in all but what it refused, an enum value its member
-   does not list most often, and read as the other it would lose the members the other lacks. It is
-   unrecognized then, and where several count as few, in an inclusive union and in one the plan
-   proves disjoint too.
+3. **Where every variant counts some**, the one that counts fewest alone admits the value. Where
+   several count as few, the value is unrecognized, in an inclusive union and in one the plan proves
+   disjoint too.
+
+**No variant takes a value its sibling refused for an unlisted enum value alone.** In each step
+above, a variant does not admit a value holding a member it would drop, at any depth, that another
+variant names there, where that other would admit the value were its closed enums open. Such a value
+is the other's in all but a value the API added to an enum, and read as the first it would lose the
+members the first lacks, so it is unrecognized, its JSON whole. Without the rule a user of a new
+`type` was read as a team, and a SAML application with a new `name_format` as an OpenID Connect one
+of no name. Giving one full value of each variant an unlisted value at each enum in turn, 3 of 1,174
+such values of the golden spec's untagged unions were read as another variant with the rule and 67
+without, 17 and 103 of 365 of GitHub's published description, and 52 and 302 of 6,595 of Stripe's.
+Each value a union types in the examples the golden spec and GitHub's declare reads as it did
+without it (spec @490dda2e).
 
 A model names what it declares, what it requires with no property declared, and, where it has a
 catch-all, every other member, whatever its `Patterns`. A map and an `any` name every member, while
@@ -216,13 +225,10 @@ where another variant now admits it as declared, as an open one listed after a c
 moves it as well where a variant listed before passes over as few members, nothing telling which of
 them is the addition, which happened in 2 of 360,000 random trials. On the golden spec's 40 untagged
 unions holding a closed variant, a new name left the value where it was in all 252 cases. Given to
-one value of each closed variant, a name another variant has left it in place in 111 of 273, moved
-it to a variant that then admits it in 20, and left it unrecognized, its JSON whole, in 142. Without
-step 3's condition those are 181, 20 and 72, and of 178 such values given an enum value no variant
-lists, 8 were read as another variant without the members it lacks: an answer to a billing top-up
-whose `status` is new, as one of no status (members at the top level alone, spec @490dda2e). A
-tagged union reads none of this, its tag picking the variant, but among the variants that own no
-tag, which recognition tells apart by this rule
+one value of each closed variant, a name another variant has left it in place in 163 of 273, moved
+it to a variant that then admits it in 20, and left it unrecognized, its JSON whole, in 90 (members
+at the top level alone, spec @490dda2e). A tagged union reads none of this, its tag picking the
+variant, but among the variants that own no tag, which recognition tells apart by this rule
 ([discriminators](../refine/unions.md#discriminators)).
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations

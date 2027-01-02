@@ -80,10 +80,12 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
   unmarshaler keys a position by its type and its offset in the outermost value, adding the offset
   at which the buffer being read begins, since a closed union between two inclusive ones reads from
   a buffer of its own. So a position one variant decoded is handed to the next rather than decoded
-  again, and to no other position. Every type keeps its one codec, which reaches a variant in
-  another unit with no exported helper, and each variant still reads the bytes beneath it.
-  `MarshalJSONTo` writes the merge and runs each set field's admission check over it, each variant
-  encoded within [the limits](models.md#nesting) of the value around it.
+  again, and to no other position. A free-form variant set beside others is given the value with
+  what they hold taken out ([the shared
+  rule](../../refine/unions.md#a-value-several-variants-admit)). Every type keeps its one codec,
+  which reaches a variant in another unit with no exported helper, and each variant still reads the
+  bytes beneath it. `MarshalJSONTo` writes the merge and runs each set field's admission check over
+  it, each variant encoded within [the limits](models.md#nesting) of the value around it.
 - **It reads and writes the API's own spelling, whatever options the caller passes.** The check
   reads the wire's kinds, so the union decodes and encodes its variants under the runtime's options
   alone: the caller's `json.StringifyNumbers`, `json.RejectUnknownMembers`, marshalers and

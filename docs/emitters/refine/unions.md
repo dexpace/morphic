@@ -27,7 +27,8 @@ A reference to a model with a `Discriminator`, or an `Abstract` one
 them, and `plan.Type.Discriminator` routes it as a union's. The base's own shape, unless it is
 `Abstract`, is a variant too, a declaration of its flattened properties named by the type's words
 and `base`, `PetBase` beside `Pet`, a shape's suffix after them, `PetBaseCreate`, and keyed as a
-symbol derived from the type.
+symbol derived from the type. Where the base itself narrows a union, that shape is the union so
+narrowed, whose fallback keeps what its variants do not list.
 
 **A base two discriminators read by one member is its own shape under a tag only the outer one
 routes.** Where `Pet` maps `dog` to `Dog`, itself a base mapping `lab` to `Labrador` by the same
@@ -119,12 +120,13 @@ it is inclusive in the shape it travels in, which the plan proves once
 - **Inclusive.** The union holds every variant that admits the value, each whole and under its own
   name: an optional member per variant, set when that variant admits the value. Holding only the
   first would misname the value and drop what the others declare. A [free-form
-  object](../plan/types.md#a-free-form-object) set beside other variants holds the members none of
-  them declares, so a caller who changes a member a model beside it holds changes it in one place,
-  where held twice at two values it would refuse to encode. An Access identity provider would decode
-  as whichever provider is listed first, whatever its `type`, and its own `config` members would be
-  lost. A target whose types are structural, as TypeScript's are, holds the value as the one object
-  it is, typed by the union, and needs no member per variant.
+  object](../plan/types.md#a-free-form-object) set beside other variants holds what none of them
+  does, at any depth, a member undeclared within one a model declares among it, so a caller who
+  changes a member a model beside it holds changes it in one place, where held twice at two values
+  it would refuse to encode. An Access identity provider would decode as whichever provider is
+  listed first, whatever its `type`, and its own `config` members would be lost. A target whose
+  types are structural, as TypeScript's are, holds the value as the one object it is, typed by the
+  union, and needs no member per variant.
 
 A tag picks one variant, so a discriminated or key-tagged union is never inclusive, whatever
 `Exclusive` says.
@@ -230,7 +232,8 @@ recognition finds. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then 
 `Default` ([discriminator](../../ir/models.md#discriminator)): on a discriminated union, a tag is
 routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil,
 then by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag
-that names none or no tag at all, the one recognition finds among the variants that own no tag
+that names none, the one recognition finds among the variants that own no tag, and for a value
+holding no tag, among those and each whose shape leaves the tag's member out or optional
 ([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on a union whose
 `AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded
 decode error. A tag that names a variant whose body fails to decode is an error either way: the
@@ -279,40 +282,43 @@ A variant's own tags are the tags routing to it that its tag member admits: ever
 member in the variant's flattening, the one it takes and those it overrides, admits the value of the
 member's type whose wire text is the tag, a string's characters or a number's literal. So a variant
 pinning `code` to the number `10016` owns the tag `10016`, and one whose base lists `http` and `tcp`
-owns only the one of them that routes to it. A variant declaring no such member admits every tag. A
-variant that is a union, or a model narrowing one, is read through: a value of it is a value of one
-of its variants, which owns the tags of the outer variant its own member admits, and, where the
-nested union's discriminator reads the same member, that it routes to that variant. The member is
-the property the discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag
-sits outside the variant's value, in an `Envelope` or as the one key of a key-tagged union, no
-declaration admits or refuses it, so every tag routing to a variant is its own, a key-tagged
-variant's being its wire name. A polymorphic base's `Mapping` and `DecodeOnlyRoutes` together hold
-its whole route table, and the subtype owns each route in `Mapping` its member admits.
-`DiscriminatorValue` routes nothing. It names the key that a discriminator on one of the subtype's
-ancestors routes it by, so it is what an encoder writes only through that discriminator
-([discriminator](../../ir/models.md#discriminator)). A decode-only route is no tag a variant owns,
-since no encoder writes it.
+owns only the one of them that routes to it. A variant declaring no such member admits every tag,
+and one that is no object none that sits inline, which only an object can hold. A variant that is a
+union, or a model narrowing one, is read through: a value of it is a value of one of its variants,
+which owns the tags of the outer variant its own member admits, and, where the nested union's
+discriminator reads the same member, that it routes to that variant. The member is the property the
+discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag sits outside the
+variant's value, in an `Envelope` or as the one key of a key-tagged union, no declaration admits or
+refuses it, so every tag routing to a variant is its own, a key-tagged variant's being its wire
+name. A polymorphic base's `Mapping` and `DecodeOnlyRoutes` together hold its whole route table, and
+the subtype owns each route in `Mapping` its member admits. `DiscriminatorValue` routes nothing. It
+names the key that a discriminator on one of the subtype's ancestors routes it by, so it is what an
+encoder writes only through that discriminator ([discriminator](../../ir/models.md#discriminator)).
+A decode-only route is no tag a variant owns, since no encoder writes it.
 
 - **Encoding.** An encoder picks the tag from the `Mapping` of the discriminator it writes for. A
   variant with one own tag writes it at the tag's member, whatever the value holds there, and adds
   the member where the variant declares none: the variant fixes its tag, so a caller need not set
   it, and a value built with the member unset does not go out with a tag nothing routes. A variant
   with several, as an alias in the mapping gives one, writes the tag its value holds, and a value
-  holding none of them is a coded encode error, never a pick among them; in an envelope, where no
+  holding none of them is written as it is where the variant's shape leaves the member optional and
+  is a coded encode error where it requires it, never a pick among them; in an envelope, where no
   member says which, it writes the first in the byte order of their texts, as the compiler chooses a
   subtype's `DiscriminatorValue`. A variant with none, one `Default` names among them, writes its
   value as held, and a value whose tag routes to another variant is a coded encode error, since
   decoding would hand it to that one, as is a value of `Default`'s that another variant owning no
-  tag admits. So an encoded value decodes back to the variant that wrote it. A factory takes the
-  variant's value and sets nothing.
+  tag admits. So a value encoded with its variant's own tag decodes back to the variant that wrote
+  it. A factory takes the variant's value and sets nothing.
 - **Examples.** A value the plan synthesizes for a variant, and a member `plan.ProjectExample` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.
 
 A variant that owns no tag, whether none routes to it or its member refuses each one that does, is
-still a variant some value takes, so decoding finds it by recognition, as an untagged union finds a
-variant ([above](#variant-identity-and-recognition)), among the variants that own no tag,
-`Default`'s aside, and before `Default` ([a value no variant
+still a variant some value takes, and so is any for a value that holds no tag where its shape does
+not require one: GitHub's three operations answering a user leave `user_view_type` out of each
+published example, though the union maps both its variants by it. So decoding finds such a variant
+by recognition, as an untagged union finds a variant ([above](#variant-identity-and-recognition)),
+among the variants that own no tag, `Default`'s aside, and before `Default` ([a value no variant
 recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length
 of the longest acyclic (simple) `ir.Supertypes` chain from the subtype to the base — visiting no
 type twice, so composition cycles ([composition](../../ir/models.md#composition)) terminate at the

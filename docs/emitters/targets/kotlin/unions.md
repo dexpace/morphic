@@ -66,8 +66,11 @@ serializer, as [Go's codec](../go/unions.md#an-inclusive-union) does. The outerm
 of a decode derives a `Json` whose module carries the decode's memo as a contextual entry, an
 `IdentityHashMap` keyed by the element and the type, and decodes the variants under it. A nested
 union finds the memo there, so an element one variant decoded is handed to the next without being
-walked, and the decode is linear in the value. Supplying the union through `@Contextual` fields
-instead would fail under a caller's own `Json`, whose module holds no such entry.
+walked, and the decode is linear in the value. A free-form variant set beside others is given the
+element with what they hold taken out ([the shared
+rule](../../refine/unions.md#a-value-several-variants-admit)). Supplying the union through
+`@Contextual` fields instead would fail under a caller's own `Json`, whose module holds no such
+entry.
 
 It encodes the merge, and runs each set property's admission check over it. `validate()` passes when
 a set property's does, reports every set property's failures when none does, and reports a value

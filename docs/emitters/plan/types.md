@@ -233,12 +233,13 @@ and the `Props` the entry's `FlattenedProperties` shows there. In each shape the
 and strict where its union is ([inheritance](../refine/models.md#inheritance)), which the union's
 own plan says, so no entry repeats it.
 
-**A union whose one variant is a free-form object requiring nothing narrows nothing**, since every
-object is an instance of it. A model composing one is its own members, as one composing the object
-itself is: `Composed` is empty, `Unflattened` leaves the union out, and no target degrades it. Typed
-as that union, 42 of the golden spec's models would lose their members to a caller, the `result` of
-70 operations among them, which `type: object, anyOf: [{type: object}, {type: string}]` of a shared
-envelope leaves so, its string fitting no object (spec @490dda2e).
+**A union whose one variant, read through decorators and alias scalars, is a free-form object
+requiring nothing narrows nothing**, since every object is an instance of it. A model composing one
+is its own members, as one composing the object itself is: `Composed` is empty, `Unflattened` leaves
+the union out, and no target degrades it. Typed as that union, 42 of the golden spec's models would
+lose their members to a caller, the `result` of 70 operations among them, which `type: object,
+anyOf: [{type: object}, {type: string}]` of a shared envelope leaves so, its string fitting no
+object (spec @490dda2e).
 
 `Composed` is empty as well for a model adding nothing to its union, which is that union, and for
 one no distribution serves: one `ir.NarrowedShapes` leaves undistributed (`Narrowing.Failure`), as
@@ -436,11 +437,12 @@ that requires nothing gives, bound by the counts the model states:
 
 A model that composes one decides for itself, by what it holds once flattened, and so does an entry
 of `Composed`, whose own `FreeForm` is set where it is laid out over a free-form variant and holds
-nothing beside it, neither a property nor a catch-all. Names the model requires and declares nowhere
-(`UndeclaredRequired`) make it no less a map, and are documented at each use. On the golden spec
-1,171 models state nothing else, the `filter` of a vector query among them, and 29 examples declared
-on one hold members (spec @490dda2e). The rules proving two variants apart read one as the model it
-is ([above](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
+nothing beside it, neither a property nor a catch-all. A decorator is no free-form object itself,
+and a reference to one is read through its `Alias`, as every reference is. Names the model requires
+and declares nowhere (`UndeclaredRequired`) make it no less a map, and are documented at each use.
+On the golden spec 1,171 models state nothing else, the `filter` of a vector query among them, and
+29 examples declared on one hold members (spec @490dda2e). The rules proving two variants apart read
+one as the model it is ([above](#variants-that-can-share-a-value)). T-46 and T-81 hold it.
 
 ## ProjectedShape — visibility projection
 
