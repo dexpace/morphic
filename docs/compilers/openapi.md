@@ -50,12 +50,13 @@ adds it here in the same change, using standard OpenAPI, JSON Schema, or compile
 | outer conjunction | The conjunction outside the union a schema position lowers. A *body* is always an HTTP body. | rest |
 | flattened entry | An inline `allOf` entry merged into the node its position lowers to ([`allof-inline-residue`](#allof-inline-residue)). | |
 | preserve, preserved | Record verbatim into an `Unmodeled` entry, and nothing else ([`verbatim-preservation`](#verbatim-preservation)). | keep, kept |
-| pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's. | pending keep |
+| pending unmodeled entry | One conjunct's deferred preservation of a keyword (`unmodeled.PendingUnmodeled`), resolved once its node's lowering finishes. `unmodeled.Collector` holds a node's, and its `Resolve` resolves them. | pending keep; settle, for resolving them |
 | precedent, superseded | The declaration a conflict-resolution rule takes (`ir.RelatedPrecedent`), and each declaration it does not take. | chosen, passed over |
 | unconsumed | Read by no lowering. | unread |
-| unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | unhomed |
+| unimplemented | Without a typed field in the IR yet, preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented`. | |
+| unsupported keyword | A keyword without a typed field on the node its position lowers to, though another kind of node may have one. It is preserved verbatim in `Unmodeled`, under `ir.ReasonDegradedLowering` where one does. | unhomed, no home |
 | no-op | Adds no constraint beyond what the rest of the conjunction already expresses. | says nothing |
-| fixup, reconcile, resolve | To *settle* in the rules is any of three deferred decisions: a step run once the type registry is whole (`compilerkit.Fixup`), the reconciliation of a property's declarations (`merge`), and the resolution of a node's pending unmodeled entries (`unmodeled.Collector.Resolve`). | settle |
+| fixup | A decision taken in a step run once the type registry is whole, most often a `compilerkit.Fixup`, as the fold of a model's members is. | settle, settlement |
 | interpretation | How a spec minor version or compiler policy interprets a keyword (for example, `nullable-inference` interpreting `nullable: true`). | reading |
 | fold | Reconcile multiple declarations of one property into a single property definition ([`allof-redeclared-property`](#allof-redeclared-property)), or several conjuncts' values of one keyword into one. | |
 | equivalent | Matching the exact same set of JSON values. | alike |
@@ -67,7 +68,7 @@ adds it here in the same change, using standard OpenAPI, JSON Schema, or compile
 | usage site | A property, parameter, or header that holds a `TypeRef` and per-use metadata. | carrier |
 | declaration | One place a schema or property is written. A property declared in several `allOf` entries has multiple declarations reconciled by a fold. | |
 | redundant | Repeats a constraint another conjunct already declares (such as a `type` repeating its `$ref` target's kind). | restates |
-| overlay action | An OpenAPI Overlay action that updates or removes nodes in the document ([`overlays`](#overlays)). | writer, for one that writes |
+| overlay action | An OpenAPI Overlay action, which updates, copies or removes nodes in the document ([`overlays`](#overlays)). | writer, of an action that writes |
 
 Retired in the senses given, so written in no rule: *stand* (use a literal verb), *voice*, *claim*
 and *ledger* (for pending unmodeled entries), *elect* / *beat* / *winner* / *loser* / *keeper* (use

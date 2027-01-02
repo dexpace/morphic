@@ -87,12 +87,12 @@ or Go terminology.
 | Term | Meaning | Still written |
 |---|---|---|
 | type node | A `TypeDef` entry stored in `Document.Types`, of any `TypeKind`. A node in a parsed YAML/JSON AST is always a *YAML node*. | node |
-| matches | A type accepts a `Value` that satisfies its kind and constraints (`ir.ValueChecker`). | admits |
+| matches | Of a type and a value: the type accepts a `Value` that satisfies its kind and constraints (`ir.ValueChecker`). | admits |
 | match result | The tri-state `ir.MatchResult` returned by `ir.ValueChecker`: valid, invalid, or unknown where a fact the checker does not read might decide ([values](./values.md#admission-answers)). | answer |
 | alias chain | The sequence of `Scalar` nodes traversed from a `Scalar` by following `Base` while each node is a `Scalar` with a non-empty `Base` ([scalars](./scalars.md#aliases)). | |
-| chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. | chain end, chain's end |
+| chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. | chain's end |
 | Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). Always written in full so it stays distinct from an `allOf` entry. | |
-| typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). | home; no home, unhomed |
+| typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). | home, holds |
 | precedent, affected node | When declarations conflict, a diagnostic's `Related` entries tag the winning declaration with `ir.RelatedPrecedent` (`"precedent"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). | chosen, decided |
 | intersection | Conjoined constraints, as in JSON Schema's `allOf`. The IR has no intersection type node ([boundaries](./boundaries.md#deliberate-exclusions)). | |
 
