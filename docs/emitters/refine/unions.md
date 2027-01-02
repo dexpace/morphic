@@ -313,12 +313,15 @@ A decode-only route is no tag a variant owns, since no encoder writes it.
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.
 
-A variant that owns no tag, whether none routes to it or its member refuses each one that does, is
-still a variant some value takes, and so is any for a value that holds no tag where its shape does
-not require one: GitHub's three operations answering a user leave `user_view_type` out of each
-published example, though the union maps both its variants by it. So decoding finds such a variant
-by recognition, as an untagged union finds a variant ([above](#variant-identity-and-recognition)),
-among the variants that own no tag, `Default`'s aside, and before `Default` ([a value no variant
+**A recognized variant**, wherever these documents name one, is any of an untagged union, and of a
+tagged one each that owns no tag and each whose shape leaves the tag's member out or optional. One
+that owns no tag, whether none routes to it or its member refuses each one that does, is still a
+variant some value takes, and so is any for a value that holds no tag where its shape does not
+require one: GitHub's three operations answering a user leave `user_view_type` out of each published
+example, though the union maps both its variants by it. So decoding finds such a variant by
+recognition, as an untagged union finds a variant ([above](#variant-identity-and-recognition)), for
+a tag that names none among the variants that own none and for no tag among every recognized
+variant, `Default`'s aside, and before `Default` ([a value no variant
 recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length
 of the longest acyclic (simple) `ir.Supertypes` chain from the subtype to the base — visiting no
 type twice, so composition cycles ([composition](../../ir/models.md#composition)) terminate at the

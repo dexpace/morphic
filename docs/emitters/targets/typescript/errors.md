@@ -20,7 +20,8 @@ SDKError
 ├── DecodeError          what a body past the nesting limits, or no JSON, gives parse and a
 │                        receiver, and the bodyError of a failure and an OtherResponseError
 ├── VerificationError    scheme: what a receiver's check refused
-└── RefusedError         input: what was refused before anything was sent
+└── RefusedError         input: what the runtime refused, unsent but where a body is not of its
+                         stated length, or of a request a receiver parses
 ```
 
 ```ts

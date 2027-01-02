@@ -22,7 +22,9 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   bytes to the bounds a body has, and the raw body a failure or an `OtherResponse` holds is those
   bytes. The response's headers stay as they arrived, `Content-Encoding` and `Content-Length` among
   them. A file's request, and a stream's of bytes, asks for `identity`, and its bytes are handed on
-  as they arrive, but in TypeScript, whose `fetch` undoes a coding whatever was asked.
+  as they arrive, but in TypeScript, whose `fetch` undoes a coding whatever was asked. Kotlin
+  Multiplatform asks for `identity` alone and undoes none ([its
+  transport](../targets/kotlin/multiplatform.md#the-transport)).
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.
 - **A lone default** (`POST /purge`, whose only response is `default`). **plan.** The IR lowers it
@@ -39,18 +41,18 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   does ([failures](errors.md)): `StatusCode`, `RawHeader`, `Body`, what the plain method returns, or
   the target's empty value for `void`, and `Headers`, a type with a field per header of the primary
   response and of each entry of `OtherResponses` that reaches no `OtherResponse` ([other
-  responses](../plan/responses.md#other-responses)), the primary's declaration first, or the
-  target's empty value where they declare none. An `OtherResponse` holds its own headers, and they
-  add no method. A spec's first header adds a method and its next a field, each additive, as
-  [request shaping](../refine/requests.md) asks of an input. A field is found by its wire name,
-  ignoring case as HTTP does, read by its type, `Style` and `Explode`, and optional whatever
-  `Required` says. A value that does not parse leaves it unset: a response that delivered its body
-  succeeded, and `RawHeader` still holds the value. A type no header reader lowers, such as a model,
-  is a coded degrade to its text. A pager or a poller has no one response to return, so neither has
-  such a method, and the plan says which headers it reads. A paginated operation's plain method,
-  which returns one page, has one as any other does
-  ([pagination](pagination.md#what-a-target-generates)). A header the document does not declare
-  reaches a caller through the transport ([runtime
+  responses](../plan/responses.md#other-responses)), the primary's declaration first, named for the
+  method and declared even with no field. An `OtherResponse` holds its own headers, and they add no
+  method. A spec's first header adds a method, or a field where the operation has the method for
+  another reason [below](#return-shapes), and its next a field, each additive, as [request
+  shaping](../refine/requests.md) asks of an input. A field is found by its wire name, ignoring case
+  as HTTP does, read by its type, `Style` and `Explode`, and optional whatever `Required` says. A
+  value that does not parse leaves it unset: a response that delivered its body succeeded, and
+  `RawHeader` still holds the value. A type no header reader lowers, such as a model, is a coded
+  degrade to its text. A pager or a poller has no one response to return, so neither has such a
+  method, and the plan says which headers it reads. A paginated operation's plain method, which
+  returns one page, has one as any other does ([pagination](pagination.md#what-a-target-generates)).
+  A header the document does not declare reaches a caller through the transport ([runtime
   abstraction](../emit/templates.md#serialization-behind-a-runtime-abstraction)), which a caller may
   wrap.
 - **Another declared response** (`POST /rules` → `201` `Rule` or `202` `ApprovalPending`; `DELETE

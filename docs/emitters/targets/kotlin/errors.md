@@ -33,9 +33,10 @@ Every exception the runtime throws at a caller is an `SdkException`: the tree of
 `DecodeException` ([below](#a-transports-failure)), a bound of the runtime's own passed, a
 `TimeoutException` holding the `method`, the `url` as shown and the `bound`, a receiver's
 `InboundException` ([operations](operations.md#operations-the-api-sends)), and `RefusedException`
-for what the runtime refuses unsent, a client when it is built among it, which names the setting,
-the member or the input refused and never a value. So one `catch` holds them, and one the runtime
-gains later. A caller's own cancelling is no failure of the runtime's, and passes through as the
+for what the runtime refuses, a client when it is built and a request a receiver parses among it,
+unsent but where a body is not of its stated length, which names the setting, the member or the
+input refused and never a value. So one `catch` holds them, and one the runtime gains later. A
+caller's own cancelling is no failure of the runtime's, and passes through as the
 `CancellationException` it is, one its own `withTimeout` raised among them. T-37 holds it.
 
 `SdkException` is a `RuntimeException` and no operation declares `@Throws`, for Java's sake. javac

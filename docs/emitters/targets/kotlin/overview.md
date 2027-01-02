@@ -246,9 +246,9 @@ templates. Nothing branches on the target's key.
 
 Go formats in process with `go/format` ([printing](../../emit/printing.md)). Go can call no Kotlin
 formatter, and `Generate` does no I/O, so the printer lays out canonical code itself, and the gate
-holds each golden to the Kotlin formatter ([verification](../../verification.md#the-output-builds)).
-Each build compiles in Kotlin's strict explicit API mode, so a declaration with no visibility
-written fails.
+holds each golden to `ktfmt` in its `--kotlinlang-style`, at a version pinned beside kotlinc's
+([verification](../../verification.md#the-output-builds)). Each build compiles in Kotlin's strict
+explicit API mode, so a declaration with no visibility written fails.
 
 ## Merging and surface extraction
 

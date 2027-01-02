@@ -315,13 +315,14 @@ T-63 holds these.
 Go holds a struct field by value, so a cycle of struct fields is an invalid recursive type. A slice,
 a map, a pointer and an interface each break a cycle, so a list, a map, a union and a polymorphic
 base — the last two a struct holding a sealed interface, or a pointer per variant where the union is
-inclusive ([unions](unions.md)) — already do; a model, a tuple's positional struct and `OptNil` hold
-their contents by value, and do not. So a reference is held through a pointer when it lies on a
-cycle of references Go holds by value, read after `Base` and `Mixins` are flattened into the
-declarations they land in. The [shared refine helper](../../refine/models.md#recursive-references)
-finds those cycles. An optional or a nullable reference is `*T` already
-([optionality](#optionality)); a required, non-null one becomes `*T`, which is sent as `null` where
-a caller leaves it nil; and an optional nullable one is `OptNil[*T]`.
+inclusive ([unions](unions.md)) — already do, but that what a list or a map whose cycle holds
+nothing else declares is open (#2675); a model, a tuple's positional struct and `OptNil` hold their
+contents by value, and do not. So a reference is held through a pointer when it lies on a cycle of
+references Go holds by value, read after `Base` and `Mixins` are flattened into the declarations
+they land in. The [shared refine helper](../../refine/models.md#recursive-references) finds those
+cycles. An optional or a nullable reference is `*T` already ([optionality](#optionality)); a
+required, non-null one becomes `*T`, which is sent as `null` where a caller leaves it nil; and an
+optional nullable one is `OptNil[*T]`.
 
 Go breaks every reference on such a cycle rather than the fewest that would do. The fewest depend
 on the whole graph — one type added elsewhere can change which reference is picked — and each pick

@@ -160,7 +160,8 @@ with a `Long` key, `{"1": …, "2.0": …}` read as 1 and 2, which were written 
 
 ## Recursive references
 
-Kotlin holds every class by reference, so a cycle asks nothing of the target.
+Kotlin holds every class by reference, so a cycle through one asks nothing of the target. What a
+list or a map whose cycle holds nothing else declares is open (#2675).
 
 ## Nesting
 

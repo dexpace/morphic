@@ -84,9 +84,9 @@ type TimeoutError struct {    // the runtime's: a bound of its own that passed
     Bound  string             // "Timeout.Request" or "Timeout.Idle"
 }
 
-type RefusedError struct {    // the runtime's: a call, or a client, refused before anything was
-    Input string              // sent; the setting, the member or the input refused, never its value
-}
+type RefusedError struct {    // the runtime's: what it refused, a client, a request a receiver
+    Input string              // parses, or a call, unsent but where a body is not of its stated
+}                             // length: the setting, the member or the input, never its value
 
 type Chain state.Chain        // a function returning the library's error, as Raw holds a response
 ```
@@ -106,12 +106,12 @@ none of its values, which a caller wanting one reads in a `Transport` wrapper. *
 runtime's own is a `TimeoutError`**, which `errors.Is` matches to neither context error. The runtime
 keeps both bounds by cancelling a context of its own, and a `TransportError` around what that gives
 answered `context.Canceled` for an idle stream, as a caller's own cancel does. So the runtime reads
-which context ended: the caller's gives a `TransportError` whose `Chain` holds that context's
-`Err()`, `context.Canceled` or `context.DeadlineExceeded`, and not what `net/http` returned, which
-over HTTP/1.1 is the context's cause: an `errgroup` cancels with its first failure, so a call it
-cancelled answered `runtime.ErrNotFound` for another's 404 (Go 1.27.5), as does one a hook returned,
-and where one of the two bounds passed it is a `TimeoutError`, whose `Timeout() bool` answers true.
-A `Recv` after the caller's own `Close` gives a `TransportError` whose `Chain` answers
+which context ended: the caller's, or one a hook returned, gives a `TransportError` whose `Chain`
+holds that context's `Err()`, `context.Canceled` or `context.DeadlineExceeded`, and not what
+`net/http` returned, which over HTTP/1.1 is the context's cause: an `errgroup` cancels with its
+first failure, so a call it cancelled answered `runtime.ErrNotFound` for another's 404 (Go 1.27.5).
+Where one of the two bounds passed it is a `TimeoutError`, whose `Timeout() bool` answers true. A
+`Recv` after the caller's own `Close` gives a `TransportError` whose `Chain` answers
 `net.ErrClosed`. An `Authenticator`'s error is held as a transport's is, since a token source's text
 can quote the token response it was sent, and ends the call, no request having been made to send
 again. T-65 holds this section.

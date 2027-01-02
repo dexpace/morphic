@@ -10,7 +10,7 @@ How each [return shape](../../operations/returns.md) lowers in Kotlin.
   `AutoCloseable`, and a caller that stops early closes it.
 - **No body.** `Unit`.
 - **Declared headers.** `suspend fun getZoneWithResponse(): Response<Zone, GetZoneHeaders>`. The
-  `Response`'s `body` is `Unit` for `void`, and its `headers` is `Unit` where they declare none.
+  `Response`'s `body` is `Unit` for `void`, and `GetZoneHeaders` is declared even with no property.
 - **An envelope.** `suspend fun getZone(): Zone`, and `suspend fun getZoneWithResponse():
   EnvelopedResponse<Zone, GetZoneHeaders, GetZoneResponse>`, which holds what `Response` does and
   `val envelope`, the body whole and typed: `GetZoneResponse?` where a response the method returns

@@ -9,10 +9,11 @@ How each [return shape](../../operations/returns.md) lowers in Go.
   closes it.
 - **No body.** The method returns `error` alone.
 - **Declared headers.** `GetZone` returns `*Zone` whatever the response declares, and a response
-  that declares headers adds
-  `func (c *Client) GetZoneWithResponse(ctx) (*runtime.Response[*Zone, GetZoneHeaders], error)`. The
-  `Response`'s `Body` is `struct{}` for `void`, and its `Headers` is `struct{}` where they declare
-  none.
+  that declares headers adds `func (c *Client) GetZoneWithResponse(ctx) (*runtime.Response[*Zone,
+  GetZoneHeaders], error)`. The `Response`'s `Body` is `struct{}` for `void`, and `GetZoneHeaders`
+  is declared even with no field, as where an envelope alone gives the operation the method: typed
+  `struct{}` there, a first header changed what the method returns, which `apidiff` reports as
+  incompatible.
 - **An envelope.** `GetZone` returns `*Zone`, and `GetZoneWithResponse` returns
   `*runtime.EnvelopedResponse[*Zone, GetZoneHeaders, *GetZoneResponse]`. The runtime's
   `EnvelopedResponse[T, H, E]` embeds `Response[T, H]` and adds `Envelope E`, so the envelope's

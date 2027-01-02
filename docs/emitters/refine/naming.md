@@ -333,7 +333,8 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
    the building release. A member's rank is its target's to give. The declaration a visibility shape
    adds to a type ranks after every type's own in its scope
-   ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
+   ([plan.Type](../plan/types.md#the-declaration-a-shape-takes)), as does one a target derives from
+   a group or an operation, a client, a request type or a headers type, so among the names this rule
    gives, one the plan derives never takes one the source gives, though its key sorts first: a
    rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
    other, against a source name added since. On a later revision a new member of a rank can still

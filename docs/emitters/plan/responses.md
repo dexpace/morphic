@@ -118,11 +118,12 @@ a model returns the model. Its `Nullable` is the content's, and a nullable retur
 nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)). An
 envelope, which `plan.Policy` may name ([plan policy](policy.md#envelopes)), gives the reader a
 value found inside the content instead, as [envelopes](#envelopes) says. Which codec reads a media
-type is the target's: each first target reads JSON, `+json` types among it, and a `text/*` whose
-type is a string as its text, as a `text/csv` is, and a media type it has no codec for is a degrade
-that reads the body as `raw`, `emitters/<target>/unsupported-media-type`. Every body of every
-document takes one of the four, since the rules end in a default; [Return
-shapes](../operations/returns.md) traces each through the first targets.
+type is the target's: each first target reads JSON, `+json` types among it, a `text/plain` whose
+type is a leaf [as a text](../refine/text.md#reading-a-text), and any other `text/*` whose type is a
+string as that string, as a `text/csv` is, and a media type it has no codec for is a degrade that
+reads the body as `raw`, `emitters/<target>/unsupported-media-type`. Every body of every document
+takes one of the four, since the rules end in a default; [Return shapes](../operations/returns.md)
+traces each through the first targets.
 
 ## Envelopes
 

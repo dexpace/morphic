@@ -51,7 +51,7 @@ under because of an error, whose effective severity is below the threshold so th
 skipped, and its line says so in place of counts that would read as a root already up to date:
 
 ```
-ts: skipped (error reported), output root unchanged, under "/srv/acme/sdk/ts"
+typescript: skipped (error reported), output root unchanged, under "/srv/acme/sdk/typescript"
 ```
 
 The JSON report is the one thing `--diagnostics-format json` writes to stderr, so it gets no summary

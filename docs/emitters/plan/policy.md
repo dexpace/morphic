@@ -227,9 +227,9 @@ them is the addition, which happened in 2 of 360,000 random trials. On the golde
 unions holding a closed variant, a new name left the value where it was in all 252 cases. Given to
 one value of each closed variant, a name another variant has left it in place in 163 of 273, moved
 it to a variant that then admits it in 20, and left it unrecognized, its JSON whole, in 90 (members
-at the top level alone, spec @490dda2e). A tagged union reads none of this, its tag picking the
-variant, but among the variants that own no tag, which recognition tells apart by this rule
-([discriminators](../refine/unions.md#discriminators)).
+at the top level alone, spec @490dda2e). A tagged union reads none of this where its tag picks the
+variant, and its [recognized variants](../refine/unions.md#the-tag-a-variants-value-carries) are
+told apart by this rule.
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).

@@ -461,9 +461,9 @@ context.Context, e runtime.Event) context.Context)` and the Kotlin builder's `ho
 -> context }`, a `(CoroutineContext, Event) -> CoroutineContext`. Each is handed the context the
 call runs in, the caller's for its first event and for each later one what the hook returned for the
 one before, and returns the context the call goes on in, a Go hook's nil being the one it was
-handed. A hook that throws or rejects, in TypeScript and Kotlin, leaves the context as it was and
-decides nothing of the call, so a `POST` the server answered is not a failure because a log line
-could not be written; an attempt's request is sent in what its `attempt` event returned. So a tracer
+handed; an attempt's request is sent in what its `attempt` event returned. A hook that throws or
+rejects, in TypeScript and Kotlin, leaves the context as it was and decides nothing of the call, so
+a `POST` the server answered is not a failure because a log line could not be written. So a tracer
 starts the call's span under the caller's at the first `attempt`, and a `Transport` wrapper finds it
 in the request's context and writes the header that propagates it
 ([auth](../operations/auth.md#where-a-credential-can-be-read)). Measured with Go 1.27.3, and with
@@ -499,9 +499,9 @@ type Event struct {          // the runtime's: one step of one call
                              // the target names a type; "" = nothing did
 }
 
-type FailureClass string     // "status" | "transport" | "timeout", a bound of the runtime's |
-                             // "canceled", by the caller or its own deadline | "decode" |
-                             // "refused", unsent, an Authenticator's failure among them
+type FailureClass string     // "status" | "transport", an Authenticator's failure among them |
+                             // "timeout", a bound of the runtime's | "canceled", by the caller
+                             // or its own deadline | "decode" | "refused", by the runtime
 ```
 
 `attempt` precedes each send, `response` follows a response's status and headers, `wait` precedes
