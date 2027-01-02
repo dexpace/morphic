@@ -5,18 +5,18 @@ package openapicases
 
 import "github.com/dexpace/morphic/internal/harness"
 
-// Record returns what case oracle oracle is known to find at the core cases,
+// Baseline returns what case oracle oracle is known to find at the core cases,
 // the lines the core tests hold their run to.
-func Record(oracle harness.Oracle) (harness.FindingsBaseline, error) {
-	core, _, err := records(oracle)
+func Baseline(oracle harness.Oracle) (harness.FindingsBaseline, error) {
+	core, _, err := baselines(oracle)
 	if err != nil {
 		return nil, err
 	}
 	return harness.ReadFindingsBaseline([]byte(core))
 }
 
-// Reasons maps each reason a record's line may give to the issue saying why its
-// finding is recorded, which the tests holding each record judge it by.
+// Reasons maps each reason a baseline's line may give to the issue saying why
+// its finding is baselined, which the tests holding each baseline check it by.
 func Reasons() map[string]string {
 	return map[string]string{
 		"split-degraded-reports": "#2072: unread keywords split across the outer schema and an allOf entry " +

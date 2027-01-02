@@ -19,7 +19,7 @@ import (
 )
 
 // full asks TestFull_EveryCaseHoldsTheRecords to check every case.
-var full = flag.Bool("full", false, "check every schema case against the records, as make test-openapi-cases does")
+var full = flag.Bool("full", false, "check every schema case against the baselines, as make test-openapi-cases does")
 
 // outside is, by case oracle, the file listing what it finds outside the core
 // that the core cases do not explain, and the name its header gives it.
@@ -38,11 +38,11 @@ func outsideHeader(name string) string {
 }
 
 // TestFull_EveryCaseHoldsTheRecords holds what the case oracles find at every
-// case, with -full, to the records: a finding outside the core that neither
-// the core's records nor its parts explain (harness.Unexplained) is a line of
+// case, with -full, to the baselines: a finding outside the core that neither
+// the core's baselines nor its parts explain (harness.Unexplained) is a line of
 // testdata/full, with its reason, and a line there naming no such finding
 // fails. -update rewrites those files, keeping each line's reason. No case
-// faults. It logs what each oracle asked and declined.
+// faults. It logs what each oracle evaluated and skipped.
 func TestFull_EveryCaseHoldsTheRecords(t *testing.T) {
 	if !*full {
 		t.Skip("every case is checked with -full, as make test-openapi-cases does")
@@ -55,10 +55,10 @@ func TestFull_EveryCaseHoldsTheRecords(t *testing.T) {
 	}
 	for _, oracle := range harness.CaseOracles() {
 		var err error
-		core[oracle], err = openapicases.Record(oracle)
+		core[oracle], err = openapicases.Baseline(oracle)
 		require.NoError(t, err)
 	}
-	left := slices.DeleteFunc(harness.Unexplained(results, core), func(result harness.Result) bool { return result.Spec == result.CoreEquivalent })
+	left := slices.DeleteFunc(harness.Unexplained(results, core), func(result harness.Result) bool { return result.Spec == result.CoreProjection })
 	t.Logf("what each case oracle evaluated and skipped:\n%s", harness.CaseSummary(results))
 
 	for _, oracle := range harness.CaseOracles() {
@@ -72,7 +72,7 @@ func TestFull_EveryCaseHoldsTheRecords(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, baseline.Write(outsideHeader(name), found), 0o644))
 			continue
 		}
-		unlisted, changed, stale, unreasoned := baseline.Evaluate(found, openapicases.Reasons())
+		unlisted, changed, stale, unreasoned := baseline.Compare(found, openapicases.Reasons())
 		report(t, path, "a finding no baseline explains: fix the compiler, or list it with its reason (-full -update)", unlisted)
 		report(t, path, changedAdvice, changed)
 		report(t, path, "a line whose finding is gone: delete it (-full -update)", stale)
@@ -86,7 +86,7 @@ func products() []harness.Cases { return []harness.Cases{openapicases.New(), ope
 
 // report fails t once per line, each on a line of its own starting with the
 // case it names, as the nightly run's report reads them, and ending with the
-// -case-index index that writes the case's documents and verdicts.
+// -case-index index that writes the case's documents and oracle results.
 func report(t *testing.T, path, why string, lines []string) {
 	t.Helper()
 	ps := products()
@@ -163,7 +163,7 @@ func TestFull_ACaseIndexIsTheOneMorphicHarnessTakes(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// TestFull_EachLineNamesACaseOutsideTheCore holds each line of the records
+// TestFull_EachLineNamesACaseOutsideTheCore holds each line of the baselines
 // outside the core, which the gate does not check against a run, to what a
 // read can tell: it names a case of a product outside its core, and gives a
 // reason Reasons names.
@@ -171,9 +171,9 @@ func TestFull_EachLineNamesACaseOutsideTheCore(t *testing.T) {
 	t.Parallel()
 	ps := products()
 	for _, oracle := range harness.CaseOracles() {
-		core, err := openapicases.Record(oracle)
+		core, err := openapicases.Baseline(oracle)
 		require.NoError(t, err)
-		every, err := openapicases.FullRecord(oracle)
+		every, err := openapicases.FullBaseline(oracle)
 		require.NoError(t, err)
 		for name := range every {
 			if _, ok := core[name]; ok {
@@ -182,7 +182,7 @@ func TestFull_EachLineNamesACaseOutsideTheCore(t *testing.T) {
 			assert.True(t, slices.ContainsFunc(ps, func(cases harness.Cases) bool { return outsideCore(cases, name) }),
 				"%s names no case outside a product's core", name)
 		}
-		unlisted, changed, _, unreasoned := every.Evaluate(nil, openapicases.Reasons())
+		unlisted, changed, _, unreasoned := every.Compare(nil, openapicases.Reasons())
 		assert.Empty(t, slices.Concat(unlisted, changed))
 		assert.Empty(t, unreasoned, unreasonedAdvice)
 	}
@@ -202,7 +202,7 @@ func outsideCore(cases harness.Cases, name string) bool {
 		if i < 0 {
 			return false
 		}
-		core = core && a.Values[i].CoreEquivalent == ""
+		core = core && a.Values[i].CoreProjection == ""
 	}
 	return !core
 }

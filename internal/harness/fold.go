@@ -319,18 +319,18 @@ type slots struct {
 // the three its list and steps.md's CollapseAliases row name, Docs,
 // Deprecation and Examples, the carrier's own first and what the chain's type
 // lends last. It skips a carrier naming no decorator.
-func (c *carried[T]) write(enc *jsontext.Encoder, uses map[ir.TypeID]use, targetSlots slots) error {
-	resolved, ok := uses[targetSlots.ref.Target]
+func (c *carried[T]) write(enc *jsontext.Encoder, uses map[ir.TypeID]use, mergeSlots slots) error {
+	resolved, ok := uses[mergeSlots.ref.Target]
 	if !ok {
 		return errors.ErrUnsupported
 	}
-	own := annotations{docs: *targetSlots.docs, deprecation: *targetSlots.deprecation, examples: *targetSlots.examples}
+	own := annotations{docs: *mergeSlots.docs, deprecation: *mergeSlots.deprecation, examples: *mergeSlots.examples}
 	merged := own.then(resolved.notes)
-	if targetSlots.takesFallbackAnnotations {
+	if mergeSlots.takesFallbackAnnotations {
 		merged = merged.then(resolved.fallbackAnnotations)
 	}
-	targetSlots.ref.Target = resolved.target
-	*targetSlots.docs, *targetSlots.deprecation, *targetSlots.examples = merged.docs, merged.deprecation, merged.examples
+	mergeSlots.ref.Target = resolved.target
+	*mergeSlots.docs, *mergeSlots.deprecation, *mergeSlots.examples = merged.docs, merged.deprecation, merged.examples
 	if resolved.notes.availability != nil || len(resolved.notes.unmodeled) > 0 {
 		c.Decorator = &keptBeside{Availability: resolved.notes.availability, Unmodeled: resolved.notes.unmodeledMember()}
 	}

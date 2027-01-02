@@ -35,7 +35,7 @@ const maxReverseDepth = 1025
 // Unlike `deterministic`, which recompiles the same bytes, permuted input
 // catches a lowering that depends on which declaration reached a pointer
 // first (#108, #112). Both arms compile the encoder's output
-// (reencodeMappings). It declines a source it cannot permute faithfully, or
+// (reencodeMappings). It skips a source it cannot permute faithfully, or
 // whose re-encoding alone is refused (compiled), and proves order-independence
 // only for what its input contains, at the default options.
 func orderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
@@ -52,16 +52,16 @@ func orderInvariant(ctx context.Context, spec string, data []byte, compiled bool
 	}
 	return comparePermuted(ctx, OracleOrder, spec, baseline, reversed, compiled,
 		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
-			return OracleOrder.evaluate(diffOrderInvariants(first, firstDiags, second, secondDiags))
+			return OracleOrder.resultOf(diffOrderInvariants(first, firstDiags, second, secondDiags))
 		})
 }
 
 // comparePermuted returns oracle's OracleResult on a source whose re-encoding
-// is baseline and whose permutation is permuted: it compiles both and eval
-// produces the result on the two. It skips a baseline no compiler takes, or
+// is baseline and whose permutation is permuted: it compiles both and compare
+// returns the result on the two. It skips a baseline no compiler takes, or
 // one refused where the source compiled.
 func comparePermuted(ctx context.Context, oracle Oracle, spec string, baseline, permuted []byte, compiled bool,
-	eval func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult,
+	compare func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult,
 ) OracleResult {
 	doc, diags, err := compile(ctx, spec, baseline, defaultPasses())
 	if errors.Is(err, errUnrecognized) {
@@ -78,7 +78,7 @@ func comparePermuted(ctx context.Context, oracle Oracle, spec string, baseline, 
 	if err != nil {
 		return failed(oracle, "recompile permuted: "+err.Error())
 	}
-	return eval(doc, diags, other, otherDiags)
+	return compare(doc, diags, other, otherDiags)
 }
 
 // diffOrderInvariants compares what a declaration-order permutation must leave
@@ -318,7 +318,7 @@ func sortedRequestContentTypes(enc *jsontext.Encoder, b ir.HTTPBinding) error {
 }
 
 // maxPermutedDocuments bounds the documents of a stream the rewrite reads. A
-// stream holding more is declined rather than permuted in part, since a
+// stream holding more is skipped rather than permuted in part, since a
 // compile of the part would answer for another source.
 const maxPermutedDocuments = 1024
 
@@ -543,7 +543,7 @@ func reversedPairs(content []*yaml.Node) []*yaml.Node {
 // Reversing such a mapping changes which declaration wins (#95), so the two
 // compiles would differ for a reason that is not a defect. It compares text
 // alone, so a `<<` merge key beside a quoted or aliased `<<`, which the parser
-// reads apart, is declined too, leaving that source unchecked rather than
+// reads apart, is skipped too, leaving that source unchecked rather than
 // misjudged.
 func duplicateKeys(node *yaml.Node) bool {
 	seen := make(map[string]bool, len(node.Content)/2)

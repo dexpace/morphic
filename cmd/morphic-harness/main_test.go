@@ -38,9 +38,9 @@ func TestRun_AllOKExitsZero(t *testing.T) {
 	assert.Contains(t, stdout.String(), "b.yaml")
 }
 
-// TestRun_PrintsWhatEachOracleReached pins the summary after the report: a
-// row per oracle, counting what it asked and declined, so a spec an oracle
-// could not ask is never read as one it passed. A key written twice compiles,
+// TestRun_PrintsWhatEachOracleReached pins the summary after the report: a row
+// per oracle, counting what it evaluated and skipped, so a spec an oracle could
+// not evaluate is never read as one it passed. A key written twice compiles,
 // last declaration winning, and is no spec the order oracle can permute.
 func TestRun_PrintsWhatEachOracleReached(t *testing.T) {
 	t.Parallel()

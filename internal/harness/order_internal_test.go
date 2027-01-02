@@ -25,7 +25,7 @@ import (
 )
 
 // TestReverseMappings_Permutes covers the rewrite's shapes: what it reverses,
-// what it leaves alone, and what it declines, and why.
+// what it leaves alone, and what it skips, and why.
 func TestReverseMappings_Permutes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -333,11 +333,11 @@ func TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined(t *testing.T) {
 	assert.Equal(t, skipped(OracleOrder, SkipReencodingNoSpec), got)
 }
 
-// TestOrderInvariant_RefusalsCompareTheirFindings pins what the oracle asks of
-// a source the compiler refuses in an order: two refusals compare what they
-// report, and a refusal in one order alone is a finding, whichever order it is.
-// A refusal of the re-encoding alone, where the source compiles, is the
-// rewrite's, so the oracle skips rather than compare two refusals.
+// TestOrderInvariant_RefusalsCompareTheirFindings pins what the oracle
+// evaluates of a source the compiler refuses in an order: two refusals compare
+// what they report, and a refusal in one order alone is a finding, whichever
+// order it is. A refusal of the re-encoding alone, where the source compiles,
+// is the rewrite's, so the oracle skips rather than compare two refusals.
 func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 	const src = "a: 1\nb: 2\n"
 	baseline, why := reencodeMappings([]byte(src))

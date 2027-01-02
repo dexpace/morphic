@@ -73,7 +73,7 @@ func TestDocuments_LinksResolve(t *testing.T) {
 }
 
 // linkProblems reports each broken link and document citation in the
-// repodoc.TrackedTrees under root, and counts the links it read. Under
+// repodoc.WalkRoots under root, and counts the links it read. Under
 // testdata it reads a YAML comment alone, since a conformance spec cites the
 // rule it witnesses.
 func linkProblems(root string) ([]string, int, error) {
@@ -98,7 +98,7 @@ func linkProblems(root string) ([]string, int, error) {
 		problems = append(problems, found...)
 		return err
 	}
-	if err := repodoc.WalkRepoFiles(root, visit); err != nil {
+	if err := repodoc.WalkRepositoryFiles(root, visit); err != nil {
 		return nil, 0, err
 	}
 	return problems, links, nil

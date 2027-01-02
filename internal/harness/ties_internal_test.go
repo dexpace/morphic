@@ -36,16 +36,16 @@ func conflictAt(seqs sequences, passedOver string, chosen []string, members ...s
 }
 
 // atSeverity is entry said at sev, as reportsOf reads a report.
-func atSeverity(entry report, sev ir.Severity) report {
-	entry.rebased.Severity = sev
-	return entry
+func atSeverity(comparedReport report, sev ir.Severity) report {
+	comparedReport.rebased.Severity = sev
+	return comparedReport
 }
 
 // decisionsOf is the decisions facts state, in order.
 func decisionsOf(facts []fact) []decision {
 	out := make([]decision, len(facts))
-	for i, entry := range facts {
-		out[i] = entry.decision
+	for i, statedFact := range facts {
+		out[i] = statedFact.decision
 	}
 	return out
 }
@@ -132,10 +132,10 @@ func TestPlaceOf_ReadsWhatDescribesAPlace(t *testing.T) {
 	}
 }
 
-// TestTiedBy_TiesAMemberBothOrdersDecideTheOtherWayRound pins the one thing a
-// tie is: a member one order says passed over a place and chose another, and
-// the other order says passed over that other and chose the first.
-func TestTiedBy_TiesAMemberBothOrdersDecideTheOtherWayRound(t *testing.T) {
+// TestTiedMembers_SwappedDecisions pins the one thing a tie is: a member one
+// order says passed over a place and chose another, and the other order says
+// passed over that other and chose the first.
+func TestTiedMembers_SwappedDecisions(t *testing.T) {
 	t.Parallel()
 	seqs := sequences{"/M/allOf": 3, "/X/allOf": 2}
 	facts := func(rs ...report) []fact {
@@ -190,7 +190,7 @@ func TestTiedBy_TiesAMemberBothOrdersDecideTheOtherWayRound(t *testing.T) {
 			reversed: facts(atSeverity(conflictAt(seqs, "/M/allOf/1/properties/p", []string{"/M/allOf/0/properties/p"}, "property/M/p"), ir.SeverityInfo)),
 		},
 	} {
-		assert.Equal(t, tc.want, detectSwappedConflicts(tc.written, tc.reversed), name)
+		assert.Equal(t, tc.want, tiedMembers(tc.written, tc.reversed), name)
 	}
 }
 
@@ -236,10 +236,10 @@ func TestUnpairedFacts_ComparesWhatAFactWasChosenBy(t *testing.T) {
 	t.Parallel()
 	seqs := sequences{}
 	chosenBy := func(chosen, by string) ([]fact, report) {
-		entry := conflictAt(seqs, "/B/p", []string{chosen}, "property/W/p")
-		facts, _ := factsOf([]report{entry}, seqs)
+		conflictReport := conflictAt(seqs, "/B/p", []string{chosen}, "property/W/p")
+		facts, _ := factsOf([]report{conflictReport}, seqs)
 		facts[0].chosenBy = by
-		return facts, entry
+		return facts, conflictReport
 	}
 	atA, _ := chosenBy("/A/p", "/A/p")
 	againAtA, _ := chosenBy("/A/p", "/A/p")
@@ -285,13 +285,13 @@ func TestChosenPlaces_ReadsThePlaceChosenOrTheNodeAFoldMinted(t *testing.T) {
 	assert.Empty(t, facts[0].chosenBy)
 }
 
-// TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay pins the reading
-// the contradiction check rests on: a member its model declares over
-// declarations it overrides, by its erased ID, with its type, its target as
-// named, and each overridden one's by pointer; no member a model only inherits
-// or declares alone, no node that is no model, and nothing of a document that
-// did not compile.
-func TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay(t *testing.T) {
+// TestFoldedMembers_ResolvedAndOverriddenTypes pins the reading the
+// contradiction check rests on: a member its model declares over declarations
+// it overrides, by its erased ID, with its type, its target as named, and each
+// overridden one's by pointer; no member a model only inherits or declares
+// alone, no node that is no model, and nothing of a document that did not
+// compile.
+func TestFoldedMembers_ResolvedAndOverriddenTypes(t *testing.T) {
 	t.Parallel()
 	first, _, perm := bothWays(t, fixtureSwap)
 
@@ -299,26 +299,25 @@ func TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay(t *testing.T) {
 
 	alphaP, betaP := "/components/schemas/alpha/properties/p", "/components/schemas/beta/properties/p"
 	alphaQ, betaQ := "/components/schemas/alpha/properties/q", "/components/schemas/beta/properties/q"
-	propP := foldedMember{resolvedType: "type/primitive/integer false", target: "type/primitive/integer",
+	foldedP := foldedMember{resolvedType: "type/primitive/integer false", target: "type/primitive/integer",
 		overriddenTypes: map[string]string{alphaP: "type/primitive/string false", betaP: "type/primitive/integer false"},
 	}
-	propQ := foldedMember{resolvedType: "type/primitive/string false", target: "type/primitive/string",
+	foldedQ := foldedMember{resolvedType: "type/primitive/string false", target: "type/primitive/string",
 		overriddenTypes: map[string]string{alphaQ: "type/primitive/string false", betaQ: "type/primitive/string false"},
 	}
 	assert.Equal(t, map[string]foldedMember{
-		"property/composed/components/schemas/AB/allOf/properties/p":  propP,
-		"property/composed/components/schemas/AB2/allOf/properties/p": propP,
-		"property/composed/components/schemas/AB/allOf/properties/q":  propQ,
-		"property/composed/components/schemas/AB2/allOf/properties/q": propQ,
+		"property/composed/components/schemas/AB/allOf/properties/p":  foldedP,
+		"property/composed/components/schemas/AB2/allOf/properties/p": foldedP,
+		"property/composed/components/schemas/AB/allOf/properties/q":  foldedQ,
+		"property/composed/components/schemas/AB2/allOf/properties/q": foldedQ,
 	}, got)
 	assert.Empty(t, foldedMembers(nil, perm.written, nil))
 }
 
-// TestHeldBy_RebasesAReversedCompilesDeclarations pins that a declaration a
-// member overrides is read at its place in the source as written, whichever
-// compile holds it: one under a reversed allOf moves to the index it is
-// written at.
-func TestHeldBy_RebasesAReversedCompilesDeclarations(t *testing.T) {
+// TestFoldedMembers_ReversedCompile pins that a declaration a member overrides
+// is read at its place in the source as written, whichever compile holds it:
+// one under a reversed allOf moves to the index it is written at.
+func TestFoldedMembers_ReversedCompile(t *testing.T) {
 	t.Parallel()
 	member := func(id ir.PropertyID, at string, target ir.TypeID) ir.Property {
 		return ir.Property{ID: id, WireName: "p", Type: ir.TypeRef{Target: target, Nullable: true},
@@ -465,15 +464,15 @@ func TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations(t *te
 	assert.Greater(t, alike, generatedRedeclarations/10, "the documents must write members alike at two nodes")
 }
 
-// TestAlikeByOrder_ForgivesOnlyACascade holds the oracle's reading of a member
-// naming one of two nodes alike by order on the generated document 115, where
-// M2 composes M0, whose p a tie settles as Obj written and as Alias0p
-// reversed, so M2's p names Obj in one order and C1's copy of it in the
-// other: forgiven as the tie's cascade. With M0's p naming Obj in both orders
-// nothing upstream explains the choice, which only this reading finds; nor
-// where another declaration of M2's p, one no tie decides, names something
-// else reversed.
-func TestAlikeByOrder_ForgivesOnlyACascade(t *testing.T) {
+// TestOrderDependentEquivalentTypes_TieCascade holds the oracle's reading of a
+// member naming one of two nodes alike by order on the generated document 115,
+// where M2 composes M0, whose p a tie settles as Obj written and as Alias0p
+// reversed, so M2's p names Obj in one order and C1's copy of it in the other:
+// forgiven as the tie's cascade. With M0's p naming Obj in both orders nothing
+// upstream explains the choice, which only this reading finds; nor where
+// another declaration of M2's p, one no tie decides, names something else
+// reversed.
+func TestOrderDependentEquivalentTypes_TieCascade(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(generatedSeed, generatedSeed))
 	var src map[string]any
@@ -528,12 +527,12 @@ func TestAlikeByOrder_ForgivesOnlyACascade(t *testing.T) {
 	}
 }
 
-// TestCascaded_NeedsADeclarationATieDecidedToDiffer pins when a member's
+// TestExplainedByTieCascade_DifferingDeclarations pins when a member's
 // declarations, written and reversed, show a tie's cascade: one naming
 // another type in the other order, or written in one order alone, where a
 // member a tie decided or settled is declared, erased; never where none
 // differs, and never where one an untied declaration gives differs too.
-func TestCascaded_NeedsADeclarationATieDecidedToDiffer(t *testing.T) {
+func TestExplainedByTieCascade_DifferingDeclarations(t *testing.T) {
 	t.Parallel()
 	seqs := sequences{"/M0/allOf": 2}
 	members := []string{"/M0/allOf/-/properties/p"}
@@ -555,7 +554,7 @@ func TestCascaded_NeedsADeclarationATieDecidedToDiffer(t *testing.T) {
 		"a tied one written in one order":   {says(tied, "obj", untied, "copy"), says(untied, "copy"), true},
 		"an untied one written in one only": {says(tied, "obj"), says(tied, "list", untied, "copy"), false},
 	} {
-		assert.Equal(t, tc.want, explainedByConflictCascade(tc.written, tc.reversed, members, seqs), name)
+		assert.Equal(t, tc.want, explainedByTieCascade(tc.written, tc.reversed, members, seqs), name)
 	}
 }
 
@@ -696,11 +695,11 @@ func kindOf(kind string) map[string]any {
 // refTo is a $ref to the component name.
 func refTo(name string) map[string]any { return map[string]any{"$ref": "#/components/schemas/" + name} }
 
-// TestStatedAlone_LeavesOutWhatAnotherTieReaches pins which tied members keep
-// their docs compared: one a direct conflict decided and nothing else reaches.
-// A member overriding a declaration a tie decided follows that tie too, and a
-// document that did not compile removes none.
-func TestStatedAlone_LeavesOutWhatAnotherTieReaches(t *testing.T) {
+// TestUninheritedConflictMembers_MembersOfAnotherTie pins which tied members
+// keep their docs compared: one conflicts alone decided and no other tie
+// reaches. A member overriding a declaration a tie decided follows that tie
+// too, and a document that did not compile removes none.
+func TestUninheritedConflictMembers_MembersOfAnotherTie(t *testing.T) {
 	t.Parallel()
 	candidates := []string{"property/M/p", "property/Q/q"}
 	for name, tc := range map[string]struct {

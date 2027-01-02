@@ -33,7 +33,7 @@ func (r *recordingT) FailNow() {
 	runtime.Goexit()
 }
 
-// runLinearScaling executes assertMarginalGrowth in its own goroutine so
+// runLinearScaling executes assertLinearScaling in its own goroutine so
 // FailNow's runtime.Goexit unwinds only that goroutine.
 func runLinearScaling[N ~int | ~int64 | ~uint64 | ~float64](sizes [3]int, counts [3]N, what string) *recordingT {
 	recorder := &recordingT{}
@@ -46,9 +46,9 @@ func runLinearScaling[N ~int | ~int64 | ~uint64 | ~float64](sizes [3]int, counts
 	return recorder
 }
 
-// TestAssertLinearScaling_AdmitsLinearGrowth exercises the exported entry
-// point directly on linear counts of each supported numeric type.
-func TestAssertLinearScaling_AdmitsLinearGrowth(t *testing.T) {
+// TestAssertLinearScaling_LinearGrowth exercises the exported entry point
+// directly on linear counts of each supported numeric type.
+func TestAssertLinearScaling_LinearGrowth(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{100, 200, 400}
 	costtest.AssertLinearScaling(t, sizes, [3]int{120, 220, 420}, "the lookups")
@@ -57,11 +57,11 @@ func TestAssertLinearScaling_AdmitsLinearGrowth(t *testing.T) {
 	costtest.AssertLinearScaling(t, sizes, [3]float64{12.5, 22.5, 42.5}, "the allocations")
 }
 
-// TestAssertLinearScaling_ChecksBothPreconditionAndRatio pins every branch:
-// linear growth and the exact 2.5x ceiling pass; a flat or shrinking first step
-// aborts at the require precondition; a step exceeding 2.5x records an error
-// without aborting.
-func TestAssertLinearScaling_ChecksBothPreconditionAndRatio(t *testing.T) {
+// TestAssertLinearScaling_PreconditionAndRatio pins every branch: linear growth
+// and the exact 2.5x ceiling pass; a flat or shrinking first step aborts at the
+// require precondition; a step exceeding 2.5x records an error without
+// aborting.
+func TestAssertLinearScaling_PreconditionAndRatio(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{100, 200, 400}
 	for _, tc := range []struct {
@@ -90,10 +90,10 @@ func TestAssertLinearScaling_ChecksBothPreconditionAndRatio(t *testing.T) {
 	}
 }
 
-// TestAssertLinearScaling_ChecksNumericTypes verifies int64, uint64 (including
+// TestAssertLinearScaling_NumericTypes verifies int64, uint64 (including
 // a shrinking second step without unsigned underflow) and fractional float64
-// measurements through the marginal growth invariant.
-func TestAssertLinearScaling_ChecksNumericTypes(t *testing.T) {
+// measurements through the linear scaling invariant.
+func TestAssertLinearScaling_NumericTypes(t *testing.T) {
 	t.Parallel()
 	sizes := [3]int{100, 200, 400}
 	t.Run("int64 quadratic fails assertion", func(t *testing.T) {

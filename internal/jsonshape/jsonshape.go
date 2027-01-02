@@ -56,23 +56,23 @@ func Extract(loadedPackage *decls.Package, root string) (*Shape, error) {
 		return nil, fmt.Errorf("jsonshape: %w", err)
 	}
 
-	state := &walker{
+	shapeWalker := &walker{
 		pkg:     loadedPackage,
 		methods: methodDecls(loadedPackage),
 		consts:  map[*types.Package]map[*types.Named][]*types.Const{},
 		seen:    map[*types.Named]bool{},
 	}
-	state.reach(start)
+	shapeWalker.reach(start)
 	shape := &Shape{pkg: loadedPackage.Types, root: root}
-	for len(state.queue) > 0 {
+	for len(shapeWalker.queue) > 0 {
 		if len(shape.Types) == maxTypes {
 			return nil, fmt.Errorf("jsonshape: %s reaches more than %d types", root, maxTypes)
 		}
-		n := state.queue[0]
-		state.queue = state.queue[1:]
-		described, err := state.describe(n)
+		n := shapeWalker.queue[0]
+		shapeWalker.queue = shapeWalker.queue[1:]
+		described, err := shapeWalker.describe(n)
 		if err != nil {
-			return nil, fmt.Errorf("jsonshape: %s: %w", state.name(n), err)
+			return nil, fmt.Errorf("jsonshape: %s: %w", shapeWalker.name(n), err)
 		}
 		shape.Types = append(shape.Types, described)
 	}

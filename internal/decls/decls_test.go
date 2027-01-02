@@ -136,7 +136,7 @@ func TestLoad_IgnoresAnExternalDriver(t *testing.T) {
 	}
 }
 
-func TestLoadIsolated_RefusesNoPattern(t *testing.T) {
+func TestLoadIsolated_NoPattern(t *testing.T) {
 	t.Parallel()
 	pkgs, err := decls.LoadIsolated()
 
@@ -145,10 +145,10 @@ func TestLoadIsolated_RefusesNoPattern(t *testing.T) {
 	assert.Contains(t, err.Error(), "no pattern")
 }
 
-// TestLoadIsolated_RefusesAPatternMatchingNothing holds each of several patterns to
+// TestLoadIsolated_UnmatchedPattern holds each of several patterns to
 // naming a package. The go command only warns about one that names none, so
 // the load would otherwise come back with less than was asked for.
-func TestLoadIsolated_RefusesAPatternMatchingNothing(t *testing.T) {
+func TestLoadIsolated_UnmatchedPattern(t *testing.T) {
 	t.Parallel()
 	pkgs, err := decls.LoadIsolated(goodDir+"/fixture", noPackages)
 
@@ -157,10 +157,10 @@ func TestLoadIsolated_RefusesAPatternMatchingNothing(t *testing.T) {
 	assert.Contains(t, err.Error(), noPackages+" matched no packages")
 }
 
-// TestLoadIsolated_ReturnsEachPackageOnceSortedByPath holds the order to the import
+// TestLoadIsolated_OverlappingPatterns holds the order to the import
 // paths rather than to the order the patterns were given, and a package two
 // patterns name to one copy.
-func TestLoadIsolated_ReturnsEachPackageOnceSortedByPath(t *testing.T) {
+func TestLoadIsolated_OverlappingPatterns(t *testing.T) {
 	t.Parallel()
 	pkgs, err := decls.LoadIsolated(goodDir+"/uses", goodDir+"/...", goodDir+"/fixture")
 	require.NoError(t, err)
@@ -172,10 +172,10 @@ func TestLoadIsolated_ReturnsEachPackageOnceSortedByPath(t *testing.T) {
 	assert.Equal(t, []string{goodPath + "fixture", goodPath + "further", goodPath + "split", goodPath + "uses"}, paths)
 }
 
-// TestLoadIsolated_LoadsEachPackageAlone holds every package to a load of its own,
+// TestLoadIsolated_SharedImport holds every package to a load of its own,
 // which is what keeps go/types from checking two at once: the type fixture
 // declares is not the copy uses imports, and only Imported reaches that copy.
-func TestLoadIsolated_LoadsEachPackageAlone(t *testing.T) {
+func TestLoadIsolated_SharedImport(t *testing.T) {
 	t.Parallel()
 	pkgs, err := decls.LoadIsolated(goodDir+"/uses", goodDir+"/fixture")
 	require.NoError(t, err)

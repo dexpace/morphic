@@ -12,11 +12,11 @@ import (
 const secondSchema = "S"
 
 // second is a keyword a case writes beside its construct, in the same unit, or
-// split across entries under a split-constructs spelling. One named as a
-// construct row writes that row's first value, applying to the row's targets
-// and written at its versions and spellings, so the case writing it beside no
-// construct is the row's own case and writes nothing. One named as no row
-// writes what own writes.
+// split across the outer schema and an entry under a split-constructs spelling.
+// One named as a construct row writes that row's first value, applying to the
+// row's targets and written at its versions and spellings, so the case writing
+// it beside no construct is the row's own case and writes nothing. One named as
+// no row writes what own writes.
 type second struct {
 	// own returns what a second of no row writes on schemaTarget at
 	// specVersion, and false where it does not apply to schemaTarget.
@@ -57,7 +57,7 @@ func seconds() []second {
 // typeOf returns the type schemaTarget's baseSchema writes, and false for a
 // target writing none.
 func typeOf(schemaTarget target) (any, bool) {
-	i := slices.IndexFunc(schemaTarget.baseSchema, func(entry member) bool { return entry.name == "type" })
+	i := slices.IndexFunc(schemaTarget.baseSchema, func(objectMember member) bool { return objectMember.name == "type" })
 	if i < 0 {
 		return nil, false
 	}
@@ -106,8 +106,8 @@ type keywordFragment struct {
 // names returns the members' names, and allOf where w writes entries.
 func (w keywordFragment) names() []string {
 	out := make([]string, 0, len(w.members)+1)
-	for _, entry := range w.members {
-		out = append(out, entry.name)
+	for _, objectMember := range w.members {
+		out = append(out, objectMember.name)
 	}
 	if len(w.entries) > 0 {
 		out = append(out, "allOf")
@@ -123,7 +123,7 @@ func (w keywordFragment) names() []string {
 // schemaTarget.
 func (c cases) secondAt(j int, specVersion version, schemaTarget target) (keywordFragment, bool) {
 	sec := c.seconds[j]
-	if sec.name != none && (specVersion.coreEquivalent != "" || narrowed(schemaTarget.name) != "") {
+	if sec.name != none && (specVersion.coreProjection != "" || narrowed(schemaTarget.name) != "") {
 		return keywordFragment{}, false
 	}
 	out := keywordFragment{row: c.rowOf(j)}
@@ -168,7 +168,9 @@ func (c cases) fits(at []int, sec keywordFragment, first object, schemaTarget ta
 	if !isInlineBaseSpelling(spelling) {
 		return true
 	}
-	replaces := slices.ContainsFunc(sec.members, func(entry member) bool { return slices.ContainsFunc(schemaTarget.baseSchema, sameName(entry)) })
+	replaces := slices.ContainsFunc(sec.members, func(objectMember member) bool {
+		return slices.ContainsFunc(schemaTarget.baseSchema, sameName(objectMember))
+	})
 	return !c.seconds[at[3]].restates && (sec.row < 0 || !replaces)
 }
 
@@ -192,8 +194,8 @@ func (c cases) duplicatesSwapped(at []int, spelling string, secondFragment keywo
 	if !isRowSecond {
 		return false
 	}
-	if spelling == inlineConstructOnEntry && slices.ContainsFunc(firstMembers, func(entry member) bool {
-		return slices.ContainsFunc(schemaTarget.baseSchema, sameName(entry))
+	if spelling == inlineConstructOnEntry && slices.ContainsFunc(firstMembers, func(objectMember member) bool {
+		return slices.ContainsFunc(schemaTarget.baseSchema, sameName(objectMember))
 	}) {
 		return false
 	}
@@ -217,9 +219,9 @@ func (c cases) rowOf(j int) int {
 }
 
 // sameName returns the predicate of a member named as entry is.
-func sameName(entry member) func(member) bool { return named(entry.name) }
+func sameName(objectMember member) func(member) bool { return named(objectMember.name) }
 
 // named returns the predicate of a member named name.
 func named(name string) func(member) bool {
-	return func(entry member) bool { return entry.name == name }
+	return func(objectMember member) bool { return objectMember.name == name }
 }

@@ -180,8 +180,8 @@ says nothing. These rules decide whether the answer means anything.
 ## An oracle that declines a spec asked it nothing
 `order-oracle-errors`
 
-- **Rule.** Before claiming an oracle covered a spec, read its verdict: the `declined` column of
-  the summary `morphic-harness` prints after its report, or `Result.Verdicts`. An oracle with
+- **Rule.** Before claiming an oracle covered a spec, read its result: the `skipped` column of
+  the summary `morphic-harness` prints after its report, or `Result.OracleResults`. An oracle with
   nothing to compare declines, by reason, such as a refusal's round trip or a spec writing a key
   twice for the order oracle, and a panic leaves every later oracle not reached.
 - **Why.** Order-dependent specs hid behind their errors while the sweep stopped at the first one

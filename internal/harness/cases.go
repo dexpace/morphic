@@ -40,10 +40,10 @@ type Axis struct {
 	Values []Value
 }
 
-// Value is one value of an axis. CoreEquivalent is empty for a value the gate
+// Value is one value of an axis. CoreProjection is empty for a value the gate
 // runs, and otherwise names the core value of the same axis a finding at it is
 // baselined under.
-type Value struct{ Name, CoreEquivalent string }
+type Value struct{ Name, CoreProjection string }
 
 // CaseDocument is what one case writes, and what the case oracles hold it to:
 // the neighbours two compare it with, each named by its value index per axis,
@@ -120,7 +120,7 @@ type Instance struct {
 // CaseCount returns how many cases cases' product holds, the product of its
 // axes' lengths. It refuses a product of no axis or of more than maxCases
 // cases, an axis with no value, two axes or two values of one axis of one name,
-// a name the baseline or a case name cannot hold, and a CoreEquivalent naming
+// a name the baseline or a case name cannot hold, and a CoreProjection naming
 // no core value of its axis.
 func CaseCount(cases Cases) (int, error) {
 	_, n, err := product(cases)
@@ -176,11 +176,11 @@ func checkAxis(a Axis) error {
 		if _, dup := core[value.Name]; dup {
 			return fmt.Errorf("harness: axis %q has two values named %q", a.Name, value.Name)
 		}
-		core[value.Name] = value.CoreEquivalent == ""
+		core[value.Name] = value.CoreProjection == ""
 	}
 	for _, value := range a.Values {
-		if value.CoreEquivalent != "" && !core[value.CoreEquivalent] {
-			return fmt.Errorf("harness: value %q of axis %q has core equivalent %q, no core value of it", value.Name, a.Name, value.CoreEquivalent)
+		if value.CoreProjection != "" && !core[value.CoreProjection] {
+			return fmt.Errorf("harness: value %q of axis %q has core projection %q, no core value of it", value.Name, a.Name, value.CoreProjection)
 		}
 	}
 	return nil
@@ -243,21 +243,21 @@ func caseName(axes []Axis, at []int) string {
 }
 
 // project returns at with each value replaced by the core value its
-// CoreEquivalent names, the case a finding at at is baselined under.
+// CoreProjection names, the case a finding at at is baselined under.
 func project(axes []Axis, at []int) []int {
 	core := slices.Clone(at)
 	for k, a := range axes {
-		equiv := a.Values[at[k]].CoreEquivalent
-		if equiv == "" {
+		coreProjection := a.Values[at[k]].CoreProjection
+		if coreProjection == "" {
 			continue
 		}
-		core[k] = slices.IndexFunc(a.Values, func(value Value) bool { return value.Name == equiv })
+		core[k] = slices.IndexFunc(a.Values, func(value Value) bool { return value.Name == coreProjection })
 	}
 	return core
 }
 
 // Core returns the pick admitting the cases the gate runs: those each of whose
-// values has an empty CoreEquivalent. Of cases CaseCount refuses it admits
+// values has an empty CoreProjection. Of cases CaseCount refuses it admits
 // nothing.
 func Core(cases Cases) func(at []int) bool {
 	axes, _, err := product(cases)
@@ -269,7 +269,7 @@ func Core(cases Cases) func(at []int) bool {
 			return false
 		}
 		for k, a := range axes {
-			if a.Values[at[k]].CoreEquivalent != "" {
+			if a.Values[at[k]].CoreProjection != "" {
 				return false
 			}
 		}
@@ -328,7 +328,7 @@ func CheckCase(ctx context.Context, cases Cases, at []int) (Result, bool) {
 // faulted is the Result of a case a fault ended, which detail says: every case
 // oracle is skipped as not reached.
 func faulted(name, detail string) Result {
-	res := evaluateOracles(name, CaseOracles(), nil, notReached)
+	res := buildResult(name, CaseOracles(), nil, notReached)
 	res.Outcome, res.Detail = OutcomeError, detail
 	return res
 }
@@ -350,7 +350,7 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 		return nil, err
 	}
 	var results []Result
-	var cache *shard
+	var caseShard *shard
 	for i := range n {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("harness: case %d: %w", i, err)
@@ -359,10 +359,10 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 		if !pick(slices.Clone(at)) {
 			continue
 		}
-		if cache == nil || !cache.holds(at) {
-			cache = newShard(cases, axes, at)
+		if caseShard == nil || !caseShard.holds(at) {
+			caseShard = newShard(cases, axes, at)
 		}
-		if result, ok := cache.check(ctx, at); ok {
+		if result, ok := caseShard.check(ctx, at); ok {
 			results = append(results, result)
 		}
 	}
@@ -372,7 +372,7 @@ func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]R
 // caseChecks holds the case oracles CheckCase applies, in CaseOracles' order,
 // each answering for the case at, which writes doc, and compiling through cache
 // what it compares. A case oracle with no entry is skipped as idle.
-var caseChecks = []func(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult{
+var caseChecks = []func(ctx context.Context, caseShard *shard, at []int, doc CaseDocument) OracleResult{
 	spelled,
 	present,
 	admitted,
@@ -410,7 +410,7 @@ func newShard(cases Cases, axes []Axis, at []int) *shard {
 func (s *shard) holds(at []int) bool { return slices.Equal(s.key, at[:len(s.key)]) }
 
 // compile returns what the case at compiles to, compiling it the first time s
-// is asked, and false where the case writes nothing. A case outside the
+// is evaluated, and false where the case writes nothing. A case outside the
 // product compiles to an error.
 func (s *shard) compile(ctx context.Context, at []int) (compilation, bool) {
 	if !inProduct(s.axes, at) {
@@ -457,11 +457,11 @@ func (s *shard) check(ctx context.Context, at []int) (Result, bool) {
 	if err != nil {
 		missing = notReached
 	}
-	res := evaluateOracles(name, CaseOracles(), oracleResults, missing)
+	res := buildResult(name, CaseOracles(), oracleResults, missing)
 	if err != nil {
 		res.Outcome, res.Detail = OutcomePanic, panicDetail(err)
 	}
-	res.CoreEquivalent = caseName(s.axes, project(s.axes, at))
+	res.CoreProjection = caseName(s.axes, project(s.axes, at))
 	res.Parts = parts
 	return res, true
 }

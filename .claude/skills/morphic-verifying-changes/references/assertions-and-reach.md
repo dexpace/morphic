@@ -13,7 +13,7 @@ it.
 - **Why.** Fixtures for the round-trip and order oracles stopped at an unrelated error, and a
   grammar check moved ahead of `ParseFloat` shadowed its `IsInf` arm, all while green (#549, #269).
 - **Probe.** `go run ./cmd/morphic-harness <fixture>` runs `harness.Check` and prints `ok` or each
-  oracle that fired, with its code, then what each oracle declined.
+  oracle that fired, with its code, then what each oracle skipped.
 
 ## Show a corpus witness for every site a lowering handles
 `corpus-witnesses-every-site`
@@ -49,8 +49,8 @@ it.
   where it changes nothing, as does a tally of the rows it touches.
 - **Why.** At #2171's `e2e7942`, 976 rows ran, none skipped, but ambiguous rows at the position ran
   only where ambiguity changed nothing, and a build dropping the position's counts passed
-  `go test ./...` and `make cases`. Of 384 rows `3396c9f` counted for an exclusive union, 224
-  passed either way, so dropping the 160 it decides left the count positive (#2594).
+  `go test ./...` and `make test-openapi-cases`. Of 384 rows `3396c9f` counted for an exclusive
+  union, 224 passed either way, so dropping the 160 it decides left the count positive (#2594).
 - **Probe.** Drop the rows one value decides: its count fails.
 
 ## Assert the field, location or direction the name claims

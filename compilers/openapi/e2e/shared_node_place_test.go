@@ -253,10 +253,10 @@ func TestCompile_AnInnerSharedNodeIsPlacedAtItsLeastPointerInEveryDeclarationOrd
 	}
 }
 
-// TestCompile_TheSharedNodeFixturesAreOrderInvariantUnderTheOracle holds the two
-// committed fixtures whose findings sit on a node aliases share to a verdict of
-// the order oracle that asked and found nothing, with no fixture left among the
-// known findings.
+// TestCompile_TheSharedNodeFixturesAreOrderInvariantUnderTheOracle holds the
+// two committed fixtures whose findings sit on a node aliases share to a result
+// of the order oracle that evaluated them and found nothing, with no fixture
+// left among the known findings.
 func TestCompile_TheSharedNodeFixturesAreOrderInvariantUnderTheOracle(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"cycle_alias_dual_position", "amplification_alias_bomb"} {

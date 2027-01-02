@@ -78,7 +78,7 @@ func fixtureSchema(t *testing.T) census.IRCoverageSchema {
 	return schema
 }
 
-func TestSchemaOf_ListsEveryFactTheRootReaches(t *testing.T) {
+func TestSchemaOf_ReachableFacts(t *testing.T) {
 	t.Parallel()
 	got := census.New(fixtureSchema(t)).Report()
 	if diff := cmp.Diff(fixtureSchemaReport, got); diff != "" {
@@ -130,7 +130,7 @@ func TestCheckVersion_AcceptsOnlyTheBuildsOwnVersion(t *testing.T) {
 	}
 }
 
-func TestNewIRCoverageSchema_ContainsTheIRsFacts(t *testing.T) {
+func TestNewIRCoverageSchema_IRFacts(t *testing.T) {
 	t.Parallel()
 	schema, err := irSchema()
 	require.NoError(t, err)
@@ -150,7 +150,7 @@ func TestNewIRCoverageSchema_ContainsTheIRsFacts(t *testing.T) {
 	assert.NotContains(t, got, "empty Operation.params", "an omitempty slice's emptiness is its absence")
 }
 
-func TestNewIRCoverageSchema_ListsEveryEmbeddedStructOnceUnderItsOwnName(t *testing.T) {
+func TestNewIRCoverageSchema_EmbeddedStructs(t *testing.T) {
 	t.Parallel()
 	schema, err := irSchema()
 	require.NoError(t, err)
@@ -163,7 +163,7 @@ func TestNewIRCoverageSchema_ListsEveryEmbeddedStructOnceUnderItsOwnName(t *test
 	}
 }
 
-func TestNewIRCoverageSchema_NamesOnlyTypesOfPackageIR(t *testing.T) {
+func TestNewIRCoverageSchema_PackageIRTypes(t *testing.T) {
 	t.Parallel()
 	schema, err := irSchema()
 	require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestNewIRCoverageSchema_NamesOnlyTypesOfPackageIR(t *testing.T) {
 	assert.Positive(t, named)
 }
 
-func TestNewIRCoverageSchema_RefusesDeclarationsOfAnotherVersion(t *testing.T) {
+func TestNewIRCoverageSchema_VersionMismatch(t *testing.T) {
 	t.Parallel()
 	schema, err := census.NewIRCoverageSchemaOfVersion("0.0.1")
 	require.Error(t, err)
@@ -195,7 +195,7 @@ func TestNewIRCoverageSchema_RefusesDeclarationsOfAnotherVersion(t *testing.T) {
 	assert.Contains(t, err.Error(), "this build reads IRVersion 0.0.1, but the declarations it read are of "+ir.IRVersion)
 }
 
-func TestNewIRCoverageSchema_FailsOutsideTheModule(t *testing.T) {
+func TestNewIRCoverageSchema_OutsideModule(t *testing.T) {
 	// Not parallel: t.Chdir moves the whole process, and the schema is read
 	// from the working directory's module.
 	t.Chdir(t.TempDir())

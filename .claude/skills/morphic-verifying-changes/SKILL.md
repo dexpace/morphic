@@ -24,7 +24,7 @@ goes to the type owning the broken state
 | this guard or branch matters | force each side (`cond \|\| true`, `cond && false`); a test reddens for each. Coverage cannot see a side holding no statement |
 | order-independent | swap the declaration order; diff the documents, and the diagnostics as a sorted multiset |
 | no regression against main | `scripts/sweep.py`, against an unmerged base's head too (`references/differentials.md#sweep-against-the-unmerged-base`), or `references/differentials.md#argv-differential` for a change under `cmd/morphic`; each new probe fails on `main`, and a build with the fix broken differs |
-| the fixture reaches the check | `morphic-harness` names what each oracle declined |
+| the fixture reaches the check | `morphic-harness` names what each oracle skipped |
 | a bound of N holds | `references/tests-that-bite.md#lower-a-bound-where-it-applies`; a test at N and N+1 notices |
 | this test reaches no network | `references/claims.md#no-network-through-a-logging-proxy` |
 | safe for concurrent use | `references/claims.md#concurrency-claim-held-both-ways` |
@@ -42,7 +42,7 @@ goes to the type owning the broken state
   (`references/toolchain.md#coverage-per-package`), and the gate runs no race detector
   (`references/toolchain.md#race-before-done`), full schema cases
   (`references/toolchain.md#cases-before-done`) or, for a change to planning or applying writes,
-  `make interrupted` (`CLAUDE.md`).
+  `make test-crash-recovery` (`CLAUDE.md`).
 
 ## Scripts
 

@@ -25,7 +25,7 @@ import (
 type cases struct{ calm bool }
 
 func (cases) Axes() []harness.Axis {
-	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", CoreEquivalent: "zero"}}}}
+	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", CoreProjection: "zero"}}}}
 }
 
 func (c cases) Write(at []int) (harness.CaseDocument, bool) {
@@ -149,15 +149,15 @@ func TestCheckCases_WhatTheRecordsLeave(t *testing.T) {
 	assert.Contains(t, stdout.String(), "the writer exploded")
 
 	unreadable := func(harness.Oracle) (harness.FindingsBaseline, error) { return nil, errors.New("no baseline") }
-	for name, entry := range map[string]format{
+	for name, caseFormat := range map[string]format{
 		"a baseline that cannot be read": {cases{}, unreadable},
 		"cases that cannot be counted":   {cases: openapicases.New(), baseline: emptyBaseline},
 	} {
 		stderr.Reset()
 		if name == "cases that cannot be counted" {
-			entry.cases = harness.Cases(nil)
+			caseFormat.cases = harness.Cases(nil)
 		}
-		assert.Equal(t, 2, checkCases(context.Background(), []format{entry}, true, &stdout, &stderr), name)
+		assert.Equal(t, 2, checkCases(context.Background(), []format{caseFormat}, true, &stdout, &stderr), name)
 		assert.Contains(t, stderr.String(), "morphic-harness: ", name)
 	}
 }
@@ -187,13 +187,13 @@ func TestCheckOne_CountsOneFormatAfterAnother(t *testing.T) {
 }
 
 // spelt is a fake product of three cases, each a spelling the oracle holds to
-// the second, which retitles testspec.OpenAPI31Ping: the first writes Tiny, and the
-// last, like the first, writes Tiny again, or, when other, Tiny under another
-// path, which the oracle finds as another difference.
+// the second, which retitles testspec.OpenAPI31Ping: the first writes it as it
+// is, and the last, like the first, writes it so again, or, when other, under
+// another path, which the oracle finds as another difference.
 type spelt struct{ other bool }
 
 func (spelt) Axes() []harness.Axis {
-	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", CoreEquivalent: "zero"}}}}
+	return []harness.Axis{{Name: "n", Values: []harness.Value{{Name: "zero"}, {Name: "one"}, {Name: "two", CoreProjection: "zero"}}}}
 }
 
 func (c spelt) Write(at []int) (harness.CaseDocument, bool) {

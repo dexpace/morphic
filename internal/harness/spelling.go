@@ -33,7 +33,7 @@ const maxSpellingDepth = 2 * maxReverseDepth
 // compare alike whatever the case says. A compile's error, a document that
 // does not encode and a partner the product writes nothing for are faults, and
 // a panic.
-func spelled(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult {
+func spelled(ctx context.Context, caseShard *shard, at []int, doc CaseDocument) OracleResult {
 	eq := doc.Equivalence
 	if eq == nil {
 		return skipped(OracleSpelling, SkipNoPartner)
@@ -41,11 +41,11 @@ func spelled(ctx context.Context, cache *shard, at []int, doc CaseDocument) Orac
 	if eq.Relocate == nil || eq.Rule == "" {
 		panic(fmt.Sprintf("harness: case %v names a partner with no relocation or no rule", at))
 	}
-	mine, ok := cache.compile(ctx, at)
+	mine, ok := caseShard.compile(ctx, at)
 	if !ok {
 		panic(fmt.Sprintf("harness: case %v writes nothing to compile", at))
 	}
-	theirs, ok := cache.compile(ctx, eq.To)
+	theirs, ok := caseShard.compile(ctx, eq.To)
 	if !ok {
 		panic(fmt.Sprintf("harness: case %v names the partner %v, which writes nothing", at, eq.To))
 	}
@@ -67,9 +67,9 @@ func spelled(ctx context.Context, cache *shard, at []int, doc CaseDocument) Orac
 		return skipped(OracleSpelling, why)
 	}
 	diags, lost := comparableDiagnostics(mine.diags, theirs.diags, eq)
-	if sig := differsIn(a, b, diags, lost); sig != "" {
-		partner, _ := cache.cases.Write(slices.Clone(eq.To))
-		return failed(OracleSpelling, spellingDetail(sig, eq.Rule, a, b, diags, doc, partner))
+	if findingSignature := differsIn(a, b, diags, lost); findingSignature != "" {
+		partner, _ := caseShard.cases.Write(slices.Clone(eq.To))
+		return failed(OracleSpelling, spellingDetail(findingSignature, eq.Rule, a, b, diags, doc, partner))
 	}
 	return passed(OracleSpelling)
 }
@@ -195,7 +195,7 @@ func readObject(dec *jsontext.Decoder, relocate func(string) string, depth int) 
 }
 
 // diagnosed is each side's diagnostics as diagnosticSet writes them,
-// relocated, with the reports the spelling states taken out.
+// relocated, with the expected diagnostics taken out.
 type diagnosed struct{ mine, theirs []string }
 
 // comparableDiagnostics returns the two sides' diagnostics to compare, and
@@ -208,16 +208,16 @@ func comparableDiagnostics(mine, theirs []ir.Diagnostic, eq *EquivalenceSpec) (d
 }
 
 // takeOut returns diags less one report per expected diagnostic, and each
-// expected diagnostic diags does not hold, as "stated:<code>".
+// expected diagnostic diags does not hold, as "expected:<code>".
 func takeOut(diags []ir.Diagnostic, expected []ExpectedDiagnostic) ([]ir.Diagnostic, []string) {
 	left := slices.Clone(diags)
 	var lost []string
-	for _, exp := range expected {
+	for _, expectedDiagnostic := range expected {
 		i := slices.IndexFunc(left, func(diagnostic ir.Diagnostic) bool {
-			return diagnostic.Severity == exp.Severity && diagnostic.Code == exp.Code && diagnostic.Provenance.Pointer == exp.Pointer
+			return diagnostic.Severity == expectedDiagnostic.Severity && diagnostic.Code == expectedDiagnostic.Code && diagnostic.Provenance.Pointer == expectedDiagnostic.Pointer
 		})
 		if i < 0 {
-			lost = append(lost, "stated:"+exp.Code)
+			lost = append(lost, "expected:"+expectedDiagnostic.Code)
 			continue
 		}
 		left = slices.Delete(left, i, i+1)
@@ -338,9 +338,9 @@ func differingCodes(comparison diagnosed) []string {
 
 // spellingDetail is a finding's Detail: what differs, the rule, the two
 // documents' and diagnostics' difference, and both sources.
-func spellingDetail(sig, rule string, a, b any, diags diagnosed, mine, partner CaseDocument) string {
+func spellingDetail(findingSignature, rule string, a, b any, diags diagnosed, mine, partner CaseDocument) string {
 	var out strings.Builder
-	out.WriteString(sig + "\n" + rule + "\n")
+	out.WriteString(findingSignature + "\n" + rule + "\n")
 	out.WriteString(lineDifference(indented(b), indented(a)))
 	out.WriteString(lineDifference(diags.theirs, diags.mine))
 	for _, caseDocument := range []CaseDocument{mine, partner} {

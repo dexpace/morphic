@@ -107,7 +107,7 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 }
 
 // testNameProblems reports each test a Markdown document in the
-// repodoc.TrackedTrees under root names that declared lacks, and counts the
+// repodoc.WalkRoots under root names that declared lacks, and counts the
 // names it read. A span naming a family by its prefix, `TestLoweringSpec` for
 // the TestLoweringSpec_ tests, names a test when declaredIn finds one in that
 // family. It reads a name only in one line's span, as the span whole or in a go
@@ -129,7 +129,7 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 		problems, named = append(problems, found...), named+read
 		return nil
 	}
-	if err := repodoc.WalkRepoFiles(root, visit); err != nil {
+	if err := repodoc.WalkRepositoryFiles(root, visit); err != nil {
 		return nil, 0, err
 	}
 	return problems, named, nil

@@ -66,7 +66,7 @@ type profile interface {
 //
 // Returning pprof.Lookup's result directly would instead hand back a non-nil
 // profile interface wrapping a nil *pprof.Profile — a classic Go trap — and
-// evaluateExitCode's own "p == nil" check cannot see through that: it would go
+// evaluateExitCode's own nil check cannot see through that: it would go
 // on to call WriteTo on a nil receiver instead of failing loudly.
 func pprofLookup(name string) profile {
 	p := pprof.Lookup(name)
@@ -83,8 +83,8 @@ func pprofLookup(name string) profile {
 // tests can drive every branch — profile absent, a write failure, zero leaks,
 // and one or more leaks — without an actual leaked goroutine.
 func evaluateExitCode(code int, lookup func(string) profile, w io.Writer) int {
-	prof := lookup(goroutineLeakProfile)
-	if prof == nil {
+	leakProfile := lookup(goroutineLeakProfile)
+	if leakProfile == nil {
 		_, _ = fmt.Fprintf(w, "leakcheck: %q profile not registered (needs Go 1.27+); "+
 			"failing because the leak check itself could not run\n", goroutineLeakProfile)
 		return forcedCode(code)
@@ -94,13 +94,13 @@ func evaluateExitCode(code int, lookup func(string) profile, w io.Writer) int {
 	// makes the Count below accurate. It is buffered rather than written
 	// straight to w so that a clean run — the common case — prints nothing.
 	var stacks bytes.Buffer
-	if err := prof.WriteTo(&stacks, debugLevel); err != nil {
+	if err := leakProfile.WriteTo(&stacks, debugLevel); err != nil {
 		_, _ = fmt.Fprintf(w, "leakcheck: writing %q profile: %v; "+
 			"failing because the leak check itself could not run\n", goroutineLeakProfile, err)
 		return forcedCode(code)
 	}
 
-	if n := prof.Count(); n > 0 {
+	if n := leakProfile.Count(); n > 0 {
 		_, _ = fmt.Fprintf(w, "leakcheck: %d leaked goroutine(s)\n", n)
 		_, _ = w.Write(stacks.Bytes())
 		return forcedCode(code)

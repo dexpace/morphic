@@ -23,7 +23,7 @@ gives. A clock does none of that reliably; a counter does.
 ## Pass a scaling test a count of the work, never a memo's length
 `count-reads-not-memo-entries`
 
-- **Rule.** Pass `costtest.AssertMarginalGrowth` a counter the work increments at each evaluation,
+- **Rule.** Pass `costtest.AssertLinearScaling` a counter the work increments at each evaluation,
   read or hop, never the `len` of a memo map: a memo holds one entry per key however often each
   key is read, so its length stays linear while the reads behind it grow with the square.
 - **Why.** On #2354, a planted quadratic loop in a tag reading, and a hop cache switched off, each

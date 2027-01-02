@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/internal/census/testdata/fixture"
 )
 
-func TestReport_ListsEveryFactOfTheUniverseWhateverIsCounted(t *testing.T) {
+func TestReport_UncountedFacts(t *testing.T) {
 	t.Parallel()
 	empty := facts(t, census.New(fixtureSchema(t)).Report())
 	got := counted(t, &fixture.Root{Name: "n", Color: "green"})

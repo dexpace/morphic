@@ -77,11 +77,11 @@ func (l layout) registriesHeld(pkg *types.Package) []registryType {
 	st, _ := doc.Type().Underlying().(*types.Struct) // ir declares Document a struct
 	var regs []registryType
 	for f := range st.Fields() {
-		reg, isReg := registryOf(f.Type())
-		if !isReg || !reg.types && l.within(path, "compilers") {
+		registry, isReg := registryOf(f.Type())
+		if !isReg || !registry.types && l.within(path, "compilers") {
 			continue
 		}
-		regs = append(regs, reg)
+		regs = append(regs, registry)
 	}
 	return regs
 }
@@ -97,13 +97,13 @@ func registryOf(t types.Type) (registryType, bool) {
 	if !named || !isString(key) {
 		return registryType{}, false
 	}
-	reg := registryType{core: m, noun: strings.ToLower(strings.TrimSuffix(key.Obj().Name(), "ID"))}
-	reg.types = reg.noun == "type"
-	reg.writers = "ir and the compilers"
-	if reg.types {
-		reg.writers = "ir and compilers/compilerkit"
+	registry := registryType{core: m, noun: strings.ToLower(strings.TrimSuffix(key.Obj().Name(), "ID"))}
+	registry.types = registry.noun == "type"
+	registry.writers = "ir and the compilers"
+	if registry.types {
+		registry.writers = "ir and compilers/compilerkit"
 	}
-	return reg, true
+	return registry, true
 }
 
 // isString reports whether t's underlying type is string.
@@ -147,14 +147,14 @@ func (l layout) ways(path string) ways {
 func qualifier(p *types.Package) string { return p.Name() }
 
 // built reports reg built at pos.
-func (c registryCheck) built(pos token.Pos, reg registryType) {
-	c.pass.Reportf(pos, "builds %s registry (a map from %s to %s) outside %s; %s", reg.named(),
-		types.TypeString(reg.core.Key(), qualifier), types.TypeString(reg.core.Elem(), qualifier), reg.writers, c.ways.built)
+func (c registryCheck) built(pos token.Pos, registry registryType) {
+	c.pass.Reportf(pos, "builds %s registry (a map from %s to %s) outside %s; %s", registry.named(),
+		types.TypeString(registry.core.Key(), qualifier), types.TypeString(registry.core.Elem(), qualifier), registry.writers, c.ways.built)
 }
 
 // written reports reg written at pos.
-func (c registryCheck) written(pos token.Pos, reg registryType) {
-	c.pass.Reportf(pos, "writes %s registry outside %s; %s", reg.named(), reg.writers, c.ways.written)
+func (c registryCheck) written(pos token.Pos, registry registryType) {
+	c.pass.Reportf(pos, "writes %s registry outside %s; %s", registry.named(), registry.writers, c.ways.written)
 }
 
 // named is r's noun with its article.

@@ -17,8 +17,8 @@ import (
 
 // The spellings of a use of a named target T saying K, every keyword the case
 // writes beside the use, moved as one unit; then those writing K beside the
-// target's typed rest B, split across allOf entries, and those writing a case's
-// construct and second apart.
+// target's typed baseSchema B, split across allOf entries, and those writing a
+// case's construct and second split across the outer schema and an entry.
 const (
 	// beside writes {$ref: T, K}.
 	beside = "beside"
@@ -42,7 +42,7 @@ const (
 	kindOnEntry = "kindOnEntry"
 
 	// secondOnEntry writes {allOf: [{$ref: T}, {second}], construct}, at full
-	// alone, as the other apart spellings are.
+	// alone, as the other split-constructs spellings are.
 	secondOnEntry = "secondOnEntry"
 	// constructOnEntry writes {allOf: [{$ref: T}, {construct}], second}.
 	constructOnEntry = "constructOnEntry"
@@ -188,7 +188,7 @@ var besideOnly = sync.OnceValue(func() map[string]bool {
 // hasBesideOnlyKeyword reports whether any member in members is a keyword that
 // stays beside the use.
 func hasBesideOnlyKeyword(members object) bool {
-	return slices.ContainsFunc(members, func(entry member) bool { return besideOnly()[entry.name] })
+	return slices.ContainsFunc(members, func(objectMember member) bool { return besideOnly()[objectMember.name] })
 }
 
 // targetSchema is the component every reference spelling writes the target as,
@@ -282,12 +282,12 @@ func speltInlineAllOfSplit(fragment keywordFragment, spelling string, schemaTarg
 // the entry.
 func splitKindOnEntry(anchors map[string][]string, remainingBase, fragmentMembers object, specVersion version) (entryMembers, outerMembers object) {
 	var stayed object
-	for _, entry := range remainingBase {
-		if entry.name != "type" && partedGroup(anchors, object{entry}, fragmentMembers) {
-			stayed = append(stayed, entry)
+	for _, objectMember := range remainingBase {
+		if objectMember.name != "type" && partedGroup(anchors, object{objectMember}, fragmentMembers) {
+			stayed = append(stayed, objectMember)
 			continue
 		}
-		entryMembers = append(entryMembers, entry)
+		entryMembers = append(entryMembers, objectMember)
 	}
 	outerMembers = slices.Concat(stayed, fragmentMembers)
 	if !specVersion.dialect {
@@ -354,9 +354,9 @@ func speltInlineSplitConstructs(fragment keywordFragment, spelling string, schem
 // writes.
 func withoutReplaced(baseSchema, override object) object {
 	out := make(object, 0, len(baseSchema))
-	for _, entry := range baseSchema {
-		if !slices.ContainsFunc(override, named(entry.name)) {
-			out = append(out, entry)
+	for _, objectMember := range baseSchema {
+		if !slices.ContainsFunc(override, named(objectMember.name)) {
+			out = append(out, objectMember)
 		}
 	}
 	return out
@@ -371,8 +371,8 @@ func partedGroup(anchors map[string][]string, a, b object) bool {
 // hasAnchorIn reports whether any member of dependents depends on an anchor
 // named in others.
 func hasAnchorIn(anchors map[string][]string, dependents, others object) bool {
-	for _, entry := range dependents {
-		for _, anchor := range anchors[entry.name] {
+	for _, objectMember := range dependents {
+		for _, anchor := range anchors[objectMember.name] {
 			if slices.ContainsFunc(others, named(anchor)) {
 				return true
 			}
@@ -445,18 +445,18 @@ func allOfEntries(s string, ref, members object, follow []any) []any {
 // repeats reports whether members names one member twice.
 func repeats(members object) bool {
 	seen := make(map[string]bool, len(members))
-	for _, entry := range members {
-		if seen[entry.name] {
+	for _, objectMember := range members {
+		if seen[objectMember.name] {
 			return true
 		}
-		seen[entry.name] = true
+		seen[objectMember.name] = true
 	}
 	return false
 }
 
 // equivalence is what the case at, writing fragment, must equal: its partner
 // spelling, nil for a spelling with none or whose partner writes nothing.
-// Beside a $ref at 3.0 each keyword states the warning it draws there.
+// Beside a $ref at 3.0 each keyword expects the warning it draws there.
 func (c cases) equivalence(at []int, fragment keywordFragment) *harness.EquivalenceSpec {
 	s := c.spellings[at[5]]
 	partner, rule, ok := partnerOf(s)
@@ -495,11 +495,11 @@ func (c cases) equivalence(at []int, fragment keywordFragment) *harness.Equivale
 // nullable: true, which the partner warns has no effect where no type is
 // written with it (docs/compilers/openapi.md#nullable), draws no second there.
 func besideRef(at string, members object, theirs string, unit object) (expected, replaced []harness.ExpectedDiagnostic) {
-	for _, entry := range members {
-		expected = append(expected, laterVersion(jsontext.Pointer(at).AppendToken(entry.name)))
-		if entry.name == "nullable" && entry.value == raw("true") && !typed(unit) {
+	for _, objectMember := range members {
+		expected = append(expected, laterVersion(jsontext.Pointer(at).AppendToken(objectMember.name)))
+		if objectMember.name == "nullable" && objectMember.value == raw("true") && !typed(unit) {
 			replaced = append(replaced, harness.ExpectedDiagnostic{Severity: ir.SeverityWarning,
-				Code: "openapi/validation/no-effect", Pointer: jsontext.Pointer(theirs).AppendToken(entry.name)})
+				Code: "openapi/validation/no-effect", Pointer: jsontext.Pointer(theirs).AppendToken(objectMember.name)})
 		}
 	}
 	return expected, replaced
@@ -532,8 +532,8 @@ func divergesUnderNullableInference(s string, members object) bool {
 // beside one a 3.0 nullable: true has an effect
 // (docs/compilers/openapi.md#nullable).
 func typed(members object) bool {
-	return slices.ContainsFunc(members, func(entry member) bool {
-		return entry.name == "type" && entry.value != "null" && entry.value != raw(`"null"`)
+	return slices.ContainsFunc(members, func(objectMember member) bool {
+		return objectMember.name == "type" && objectMember.value != "null" && objectMember.value != raw(`"null"`)
 	})
 }
 

@@ -64,7 +64,7 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 }
 
 // retiredCitations reports each use under root of a design tree's former name,
-// in a Go, Markdown or YAML file of the repodoc.TrackedTrees. This test's own
+// in a Go, Markdown or YAML file of the repodoc.WalkRoots. This test's own
 // file is left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
@@ -86,7 +86,7 @@ func retiredCitations(root string) ([]string, error) {
 		}
 		return nil
 	}
-	if err := repodoc.WalkRepoFiles(root, visit); err != nil {
+	if err := repodoc.WalkRepositoryFiles(root, visit); err != nil {
 		return nil, err
 	}
 	return problems, nil

@@ -39,7 +39,7 @@ func lookupFake(profile leakcheck.Profile) func(string) leakcheck.Profile {
 	return func(string) leakcheck.Profile { return profile }
 }
 
-func TestEvaluateExitCode_NilProfileFailsLoudlyRegardlessOfCode(t *testing.T) {
+func TestEvaluateExitCode_NilProfile(t *testing.T) {
 	t.Parallel()
 	tests := map[string]int{"a passing run": 0, "an already-failing run": 3}
 	for name, code := range tests {
@@ -53,7 +53,7 @@ func TestEvaluateExitCode_NilProfileFailsLoudlyRegardlessOfCode(t *testing.T) {
 	}
 }
 
-func TestEvaluateExitCode_WriteToErrorFailsLoudly(t *testing.T) {
+func TestEvaluateExitCode_WriteToError(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	wantErr := errors.New("boom")
@@ -62,7 +62,7 @@ func TestEvaluateExitCode_WriteToErrorFailsLoudly(t *testing.T) {
 	assert.Contains(t, out.String(), "boom")
 }
 
-func TestEvaluateExitCode_ZeroLeaksReturnsCodeUnchangedAndPrintsNothing(t *testing.T) {
+func TestEvaluateExitCode_NoLeaks(t *testing.T) {
 	t.Parallel()
 	tests := map[string]int{"a passing run": 0, "an already-failing run": 5}
 	for name, code := range tests {
@@ -76,7 +76,7 @@ func TestEvaluateExitCode_ZeroLeaksReturnsCodeUnchangedAndPrintsNothing(t *testi
 	}
 }
 
-func TestEvaluateExitCode_LeaksArePrintedAndForceNonZero(t *testing.T) {
+func TestEvaluateExitCode_LeakedGoroutines(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -90,8 +90,8 @@ func TestEvaluateExitCode_LeaksArePrintedAndForceNonZero(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			prof := &fakeProfile{count: 3, written: "STACKMARKER\n"}
-			got := leakcheck.EvaluateExitCode(tc.code, lookupFake(prof), &out)
+			leakProfile := &fakeProfile{count: 3, written: "STACKMARKER\n"}
+			got := leakcheck.EvaluateExitCode(tc.code, lookupFake(leakProfile), &out)
 			assert.Equal(t, tc.want, got)
 			assert.Contains(t, out.String(), "3", "the summary must name the count")
 			assert.Contains(t, out.String(), "STACKMARKER", "the stacks WriteTo wrote must be printed")

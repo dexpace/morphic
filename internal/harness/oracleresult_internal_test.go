@@ -51,10 +51,10 @@ func TestOracles_TheSequenceOrderOracleIsLast(t *testing.T) {
 	assert.Equal(t, Outcome("sequence-order-dependent"), OutcomeSequenceOrderDependent)
 }
 
-// TestVerdict_ConstructorsRefuseWhatNoVerdictHolds pins the constructors'
+// TestOracleResult_InvalidConstructorArguments pins the constructors'
 // assertions: a failure needs an oracle that fails and a detail to read, and a
 // skip needs a reason.
-func TestVerdict_ConstructorsRefuseWhatNoVerdictHolds(t *testing.T) {
+func TestOracleResult_InvalidConstructorArguments(t *testing.T) {
 	t.Parallel()
 	assert.Panics(t, func() { failed("no-such-oracle", "detail") })
 	assert.Panics(t, func() { failed(OracleOrder, "") })
@@ -62,8 +62,8 @@ func TestVerdict_ConstructorsRefuseWhatNoVerdictHolds(t *testing.T) {
 
 	assert.Equal(t, OracleResult{Oracle: OracleOrder, Outcome: OutcomeOrderDependent, Detail: "d"}, failed(OracleOrder, "d"))
 	assert.Equal(t, OracleResult{Oracle: OracleOrder, SkipReason: SkipTooDeep}, skipped(OracleOrder, SkipTooDeep))
-	assert.Equal(t, passed(OracleOrder), OracleOrder.evaluate("ignored", true))
-	assert.Equal(t, failed(OracleOrder, "d"), OracleOrder.evaluate("d", false))
+	assert.Equal(t, passed(OracleOrder), OracleOrder.resultOf("ignored", true))
+	assert.Equal(t, failed(OracleOrder, "d"), OracleOrder.resultOf("d", false))
 }
 
 // TestCheck_AnErrorDiagnosticStopsNoOracle pins #685: a spec drawing an error

@@ -17,7 +17,7 @@ import (
 func (c *Census) Report() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "documents %d\nno-document %d\ntruncated %d\n", c.documents, c.noDocument, c.truncated)
-	for _, memberFact := range c.schema.fields {
+	for _, memberFact := range c.schema.facts {
 		tally := c.members[memberFact.name]
 		fmt.Fprintf(&b, "member %d %d %s\n", tally.docs, tally.instances, memberFact.name)
 		if memberFact.emptiable {

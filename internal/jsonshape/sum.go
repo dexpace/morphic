@@ -39,16 +39,16 @@ func (w *walker) variants(typ *Type, iface *types.Interface) error {
 		if !implements {
 			continue
 		}
-		entry := Variant{Named: variant, ByPointer: byPointer, spelled: w.name(variant)}
+		sumVariant := Variant{Named: variant, ByPointer: byPointer, spelled: w.name(variant)}
 		held := types.Type(variant)
 		if byPointer {
-			held, entry.spelled = types.NewPointer(variant), "*"+entry.spelled
+			held, sumVariant.spelled = types.NewPointer(variant), "*"+sumVariant.spelled
 		}
-		if entry.DiscriminatorValue, err = w.tagOf(held, pkg); err != nil {
+		if sumVariant.DiscriminatorValue, err = w.tagOf(held, pkg); err != nil {
 			return fmt.Errorf("variant %s: %w", name, err)
 		}
 		w.reach(variant)
-		out = append(out, entry)
+		out = append(out, sumVariant)
 	}
 	if len(out) == 0 {
 		return errors.New("no type implements the sealed interface")

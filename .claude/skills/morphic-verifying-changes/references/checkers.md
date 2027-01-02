@@ -58,10 +58,10 @@ own verifier and codecs are in
   literal's map key, `recover()`, and a write to a field, map index or slice index. A memo breaking
   cycles keys on every parameter changing the answer. Plant each by
   `references/checkers.md#plant-each-form-by-each-route`.
-- **Why.** `internal/archtest/mutableglobals_test.go` took fix after fix (#2354's `341eb088` and
+- **Why.** `internal/archtest/exportedcollections_test.go` took fix after fix (#2354's `341eb088` and
   `8ff17fa9`) as each class passed the plants then held (#2505).
 - **Probe.** Drop `stored` from the `interfaceRead` and `structRead` keys in
-  `internal/archtest/mutableglobals_test.go`: `TestExportedMutableGlobals_FindsEachCase` loses
+  `internal/archtest/exportedcollections_test.go`: `TestExportedCollections_ExposureForms` loses
   `func GenericStoredIface`.
 
 ## A guard on how a value is built must see what undoes the build

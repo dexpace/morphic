@@ -1,4 +1,4 @@
-// Package fixture declares the types a census test derives universes from:
+// Package fixture declares the types a census test derives schemas from:
 // one root reaching every kind of member and value a census counts, and roots
 // whose declarations a census refuses.
 package fixture

@@ -32,11 +32,11 @@ var selfLink = regexp.MustCompile(`\]\(#([A-Za-z0-9_-]+)\)`)
 // on any line of a Markdown one, and in each link doc makes to its own
 // entries. citedAs is how a citation spells the document, such as
 // "parser-library.md"; a citation is citedAs, a "#" and the key. It reads the
-// TrackedTrees, as WalkRepoFiles does.
+// WalkRoots, as WalkRepositoryFiles does.
 func Citations(root, doc, citedAs string) ([]Citation, error) {
 	cite := regexp.MustCompile(regexp.QuoteMeta(citedAs) + `#([A-Za-z0-9_-]+)`)
 	var out []Citation
-	err := WalkRepoFiles(root, func(path string) error {
+	err := WalkRepositoryFiles(root, func(path string) error {
 		rel := Rel(root, path)
 		texts, err := Comments(path)
 		if filepath.Ext(path) == ".md" {
@@ -63,18 +63,18 @@ func Citations(root, doc, citedAs string) ([]Citation, error) {
 // beneath a directory whose name starts with a dot.
 const SkillsTree = ".claude/skills"
 
-// TrackedTrees returns the trees a reader of repository files walks: the root,
+// WalkRoots returns the trees a reader of repository files walks: the root,
 // whose walk passes over each directory whose name starts with a dot, and
 // SkillsTree, which sits beneath one.
-func TrackedTrees() []string {
+func WalkRoots() []string {
 	return []string{".", SkillsTree}
 }
 
-// WalkRepoFiles calls visit with each file of the TrackedTrees under root, as
+// WalkRepositoryFiles calls visit with each file of the WalkRoots under root, as
 // Walk does for one tree, and returns the first error, a tree that does not
 // exist included.
-func WalkRepoFiles(root string, visit func(path string) error) error {
-	for _, tree := range TrackedTrees() {
+func WalkRepositoryFiles(root string, visit func(path string) error) error {
+	for _, tree := range WalkRoots() {
 		if err := Walk(root, tree, visit); err != nil {
 			return err
 		}

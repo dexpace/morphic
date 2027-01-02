@@ -101,7 +101,7 @@ func TestAdmitted_DeclinesWhatItCannotAsk(t *testing.T) {
 		return doc, diags, nil
 	}
 	kept := instanceCase(data, Instance{Node: carriedB, Valid: true, Name: "one"})
-	assert.Equal(t, skipped(OracleInstance, SkipNotEvaluated), instanceResult(t, kept))
+	assert.Equal(t, skipped(OracleInstance, SkipInstanceNotFound), instanceResult(t, kept))
 }
 
 // TestAdmitted_ACompileErrorEndsTheCase pins a Go error compiling a case as

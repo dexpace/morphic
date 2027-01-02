@@ -20,18 +20,18 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// spellingRecord is the file listing what the spelling oracle finds, and
+// spellingFile is the file listing what the spelling oracle finds, and
 // spellingHeader the comment it opens with.
 const (
-	spellingRecord = "testdata/spelling.txt"
+	spellingFile   = "testdata/spelling.txt"
 	spellingHeader = "What the spelling oracle finds at the core cases, and the reason each finding\n" +
 		"stands: case name, what was found, reason (Reasons).\n"
 )
 
 // TestCore_SpellingsHoldTheRecord holds what the spelling oracle finds at the
-// core cases to its record: a finding it does not list, one it lists with
+// core cases to its baseline: a finding it does not list, one it lists with
 // another signature, a line naming no finding and a line whose reason Reasons
-// does not name each fail. -update rewrites the record, keeping each listed
+// does not name each fail. -update rewrites the baseline, keeping each listed
 // line's reason. No case faults.
 func TestCore_SpellingsHoldTheRecord(t *testing.T) {
 	results := slices.Concat(coreResults(t), groupResults(t))
@@ -39,14 +39,14 @@ func TestCore_SpellingsHoldTheRecord(t *testing.T) {
 		require.False(t, result.Faulted(), "%s: %s: %s", result.Spec, result.Outcome, result.Detail)
 	}
 	found := harness.Findings(results, harness.OracleSpelling)
-	record, err := openapicases.Record(harness.OracleSpelling)
+	baseline, err := openapicases.Baseline(harness.OracleSpelling)
 	require.NoError(t, err)
 
 	if irtest.Update() {
-		require.NoError(t, os.WriteFile(spellingRecord, record.Write(spellingHeader, found), 0o644))
+		require.NoError(t, os.WriteFile(spellingFile, baseline.Write(spellingHeader, found), 0o644))
 		return
 	}
-	unlisted, changed, stale, unreasoned := record.Evaluate(found, openapicases.Reasons())
+	unlisted, changed, stale, unreasoned := baseline.Compare(found, openapicases.Reasons())
 	assert.Empty(t, unlisted, "a finding the baseline does not list: fix the compiler, or list it with its reason (-update)")
 	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")

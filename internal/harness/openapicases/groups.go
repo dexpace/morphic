@@ -40,7 +40,7 @@ type groupCases struct {
 
 // Groups returns the OpenAPI compiler's cases of the test suite's groups, at
 // each version reading JSON Schema 2020-12 and each position whose defaults
-// the validate pass judges. A suite that does not read leaves every case to
+// the validate pass evaluates. A suite that does not read leaves every case to
 // panic with why when written, so no run passes without it.
 func Groups() harness.Cases {
 	groups, err := SuiteGroups()
@@ -56,14 +56,14 @@ func Groups() harness.Cases {
 	}
 }
 
-// Axes names the axes: version, group, position and spelling. A group is
-// named by its Name with "%" and the "/" no value holds percent-encoded. The
-// gate runs the first position alone, the others like it: one validate pass
+// Axes names the axes: version, group, position and spelling. A group is named
+// by its Name with "%" and the "/" no value holds percent-encoded. The gate
+// runs the first position alone, the others projecting to it: one validate pass
 // evaluates a default at every carrier, so each repeats its findings.
 func (c groupCases) Axes() []harness.Axis {
 	axes := []harness.Axis{{Name: versionAxis}, {Name: groupAxis}, {Name: positionAxis}, {Name: spellingAxis}}
 	for _, specVersion := range c.versions {
-		axes[0].Values = append(axes[0].Values, harness.Value{Name: specVersion.name, CoreEquivalent: specVersion.coreEquivalent})
+		axes[0].Values = append(axes[0].Values, harness.Value{Name: specVersion.name, CoreProjection: specVersion.coreProjection})
 	}
 	for _, group := range c.groups {
 		axes[1].Values = append(axes[1].Values, harness.Value{Name: groupNameEscapes.Replace(group.Name)})
@@ -71,7 +71,7 @@ func (c groupCases) Axes() []harness.Axis {
 	for _, casePosition := range c.positions {
 		value := harness.Value{Name: casePosition.name}
 		if casePosition.name != c.positions[0].name {
-			value.CoreEquivalent = c.positions[0].name
+			value.CoreProjection = c.positions[0].name
 		}
 		axes[2].Values = append(axes[2].Values, value)
 	}

@@ -33,7 +33,7 @@ var plusMarker = regexp.MustCompile(`^ {0,3}\+ `)
 func TestDocuments_OpenNoLineWithAPlus(t *testing.T) {
 	t.Parallel()
 	root := irtest.RepoRoot(t)
-	for _, tree := range repodoc.TrackedTrees() {
+	for _, tree := range repodoc.WalkRoots() {
 		var documents int
 		err := repodoc.Walk(root, tree, func(path string) error {
 			rel := repodoc.Rel(root, path)

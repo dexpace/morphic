@@ -31,13 +31,13 @@ type raw string
 // value in its place, and the rest follow in their order.
 func (o object) with(more object) object {
 	out := slices.Clone(o)
-	for _, entry := range more {
-		i := slices.IndexFunc(out, func(other member) bool { return other.name == entry.name })
+	for _, objectMember := range more {
+		i := slices.IndexFunc(out, func(other member) bool { return other.name == objectMember.name })
 		if i < 0 {
-			out = append(out, entry)
+			out = append(out, objectMember)
 			continue
 		}
-		out[i] = entry
+		out[i] = objectMember
 	}
 	return out
 }

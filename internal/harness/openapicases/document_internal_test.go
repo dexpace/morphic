@@ -52,9 +52,9 @@ func TestObjectWith_SetsEachMemberInItsPlace(t *testing.T) {
 }
 
 func TestWrite_ATableTheWriterCannotEncodePanics(t *testing.T) {
-	suite := New().(cases)
-	suite.targets = []target{{name: "bad", baseSchema: object{{"type", 1}}}}
+	product := New().(cases)
+	product.targets = []target{{name: "bad", baseSchema: object{{"type", 1}}}}
 	assert.PanicsWithValue(t, "openapicases: case [0 0 0 0 0 0]: openapicases: no JSON for a int", func() {
-		suite.Write([]int{0, 0, 0, 0, 0, 0})
+		product.Write([]int{0, 0, 0, 0, 0, 0})
 	})
 }
