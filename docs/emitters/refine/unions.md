@@ -128,28 +128,29 @@ holds, and sets all of them or none.
 
 **Where none admits the value, or of an object only ones that name no member of it, each is asked
 once more**, now reading what is new to the document as it would outside a union: a value of [an
-enum](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list) of several that no variant lists at
-its position, and one [a union](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know) beneath
-the variant does not recognize. So a role of a type Okta's document did not list is still read as
-the custom role whose members it has, Stripe's `anyOf: [string, Account]` holds an account with a
-new error `code`, and an event GitHub gives a new `state_reason` is no free-form object. A literal,
-an enum of one value and a variant's own fallback answer as before, since they tell variants apart.
+enum](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list) that no other variant then reading
+the whole lists there, and one [a union](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know)
+beneath the variant does not recognize. So a role of a type Okta's document did not list is still
+read as the custom role whose members it has, Stripe's `anyOf: [string, Account]` holds an account
+with a new error `code`, and an event GitHub gives a new `state_reason` is no free-form object. A
+literal, an enum of one value at a top-level member and a variant's own fallback answer as before,
+since they tell variants apart.
 
 So a value its own variant still does not read is unrecognized and kept whole, and not handed to a
-sibling that would lose part of it. Making one change to a full value of each variant of the golden
+sibling that would lose part of it. Of 11,324 changes to a full value of each variant of the golden
 spec's untagged unions, an enum's or a nested union's value it does not list, a `null` at an
-optional member or a required member left out, had 1,086 of 11,324 values lose a member to the first
-variant that read them, and has none under this rule; a host of two addresses was read as one of the
-first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The rule also refuses
-some values a document admits: Okta's example of a signing key holds a `use` its variant does not
-declare and the encryption key beside it lists one other value for, and read as the signing key it
-would lose it. The cost falls on a value one of whose enums of one value gains a second, and on one
-that gains a member a sibling names: of 11,880 such changes 2,965 leave it unrecognized, 9 lose a
-member to a sibling that names more, and the rest lose at most the new member. A rule that asked
-instead whether the sibling's required and single-valued members are there left 2,690, and lost a
-member in 646 of the 11,324. Over 11 pairs of published revisions of four APIs the two differ on 102
-of 14,404 values, 100 of which go here to their own variant alone and 2 to none. T-29 holds this
-section.
+optional member or a required member left out, none loses a member (spec @490dda2e), where the first
+variant to read a host of two addresses held the first alone, and the first to read a GitHub user of
+a new `type` held a team. The rule also refuses some values a document admits: Okta's example of a
+signing key holds a `use` its variant does not declare and the encryption key beside it lists one
+other value for, and read as the signing key it would lose it. The cost falls on a value whose
+`type`, or another top-level enum of one value, gains a second, on one of a variant the API adds,
+which an older one may read without its new members, and on one that gains a member a sibling names:
+of 11,880 such changes 2,952 leave it unrecognized, 9 lose a member to a sibling that names more,
+and the rest lose at most the new member. A rule that asked instead whether the sibling's required
+and single-valued members are there left 2,690, and lost a member in 646 of the 11,324. Over 11
+pairs of published revisions of four APIs the two differ on 148 of 14,404 values, 146 of which go
+here to their own variant and 2 to none. T-29 holds this section.
 
 A model names what it declares, a member its shape leaves out among them, and what it requires with
 no property declared. A union, a polymorphic base and a model narrowing a union each name what any
