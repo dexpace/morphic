@@ -687,7 +687,8 @@ func TestApply_RewritesAnEditOnlyWhereARemedySaysItCan(t *testing.T) {
 	}
 }
 
-// handBuilt returns a generation built by hand rather than by Bound.Generate,
+// handBuilt returns a generation built by hand rather than by
+// ConfiguredTarget.Generate,
 // holding artifacts as given.
 func handBuilt(held ...emitters.Artifact) emitters.TargetOutput {
 	return emitters.TargetOutput{Target: "go", Configuration: emitters.Configuration{Version: 1, Canonical: "{}"},

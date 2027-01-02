@@ -11,46 +11,46 @@
     "type/openapi/components/schemas/Beside": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Beside",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/BesideRef": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/BesideRef",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/BesideTwo": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/BesideTwo",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/BesideTyped": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/BesideTyped",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Target": {}
   },

@@ -105,8 +105,8 @@ func TestRenderPathSegment_ListsWhatItInferred(t *testing.T) {
 		{"all three in order", nameOf("2" + strings.Repeat("ж", 30)), pathRole(t, "pkg", 110),
 			ident.InferredLeadingWord + "," + ident.InferredCharacterNames + "," + ident.InferredShortened},
 	} {
-		got, pathNameErr := ident.RenderPathSegment(tc.from, tc.role, tables)
-		require.NoError(t, pathNameErr, tc.name)
+		got, renderErr := ident.RenderPathSegment(tc.from, tc.role, tables)
+		require.NoError(t, renderErr, tc.name)
 		assert.Equal(t, tc.want, got.Inferred, tc.name)
 		assert.False(t, got.NeedsQuoting, tc.name)
 	}

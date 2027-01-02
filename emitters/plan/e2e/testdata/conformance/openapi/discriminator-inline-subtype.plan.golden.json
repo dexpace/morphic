@@ -39,13 +39,13 @@
     "type/openapi/components/schemas/Either": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Either",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Kennel": {
       "flattenedProperties": [
@@ -69,13 +69,13 @@
         "wireKey": "petType"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Pet",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/primitive/bool": {},
     "type/primitive/string": {}

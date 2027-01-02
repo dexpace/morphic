@@ -289,7 +289,7 @@ func finding(sev ir.Severity, code, pointer string) triage.Finding {
 // TestWriteText_WithholdsPastTheCountOfACode pins MaxPerCode: the first findings
 // of each code and severity, in reported order, one per line, the rest counted
 // by a line of their own once every finding is written, and a tally of all of
-// them. A code at two ratings is two groups, each held to the count alone.
+// them. A code at two severities is two groups, each held to the count alone.
 func TestWriteText_WithholdsPastTheCountOfACode(t *testing.T) {
 	t.Parallel()
 	runReport := report.Summary{Sources: []ir.SourceInfo{{Path: "s.yaml"}}, Findings: []triage.Finding{

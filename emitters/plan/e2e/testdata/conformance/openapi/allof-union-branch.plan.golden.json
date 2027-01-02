@@ -46,25 +46,25 @@
     "type/anonymous/components/schemas/Kennel/properties/resident": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Kennel/properties/resident",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/WithoutData/properties/data": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {
       "scalar": {
@@ -117,13 +117,13 @@
     "type/composed/components/schemas/Dog/allOf/1/oneOf": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Dog/allOf/1/oneOf",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0": {
       "flattenedProperties": [
@@ -218,24 +218,24 @@
     "type/openapi/components/schemas/App": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/App",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/AppRequest": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/AppRequest",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Bank": {
       "flattenedProperties": [
@@ -290,13 +290,13 @@
         "wireKey": "method"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Payment",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Pet": {
       "flattenedProperties": [
@@ -317,24 +317,24 @@
         "wireKey": "kind"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Pet",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Record": {
       "union": "any_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Record",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Refund": {
       "union": "discriminated",
@@ -347,13 +347,13 @@
         "wireKey": "method"
       },
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Refund",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/WithData": {
       "flattenedProperties": [

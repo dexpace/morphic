@@ -104,12 +104,12 @@ summarizes only the streams an operation's success responses declare, so no `Str
 An API that adds a variant must not break every SDK already deployed on the first response carrying
 it, so under `OpenUnions` a closed union, a polymorphic base, or a model narrowing a closed union,
 which the three targets lower as that union ([inheritance](../refine/models.md#inheritance)), has
-`AllowUnknown` set, marked `Inferred`, whichever way it travels. A value no variant recognizes is
+`AllowsUnknown` set, marked `Inferred`, whichever way it travels. A value no variant recognizes is
 then kept rather than refused ([unions](../refine/unions.md)). The policy leaves closed only what
 the IR marks `InputOnly`, a union, a base or a narrowing model: its identity is a request's alone,
 so no response carries it, and the mark is the type's own ([open
 unions](../../ir/unions.md#open-unions)). A union the IR declares open, `Closed` false as a Smithy
-union lowers or a promoted key makes one, has `AllowUnknown` set too, and so is a model narrowing
+union lowers or a promoted key makes one, has `AllowsUnknown` set too, and so is a model narrowing
 one, unmarked since the IR states it, as
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win. Turning the policy off leaves every union as the IR says, and every polymorphic
@@ -119,7 +119,7 @@ the API admits, not what a later one will add ([open unions](../../ir/unions.md#
 plan records the choice so that docs and a mock agree with the SDK ([docs and
 mocks](../docs-and-mock.md)).
 
-`AllowUnknown` is what a client survives, never what the API admits. A request carries what the
+`AllowsUnknown` is what a client survives, never what the API admits. A request carries what the
 declared `Closed` admits: the fallback has no factory
 ([unions](../refine/unions.md#a-value-no-variant-recognizes)), so a caller builds only the variants
 the document lists, and a value kept from a response goes out as it came. A mock holds a request to
@@ -131,24 +131,24 @@ T-58 hold this section.
 
 The reason unions are open holds for an enum: an API that adds a member must not break every SDK
 already deployed on the first response carrying it. So under `OpenEnums` a closed enum has
-`AllowUnknown` set, marked `Inferred`, whichever way it travels, and a value it does not list is
+`AllowsUnknown` set, marked `Inferred`, whichever way it travels, and a value it does not list is
 kept rather than refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` false
-through a promoted `x-extensible-enum` among others, has `AllowUnknown` set too, unmarked since the
+through a promoted `x-extensible-enum` among others, has `AllowsUnknown` set too, unmarked since the
 IR states it, so the SDK, the docs and a mock each read one field. Before `OpenEnums` decides
-`plan.Type.AllowUnknown`, the plan evaluates each member's `Value` of a non-flags `Enum` carrying
+`plan.Type.AllowsUnknown`, the plan evaluates each member's `Value` of a non-flags `Enum` carrying
 `Enum.Constraints` against those bounds through `ir.ValueChecker.CheckConstraints` ([admission
 answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.MatchInvalid`
 and keeping `ir.MatchUnknown` ([a member the enum's bounds
 refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`
 binds the combined bitmask rather than individual bit constants, so none of its members are
-filtered. Two closed enums stay closed (`plan.Type.AllowUnknown` false), each for what it declares
+filtered. Two closed enums stay closed (`plan.Type.AllowsUnknown` false), each for what it declares
 itself: one with an effective `FallbackMember`, since the document already says what a value it does
 not list decodes to, and one with no surviving members — either an empty `Enum.Members` or a closed
 non-flags enum whose every listed member returns `ir.MatchInvalid` — which admits no value and which
 no policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
 [enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
 `Enum.Constraints` refuses (`ir.MatchInvalid`) on a non-flags enum, the plan treats the enum as
-having no effective fallback, so `OpenEnums` governs `plan.Type.AllowUnknown` as on any closed enum
+having no effective fallback, so `OpenEnums` governs `plan.Type.AllowsUnknown` as on any closed enum
 without a fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective
 fallback rather than the refused one. Turning the policy off leaves every enum as the IR says.
 Admission and the rules proving variants disjoint read the declared `Closed`

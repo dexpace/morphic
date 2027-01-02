@@ -173,11 +173,11 @@ func TestConfigure_StopsBetweenTwoTargets(t *testing.T) {
 				fakes = append(fakes, fake)
 			}
 
-			bound, err := generation.Configure(ctx, registryOf(t, fakes...), projectOf(t, keys...), keys)
+			configured, err := generation.Configure(ctx, registryOf(t, fakes...), projectOf(t, keys...), keys)
 			require.ErrorIs(t, err, context.Canceled)
 			assert.EqualError(t, err, fmt.Sprintf("generation: configure: stop before target %q: context canceled", keys[index+1]))
 			assert.Equal(t, keys[:index+1], log.keys, "no target after the stop is configured")
-			assert.Empty(t, cmp.Diff(generation.ConfiguredTargets{}.Diagnostics(), bound.Diagnostics()), "(-want +got)")
+			assert.Empty(t, cmp.Diff(generation.ConfiguredTargets{}.Diagnostics(), configured.Diagnostics()), "(-want +got)")
 		})
 	}
 }

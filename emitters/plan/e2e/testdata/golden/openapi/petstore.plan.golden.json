@@ -72,13 +72,13 @@
     "type/anonymous/components/schemas/Pet/properties/status": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Pet/properties/status",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/paths/~1pets/get/responses/200/content/application~1json/schema": {},
     "type/openapi/components/schemas/Category": {

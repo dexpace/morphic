@@ -304,7 +304,7 @@ func runOn(ctx context.Context, compileEngine *engine.Engine, sources []compiler
 	opts := runOptions()
 	opts.TextCompilerOptions = options
 	if len(sources) == 1 {
-		return compileEngine.RunOverlay(ctx, sources[0], opts)
+		return compileEngine.RunMemorySpec(ctx, sources[0], opts)
 	}
 	return compileEngine.RunMemorySources(ctx, sources, opts)
 }

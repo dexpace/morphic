@@ -45,8 +45,8 @@ func artifactsAt(paths ...string) []emitters.Artifact {
 func generateAt(t *testing.T, paths []string) (emitters.TargetOutput, error) {
 	t.Helper()
 	output := emitters.Output{Artifacts: artifactsAt(paths...)}
-	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
-	return bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	configuredTarget := configuredTargetOf(t, stubGenerator{configuration: firstVersion, output: output})
+	return configuredTarget.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 }
 
 // atPath returns the words a breach of artifact index at artifactPath opens

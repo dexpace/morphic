@@ -25,14 +25,14 @@
     },
     "type/anonymous/components/schemas/Login/properties/ownsNode": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Login/properties/ownsNode",
           "inferred": "open-enums"
         }
       },
       "sensitive": true,
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/schemas/Tokens/items": {
       "scalar": {
@@ -42,14 +42,14 @@
     },
     "type/anonymous/paths/~1keys/post/parameters/3/schema": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/paths/~1keys/post/parameters/3/schema",
           "inferred": "open-enums"
         }
       },
       "sensitive": true,
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/paths/~1keys/post/requestBody/content/application~1json/schema": {
       "scalar": {
@@ -67,13 +67,13 @@
     "type/openapi/components/schemas/Either": {
       "union": "one_of",
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/schemas/Either",
           "inferred": "open-unions"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/openapi/components/schemas/Login": {
       "flattenedProperties": [

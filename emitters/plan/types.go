@@ -53,19 +53,19 @@ type Type struct {
 	// where the taken one states none.
 	Deprecated map[ir.PropertyID]*ir.Deprecation `json:"deprecated,omitempty"`
 	// Inferred maps each field a heuristic of the plan decided, by its path,
-	// "AllowUnknown" and "StrictOneOf" so far, to the type's provenance marked
+	// "AllowsUnknown" and "StrictOneOf" so far, to the type's provenance marked
 	// with that heuristic; the SDK and the docs say the field was inferred.
 	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
 	// Sensitive reports that the type, or one its Base chain reaches, is
 	// Sensitive.
 	Sensitive bool `json:"sensitive,omitzero"`
-	// AllowUnknown reports a union, polymorphic base or enum that keeps a value
+	// AllowsUnknown reports a union, polymorphic base or enum that keeps a value
 	// no variant or member recognizes rather than refusing it: each the IR
 	// declares open, and each [Policy.OpenUnions] or [Policy.OpenEnums] opens,
-	// marked at "AllowUnknown" in [Type.Inferred]
+	// marked at "AllowsUnknown" in [Type.Inferred]
 	// (docs/emitters/plan/policy.md). A model narrowing a union is not read
 	// yet, landing with Composed.
-	AllowUnknown bool `json:"allowUnknown,omitzero"`
+	AllowsUnknown bool `json:"allowsUnknown,omitzero"`
 	// StrictOneOf reports a one_of union that refuses a value two of its
 	// variants admit unless its constraints single one out, as
 	// [Policy.StrictExclusive] asks; when set, [Type.Inferred] marks it at
@@ -74,8 +74,8 @@ type Type struct {
 }
 
 const (
-	// allowUnknownPath is the path [Type.Inferred] marks AllowUnknown at.
-	allowUnknownPath = "AllowUnknown"
+	// allowsUnknownPath is the path [Type.Inferred] marks AllowsUnknown at.
+	allowsUnknownPath = "AllowsUnknown"
 	// strictOneOfPath is the path [Type.Inferred] marks StrictOneOf at.
 	strictOneOfPath = "StrictOneOf"
 	// inferredOpenUnions names [Policy.OpenUnions] in the mark it sets.
@@ -165,16 +165,16 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (Type, []ir.Diag
 		// A model narrowing a union is open where its union is: not read yet,
 		// landing with Composed (GitHub #2136).
 		if baseOpen(typed, policy) {
-			typePlan.AllowUnknown = true
-			typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenUnions)
+			typePlan.AllowsUnknown = true
+			typePlan.markInferred(allowsUnknownPath, typed.Provenance, inferredOpenUnions)
 		}
 	case *ir.Union:
 		typePlan.Union = unionShape(typed)
 		typePlan.Discriminator, diags = unionDiscriminator(r.types, typed)
 		if open, inferred := unionOpen(typed, policy); open {
-			typePlan.AllowUnknown = true
+			typePlan.AllowsUnknown = true
 			if inferred {
-				typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenUnions)
+				typePlan.markInferred(allowsUnknownPath, typed.Provenance, inferredOpenUnions)
 			}
 		}
 		if typePlan.Union == UnionOneOf && policy.StrictExclusive {
@@ -183,9 +183,9 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (Type, []ir.Diag
 		}
 	case *ir.Enum:
 		if open, inferred := enumOpen(typed, policy, r.admission); open {
-			typePlan.AllowUnknown = true
+			typePlan.AllowsUnknown = true
 			if inferred {
-				typePlan.markInferred(allowUnknownPath, typed.Provenance, inferredOpenEnums)
+				typePlan.markInferred(allowsUnknownPath, typed.Provenance, inferredOpenEnums)
 			}
 		}
 	case *ir.Scalar:

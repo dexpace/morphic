@@ -719,7 +719,7 @@ than one no check sees.
 The engine owns every read, every write and every rendering for a person, so a second driver — an
 editor integration, an emitter driver, a test harness — reads, writes and reports exactly as the CLI
 does without importing it. It takes a spec file (`Run`), a spec held in memory beside documents on
-disk (`RunOverlay`, for an edited buffer or a harness), sources already in memory
+disk (`RunMemorySpec`, for an edited buffer or a harness), sources already in memory
 (`RunMemorySources`, which reads nothing else), or a document already compiled (`RunDocument`, which
 runs the passes over it and then evaluates and generates targets as `Run` does). `engine/docloader`
 reads what a source's references name, `engine/irwrite` writes the document to a stream or replaces

@@ -160,8 +160,8 @@ func TestBuild_EveryKindHasAPlan(t *testing.T) {
 		ir.KindPrimitive: {},
 		ir.KindScalar:    {Scalar: &plan.ScalarChain{}},
 		ir.KindModel:     {FlattenedProperties: []ir.PropertyID{"type/model/id"}},
-		ir.KindUnion:     {Union: plan.UnionAnyOf, AllowUnknown: true},
-		ir.KindEnum:      {AllowUnknown: true},
+		ir.KindUnion:     {Union: plan.UnionAnyOf, AllowsUnknown: true},
+		ir.KindEnum:      {AllowsUnknown: true},
 		ir.KindList:      {},
 		ir.KindMap:       {},
 		ir.KindTuple:     {},
@@ -197,10 +197,10 @@ func TestBuild_EveryKindHasAPlan(t *testing.T) {
 	}
 }
 
-// TestBuild_OpensWhatThePolicyOpens holds AllowUnknown and Type.Inferred on
+// TestBuild_OpensWhatThePolicyOpens holds AllowsUnknown and Type.Inferred on
 // every kind OpenUnions and OpenEnums read (T-22, T-36): what the IR declares
 // open is open unmarked under any policy, each switch opens and marks only its
-// own kinds, turning a switch off removes both AllowUnknown and its mark, and
+// own kinds, turning a switch off removes both AllowsUnknown and its mark, and
 // neither opens what a request alone carries, an enum declaring a fallback or
 // one with no member.
 func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
@@ -224,8 +224,8 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 	tests := []struct {
 		name      string
 		typeDef   ir.TypeDef
-		heuristic ir.Inferred // heuristic that marks AllowUnknown when opened by policy; "" when never inferred
-		// want is AllowUnknown under each of policies, in order.
+		heuristic ir.Inferred // heuristic that marks AllowsUnknown when opened by policy; "" when never inferred
+		// want is AllowsUnknown under each of policies, in order.
 		want [len(policies)]bool
 	}{
 		{"a closed union", &ir.Union{Closed: true}, "open-unions", [...]bool{false, true, false, true}},
@@ -265,19 +265,19 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 
 			for i, policy := range policies {
 				got := build(t, doc, policy).Types["type/subject"]
-				assert.Equal(t, tc.want[i], got.AllowUnknown, "AllowUnknown under %+v", policy)
+				assert.Equal(t, tc.want[i], got.AllowsUnknown, "AllowsUnknown under %+v", policy)
 				var wantInferred map[string]ir.Provenance
 				if tc.want[i] && tc.heuristic != "" {
 					marked := provenance
 					marked.Inferred = tc.heuristic
-					wantInferred = map[string]ir.Provenance{"AllowUnknown": marked}
+					wantInferred = map[string]ir.Provenance{"AllowsUnknown": marked}
 				}
 				assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "Inferred under %+v (-want +got)", policy)
 			}
 		})
 	}
 
-	// Both AllowUnknown and StrictOneOf appear together in Inferred on a closed
+	// Both AllowsUnknown and StrictOneOf appear together in Inferred on a closed
 	// one_of union, while an open one_of union records StrictOneOf alone.
 	closedOneOf := &ir.Union{ID: "type/closed-oneof", Exclusive: true, Closed: true}
 	closedOneOf.Provenance = provenance
@@ -286,7 +286,7 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 	both := build(t, irtest.DocOf(closedOneOf, openOneOf), plan.Policy{OpenUnions: true, StrictExclusive: true})
 	markedOpen, markedStrict := provenance, provenance
 	markedOpen.Inferred, markedStrict.Inferred = "open-unions", "strict-exclusive"
-	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"AllowUnknown": markedOpen, "StrictOneOf": markedStrict},
+	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"AllowsUnknown": markedOpen, "StrictOneOf": markedStrict},
 		both.Types[closedOneOf.ID].Inferred), "closed one_of records both marks (-want +got)")
 	assert.Empty(t, cmp.Diff(map[string]ir.Provenance{"StrictOneOf": markedStrict},
 		both.Types[openOneOf.ID].Inferred), "declared open one_of marks StrictOneOf alone (-want +got)")
@@ -512,10 +512,10 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 				doc := irtest.DocOf(&enum)
 
 				got := build(t, doc, plan.Policy{OpenEnums: true}).Types[enum.ID]
-				assert.Equal(t, tc.wantOpen, got.AllowUnknown)
+				assert.Equal(t, tc.wantOpen, got.AllowsUnknown)
 				var wantInferred map[string]ir.Provenance
 				if tc.inferred {
-					wantInferred = map[string]ir.Provenance{"AllowUnknown": markedOpen}
+					wantInferred = map[string]ir.Provenance{"AllowsUnknown": markedOpen}
 				}
 				assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "(-want +got)")
 			})
@@ -533,8 +533,8 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 		Members: []ir.EnumMember{strMember("four")}, Constraints: &ir.Constraints{MaxLength: &maxThree},
 	}
 	shared := build(t, irtest.DocOf(first, second), plan.Policy{OpenEnums: true})
-	assert.True(t, shared.Types[first.ID].AllowUnknown)
-	assert.False(t, shared.Types[second.ID].AllowUnknown)
+	assert.True(t, shared.Types[first.ID].AllowsUnknown)
+	assert.False(t, shared.Types[second.ID].AllowsUnknown)
 }
 
 func TestBuild_ANilEntryPlansAsTheZeroType(t *testing.T) {
@@ -893,7 +893,7 @@ func TestBuild_FindsTheFallbackByItsWireName(t *testing.T) {
 
 						got := build(t, irtest.DocOf(enum), plan.Policy{OpenEnums: true}).Types[enum.ID]
 
-						assert.Equal(t, spelling.names, got.AllowUnknown, "fallback %q", spelling.fallback)
+						assert.Equal(t, spelling.names, got.AllowsUnknown, "fallback %q", spelling.fallback)
 					})
 				}
 			}
@@ -925,7 +925,7 @@ func TestBuild_JudgesEveryEnumThroughOnePatternBudget(t *testing.T) {
 	built := build(t, doc, policy)
 	alone := build(t, irtest.DocOf(enumOf(enums-1)), policy)
 
-	assert.False(t, built.Types[enumOf(0).ID].AllowUnknown, "the first enum's pattern is judged and refuses its member")
-	assert.True(t, built.Types[enumOf(enums-1).ID].AllowUnknown, "the last enum's pattern goes unjudged")
-	assert.False(t, alone.Types[enumOf(enums-1).ID].AllowUnknown, "judged alone, the last enum's pattern refuses its member")
+	assert.False(t, built.Types[enumOf(0).ID].AllowsUnknown, "the first enum's pattern is judged and refuses its member")
+	assert.True(t, built.Types[enumOf(enums-1).ID].AllowsUnknown, "the last enum's pattern goes unjudged")
+	assert.False(t, alone.Types[enumOf(enums-1).ID].AllowsUnknown, "judged alone, the last enum's pattern refuses its member")
 }

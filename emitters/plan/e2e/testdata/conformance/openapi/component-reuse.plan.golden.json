@@ -48,23 +48,23 @@
   "types": {
     "type/anonymous/components/headers/RateUnit/schema": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/headers/RateUnit/schema",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/parameters/Sort/schema": {
       "inferred": {
-        "AllowUnknown": {
+        "AllowsUnknown": {
           "source": 0,
           "pointer": "/components/parameters/Sort/schema",
           "inferred": "open-enums"
         }
       },
-      "allowUnknown": true
+      "allowsUnknown": true
     },
     "type/anonymous/components/requestBodies/OrderBody/content/application~1json/schema": {
       "flattenedProperties": [

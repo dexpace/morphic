@@ -98,7 +98,7 @@ the model reaches the union ([a shape reaches what it
 holds](../plan/types.md#a-shape-reaches-what-it-holds)), so what the variants hold is projected with
 them, and a variant's `readOnly` member is in no create or patch shape of the model's. In each shape
 the model is inclusive and strict where the union is, since two variants the union keeps apart stay
-apart once composed, and it is open as `plan.Type.AllowUnknown` says of the model
+apart once composed, and it is open as `plan.Type.AllowsUnknown` says of the model
 ([policy](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). Every path to a variant
 composed here passes through the model, which a target declares as a union, so it breaks a cycle
 through the variant as a union does ([recursive references](#recursive-references)). Such a variant

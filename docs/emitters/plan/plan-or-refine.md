@@ -31,7 +31,7 @@ of the artifact that uses it — how an untagged union's variant is recognized o
 The procedure decided every existing field:
 
 1. **Choices under `plan.Policy`** stay: `PrimaryResponse`, `RequestContent` and the content each
-   `ResponsePlan` chooses, the unwrap behind `Return.Type`, `AllowUnknown` on a union, on a model
+   `ResponsePlan` chooses, the unwrap behind `Return.Type`, `AllowsUnknown` on a union, on a model
    narrowing one and on an enum, `StrictOneOf`, `Effects`, which a binding sets where the IR states
    nothing, `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one
    included.

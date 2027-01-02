@@ -154,7 +154,7 @@ func TestParseTree_ReadsJSONAsJSON(t *testing.T) {
 // TestReadJSON_ADoneContextEndsTheReadWithoutAYAMLParse pins that a context
 // done as the JSON reader asks it is ctx's error from readJSON itself: the
 // reader's one ask and the check of its error are the only two asks, where a
-// read handed on to the YAML parser would ask a third time, through its docloader.
+// read handed on to the YAML parser would ask a third time, through its reader.
 func TestReadJSON_ADoneContextEndsTheReadWithoutAYAMLParse(t *testing.T) {
 	t.Parallel()
 	for name, read := range map[string]func(context.Context) error{

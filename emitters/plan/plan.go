@@ -96,7 +96,7 @@ func Build(doc *ir.Document, _ *irfacts.Index, policy Policy) (*Plan, []ir.Diagn
 	types, diags := typePlans(doc.Types, policy)
 	built := &Plan{Operations: operationPlans(doc, policy), Types: types, Policy: policy}
 
-	digest, err := digestOf(doc, policy)
+	digest, err := planDigest(doc, policy)
 	if err != nil {
 		return built, append(diags, ir.NewDiagnostic(ir.SeverityError, codeJSONMarshalFailed,
 			fmt.Sprintf("the document has no canonical JSON, so its plan has no digest: %v", err),

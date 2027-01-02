@@ -26,7 +26,7 @@ type Type struct {
                                     // distribution serves (below)
     Union      UnionShape           // a union's wire shape, one of four (../refine/unions.md); "" = not a union
     Discriminator *DiscriminatorFacts // a union's or hierarchy's discriminator, as variant IDs
-    AllowUnknown bool               // a union, polymorphic base, model narrowing a union or enum
+    AllowsUnknown bool               // a union, polymorphic base, model narrowing a union or enum
                                     // keeps a value no variant or member recognizes rather than
                                     // refusing it; on a non-flags enum carrying Enum.Constraints,
                                     // decided after CheckConstraints filters members and any

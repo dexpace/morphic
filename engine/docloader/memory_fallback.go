@@ -10,20 +10,20 @@ import (
 )
 
 var (
-	_ compilers.DocumentReader   = Overlay{}
-	_ compilers.DirectoryLocator = Overlay{}
+	_ compilers.DocumentReader   = MemoryWithFallback{}
+	_ compilers.DirectoryLocator = MemoryWithFallback{}
 )
 
-// Overlay reads each document Memory holds from it, and every other through
-// Fallback: a spec held in memory, such as an edited buffer, read as the file
-// at its path while the documents beside it stay on disk.
+// MemoryWithFallback reads each document Memory holds from it, and every other
+// through Fallback: a spec held in memory, such as an edited buffer, read as
+// the file at its path while the documents beside it stay on disk.
 //
 // Whether Memory holds a request's document is judged before its confinement or
 // limit, so each is applied by the reader serving the request, and a document
 // Memory does not hold is read exactly as Fallback alone reads it. A nil Memory
-// holds none, and a nil Fallback reads through Default. Overlay is safe for
-// concurrent reads when Fallback is.
-type Overlay struct {
+// holds none, and a nil Fallback reads through Default. MemoryWithFallback is
+// safe for concurrent reads when Fallback is.
+type MemoryWithFallback struct {
 	Memory   *Memory
 	Fallback compilers.DocumentReader
 }
@@ -31,8 +31,8 @@ type Overlay struct {
 // LocateDirectory implements compilers.DirectoryLocator as Fallback does, or
 // Default for a nil Fallback, since every document Memory does not hold is read
 // there. A Fallback locating none leaves dir as spelled.
-func (o Overlay) LocateDirectory(dir string) string {
-	switch fallback := o.Fallback.(type) {
+func (m MemoryWithFallback) LocateDirectory(dir string) string {
+	switch fallback := m.Fallback.(type) {
 	case nil:
 		return Default{}.LocateDirectory(dir)
 	case compilers.DirectoryLocator:
@@ -43,12 +43,12 @@ func (o Overlay) LocateDirectory(dir string) string {
 }
 
 // ReadDocument implements compilers.DocumentReader.
-func (o Overlay) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
-	if o.Memory.holds(req.Location) {
-		return o.Memory.ReadDocument(ctx, req)
+func (m MemoryWithFallback) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
+	if m.Memory.holds(req.Location) {
+		return m.Memory.ReadDocument(ctx, req)
 	}
-	if o.Fallback == nil {
+	if m.Fallback == nil {
 		return Default{}.ReadDocument(ctx, req)
 	}
-	return o.Fallback.ReadDocument(ctx, req)
+	return m.Fallback.ReadDocument(ctx, req)
 }

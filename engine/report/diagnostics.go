@@ -27,7 +27,7 @@ type Summary struct {
 	// Sources is the table each finding's Provenance.Source indexes,
 	// engine.Result.Sources.
 	Sources []ir.SourceInfo `json:"sources"`
-	// Findings is every finding as evaluated, engine.Result.Findings.
+	// Findings is every finding, the rules applied, engine.Result.Findings.
 	Findings []triage.Finding `json:"findings"`
 	// UnusedRules is engine.Result.UnusedRules: the rules no finding met.
 	UnusedRules []triage.Rule `json:"unusedRules"`

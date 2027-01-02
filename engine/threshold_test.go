@@ -180,12 +180,12 @@ func TestEngine_RunWithoutADocumentFails(t *testing.T) {
 	}
 }
 
-// TestEngine_EveryEntryPointJudgesItsRun pins that RunOverlay, RunMemorySources
-// and RunDocument judge their Result as Run does: a run whose findings hold an
-// error fails at the default threshold, passes at FailOnNone, and passes once a
-// rule makes the error a warning. RunOverlay and RunMemorySources compile a
-// spec with a reference to a document nothing holds; RunDocument runs validate
-// over a dangling reference.
+// TestEngine_EveryEntryPointJudgesItsRun pins that RunMemorySpec,
+// RunMemorySources and RunDocument judge their Result as Run does: a run whose
+// findings hold an error fails at the default threshold, passes at FailOnNone,
+// and passes once a rule makes the error a warning. RunMemorySpec and
+// RunMemorySources compile a spec with a reference to a document nothing holds;
+// RunDocument runs validate over a dangling reference.
 func TestEngine_EveryEntryPointJudgesItsRun(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
@@ -200,10 +200,10 @@ func TestEngine_EveryEntryPointJudgesItsRun(t *testing.T) {
 		want   bool
 	}{{"", nil, true}, {engine.FailOnNone, nil, false}, {"", lowered, false}} {
 		opts := engine.RunOptions{FailOn: tc.failOn, Triage: tc.triage}
-		t.Run(fmt.Sprintf("fail-on=%q/rules %d/RunOverlay", tc.failOn, len(tc.triage)), func(t *testing.T) {
+		t.Run(fmt.Sprintf("fail-on=%q/rules %d/RunMemorySpec", tc.failOn, len(tc.triage)), func(t *testing.T) {
 			t.Parallel()
 			spec := compilers.Source{Path: filepath.Join(t.TempDir(), "root.yaml"), Data: []byte(splitRoot)}
-			res, err := eng.RunOverlay(t.Context(), spec, opts)
+			res, err := eng.RunMemorySpec(t.Context(), spec, opts)
 
 			require.NoError(t, err)
 			require.NotNil(t, res.Document)

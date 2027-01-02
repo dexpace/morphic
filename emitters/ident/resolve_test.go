@@ -166,12 +166,12 @@ func TestResolve_NamesTheSymbolEachCollidingMemberWasGiven(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, collisions, 1)
 	assert.Equal(t, [4]string{"c", "Foo2_2", "b", "Foo2"},
-		[4]string{collisions[0].Renamed.ID, collisions[0].AssignedSymbol, collisions[0].Existing.ID, collisions[0].ExistingSymbol}, "a holder suffixed")
+		[4]string{collisions[0].Renamed.ID, collisions[0].RenamedSymbol, collisions[0].Existing.ID, collisions[0].ExistingSymbol}, "a holder suffixed")
 	_, collisions, err = ident.Resolve(scopeOf(t, ident.Exact, "Type"), tablesOf(t), []ident.Member{member("a", "Type", "type"), member("b", "Type_", "type_x")})
 	require.NoError(t, err)
 	require.Len(t, collisions, 1)
 	assert.Equal(t, [4]string{"b", "Type_2", "a", "Type_"},
-		[4]string{collisions[0].Renamed.ID, collisions[0].AssignedSymbol, collisions[0].Existing.ID, collisions[0].ExistingSymbol}, "a holder escaped")
+		[4]string{collisions[0].Renamed.ID, collisions[0].RenamedSymbol, collisions[0].Existing.ID, collisions[0].ExistingSymbol}, "a holder escaped")
 }
 
 func TestResolve_ComparesFoldedWhereTheScopeDoes(t *testing.T) {

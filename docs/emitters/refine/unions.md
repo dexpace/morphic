@@ -210,7 +210,7 @@ routed by `Discriminator.Mapping`, or by a variant's type name where a union's `
 by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag that
 names none or no tag at all, the one recognition finds among the variants no tag routes to
 ([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on a union whose
-`AllowUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode
+`AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode
 error. A tag that names a variant whose body fails to decode is an error either way: the variant is
 known, and the value does not match it. The fallback is one more variant, `Unknown`, holding the
 value as the target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
@@ -322,7 +322,7 @@ IR: `Union{ Variants:[Card, BankTransfer], Exclusive:true, WireTagged:true,
 Discriminator{PropertyName:"type", Mapping:{"card":Card.ID, "bank":BankTransfer.ID}} }`.
 
 `plan.Type.Union` = `discriminated`, `plan.Type.Discriminator` maps `card` and `bank` to the two
-variants' IDs, and `AllowUnknown` says whether a value no variant recognizes is kept ([plan
+variants' IDs, and `AllowsUnknown` says whether a value no variant recognizes is kept ([plan
 policy](../plan/policy.md)). No primary-variant collapse — the union stays whole (INV2).
 
 What refine and emit build from it: [Go](../targets/go/unions.md#payment-in-go),

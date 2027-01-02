@@ -36,7 +36,7 @@ const (
 		"keys on its Digest, which is not built yet"
 	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md#generating), as " +
 		"WithCompilers is for its compilers, which no binary of the module calls"
-	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
+	defaultPolicyAPI = "the policy a project.Config built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
