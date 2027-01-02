@@ -236,10 +236,10 @@ declaration files `tsc` writes ([surface verification](../../surface-verificatio
 extractor's library is open. The two versions export different interfaces to the compiler, and which
 one it uses is settled when the extractor is built (M4).
 
-Types are structural, so severity follows the side a type is on. Five changes break a caller's
-program, and the verdict departs from Go's for two of them, a widened member that is only sent and
-an enum's second member, and for a sixth below. Each was compiled against a caller's program with
-7.1.2:
+Types are structural, so severity follows the side a type is on. Each change here breaks a caller's
+program, and the verdict departs from Go's for a widened member that is only sent, for an enum's
+second member and for a member or a variant that stops an `in` telling two variants apart. Each was
+compiled against a caller's program with 7.1.2:
 
 - **A member's type widened** breaks where the member is read, and is additive where it is only
   sent.
@@ -251,10 +251,17 @@ an enum's second member, and for a sixth below. Each was compiled against a call
   the enum's documentation says so. A `switch` keeps compiling, since an unlisted value already
   needs a `default`. **An enum's second member breaks**, and is reported so: an enum of one is its
   literal ([enums](types.md#enums)), so a caller's `switch` with no `default` stops compiling
-  (`TS2366`), and so does its value given to the literal's type (`TS2322`).
+  (`TS2366`), and so does its value given to the literal's type (`TS2322`). One that is only sent is
+  a member's type widened, and additive.
 - **A variant added to an open tagged union** breaks a caller whose `default` reads a member of the
   unlisted variant, `value["note"]`, which the new one lacks (`TS7053`). It is additive, as an
   enum's member is.
+- **A variant added to an untagged union** breaks a caller's `in` where it names a member another
+  variant names: `"segments" in r ? r.language : ""` compiled over two forms of a transcription and
+  not beside a third that has `segments` too (`TS2339`). It is reported as breaking, since a
+  compiled program then reads the new variant as the old, and is additive where it names none.
+- **A `readOnly` member added** is refused in a value read, rid of the others and sent ([a shape per
+  lifecycle](models.md#a-shape-per-lifecycle)). It is additive, as any member is.
 - **A method added to a client** breaks a caller's object that must hold them all, through a mapped
   type over the class. It is additive, as it is on Go.
 

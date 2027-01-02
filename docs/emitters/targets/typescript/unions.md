@@ -96,25 +96,28 @@ Each tag is written in its member's kind, `true` or `10016`. A variant with no t
 its type where its member is a plain string or a number. Where the member lists values, a boolean's
 two among them, the variant is intersected with that member typed as `Unlisted`, the values no route
 gives another variant and `null` where the member admits it, optional where it was. Where a shape of
-it declares no such member, it is intersected with `{ type?: runtime.Unlisted<string> |
+it declares no such member, or its value is no object, as the list GitHub answers for a directory
+beside a file's object is not, it is intersected with `{ type?: runtime.Unlisted<string> |
 runtime.Unlisted<number> }`: TypeScript reads no member that a variant of the union lacks, so
 without it no `case` compiled for any of them (`TS2339`, 5.0.4 to 7.1.2), and from 5.9.3 on `{ iban:
-"x", type: "card" }` was a value of the union. An untagged union that is such a variant has its
-variants written in its place, and its `UnlistedVariant` beside the same `{ type?: … }`. Of the 648
-variants the golden spec's tags route to, 541 serve as they stand (spec @490dda2e). The others need
-the intersection: 2 are unions themselves, 58 state the one tag and leave it optional, where a value
-with none would compile, 37 list several, and 10 declare a plain string. One declaring no such
-member needs it as well, and so does one whose shape leaves a `readOnly` tag out, which is the one
-member a shape leaves out with no `?: never` ([a shape per
+"x", type: "card" }` was a value of the union. A union that is such a variant has its variants
+written in its place, those one tagged by the same member routes each with its own tag unless the
+outer union routes that tag elsewhere, and its `UnlistedVariant` beside the same `{ type?: … }`. Of
+the 648 variants the golden spec's tags route to, 541 serve as they stand (spec @490dda2e). The
+others need the intersection: 2 are unions themselves, 58 state the one tag and leave it optional,
+where a value with none would compile, 37 list several, and 10 declare a plain string. One that is
+an object declaring no such member needs it as well, and so does one whose shape leaves a `readOnly`
+tag out, which is the one member a shape leaves out with no `?: never` ([a shape per
 lifecycle](models.md#a-shape-per-lifecycle)): `never` beside the tag would leave no value a caller
 could send. Where such a variant, or one of a union it is, has a typed catch-all, the tag's literal
 is among the types of its index signature.
 
 **The caller writes the tag.** The [shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) has an encoder write it. Here the
-type asks for it, and a value without it, or with another variant's, does not compile. There is no
-factory, since a literal is shorter than its call. The two rules differ for a JavaScript caller and
-for a cast, whose value is sent as given.
+type asks for it, and a value without it, or with another variant's, does not compile unless a
+variant owning no tag admits it, as one whose tag member is optional does a value without it. There
+is no factory, since a literal is shorter than its call. The two rules differ for a JavaScript
+caller and for a cast, whose value is sent as given.
 
 A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
 variant that states its tag, and a caller could send what it did add. The union's documentation

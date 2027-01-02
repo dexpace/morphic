@@ -111,7 +111,8 @@ compiled.
 ## Catch-alls
 
 A catch-all is an index signature. TypeScript requires each declared member to fit it (`TS2411`), so
-its type is the catch-all's, each of its `Patterns`', each declared member's and each
+its type is the catch-all's, each of its `Patterns`', each declared member's, one the shape leaves
+out among them, since a value read and rid of it still has its type in its signature, and each
 [tag's](unions.md#the-tag) a union around it adds together, and `undefined` where a member is
 optional or left out of the shape, without which a caller whose `exactOptionalPropertyTypes` is off
 fails on a declaration that compiles here:
@@ -128,8 +129,9 @@ catch-all, 56 of them a typed one. Typing the whole model as an intersection kee
 lets no literal be written.
 
 A member `plan.Type.UndeclaredRequired` lists is a required member. Beside a catch-all it is typed
-as the index signature is, its `Patterns`' types included, since TypeScript refuses `unknown` beside
-a narrower signature (`TS2411`), and with no catch-all it is `unknown`.
+as the catch-all's `Value`, or as the index signature is where the catch-all has `Patterns`, since
+TypeScript refuses `unknown` beside a narrower signature (`TS2411`), and with no catch-all it is
+`unknown`.
 
 ## Unknown members
 
