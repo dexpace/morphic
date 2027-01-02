@@ -323,7 +323,7 @@ func lookup(t *testing.T, node *yaml.Node, keys ...string) *yaml.Node {
 }
 
 // TestReverseSequences_DeclinesWhatItCannotPermute pins each way the rewrite
-// declines a source, none of which is a finding about the compiler.
+// skips a source, none of which is a finding about the compiler.
 func TestReverseSequences_DeclinesWhatItCannotPermute(t *testing.T) {
 	t.Parallel()
 	deep := "allOf: " + strings.Repeat("[", maxReverseDepth+2) + strings.Repeat("]", maxReverseDepth+2) + "\n"

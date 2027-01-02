@@ -24,8 +24,8 @@ import (
 // three models each redeclaring id as an enum, written in each of the six
 // orders. The cycle's fold mints at the least member's key, so each order
 // compiles with no error, every model takes the enum all three intersect to,
-// every harness oracle passes, the order-invariance one asking, and the six
-// documents are one.
+// every harness oracle passes, the order-invariance one evaluating it, and the
+// six documents are one.
 func TestCompile_AThreeModelCycleIntersectsItsEnumsInEveryOrder(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -98,8 +98,9 @@ func ringOf(declarations map[string]string) []string {
 // TestCompile_ARingOfObjectsComposesEveryDeclarationInEveryOrder holds rings
 // whose members each redeclare id as an object, written in every order: each
 // order compiles with no error, every harness oracle passes, the
-// order-invariance one asking, the documents are one, and the model at each
-// key composes every member's declaration there, as written, at every depth.
+// order-invariance one evaluating it, the documents are one, and the model at
+// each key composes every member's declaration there, as written, at every
+// depth.
 func TestCompile_ARingOfObjectsComposesEveryDeclarationInEveryOrder(t *testing.T) {
 	t.Parallel()
 	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }

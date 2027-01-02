@@ -12,10 +12,10 @@ import (
 // TestOrderInvariant_DeclinesASourceOnlyTheJSONReaderReads pins the limit
 // docs/compilers/openapi.md#yaml-decoding states in its Status (#1768): the
 // oracle permutes a source through the YAML parser, which refuses JSON that
-// writes a surrogate pair, so it declines such a source as not YAML, where it
-// asks its question of the same source written with the character. When the
-// oracle reads the source as the compiler does, the pair row turns to the
-// literal row's outcome.
+// writes a surrogate pair, so it skips such a source as not YAML, where it
+// evaluates the same source written with the character. When the oracle reads
+// the source as the compiler does, the pair row turns to the literal row's
+// outcome.
 func TestOrderInvariant_DeclinesASourceOnlyTheJSONReaderReads(t *testing.T) {
 	t.Parallel()
 	const head = `{"openapi":"3.0.3","info":{"title":"t","version":"1"},"paths":{},` +

@@ -176,9 +176,9 @@ const (
 	SkipNoConstruct SkipReason = "no construct"
 	// SkipNoInstance: the case writes no instance.
 	SkipNoInstance SkipReason = "no instance"
-	// SkipNotEvaluated: the compiled document does not hold an instance where
-	// the case wrote it, so nothing evaluated it.
-	SkipNotEvaluated SkipReason = "not evaluated"
+	// SkipInstanceNotFound: the compiled document does not hold an instance
+	// where the case wrote it, so nothing evaluated it.
+	SkipInstanceNotFound SkipReason = "instance not found"
 	// SkipErrorDiagnostic: a document the oracle compares draws an error
 	// diagnostic, so it compares a refusal rather than what the case says.
 	SkipErrorDiagnostic SkipReason = "error diagnostic"
@@ -228,9 +228,9 @@ func skipped(oracle Oracle, why SkipReason) OracleResult {
 	return OracleResult{Oracle: oracle, SkipReason: why}
 }
 
-// evaluate turns an oracle check reporting ok or a failure detail into an
-// OracleResult for o.
-func (o Oracle) evaluate(detail string, ok bool) OracleResult {
+// resultOf returns the OracleResult of o for a check reporting ok, or a failure
+// with detail.
+func (o Oracle) resultOf(detail string, ok bool) OracleResult {
 	if ok {
 		return passed(o)
 	}

@@ -373,7 +373,7 @@ func unreached(programValue program, roots, exemptPackages map[string]string) []
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(exemptPackages)) {
 		if !exempted[pkg] {
-			problems = append(problems, sparesNothing(pkg))
+			problems = append(problems, exemptsNothing(pkg))
 		}
 	}
 	return problems
@@ -391,7 +391,7 @@ func reachedFrom(fset *token.FileSet, roots []*ssa.Function) map[token.Position]
 	return out
 }
 
-// onlyTests, reachedRoot, unknownRoot and sparesNothing spell the problems
+// onlyTests, reachedRoot, unknownRoot and exemptsNothing spell the problems
 // unreached reports.
 func onlyTests(name string) string {
 	return name + ": only tests reach it; delete it, move it into its tests, or name its caller in uncalledLibraryRoots"
@@ -405,7 +405,7 @@ func unknownRoot(name string) string {
 	return name + ": the module declares no such function, so its uncalledLibraryRoots entry goes"
 }
 
-func sparesNothing(pkg string) string {
+func exemptsNothing(pkg string) string {
 	return pkg + ": no function only tests reach is declared there, so its testHelperPackages entry goes"
 }
 
@@ -476,14 +476,14 @@ func main() {}`, nil, nil, []string{onlyTests("synthetic.T.spare")}},
 func id[T any](v T) T { return v }
 func spare[T any](v T) T { return v }
 func main() { _ = id(1) }`, nil, nil, []string{onlyTests("synthetic.spare")}},
-		{"a package testHelperPackages names is exempt what only tests reach", `package main
+		{"a test-only function of a test-helper package", `package main
 func main() {}
 func spare() {}`, nil, exemptPackages, nil},
-		{"a testHelperPackages entry exempting nothing goes", `package main
+		{"an entry exempting nothing", `package main
 func main() { used() }
-func used() {}`, nil, exemptPackages, []string{sparesNothing("synthetic")}},
-		{"a testHelperPackages entry naming no package goes", `package main
-func main() {}`, nil, map[string]string{"gone": "gone"}, []string{sparesNothing("gone")}},
+func used() {}`, nil, exemptPackages, []string{exemptsNothing("synthetic")}},
+		{"an entry naming no package", `package main
+func main() {}`, nil, map[string]string{"gone": "gone"}, []string{exemptsNothing("gone")}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

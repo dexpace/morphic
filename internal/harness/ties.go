@@ -95,25 +95,24 @@ func sayingOf(diagnostic ir.Diagnostic, member ir.Provenance, written sequences)
 	})
 }
 
-// detectSwappedConflicts returns, sorted, the members a tie decided: each one
-// a fact of a, the source as written, says it passed over one place and chose
-// another, while a fact of b, the source reversed, says it passed over that
-// other and chose the first, the two reports saying the same beside those
-// places. Entries of one allOf, which only an erased index tells apart, are
-// mirrored where they are as written. A tie is what the compiler reports as
-// one in both orders, and only a message, not read, says what it is over
-// (GitHub #2340).
-func detectSwappedConflicts(a, b []fact) []string {
+// tiedMembers returns, sorted, the members a tie decided: each one a fact of a,
+// the source as written, says it passed over one place and chose another, while
+// a fact of b, the source reversed, says it passed over that other and chose
+// the first, the two reports saying the same beside those places. Entries of
+// one allOf, which only an erased index tells apart, are mirrored where they
+// are as written. A tie is what the compiler reports as one in both orders, and
+// only a message, not read, says what it is over (GitHub #2340).
+func tiedMembers(a, b []fact) []string {
 	mirrored, exactly := make(map[decision]bool, len(b)), make(map[decision]bool, len(b))
-	for _, entry := range b {
-		mirrored[decision{member: entry.member, passedOver: entry.chosen, chosen: entry.passedOver, says: entry.says}] = true
-		exactly[decision{member: entry.member, passedOver: entry.chosenAt, chosen: entry.passedOverAt, says: entry.says}] = true
+	for _, statedFact := range b {
+		mirrored[decision{member: statedFact.member, passedOver: statedFact.chosen, chosen: statedFact.passedOver, says: statedFact.says}] = true
+		exactly[decision{member: statedFact.member, passedOver: statedFact.chosenAt, chosen: statedFact.passedOverAt, says: statedFact.says}] = true
 	}
 	var tied []string
-	for _, entry := range a {
-		apart := entry.passedOver != entry.chosen || exactly[decision{member: entry.member, passedOver: entry.passedOverAt, chosen: entry.chosenAt, says: entry.says}]
-		if mirrored[entry.decision] && apart {
-			tied = append(tied, entry.member)
+	for _, statedFact := range a {
+		apart := statedFact.passedOver != statedFact.chosen || exactly[decision{member: statedFact.member, passedOver: statedFact.passedOverAt, chosen: statedFact.chosenAt, says: statedFact.says}]
+		if mirrored[statedFact.decision] && apart {
+			tied = append(tied, statedFact.member)
 		}
 	}
 	slices.Sort(tied)
@@ -124,17 +123,17 @@ func detectSwappedConflicts(a, b []fact) []string {
 // declarations that cannot both hold (conflictOnlyMembers).
 const codeConflictingRedeclaration = "openapi/conflicting-redeclaration"
 
-// conflictOnlyMembers returns the members of tied, sorted, that no tie a
-// report other than a conflict states decides (detectSwappedConflicts over a
-// and b without their conflicts). A conflict decides what a member takes of
-// two declarations that cannot both hold. Any other report carrying a pair is
-// about what the member folds over every declaration, its docs, deprecation
-// and XML hints among them, which such a tie decides (metadataOf). Only its
-// message says which detail it is about, so a tie over a default, an example
-// or a type the two declarations share values of decides those too (GitHub #2340).
+// conflictOnlyMembers returns the members of tied, sorted, that no tie a report
+// other than a conflict states decides (tiedMembers over a and b without their
+// conflicts). A conflict decides what a member takes of two declarations that
+// cannot both hold. Any other report carrying a pair is about what the member
+// folds over every declaration, its docs, deprecation and XML hints among them,
+// which such a tie decides (metadataOf). Only its message says which detail it
+// is about, so a tie over a default, an example or a type the two declarations
+// share values of decides those too (GitHub #2340).
 func conflictOnlyMembers(tied []string, a, b []fact) []string {
-	isConflict := func(entry fact) bool { return entry.report.rebased.Code == codeConflictingRedeclaration }
-	byOthers := detectSwappedConflicts(slices.DeleteFunc(slices.Clone(a), isConflict), slices.DeleteFunc(slices.Clone(b), isConflict))
+	isConflict := func(statedFact fact) bool { return statedFact.report.rebased.Code == codeConflictingRedeclaration }
+	byOthers := tiedMembers(slices.DeleteFunc(slices.Clone(a), isConflict), slices.DeleteFunc(slices.Clone(b), isConflict))
 	return slices.DeleteFunc(slices.Clone(tied), func(member string) bool {
 		_, decided := slices.BinarySearch(byOthers, member)
 		return decided
@@ -156,24 +155,24 @@ func unpairedFacts(a, b []fact, tied []string) (left, right []report) {
 func factsWithout(a, b []fact, tied []string) []report {
 	type openKey struct{ member, at, says string }
 	open := map[openKey][]string{}
-	for _, entry := range b {
-		key := openKey{entry.member, entry.passedOver, entry.says}
-		open[key] = append(open[key], entry.chosenBy)
+	for _, statedFact := range b {
+		key := openKey{statedFact.member, statedFact.passedOver, statedFact.says}
+		open[key] = append(open[key], statedFact.chosenBy)
 	}
 	var out []report
 	seen := map[string]bool{}
-	for _, entry := range a {
-		key := openKey{entry.member, entry.passedOver, entry.says}
-		if _, isTied := slices.BinarySearch(tied, entry.member); isTied {
+	for _, statedFact := range a {
+		key := openKey{statedFact.member, statedFact.passedOver, statedFact.says}
+		if _, isTied := slices.BinarySearch(tied, statedFact.member); isTied {
 			continue
 		}
-		if i := slices.Index(open[key], entry.chosenBy); i >= 0 {
+		if i := slices.Index(open[key], statedFact.chosenBy); i >= 0 {
 			open[key] = slices.Delete(open[key], i, i+1)
 			continue
 		}
-		if !seen[entry.report.key] {
-			seen[entry.report.key] = true
-			out = append(out, entry.report)
+		if !seen[statedFact.report.key] {
+			seen[statedFact.report.key] = true
+			out = append(out, statedFact.report)
 		}
 	}
 	return out
@@ -201,8 +200,8 @@ func chosenPlaces(facts []fact, members map[string]foldedMember) []fact {
 
 // foldedMember records what a document resolves for one member that folds
 // declarations: its resolvedType, its raw target ID, and overriddenTypes, the
-// type each overridden declaration declared by its pointer. A type string is
-// its erased target and whether it admits null.
+// type each declaration it overrides names, keyed by that declaration's
+// pointer. A type string is its erased target and whether it admits null.
 type foldedMember struct {
 	resolvedType    string
 	target          ir.TypeID
@@ -256,16 +255,16 @@ func contradicted(written, reversed map[string]foldedMember, stated []fact, tied
 		return nil
 	}
 	var out []string
-	for _, entry := range stated {
-		if _, isTied := slices.BinarySearch(tied, entry.member); !isTied {
+	for _, statedFact := range stated {
+		if _, isTied := slices.BinarySearch(tied, statedFact.member); !isTied {
 			continue
 		}
-		asWritten, asReversed := written[entry.member], reversed[entry.member]
-		passedOverType, hasPassedOver := asWritten.overriddenTypes[pointerOf(entry.passedOverAt)]
-		chosenType, hasChosen := asWritten.overriddenTypes[pointerOf(entry.chosenAt)]
+		asWritten, asReversed := written[statedFact.member], reversed[statedFact.member]
+		passedOverType, hasPassedOver := asWritten.overriddenTypes[pointerOf(statedFact.passedOverAt)]
+		chosenType, hasChosen := asWritten.overriddenTypes[pointerOf(statedFact.chosenAt)]
 		if hasPassedOver && hasChosen && passedOverType != chosenType && asWritten.resolvedType == passedOverType && asReversed.resolvedType == chosenType {
-			out = append(out, entry.member+" takes in each order the type of the declaration its report says lost: "+
-				strconv.Quote(passedOverType)+" as written, at "+pointerOf(entry.passedOverAt)+", and "+strconv.Quote(chosenType)+" reversed, at "+pointerOf(entry.chosenAt))
+			out = append(out, statedFact.member+" takes in each order the type of the declaration its report says lost: "+
+				strconv.Quote(passedOverType)+" as written, at "+pointerOf(statedFact.passedOverAt)+", and "+strconv.Quote(chosenType)+" reversed, at "+pointerOf(statedFact.chosenAt))
 		}
 	}
 	slices.Sort(out)
@@ -278,7 +277,7 @@ func contradicted(written, reversed map[string]foldedMember, stated []fact, tied
 // explains it only where it decided the member (tied, sorted), as contentOf
 // reads no bound, default or note a report may set two nodes apart by, or
 // where the member's declarations differ only where a tied or settled member
-// is declared (explainedByConflictCascade). members are those members'
+// is declared (explainedByTieCascade). members are those members'
 // pointers, erased in seqs and sorted.
 func orderDependentEquivalentTypes(first, second *ir.Document, written, reversed map[string]foldedMember, tied, members []string, seqs sequences) []string {
 	var out []string
@@ -287,7 +286,7 @@ func orderDependentEquivalentTypes(first, second *ir.Document, written, reversed
 		_, isTied := slices.BinarySearch(tied, member)
 		if isTied || asReversed.target == "" || asWritten.resolvedType == asReversed.resolvedType ||
 			contentOf(first, asWritten.target, 0) != contentOf(second, asReversed.target, 0) ||
-			explainedByConflictCascade(asWritten, asReversed, members, seqs) {
+			explainedByTieCascade(asWritten, asReversed, members, seqs) {
 			continue
 		}
 		out = append(out, member+" takes "+strconv.Quote(asWritten.resolvedType)+" as written and "+strconv.Quote(asReversed.resolvedType)+
@@ -296,14 +295,14 @@ func orderDependentEquivalentTypes(first, second *ir.Document, written, reversed
 	return out
 }
 
-// explainedByConflictCascade reports whether the declarations a member
+// explainedByTieCascade reports whether the declarations a member
 // overrides, as written and reversed (foldedMember.overriddenTypes, each by
 // its pointer as written), name the same types in both orders except where a
 // member a tie decided or settled is declared (members, erased in seqs and
 // sorted), one at least: the member's choice among them follows that tie. One
 // whose declarations name the same in both is no cascade, so a choice that
 // differs is the order's.
-func explainedByConflictCascade(written, reversed foldedMember, members []string, seqs sequences) bool {
+func explainedByTieCascade(written, reversed foldedMember, members []string, seqs sequences) bool {
 	declarations := maps.Clone(written.overriddenTypes)
 	maps.Copy(declarations, reversed.overriddenTypes)
 	differs := false

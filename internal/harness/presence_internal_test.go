@@ -186,12 +186,12 @@ func TestPresent_LeavesTheKeptDocumentAsItWas(t *testing.T) {
 	docs["kw"].Diagnostics = diags["kw"]
 	swapDocuments(t, docs, diags, "")
 	stub := presenceProduct(carriedDocs)
-	cache := newShard(stub, stub.axes, []int{caseWrite})
+	caseShard := newShard(stub, stub.axes, []int{caseWrite})
 
-	_, ok := cache.check(t.Context(), []int{caseWrite})
+	_, ok := caseShard.check(t.Context(), []int{caseWrite})
 	require.True(t, ok)
 
-	kept, ok := cache.compile(t.Context(), []int{caseWrite})
+	kept, ok := caseShard.compile(t.Context(), []int{caseWrite})
 	require.True(t, ok)
 	assert.NotEmpty(t, kept.doc.Sources)
 	assert.Equal(t, diags["kw"], kept.diags)

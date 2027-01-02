@@ -36,13 +36,13 @@ const specPath = "openapi.json"
 // version a finding at it is baselined under, and whether its schemas read
 // JSON Schema 2020-12.
 type version struct {
-	name, coreEquivalent string
+	name, coreProjection string
 	dialect              bool
 }
 
 // versions returns the versions, in the order the version axis lists them.
 func versions() []version {
-	return []version{{name: "3.0.3"}, {name: "3.1.0", dialect: true}, {name: "3.2.0", coreEquivalent: "3.1.0", dialect: true}}
+	return []version{{name: "3.0.3"}, {name: "3.1.0", dialect: true}, {name: "3.2.0", coreProjection: "3.1.0", dialect: true}}
 }
 
 // spellings returns the spellings, in the order the spelling axis lists them.
@@ -78,17 +78,17 @@ func (c cases) Axes() []harness.Axis {
 	axes := []harness.Axis{{Name: versionAxis}, {Name: targetAxis}, {Name: constructAxis}, {Name: secondAxis},
 		{Name: positionAxis}, {Name: spellingAxis}}
 	for _, specVersion := range c.versions {
-		axes[0].Values = append(axes[0].Values, harness.Value{Name: specVersion.name, CoreEquivalent: specVersion.coreEquivalent})
+		axes[0].Values = append(axes[0].Values, harness.Value{Name: specVersion.name, CoreProjection: specVersion.coreProjection})
 	}
 	for _, schemaTarget := range c.targets {
-		axes[1].Values = append(axes[1].Values, harness.Value{Name: schemaTarget.name, CoreEquivalent: narrowed(schemaTarget.name)})
+		axes[1].Values = append(axes[1].Values, harness.Value{Name: schemaTarget.name, CoreProjection: narrowed(schemaTarget.name)})
 	}
 	axes[2].Values = append(axes[2].Values, harness.Value{Name: none})
 	for _, row := range c.constructs {
 		axes[2].Values = append(axes[2].Values, harness.Value{Name: row.keyword}, harness.Value{Name: row.keyword + otherMark})
 	}
 	for _, sec := range c.seconds {
-		axes[3].Values = append(axes[3].Values, harness.Value{Name: sec.name, CoreEquivalent: secondCoreEquivalent(sec.name)})
+		axes[3].Values = append(axes[3].Values, harness.Value{Name: sec.name, CoreProjection: secondCoreProjection(sec.name)})
 	}
 	for _, casePosition := range c.positions {
 		axes[4].Values = append(axes[4].Values, harness.Value{Name: casePosition.name})
@@ -97,10 +97,10 @@ func (c cases) Axes() []harness.Axis {
 	return axes
 }
 
-// secondCoreEquivalent returns the core value a second construct is baselined
+// secondCoreProjection returns the core value a second construct is baselined
 // under: none, as the gate runs a construct alone and a nightly run writes a
 // second beside it.
-func secondCoreEquivalent(name string) string {
+func secondCoreProjection(name string) string {
 	if name == none {
 		return ""
 	}
@@ -121,7 +121,7 @@ func coreValues(of []string) []harness.Value {
 // spellings, which write two constructs at full alone.
 func spellingValues(of []string) []harness.Value {
 	values := coreValues(of)
-	coreEquiv := map[string]string{
+	coreProjection := map[string]string{
 		entryFirst:             entry,
 		secondOnEntry:          wrap,
 		constructOnEntry:       entry,
@@ -129,17 +129,17 @@ func spellingValues(of []string) []harness.Value {
 		inlineConstructOnEntry: keywordOnEntry,
 	}
 	for i, n := range of {
-		values[i].CoreEquivalent = coreEquiv[n]
+		values[i].CoreProjection = coreProjection[n]
 	}
 	return values
 }
 
 // Write returns the document at one value index per axis, and false where the
 // combination writes nothing: a position its version lacks, a construct or a
-// second its version lacks or does not apply to its target (unit), a spelling
-// that moves no such keyword or writes another's document (spelt), or indices
-// outside the product. A table the writer cannot encode panics, which CheckCase
-// reports as the case's outcome.
+// second its version lacks or that does not apply to its target (unit), a
+// spelling that moves no such keyword or writes another's document (spelt), or
+// indices outside the product. A table the writer cannot encode panics, which
+// CheckCase reports as the case's outcome.
 func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 	if !c.holds(at) {
 		return harness.CaseDocument{}, false
@@ -189,9 +189,9 @@ func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 // does (docs/compilers/openapi.md#nullable), so only with it off are the
 // spellings one; off, each reads the keyword as its version defines it.
 func optionsFor(fragment keywordFragment) map[string]string {
-	if slices.ContainsFunc(fragment.members, func(entry member) bool {
-		values, ok := entry.value.([]any)
-		return entry.name == "type" && ok && slices.Contains(values, any("null"))
+	if slices.ContainsFunc(fragment.members, func(objectMember member) bool {
+		values, ok := objectMember.value.([]any)
+		return objectMember.name == "type" && ok && slices.Contains(values, any("null"))
 	}) {
 		return map[string]string{"nullable-inference": "false"}
 	}
@@ -199,9 +199,9 @@ func optionsFor(fragment keywordFragment) map[string]string {
 }
 
 // parts returns the cases writing alone each keyword the case at writes in one
-// unit or split across entries, the rest alike: its construct with no second,
-// and its second with no construct, which for a second named as a construct
-// row is that row's case.
+// unit or split across the outer schema and an entry, the rest alike: its
+// construct with no second, and its second with no construct, which for a
+// second named as a construct row is that row's case.
 func (c cases) parts(at []int) [][]int {
 	first := slices.Concat(at[:3], []int{0}, at[4:])
 	second := slices.Concat(at[:2], []int{0}, at[3:])
@@ -270,7 +270,7 @@ func (c cases) neighbours(doc *harness.CaseDocument, specVersion version, schema
 		reason = row.noEffectReason(schemaTarget, fragment, c.spellings[at[5]])
 	}
 	doc.Carried, doc.Reason = reason == "", reason
-	doc.Replaces = slices.ContainsFunc(schemaTarget.baseSchema, func(entry member) bool { return entry.name == row.keyword })
+	doc.Replaces = slices.ContainsFunc(schemaTarget.baseSchema, func(objectMember member) bool { return objectMember.name == row.keyword })
 	if doc.Carried || doc.Replaces {
 		doc.Other = slices.Concat(at[:2], []int{at[2] + 1}, at[3:])
 	}

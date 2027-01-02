@@ -7,7 +7,7 @@
 #
 #   make                      the whole gate, one check at a time
 #   make test                 the Go test suite without the coverage gate
-#   make coverage             the suite once, at exactly 100% coverage (the gate)
+#   make coverage             the suite once, at exactly 100% coverage
 #   make race                 the suite under the race detector, as the nightly job runs it
 #   make test-openapi-cases   every schema case through the case oracles, as the nightly job runs it
 #   make test-crash-recovery  every interrupted write, as the nightly job runs it
@@ -140,7 +140,7 @@ build:
 
 # Convenience target for local iteration without the coverage gate. `make coverage`
 # (invoked by `make gate`) is the gate enforcing 100.0% statement coverage.
-test:
+test: build
 	$(GO) test ./...
 
 # The suite runs once, and cmd/morphic-covergate judges its profile statement by
@@ -210,7 +210,7 @@ race: build
 
 # Every case of each schema-case product, second keywords among them, where the
 # gate's coverage run checks the core ones alone (go test
-# ./internal/harness/openapicases). It fails on a finding no record explains, or
+# ./internal/harness/openapicases). It fails on a finding no baseline explains, or
 # a line of testdata/full naming none, one test log line each; -full -update
 # rewrites testdata/full.
 test-openapi-cases:

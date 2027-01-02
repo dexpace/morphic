@@ -24,8 +24,8 @@ import (
 // holds none.
 type IRCoverageSchema struct {
 	pkgPath string
-	// fields are the member facts in the order a report lists them.
-	fields  []memberFact
+	// facts are the member facts in the order a report lists them.
+	facts   []memberFact
 	structs map[string]*structFacts
 	sums    map[string]map[variantKey]valueKey
 	enums   map[string]*enumeration
@@ -136,15 +136,15 @@ func schemaOf(loadedPackage *decls.Package, root string) (IRCoverageSchema, erro
 			return IRCoverageSchema{}, err
 		}
 	}
-	slices.SortFunc(schema.fields, func(a, b memberFact) int { return strings.Compare(a.name, b.name) })
+	slices.SortFunc(schema.facts, func(a, b memberFact) int { return strings.Compare(a.name, b.name) })
 	return schema, nil
 }
 
 // add records the facts the type jsonshapeType declares: a struct's members and
 // an enumeration's values.
 func (s *IRCoverageSchema) add(jsonshapeType jsonshape.Type) error {
-	if st, isStruct := jsonshapeType.Named.Underlying().(*types.Struct); isStruct {
-		return s.addStruct(jsonshapeType, st)
+	if structType, isStruct := jsonshapeType.Named.Underlying().(*types.Struct); isStruct {
+		return s.addStruct(jsonshapeType, structType)
 	}
 	if len(jsonshapeType.Constants) > 0 {
 		return s.addEnum(jsonshapeType)
@@ -156,10 +156,10 @@ func (s *IRCoverageSchema) add(jsonshapeType jsonshape.Type) error {
 // JSON name, leaving out an embedding, whose members are its own. Every field
 // must be one the encoder reads, since the walk a census counts by reads every
 // field.
-func (s *IRCoverageSchema) addStruct(jsonshapeType jsonshape.Type, st *types.Struct) error {
+func (s *IRCoverageSchema) addStruct(jsonshapeType jsonshape.Type, structType *types.Struct) error {
 	name := jsonshapeType.Named.Obj().Name()
-	sf := &structFacts{fields: make([]string, st.NumFields())}
-	read := make([]bool, st.NumFields())
+	sf := &structFacts{fields: make([]string, structType.NumFields())}
+	read := make([]bool, structType.NumFields())
 	for _, jsonshapeMember := range jsonshapeType.Members {
 		read[jsonshapeMember.Index] = true
 		if jsonshapeMember.Embedded {
@@ -167,10 +167,10 @@ func (s *IRCoverageSchema) addStruct(jsonshapeType jsonshape.Type, st *types.Str
 		}
 		fact := memberFact{name: name + "." + jsonshapeMember.Name, emptiable: emptiable(jsonshapeMember)}
 		sf.members = append(sf.members, member{index: jsonshapeMember.Index, memberFact: fact})
-		s.fields = append(s.fields, fact)
+		s.facts = append(s.facts, fact)
 	}
-	for i := range st.NumFields() {
-		sf.fields[i] = st.Field(i).Name()
+	for i := range structType.NumFields() {
+		sf.fields[i] = structType.Field(i).Name()
 		if !read[i] {
 			return fmt.Errorf("census: the encoder does not write %s.%s, so a census would count what it holds",
 				name, sf.fields[i])

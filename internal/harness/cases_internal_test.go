@@ -75,10 +75,10 @@ func TestCoordinates_InvertIndexOf(t *testing.T) {
 	assert.Equal(t, 11, names["a1/b2/c1"])
 }
 
-func TestProject_ReplacesEachValueByItsLike(t *testing.T) {
+func TestProject_CoreProjections(t *testing.T) {
 	axes := []Axis{
-		{Name: "v", Values: []Value{{Name: "3.0"}, {Name: "3.1"}, {Name: "3.2", CoreEquivalent: "3.1"}}},
-		{Name: "s", Values: []Value{{Name: "none"}, {Name: "type", CoreEquivalent: "none"}}},
+		{Name: "v", Values: []Value{{Name: "3.0"}, {Name: "3.1"}, {Name: "3.2", CoreProjection: "3.1"}}},
+		{Name: "s", Values: []Value{{Name: "none"}, {Name: "type", CoreProjection: "none"}}},
 	}
 	assert.Equal(t, []int{1, 0}, project(axes, []int{2, 1}))
 	assert.Equal(t, []int{0, 0}, project(axes, []int{0, 0}))
@@ -96,14 +96,14 @@ func TestCheckCases_AShardCompilesEachCaseOnce(t *testing.T) {
 		return soundDoc(), nil, nil
 	})
 	most := 0
-	withCaseChecks(t, func(ctx context.Context, cache *shard, at []int, _ CaseDocument) OracleResult {
+	withCaseChecks(t, func(ctx context.Context, caseShard *shard, at []int, _ CaseDocument) OracleResult {
 		for _, c := range [][]int{at, {at[0], at[1], 0}} {
-			got, ok := cache.compile(ctx, c)
+			got, ok := caseShard.compile(ctx, c)
 			require.True(t, ok)
 			require.NoError(t, got.err)
 			assert.NotNil(t, got.doc)
 		}
-		most = max(most, len(cache.kept))
+		most = max(most, len(caseShard.kept))
 		return passed(OracleSpelling)
 	})
 
@@ -117,16 +117,16 @@ func TestCheckCases_AShardCompilesEachCaseOnce(t *testing.T) {
 
 func TestShardCompile_ACaseWritingNothingOrOutsideTheProduct(t *testing.T) {
 	stub := fake{axes: product223(), write: func(at []int) (CaseDocument, bool) { return CaseDocument{}, at[2] != 1 }}
-	cache := newShard(stub, stub.axes, []int{0, 0, 0})
+	caseShard := newShard(stub, stub.axes, []int{0, 0, 0})
 
-	_, ok := cache.compile(t.Context(), []int{0, 0, 1})
+	_, ok := caseShard.compile(t.Context(), []int{0, 0, 1})
 	assert.False(t, ok, "the case writes nothing")
 
-	got, ok := cache.compile(t.Context(), []int{0, 0, 3})
+	got, ok := caseShard.compile(t.Context(), []int{0, 0, 3})
 	require.True(t, ok)
 	require.Error(t, got.err)
 	assert.Contains(t, got.err.Error(), "case [0 0 3] is outside the product")
-	assert.Empty(t, cache.kept)
+	assert.Empty(t, caseShard.kept)
 }
 
 // TestCheckCase_AnOraclesFindingIsTheOutcome pins how a case's oracle results
@@ -144,7 +144,7 @@ func TestCheckCase_AnOraclesFindingIsTheOutcome(t *testing.T) {
 	require.True(t, ok)
 
 	assert.Equal(t, Result{
-		Spec: "a1/b0/c2", CoreEquivalent: "a1/b0/c2", Outcome: OutcomeNotCarried, Detail: "changes nothing",
+		Spec: "a1/b0/c2", CoreProjection: "a1/b0/c2", Outcome: OutcomeNotCarried, Detail: "changes nothing",
 		OracleResults: []OracleResult{
 			passed(OracleSpelling), failed(OraclePresence, "changes nothing"), skipped(OracleInstance, SkipNoInstance),
 		},

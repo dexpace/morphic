@@ -894,7 +894,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 		contains []string
 		not      []string
 		// unread says the source as given was not compiled, so a refusal as
-		// written is compared rather than declined.
+		// written is compared rather than skipped.
 		unread bool
 	}{
 		{

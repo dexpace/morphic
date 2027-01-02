@@ -20,7 +20,7 @@ import (
 // TestConformance_EveryRegisteredFormatIsHeldToItsColumn turns the corpus
 // contract of docs/architecture.md, one minimal spec per matrix row per format
 // that can express it, into something that can disagree with the tree. For each
-// format the engine compiles, the witness document beside its corpus must
+// format the engine compiles, the coverage manifest beside its corpus must
 // account for exactly the rows its matrix column marks expressible.
 //
 // A row with no spec needs a reason; a row the format cannot express needs

@@ -265,7 +265,7 @@ jobs:
               '^(race:|--- FAIL|FAIL|WARNING: DATA RACE|panic:)' "the suite"
           fi
           # Each failure is a test log line, its file and line then a case, its
-          # values joined by "/", and what was found or the record line gone
+          # values joined by "/", and what was found or the baseline line gone
           # stale; panic: and --- FAIL lines end the run itself.
           if [ "$CASES" = failure ]; then
             report "ci: the nightly cases run finds a difference on main" cases cases.log \

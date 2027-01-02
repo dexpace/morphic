@@ -5,7 +5,7 @@ package openapicases
 
 // position is a place a document writes a case's schema: its name, and place,
 // which returns the paths and the component schemas holding schema there.
-// Where the validate pass judges a default, carry writes a carrier of each of
+// Where the validate pass evaluates a default, carry writes a carrier of each of
 // uses there, and returns the ID each carrier compiles to. pointer is the
 // pointer of the schema place writes, and span the versions it is written at.
 type position struct {

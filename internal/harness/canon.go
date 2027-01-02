@@ -23,7 +23,7 @@ import (
 // document, and through the owners of each digest computed on the way, whose
 // rewrite continues the descent that met the ID. How deep that goes follows
 // the order the rewrite meets IDs in, which is why it reads an object's
-// members in name order: a form is declined on every run or on none
+// members in name order: a form is skipped on every run or on none
 // (TestSequenceOrderInvariant_GivesOneVerdictOnEveryRun). A chain of 255
 // schemas, each a property under an allOf, the deepest the permutation admits,
 // nests within two source bounds in any order, each link's digest reaching
@@ -58,45 +58,45 @@ type canonical struct {
 
 // canonicalForm is doc as the sequence-order oracle compares it, where seqs
 // are the sequences reversed, in doc's source's coordinates, and exemptions
-// what conflicts decided. It forgives an index of a reversed sequence a string
+// what ties decided. It forgives an index of a reversed sequence a string
 // names, an ID beneath one told apart by its owners' digest; the order of what
 // orderFree lists, mixins, requires and an array kept verbatim at a reversed
-// sequence's pointer; and each node a conflict decided (tied), with what is
+// sequence's pointer; and each node a tie decided (tied), with what is
 // keyed by its ID (untie). An unmodeled member's name is relative, so an index
 // after allOf or required in it is always erased.
-func canonicalForm(doc *ir.Document, seqs sequences, exemptions conflictExemptions) (canonical, error) {
-	state, err := newRewriter(doc, seqs, exemptions)
+func canonicalForm(doc *ir.Document, seqs sequences, exemptions tieExemptions) (canonical, error) {
+	formRewriter, err := newRewriter(doc, seqs, exemptions)
 	if err != nil {
 		return canonical{}, err
 	}
-	out := jsontext.Value(state.rewrite(state.tree, place{}, 0))
-	state.fail(out.Indent(jsontext.WithIndent("  ")))
-	shape := state.shape(doc)
-	return canonical{document: lines(out), shape: shape, identify: state.identify}, state.err
+	out := jsontext.Value(formRewriter.rewrite(formRewriter.tree, place{}, 0))
+	formRewriter.fail(out.Indent(jsontext.WithIndent("  ")))
+	shape := formRewriter.shape(doc)
+	return canonical{document: lines(out), shape: shape, identify: formRewriter.identify}, formRewriter.err
 }
 
 // newRewriter returns a rewriter of doc's forms reading exemptions, where seqs
 // are the sequences reversed, in doc's source's coordinates, holding doc's
 // encoding decoded, each owner of an ID in it indexed.
-func newRewriter(doc *ir.Document, seqs sequences, exemptions conflictExemptions) (*rewriter, error) {
+func newRewriter(doc *ir.Document, seqs sequences, exemptions tieExemptions) (*rewriter, error) {
 	encoded, err := encodeComparable(doc, markedArray, nil)
 	if err != nil {
 		return nil, err
 	}
-	state := &rewriter{
-		seqs: seqs, members: exemptions.members, nodes: map[string]bool{}, directConflicts: map[string]bool{},
+	formRewriter := &rewriter{
+		seqs: seqs, members: exemptions.members, nodes: map[string]bool{}, conflictOnly: map[string]bool{},
 		owners:  map[string][]map[string]any{},
 		digests: map[string]string{}, visiting: map[string]bool{},
 	}
 	for _, node := range exemptions.nodes {
-		state.nodes[node] = true
+		formRewriter.nodes[node] = true
 	}
-	for _, node := range exemptions.directConflicts {
-		state.directConflicts[node] = true
+	for _, node := range exemptions.conflictOnly {
+		formRewriter.conflictOnly[node] = true
 	}
-	state.tree = state.decode(encoded)
-	state.index(state.tree, 0)
-	return state, nil
+	formRewriter.tree = formRewriter.decode(encoded)
+	formRewriter.index(formRewriter.tree, 0)
+	return formRewriter, nil
 }
 
 // number is a JSON number's text, which the rewrite writes as it is.
@@ -147,16 +147,16 @@ type place struct {
 // ID erasing changes, the digests computed so far, the IDs whose digest is
 // being computed and the innermost of them, and the first error met.
 type rewriter struct {
-	seqs            sequences
-	tree            any
-	members         []string
-	nodes           map[string]bool
-	directConflicts map[string]bool
-	owners          map[string][]map[string]any
-	digests         map[string]string
-	visiting        map[string]bool
-	computing       string
-	err             error
+	seqs         sequences
+	tree         any
+	members      []string
+	nodes        map[string]bool
+	conflictOnly map[string]bool
+	owners       map[string][]map[string]any
+	digests      map[string]string
+	visiting     map[string]bool
+	computing    string
+	err          error
 }
 
 // fail records err, unless an earlier error is recorded.
@@ -282,13 +282,13 @@ func (r *rewriter) foldedOf(o map[string]any, depth int) []byte {
 }
 
 // metadataOf writes what else of o, a tied node, folds over every declaration,
-// where conflicts alone tied it (conflictExemptions.directConflicts): its
+// where conflicts alone tied it (tieExemptions.conflictOnly): its
 // deprecation, docs, name and XML hints. A conflict decides none of them; two
 // declarations giving one differently draw a report of their own, a tie that
 // decides them (conflictOnlyMembers).
 func (r *rewriter) metadataOf(o map[string]any, depth int) []byte {
 	id, _ := o["id"].(string)
-	if !r.directConflicts[erase(id, r.seqs)] {
+	if !r.conflictOnly[erase(id, r.seqs)] {
 		return nil
 	}
 	var out []byte
@@ -577,7 +577,7 @@ func (r *rewriter) untie(o map[string]any) map[string]any {
 
 // provenancePointer reads the pointer of an object's provenance member. It is
 // a pointer of the compiled source, the one the sequences are in, since the
-// oracle declines a document read from more than one.
+// oracle skips a document read from more than one.
 func provenancePointer(o map[string]any) string {
 	prov, _ := o["provenance"].(map[string]any)
 	pointer, _ := prov["pointer"].(string)
@@ -639,7 +639,7 @@ func (r *rewriter) shape(doc *ir.Document) []string {
 // so two declarations saying the same are one. Of a member a tie decided, it
 // is the tie, whether the member is required, whether its declaration is
 // secret, which a Sensitive type the tie picks does not decide, and where it is
-// visible (foldedOf), and, where a direct conflict alone decided it, what
+// visible (foldedOf), and, where conflicts alone decided it, what
 // metadataOf writes.
 func (r *rewriter) memberShape(flatProperty ir.FlatProperty) string {
 	prov := flatProperty.Property.Provenance
@@ -655,7 +655,7 @@ func (r *rewriter) memberShape(flatProperty ir.FlatProperty) string {
 		r.fail(err)
 		tie += " required " + strconv.FormatBool(flatProperty.Required) + " secret " + strconv.FormatBool(flatProperty.Property.Secret) +
 			" visibility " + string(visibility)
-		if !r.directConflicts[id] {
+		if !r.conflictOnly[id] {
 			return tie
 		}
 		metadata, err := json.Marshal(struct {

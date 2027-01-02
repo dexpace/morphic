@@ -233,8 +233,8 @@ func nullableWidensNothing(schemaTarget target, fragment keywordFragment, spelli
 // nullable-inference policy from widening it: a union, a keyword applying to
 // an instance's members or elements, or a value set, none of whose values in a
 // case is null.
-func stopsWidening(entry member) bool {
-	switch entry.name {
+func stopsWidening(objectMember member) bool {
+	switch objectMember.name {
 	case "oneOf", "anyOf", "enum", "const", "properties", "items", "prefixItems", "additionalProperties", "patternProperties":
 		return true
 	default:
@@ -254,11 +254,11 @@ func unionSaidBySet(schemaTarget target, fragment keywordFragment, spelling stri
 	if isInlineBaseSpelling(spelling) {
 		atUse = schemaTarget.baseSchema.with(fragment.members)
 	}
-	unions := slices.DeleteFunc(slices.Clone(atUse), func(entry member) bool {
-		return entry.name != "oneOf" && entry.name != "anyOf"
+	unions := slices.DeleteFunc(slices.Clone(atUse), func(objectMember member) bool {
+		return objectMember.name != "oneOf" && objectMember.name != "anyOf"
 	})
 	if !narrowingAdmitsSetMembers(schemaTarget) || len(unions) > 1 ||
-		!slices.ContainsFunc(atUse, func(entry member) bool { return entry.name == "enum" || entry.name == "const" }) {
+		!slices.ContainsFunc(atUse, func(objectMember member) bool { return objectMember.name == "enum" || objectMember.name == "const" }) {
 		return ""
 	}
 	return "every member of the value set beside it satisfies it, so it says nothing: the position is the value set " +
@@ -271,7 +271,7 @@ func unionSaidBySet(schemaTarget target, fragment keywordFragment, spelling stri
 // first value writes, and the members of an enum its baseSchema writes. A
 // formatted string's instances are longer than the first branch's maxLength,
 // and an object's, an array's or a map's are no scalar, which no member is
-// evaluated as.
+// judged as.
 func narrowingAdmitsSetMembers(schemaTarget target) bool {
 	switch schemaTarget.name {
 	case stringTarget, enumTarget, integerTarget, unionTarget:

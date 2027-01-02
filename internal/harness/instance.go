@@ -14,7 +14,7 @@ import (
 )
 
 // codeOutsideType is the validate pass's finding on a default its carrier's
-// type does not admit (docs/ir/values.md), which judges each instance.
+// type does not admit (docs/ir/values.md), which evaluates each instance.
 const codeOutsideType = "pass/invalid-default-value"
 
 // admitted is the instance oracle: each valid instance the case at writes as a
@@ -24,7 +24,7 @@ const codeOutsideType = "pass/invalid-default-value"
 // whose document holds an instance at no carrier, which the validate pass never
 // met. A Go error compiling the case is the writer's or the harness's fault,
 // not the source's, so it ends the case as a panic does.
-func admitted(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult {
+func admitted(ctx context.Context, caseShard *shard, at []int, doc CaseDocument) OracleResult {
 	var valid []Instance
 	for _, in := range doc.Instances {
 		if in.Valid {
@@ -35,7 +35,7 @@ func admitted(ctx context.Context, cache *shard, at []int, doc CaseDocument) Ora
 		return skipped(OracleInstance, SkipNoInstance)
 	}
 
-	got, _ := cache.compile(ctx, at) // the case wrote doc, so it writes it again
+	got, _ := caseShard.compile(ctx, at) // the case wrote doc, so it writes it again
 	if got.err != nil {
 		panic(fmt.Errorf("harness: compiling case %v: %w", at, got.err))
 	}
@@ -45,7 +45,7 @@ func admitted(ctx context.Context, cache *shard, at []int, doc CaseDocument) Ora
 	defaultCarriers := carriers(got.doc)
 	for _, in := range valid {
 		if _, ok := defaultCarriers[in.Node]; !ok {
-			return skipped(OracleInstance, SkipNotEvaluated)
+			return skipped(OracleInstance, SkipInstanceNotFound)
 		}
 	}
 	return excluded(valid, got.diags)

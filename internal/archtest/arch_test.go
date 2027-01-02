@@ -753,8 +753,8 @@ var rules = map[string][]string{
 	// The facts are the JSON shape jsonshape reads from ir's declarations, and
 	// ir's own walk reaches what each document holds.
 	"internal/census": {module + "/ir", module + "/internal/decls", module + "/internal/jsonshape"},
-	// Test infrastructure as well: walks the repository's tracked trees, reads
-	// Go and YAML comments, and finds document citations. Standard library only.
+	// Test infrastructure as well: walks the repository's files, reads Go and
+	// YAML comments, and finds document citations. Standard library only.
 	"internal/repodoc": {},
 	// Test infrastructure as well: parses the repository's keyed Markdown
 	// documents and extracts inline code spans. Standard library only.

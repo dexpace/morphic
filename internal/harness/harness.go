@@ -65,10 +65,10 @@ type Result struct {
 	Outcome Outcome
 	// Detail is human-readable context for a non-OK outcome.
 	Detail string
-	// CoreEquivalent is the name of the core case a case's values project to
+	// CoreProjection is the name of the core case a case's values project to
 	// (Value), under which a baseline lists a finding at it
 	// (FindingsBaseline.Matches); empty for a spec.
-	CoreEquivalent string
+	CoreProjection string
 	// Parts names, for a case writing two keywords in one unit, the cases
 	// writing each alone, whose spelling findings in the same run explain one
 	// here (EquivalenceSpec.Parts, Unexplained); empty for a spec.
@@ -109,7 +109,7 @@ func Check(ctx context.Context, spec string, data []byte) Result {
 	if err := panicguard.Catch(func() {
 		fault = check(ctx, spec, data, func(oracleResult OracleResult) { oracleResults = append(oracleResults, oracleResult) })
 	}); err != nil {
-		return evaluate(spec, append([]OracleResult{failed(OracleNoPanic, panicDetail(err))}, oracleResults...))
+		return buildSpecResult(spec, append([]OracleResult{failed(OracleNoPanic, panicDetail(err))}, oracleResults...))
 	}
 	oracleResults = append([]OracleResult{passed(OracleNoPanic)}, oracleResults...)
 	if errors.Is(fault, errUnrecognized) {
@@ -118,28 +118,29 @@ func Check(ctx context.Context, spec string, data []byte) Result {
 	if fault != nil {
 		return ended(spec, OutcomeError, fault.Error(), oracleResults)
 	}
-	return evaluate(spec, oracleResults)
+	return buildSpecResult(spec, oracleResults)
 }
 
 // ended is the Result of a run a fault ended before any oracle failed, outcome
 // and detail saying which fault: every oracle that gave no result is skipped
 // as not reached.
 func ended(spec string, outcome Outcome, detail string, oracleResults []OracleResult) Result {
-	res := evaluate(spec, oracleResults)
+	res := buildSpecResult(spec, oracleResults)
 	res.Outcome, res.Detail = outcome, detail
 	return res
 }
 
-// evaluate builds the Result for oracleResults: completed with a not-reached
-// result from each oracle that gave none, and the first failure as its outcome.
-func evaluate(spec string, oracleResults []OracleResult) Result {
-	return evaluateOracles(spec, Oracles(), oracleResults, notReached)
+// buildSpecResult builds the Result for oracleResults: completed with a
+// not-reached result from each oracle that gave none, and the first failure as
+// its outcome.
+func buildSpecResult(spec string, oracleResults []OracleResult) Result {
+	return buildResult(spec, Oracles(), oracleResults, notReached)
 }
 
-// evaluateOracles builds the Result for oracleResults over oracles: completed
+// buildResult builds the Result for oracleResults over oracles: completed
 // with a skipped result using missing's reason from each oracle that gave none,
 // and the first failure, in the order of oracles, as its outcome.
-func evaluateOracles(spec string, oracles []Oracle, oracleResults []OracleResult, missing func(Oracle) SkipReason) Result {
+func buildResult(spec string, oracles []Oracle, oracleResults []OracleResult, missing func(Oracle) SkipReason) Result {
 	answered := make(map[Oracle]OracleResult, len(oracleResults))
 	for _, oracleResult := range oracleResults {
 		answered[oracleResult.Oracle] = oracleResult
@@ -188,17 +189,17 @@ func check(ctx context.Context, spec string, data []byte, give func(OracleResult
 	if doc == nil {
 		give(skipped(OracleRoundTrip, SkipNoDocument))
 	} else {
-		give(OracleRoundTrip.evaluate(roundTrip(doc)))
+		give(OracleRoundTrip.resultOf(roundTrip(doc)))
 	}
 	// Determinism comes before the oracles that run the source again another
 	// way, so a compiler that is not even same-input-same-output is reported
 	// as that first, rather than as a pass changing its own output or as
 	// order-dependence.
-	give(OracleDeterminism.evaluate(deterministic(ctx, spec, data, doc, diags)))
+	give(OracleDeterminism.resultOf(deterministic(ctx, spec, data, doc, diags)))
 	if doc == nil {
 		give(skipped(OracleIdempotence, SkipNoDocument))
 	} else {
-		give(OracleIdempotence.evaluate(idempotent(ctx, spec, data, doc)))
+		give(OracleIdempotence.resultOf(idempotent(ctx, spec, data, doc)))
 	}
 	give(orderInvariant(ctx, spec, data, doc != nil))
 	give(sequenceOrderInvariant(ctx, spec, data, doc != nil))

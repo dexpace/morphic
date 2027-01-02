@@ -16,8 +16,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// requireSequenceOrderPasses holds spec to a sequence-order oracle that asked
-// its question and found nothing: every allOf and required reversed, the
+// requireSequenceOrderPasses holds spec to a sequence-order oracle that
+// evaluated it and found nothing: every allOf and required reversed, the
 // document and its findings compare as the oracle compares them.
 func requireSequenceOrderPasses(t *testing.T, spec string) {
 	t.Helper()

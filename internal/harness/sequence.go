@@ -26,7 +26,7 @@ type permutation struct{ written, moved sequences }
 // Data is not entered, and a sequence at or beneath an anchor, or one a scalar
 // of the stream points into, is left as written, since reversing it changes
 // what an alias or a reference names. An alias carried above its anchor is
-// moved back (hoistAnchors). It declines as reverseMappings does, bar a
+// moved back (hoistAnchors). It skips as reverseMappings does, bar a
 // repeated key, and where it reverses nothing.
 func reverseSequences(src []byte) ([]byte, permutation, SkipReason) {
 	docs, why := parseStream(src)

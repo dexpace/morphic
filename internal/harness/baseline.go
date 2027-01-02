@@ -51,12 +51,12 @@ func ReadFindingsBaseline(data []byte) (FindingsBaseline, error) {
 	return baseline, nil
 }
 
-// Evaluate checks findings, every finding an oracle made at the core cases,
+// Compare checks findings, every finding an oracle made at the core cases,
 // against b, whose reasons must be keys of reasons. It returns, each sorted, a
 // finding b does not list, one it lists with another Signature, a line naming
 // no finding, and a line whose reason reasons does not name, such as
 // "unclassified".
-func (b FindingsBaseline) Evaluate(findings []Finding, reasons map[string]string) (unlisted, changed, stale, unreasoned []string) {
+func (b FindingsBaseline) Compare(findings []Finding, reasons map[string]string) (unlisted, changed, stale, unreasoned []string) {
 	seen := make(map[string]bool, len(findings))
 	for _, finding := range findings {
 		seen[finding.Name] = true
@@ -83,7 +83,7 @@ func (b FindingsBaseline) Evaluate(findings []Finding, reasons map[string]string
 
 // Matches reports whether b lists finding at as, with finding's Signature: as
 // is finding's case's own name, or the name of the core case it projects to
-// (Result.CoreEquivalent).
+// (Result.CoreProjection).
 func (b FindingsBaseline) Matches(finding Finding, as string) bool {
 	entry, ok := b[as]
 	return ok && entry.signature == finding.Signature
@@ -132,17 +132,17 @@ func Findings(results []Result, oracle Oracle) []Finding {
 // compare, for a relocation that collides or a document nested too deep, is
 // listed by none.
 func listed(oracleResult OracleResult) bool {
-	return oracleResult.Failed() || oracleResult.SkipReason == SkipErrorDiagnostic || oracleResult.SkipReason == SkipNotEvaluated
+	return oracleResult.Failed() || oracleResult.SkipReason == SkipErrorDiagnostic || oracleResult.SkipReason == SkipInstanceNotFound
 }
 
 // findingOf is the Finding oracleResult, a result of res a baseline lists,
 // makes.
-func findingOf(res Result, oracleResult OracleResult) Finding {
+func findingOf(caseResult Result, oracleResult OracleResult) Finding {
 	if !oracleResult.Evaluated() {
-		return Finding{Name: res.Spec, Signature: skippedSignature(oracleResult.SkipReason)}
+		return Finding{Name: caseResult.Spec, Signature: skippedSignature(oracleResult.SkipReason)}
 	}
-	sig, _, _ := strings.Cut(oracleResult.Detail, "\n")
-	return Finding{Name: res.Spec, Signature: sig}
+	findingSignature, _, _ := strings.Cut(oracleResult.Detail, "\n")
+	return Finding{Name: caseResult.Spec, Signature: findingSignature}
 }
 
 // skippedSignature is the Signature of a skip for reason.
@@ -173,7 +173,7 @@ func Unexplained(results []Result, baselines map[Oracle]FindingsBaseline) []Resu
 			left = append(left, oracleResult)
 		}
 		if len(left) > 0 {
-			out = append(out, Result{Spec: result.Spec, CoreEquivalent: result.CoreEquivalent, Parts: result.Parts, Outcome: left[0].Outcome,
+			out = append(out, Result{Spec: result.Spec, CoreProjection: result.CoreProjection, Parts: result.Parts, Outcome: left[0].Outcome,
 				Detail: left[0].Detail, OracleResults: left})
 		}
 	}
@@ -201,16 +201,16 @@ func byName(results []Result) map[string]Result {
 // spelling of either part differs at in run. Each part is held to the
 // baselines itself, so a place forgiven here is one already baselined or
 // reported where it sits alone.
-func explained(baseline FindingsBaseline, run map[string]Result, res Result, oracleResult OracleResult) bool {
-	finding := findingOf(res, oracleResult)
-	if baseline.Matches(finding, res.Spec) || baseline.Matches(finding, res.CoreEquivalent) {
+func explained(baseline FindingsBaseline, run map[string]Result, caseResult Result, oracleResult OracleResult) bool {
+	finding := findingOf(caseResult, oracleResult)
+	if baseline.Matches(finding, caseResult.Spec) || baseline.Matches(finding, caseResult.CoreProjection) {
 		return true
 	}
-	if oracleResult.Oracle != OracleSpelling || len(res.Parts) == 0 {
+	if oracleResult.Oracle != OracleSpelling || len(caseResult.Parts) == 0 {
 		return false
 	}
 	places := map[string]bool{}
-	for _, name := range res.Parts {
+	for _, name := range caseResult.Parts {
 		part, ok := run[name]
 		if !ok {
 			continue

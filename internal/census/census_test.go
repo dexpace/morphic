@@ -247,7 +247,7 @@ func TestCensus_RefusesANilDocument(t *testing.T) {
 	assert.Equal(t, "0", facts(t, factCensus.Report())["documents"], "a refused document is not counted")
 }
 
-func TestCensus_OfTheZeroSchemaCountsNoFact(t *testing.T) {
+func TestCensus_ZeroSchema(t *testing.T) {
 	t.Parallel()
 	factCensus := census.New(census.IRCoverageSchema{})
 	require.NoError(t, factCensus.AddAny(&fixture.Root{Name: "n", Sum: &fixture.Circle{}}))

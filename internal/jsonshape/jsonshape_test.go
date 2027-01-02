@@ -114,12 +114,12 @@ func TestDescribe_SpellsEveryInput(t *testing.T) {
 	assert.Empty(t, cmp.Diff(goodShape, got))
 }
 
-// TestRead_HoldsTheShapeAsData holds the parts Read returns to the
+// TestExtract_PackageGood holds the parts Extract returns to the
 // declarations of package good: each member's field and its index among the
 // struct's fields, its JSON name or its embedding, and its options; a sealed
 // sum's tag type and variants; a type's constants, every name in value order.
 // What Describe spells is the same shape.
-func TestExtract_HoldsTheShapeAsData(t *testing.T) {
+func TestExtract_PackageGood(t *testing.T) {
 	t.Parallel()
 	loadedPackage := load(t, "good")
 	shape, err := jsonshape.Extract(loadedPackage, "Root")

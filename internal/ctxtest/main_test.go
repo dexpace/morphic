@@ -10,8 +10,8 @@ import (
 )
 
 // TestMain runs this package's tests through leakcheck.Main.
-// TestMaxHeapAllocsAfterCancel_RunsNoCollectionInACanceledRun starts a
-// goroutine to allocate beside the helper.
+// TestMaxHeapAllocsAfterCancel_ConcurrentCollection starts a goroutine to
+// allocate beside the helper.
 func TestMain(m *testing.M) {
 	leakcheck.Main(m)
 }

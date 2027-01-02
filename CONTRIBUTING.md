@@ -89,12 +89,12 @@ Read the documents for your layer, and skip the rest until you need them.
   calls it, or into the package's `export_test.go` when an external test does, as `compilerkit`'s
   `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
-  `internal/archtest`'s `uncalledLibraryRoots`, and a package whose production files exist for tests, such as
-  `openapitest`, in its `testHelperPackages`.
-  *Fails if missed:* `TestReachability_OnlyTestsReachNoFunction`, which also fails on an `uncalledLibraryRoots`
-  entry a binary reaches and on a `testHelperPackages` entry that spares no function. Nothing fails for a
-  field or a constant only tests read, or for an exported method of a type the program converts to
-  an interface, which reflection could call.
+  `internal/archtest`'s `uncalledLibraryRoots`, and a package whose production files exist for
+  tests, such as `openapitest`, in its `testHelperPackages`.
+  *Fails if missed:* `TestReachability_OnlyTestsReachNoFunction`, which also fails on an
+  `uncalledLibraryRoots` entry a binary reaches and on a `testHelperPackages` entry that exempts no
+  function. Nothing fails for a field or a constant only tests read, or for an exported method of a
+  type the program converts to an interface, which reflection could call.
 - **An end-to-end test of the OpenAPI compiler goes in `compilers/openapi/e2e`,** in a file named
   for the construct or the property it checks: a test of what the compiler does as a whole, which no
   one package decides, such as the conformance corpus, the goldens, fuzzing, benchmarks and a
@@ -176,16 +176,17 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   which scopes the first emitters (`docs/emitters/milestones.md`). Run it from inside the module:
   it reads the IR's declarations through the go command.
 - **Schema cases.** `go test ./internal/harness/openapicases`, in the gate, holds the core schema
-  cases to the records under its `testdata/`; `make test-openapi-cases`, which the nightly job runs on `main`,
-  holds every case, those in `testdata/full/` too. Every line of a record names an open issue: its
-  reason is a key of `Reasons` whose text opens `#<issue>: `. `TestReasons_EachCitesAnIssue` holds
-  that form; no test reads whether the issue is still open. When `make test-openapi-cases` fails, or the nightly
-  job opens `ci: the nightly cases run finds a difference on main`, each failure is a line naming
-  the case, what was found and the command writing it,
+  cases to the baselines under its `testdata/`; `make test-openapi-cases`, which the nightly job
+  runs on `main`, holds every case, those in `testdata/full/` too. Every line of a baseline names an
+  open issue: its reason is a key of `Reasons` whose text opens `#<issue>: `.
+  `TestReasons_EachCitesAnIssue` holds that form; no test reads whether the issue is still open.
+  When `make test-openapi-cases` fails, or the nightly job opens
+  `ci: the nightly cases run finds a difference on main`, each failure is a line naming the case,
+  what was found and the command writing it,
   `go run ./cmd/morphic-harness -cases full -case-index N`, which prints the case's sources and each
-  oracle's verdict: a spelling's with both spellings' sources and their difference, a presence
+  oracle's result: a spelling's with both spellings' sources and their difference, a presence
   finding's with the name of the neighbour it equals. `-case-index` takes an index alone, and no
-  command prints the index of a case named anywhere else, a recorded line's or a neighbour's. Then:
+  command prints the index of a case named anywhere else, a baselined line's or a neighbour's. Then:
   1. A line whose finding is gone is a fix landed: regenerate, and commit the deletion.
   2. A new finding the cases wrote themselves, a difference besides the spelling under test, is
      the cases' to fix, with a test of the writer in `internal/harness/openapicases`.
@@ -195,7 +196,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
      one to `Reasons` where none fits.
 
   ```bash
-  go test ./internal/harness/openapicases -update                   # the core records
+  go test ./internal/harness/openapicases -update                   # the core baselines
   go test ./internal/harness/openapicases -run TestFull_ -full -update  # testdata/full
   ```
 
@@ -407,7 +408,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
 
    A fix that makes two spellings lower alike, or carries a keyword that was dropped, leaves lines of
    `internal/harness/openapicases/testdata/` naming no finding, and the case oracles' tests fail on
-   them as stale. Regenerating the records deletes them; read what else it moved:
+   them as stale. Regenerating the baselines deletes them; read what else it moved:
 
    ```bash
    go test ./internal/harness/openapicases -update

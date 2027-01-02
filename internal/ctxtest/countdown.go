@@ -12,7 +12,7 @@ import (
 // context.Canceled from then on, counting every call in Calls. It puts a
 // cancel at a chosen check of the context, deterministically, where a timer
 // would race the work. It embeds the context it decorates for the rest, Done
-// among it, so only work that asks Err sees the cancel. It is used by pointer.
+// among it, so only work that checks Err sees the cancel. It is used by pointer.
 type Countdown struct {
 	context.Context
 	// OnCancel, when set, is called once, as Err first answers

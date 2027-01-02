@@ -120,8 +120,8 @@ func TestSpelled_ADifferenceIsFoundWithWhereItLies(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			result := spellingResult(t, spellingPair("3.1.0", tc.partner, tc.spelling, EquivalenceSpec{}))
 			require.True(t, result.Failed(), "%+v", result)
-			sig, rest, _ := strings.Cut(result.Detail, "\n")
-			assert.Equal(t, tc.want, sig)
+			findingSignature, rest, _ := strings.Cut(result.Detail, "\n")
+			assert.Equal(t, tc.want, findingSignature)
 			assert.True(t, strings.HasPrefix(rest, spellingRule+"\n"), rest)
 			assert.Contains(t, rest, "--- spec.yaml\n", "both sources follow")
 		})
@@ -146,9 +146,9 @@ func TestSpelled_TwoNamesRelocatedToOneDecline(t *testing.T) {
 	assert.Equal(t, skipped(OracleSpelling, SkipRelocationCollides), result)
 }
 
-// TestSpelled_AStatedReportIsRequired holds a 3.0 keyword beside a $ref to the
+// TestSpelled_MissingExpectedDiagnostic holds a 3.0 keyword beside a $ref to the
 // report the spelling expects, and to the one its partner draws in its place.
-func TestSpelled_AStatedReportIsRequired(t *testing.T) {
+func TestSpelled_MissingExpectedDiagnostic(t *testing.T) {
 	expected := func(at string) []ExpectedDiagnostic {
 		return []ExpectedDiagnostic{{Severity: ir.SeverityWarning, Code: "openapi/later-version-construct", Pointer: jsontext.Pointer(at)}}
 	}
@@ -169,7 +169,7 @@ func TestSpelled_AStatedReportIsRequired(t *testing.T) {
 	} {
 		result = spellingResult(t, spellingPair("3.0.3", `{allOf: [{$ref: '#/components/schemas/T'}], minLength: 1}`,
 			`{$ref: '#/components/schemas/T', minLength: 1}`, amiss))
-		assert.Equal(t, "diagnostics:openapi/later-version-construct,stated:openapi/later-version-construct",
+		assert.Equal(t, "diagnostics:openapi/later-version-construct,expected:openapi/later-version-construct",
 			strings.SplitN(result.Detail, "\n", 2)[0], "a report expected at another pointer or severity is no report drawn")
 	}
 
@@ -180,7 +180,7 @@ func TestSpelled_AStatedReportIsRequired(t *testing.T) {
 	})
 	result = spellingResult(t, minLength)
 	require.True(t, result.Failed(), "%+v", result)
-	assert.Equal(t, "stated:openapi/later-version-construct", strings.SplitN(result.Detail, "\n", 2)[0])
+	assert.Equal(t, "expected:openapi/later-version-construct", strings.SplitN(result.Detail, "\n", 2)[0])
 }
 
 // TestRelocatedSet_RelocatesEachPointerAndNode pins what a spelling's
@@ -337,8 +337,8 @@ func TestSpelled_ACaseNamingAPartnerAmissPanics(t *testing.T) {
 
 	stub := spellingPair("3.1.0", `{$ref: '#/components/schemas/T'}`, `{$ref: '#/components/schemas/T'}`, EquivalenceSpec{})
 	doc, _ := stub.write([]int{1})
-	cache := newShard(fake{axes: stub.axes, write: func([]int) (CaseDocument, bool) { return CaseDocument{}, false }}, stub.axes, []int{1})
-	assert.PanicsWithValue(t, "harness: case [1] writes nothing to compile", func() { spelled(t.Context(), cache, []int{1}, doc) })
+	caseShard := newShard(fake{axes: stub.axes, write: func([]int) (CaseDocument, bool) { return CaseDocument{}, false }}, stub.axes, []int{1})
+	assert.PanicsWithValue(t, "harness: case [1] writes nothing to compile", func() { spelled(t.Context(), caseShard, []int{1}, doc) })
 }
 
 func TestReadTree_RefusesWhatItCannotRelocate(t *testing.T) {
@@ -372,7 +372,7 @@ func TestDiffersIn_NamesEachPlaceOnce(t *testing.T) {
 	}}
 	diags := diagnosed{mine: []string{"warning\x00a/b\x00x"}, theirs: []string{"warning\x00a/b\x00y", "info\x00c\x00z"}}
 
-	assert.Equal(t, "diagnostics:a/b,diagnostics:c,stated:x,types.id,types.kind,types.list", differsIn(a, b, diags, []string{"stated:x"}))
+	assert.Equal(t, "diagnostics:a/b,diagnostics:c,expected:x,types.id,types.kind,types.list", differsIn(a, b, diags, []string{"expected:x"}))
 	lacks := map[string]any{"u": map[string]any{"k": map[string]any{"v": 1}, "l": []any{"x", map[string]any{"w": 2}}}}
 	assert.Equal(t, "u.k.v,u.l,u.l.w", differsIn(lacks, map[string]any{}, diagnosed{}, nil), "a member one side lacks is named by what it holds")
 	assert.Equal(t, "document", differsIn("a", nil, diagnosed{}, nil))

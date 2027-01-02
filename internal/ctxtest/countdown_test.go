@@ -12,11 +12,11 @@ import (
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
-// TestCountdown_CancelsFromItsLeftOn pins the schedule: Err answers nil for the
+// TestCountdown_LeftExhausted pins the schedule: Err answers nil for the
 // first Left calls, the context's error from then on, and counts every call.
 // Canceled turns as the first cancellation is answered, and OnCancel is called
 // then, once.
-func TestCountdown_CancelsFromItsLeftOn(t *testing.T) {
+func TestCountdown_LeftExhausted(t *testing.T) {
 	t.Parallel()
 	var told []int
 	countdown := &ctxtest.Countdown{Context: t.Context(), Left: 2}
@@ -36,8 +36,8 @@ func TestCountdown_CancelsFromItsLeftOn(t *testing.T) {
 	assert.Zero(t, countdown.Left)
 }
 
-// TestCountdown_CancelsWithNoOneToTell pins that OnCancel is optional.
-func TestCountdown_CancelsWithNoOneToTell(t *testing.T) {
+// TestCountdown_NilOnCancel pins that OnCancel is optional.
+func TestCountdown_NilOnCancel(t *testing.T) {
 	t.Parallel()
 	countdown := &ctxtest.Countdown{Context: t.Context()}
 

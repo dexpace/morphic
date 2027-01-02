@@ -336,25 +336,25 @@ These all exist already — extend them rather than building a parallel mechanis
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
-  order-invariance → sequence-order-invariance. An error diagnostic stops none of them: each records
-  an `OracleResult` on `Result` (what failed or why it skipped), and a fault ending the run, such as
-  a panic, leaves the ones after it not reached. `harness.Oracles` is the list — read it there rather
-  than trusting this sentence; `go run ./cmd/morphic-harness <file|dir>` runs them over one spec or
-  a whole tree and counts, per oracle, what it asked and skipped. `irverify` is the
-  structural-invariant checker (stable IDs, no dangling refs, neutral naming, routable `Unmodeled`,
-  in-range provenance); its findings are `Violation` values — *our* bugs — deliberately a channel
-  separate from `ir.Diagnostic`, which reports problems in the source spec.
+  order-invariance → sequence-order-invariance. An error diagnostic stops none of them: each gives
+  the `Result` an `OracleResult`, what it failed on or why it was skipped, and a fault ending the
+  run, such as a panic, leaves the ones after it not reached. `harness.Oracles` is the list — read
+  it there rather than trusting this sentence; `go run ./cmd/morphic-harness <file|dir>` runs them
+  over one spec or a whole tree and counts, per oracle, what it evaluated and skipped. `irverify` is
+  the structural-invariant checker (stable IDs, no dangling refs, neutral naming, routable
+  `Unmodeled`, in-range provenance); its findings are `Violation` values — *our* bugs — deliberately
+  a channel separate from `ir.Diagnostic`, which reports problems in the source spec.
 - **Case oracles**: `internal/harness/openapicases` writes the OpenAPI compiler's schema cases, one
   document per case, as products of axes its `Axes` names: version, target schema, construct (each
   keyword of the rule table at two values), a second construct (`none` at the core, outside it
   another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
   groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
-  placed as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The inline allOf-split
-  spellings write the target's own keywords split across `allOf` entries, and must lower as those
-  keywords written flat do.
-  The split-constructs spellings, outside the core, put the construct and the second construct in
-  separate conjuncts, one adjacent to the `allOf` and one on an entry, and must lower as the two
-  written together do.
+  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The inline
+  `allOf`-split spellings write the target's own keywords split across `allOf` entries, and must
+  lower as those keywords written flat do.
+  The split-constructs spellings, outside the core, put one of the construct and the second
+  construct beside the `allOf` and the other on an entry, and must lower as the two written together
+  do.
   Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
   spelling, as it does for a split-constructs spelling, and the presence oracle then compares the
   two relocated, as the spelling oracle compares a spelling with its partner
@@ -364,11 +364,12 @@ These all exist already — extend them rather than building a parallel mechanis
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
   are accepted; the validate pass leaves alone a value of another kind than a node a heuristic
   shaped, at any depth, as the `kind-inference` policy, on by default, narrows a schema naming no
-  kind to one, and the suite's groups compile under it). The gate checks the core cases, each axis value whose
-  `CoreEquivalent` is empty, in `go test ./internal/harness/openapicases`; `make test-openapi-cases` checks every case, as
-  the nightly job does, and `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by
-  index. A case is written to compile: an oracle skipping one for an error diagnostic, the spelling oracle where
-  neither side compiled, has made a finding its record must list. The same tests also compile each
+  kind to one, and the suite's groups compile under it). The gate checks the core cases, each
+  axis value whose `CoreProjection` is empty, in `go test ./internal/harness/openapicases`;
+  `make test-openapi-cases` checks every case, as the nightly job does, and
+  `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by index. A case is
+  written to compile: an oracle skipping one for an error diagnostic, the spelling oracle where
+  neither side compiled, has made a finding its baseline must list. The same tests also compile each
   core case, and at each version outside the core the first case writing each other axis value,
   and name the error; a document refused only where two such values occur together is the nightly
   run's to find. A known finding is a line of that package's
@@ -387,12 +388,12 @@ These all exist already — extend them rather than building a parallel mechanis
   means lowering it (#558). And it holds every function a package declares, bar the test-helper
   packages `testHelperPackages` names, to a caller outside its tests: a binary's `main`, by a
   whole-program reachability analysis, or an `uncalledLibraryRoots` entry naming the caller the
-  module does not have yet.
-  The calls each production package makes into one it does not import, which only a function, an
-  interface or a type argument passed to it can make, are held to `unimportedCallBaseline`, pair by
-  pair. A count rises only for a call of a kind the table keeps, a traversal callback or a designed
-  seam among them, and only with the table's edit (#1478). It holds the OpenAPI compiler's packages
-  to five layers too (`layers_test.go`), each package importing its own layer and those below.
+  module does not have yet. The calls each production package makes into one it does not import,
+  which only a function, an interface or a type argument passed to it can make, are held to
+  `unimportedCallBaseline`, pair by pair. A count rises only for a call of a kind the table keeps, a
+  traversal callback or a designed seam among them, and only with the table's edit (#1478). It holds
+  the OpenAPI compiler's packages to five layers too (`layers_test.go`), each package importing its
+  own layer and those below.
 - **Lint rules and self-test fixtures**: a rule an off-the-shelf linter expresses lives in
   `.golangci.yml`; one about which package may build or spell a part of the IR is a go/analysis
   analyzer in `internal/lintrules`, which `make vet` runs through `cmd/morphic-vet`. Neither lives
@@ -441,32 +442,34 @@ assertion shapes:
   members, and the diagnostics without their message text or line and column. It permutes mappings
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
-  and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member
-  that a report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each
-  order, the two places swapped and the two reports otherwise identical (`detectSwappedConflicts` in
-  `ties.go`), each member derived from one, a model's own member overriding a tied declaration among
+  and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
+  report carrying a pair (`ir.RelatedPrecedent`, `ir.RelatedAffectedNode`) decides in each order,
+  the two places the other way round and the two reports alike but for them (`tiedMembers` in
+  `ties.go`), each member settled from one, a model's own member overriding a tied declaration among
   them, as one composing a tied member's model does (the tie's cascade through composition,
-  `expandConflictClosure` in `sequenceorder.go`), each node a tied member's fold mints by its
-  composed key, at the member's pointer or at the fold's key, or at a position beneath either the
-  fold builds a member at (`minted` in `canon.go`), each anonymous node present in only one order
-  that is reachable through anonymous types from a tied member (`prunedByTie` in `sequenceorder.go`),
-  and a report carrying no pair, the reversal moving it or not, only where it is about a member a tie
-  decided or a model holding one, or sits at or beneath such a member's pointer
-  (`excludeConflictDiagnostics`): it forgives itself alone, nothing at or beneath it. Of a tied
-  member it compares what its fold reconciles from every declaration alike: whether it is required
-  or secret and where it is visible, and its deprecation, docs, name and XML hints where conflicts
-  alone tied it (`conflictOnlyMembers` in `ties.go`) and it overrides no declaration a tie decided
-  (`uninheritedConflictMembers`), since a tie any other report carrying a pair states, a docs report
-  among them, decides what the member folds over every declaration. So a dependence of a member
-  derived from a tied one that the tie does not explain passes, but for a member naming in each order
-  another of two nodes saying the same: that is found unless the cascade explains it, a declaration
-  the member overrides naming another type reversed only where a tied or derived member is declared
-  (`orderDependentEquivalentTypes` and `explainedByConflictCascade` in `ties.go`). Of a member no
-  tie decided, a report's chosen place is compared as written, erased, since of agreeing declarations
-  it names the first written, whichever the order; where the member takes a node the fold minted, it
-  is compared by that node, since of declarations that intersect the later is chosen, so a report
-  there naming as chosen a declaration the fold dropped passes. A tied member taking in each order
-  the type its report says was superseded is found; one taking the same type in both orders passes.
+  `expandTieClosure` in `sequenceorder.go`), each node a tied member's fold mints by its composed
+  key, at the member's pointer or at the fold's key, or at a position beneath either the fold builds
+  a member at (`minted` in `canon.go`), each anonymous node present in
+  only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
+  `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
+  it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
+  pointer (`excludeTiedReports`): it forgives itself alone, nothing at or beneath it. Of a
+  tied member it compares what its fold settles from every declaration alike: whether it is
+  required or secret and where it is visible, and its deprecation, docs, name and XML hints where
+  conflicts alone tied it (`conflictOnlyMembers` in `ties.go`) and it overrides no declaration a
+  tie decided (`uninheritedConflictMembers`), since a tie any other report carrying a pair states, a
+  docs report among them, decides what the member folds over every declaration. So a
+  dependence of a member settled from a tied one that the tie does not explain passes, but for a
+  member naming in each order another of two nodes saying the same: that is found unless the
+  cascade explains it, a declaration the member overrides naming another type reversed only where
+  a tied or settled member is declared (`orderDependentEquivalentTypes` and
+  `explainedByTieCascade` in `ties.go`). Of a
+  member no tie decided, a report's chosen place is compared as written, erased, since of
+  agreeing declarations it names the first written, whichever the order; where the member takes a
+  node the fold minted, it is compared by that node, since of declarations that intersect the later
+  is chosen, so a report there naming as chosen a declaration the fold dropped passes. A tied member
+  taking in each order the type its report says was passed over is found; one taking the same type
+  in both orders passes.
   No report's message is read, and it alone says what the declarations disagree over, so a tie
   over a bound and one over a type at the same places are one, and a tie over one detail decides
   every detail a member folds (#2340).
@@ -478,10 +481,10 @@ assertion shapes:
     in the order the *correct* lowering already produced cannot see the fix at all: reverting it
     leaves the golden green, and only the two-order oracle fails. If a single-order case is meant
     to guard an order-dependent fix, declare them in the order that was wrong, and confirm the
-    revert fails it rather than assuming the case covers what its name says.
-- **A negative fixture must be reachable.** An oracle with nothing to compare skips, saying why:
-  a refusal leaves no document to round-trip, the order oracle permutes no spec writing a key
-  twice, and a panic leaves every later oracle unasked. Read each oracle result, in the summary
+    revert reddens it rather than assuming the case covers what its name says.
+- **A negative fixture must be reachable.** An oracle with nothing to compare is skipped, saying
+  why: a refusal leaves no document to round-trip, the order oracle permutes no spec writing a key
+  twice, and a panic leaves every later oracle unasked. Read each oracle's result, in the summary
   `morphic-harness` prints or `Result.OracleResults`, not the outcome alone, and verify the fixture
   lands where you think it does, not merely that the check exists.
 
@@ -623,10 +626,9 @@ context-switch between repos.
   and on push to `main`, and a third, the race detector, that runs nightly or by hand and never
   beside them. After the race run, whether or not it passed, that job runs `make test-openapi-cases`
   and then `make test-crash-recovery`, and each run's failure is reported under an issue title of its
-  own. Keep it
-  that way — add a check as a step of one of the two jobs rather than a new job
-  or workflow; both reference repos converge on one bundled gate over granular per-check pipelines,
-  and two jobs is as far as a pull request's run splits. The gate builds, vets and lints for the
+  own. Keep it that way — add a check as a step of one of the two jobs rather than a new job or
+  workflow; both reference repos converge on one bundled gate over granular per-check pipelines, and
+  two jobs is as far as a pull request's run splits. The gate builds, vets and lints for the
   host alone; Windows and wasm are not targets it checks.
 
 ## Commits & pull requests

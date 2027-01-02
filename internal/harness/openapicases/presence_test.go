@@ -17,10 +17,10 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// presenceRecord is the file listing what the presence oracle finds, and
+// presenceFile is the file listing what the presence oracle finds, and
 // presenceHeader the comment it opens with.
 const (
-	presenceRecord = "testdata/presence.txt"
+	presenceFile   = "testdata/presence.txt"
 	presenceHeader = "What the presence oracle finds at the core cases, and the reason each finding\n" +
 		"stands: case name, what was found, reason (Reasons).\n"
 )
@@ -41,7 +41,7 @@ func presence(t *testing.T, result harness.Result) harness.OracleResult {
 // table, at every core position, to the document: written it changes what
 // compiles, and again when its value changes, and a keyword nothing carries
 // changes nothing. What the oracle finds is the baseline's, each line with the
-// reason it is recorded; the four keywords nothing carries are evaluated at
+// reason it is baselined; the four keywords nothing carries are evaluated at
 // every position and found equal to the case leaving them out. No case faults:
 // a fault gives no result, so -update would delete the line of a case it ended.
 func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
@@ -50,14 +50,14 @@ func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
 		require.False(t, result.Faulted(), "%s: %s: %s", result.Spec, result.Outcome, result.Detail)
 	}
 	found := harness.Findings(results, harness.OraclePresence)
-	record, err := openapicases.Record(harness.OraclePresence)
+	baseline, err := openapicases.Baseline(harness.OraclePresence)
 	require.NoError(t, err)
 
 	if irtest.Update() {
-		require.NoError(t, os.WriteFile(presenceRecord, record.Write(presenceHeader, found), 0o644))
+		require.NoError(t, os.WriteFile(presenceFile, baseline.Write(presenceHeader, found), 0o644))
 		return
 	}
-	unlisted, changed, stale, unreasoned := record.Evaluate(found, openapicases.Reasons())
+	unlisted, changed, stale, unreasoned := baseline.Compare(found, openapicases.Reasons())
 	assert.Empty(t, unlisted, "a finding the baseline does not list: fix the compiler, or list it with its reason (-update)")
 	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
@@ -125,14 +125,14 @@ func keywords(t *testing.T) []string {
 	return out
 }
 
-// TestWrite_NamesTheNeighboursOfEachKeyword holds each case the presence
-// oracle asks to its neighbours: the case leaving the construct out (remapping
-// apart spellings to the remaining construct's spelling, empty entry spellings
-// to wrap, rest-split spellings without a row second to inline, and row seconds
-// to that row's case), compared relocated where so remapped, and for a carried
-// keyword or one replacing a member of the target's rest the case writing its
-// other value. The none construct and a keyword's other value name none. A
-// second is held at one position (alone).
+// TestWrite_NamesTheNeighboursOfEachKeyword holds each case the presence oracle
+// evaluates to its neighbours: the case leaving the construct out (remapping
+// split-constructs spellings to the remaining construct's spelling, empty entry
+// spellings to wrap, inline allOf-split spellings without a row second to
+// inline, and row seconds to that row's case), compared relocated where so
+// remapped, and for a carried keyword or one replacing a member of the target's
+// baseSchema the case writing its other value. The none construct and a
+// keyword's other value name none. A second is held at one position (alone).
 func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 	cases := openapicases.New()
 	axes := cases.Axes()

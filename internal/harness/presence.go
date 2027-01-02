@@ -13,9 +13,9 @@ import (
 
 // The Signature of each finding the presence oracle makes, which a baseline lists.
 const (
-	sigChangesNothing = "changes nothing"
-	sigDiscarded      = "value discarded"
-	sigCarried        = "carried"
+	signatureChangesNothing = "changes nothing"
+	signatureDiscarded      = "value discarded"
+	signatureCarried        = "carried"
 )
 
 // present is the presence oracle: it holds a case writing a construct to the
@@ -26,7 +26,7 @@ const (
 // still draw, and their source table, which any text changes, relocated where
 // RelocateAbsent says. A construct replacing a member its target writes is
 // held to its other value alone, which it differs from only where carried.
-func present(ctx context.Context, cache *shard, at []int, doc CaseDocument) OracleResult {
+func present(ctx context.Context, caseShard *shard, at []int, doc CaseDocument) OracleResult {
 	if doc.Absent == nil {
 		return skipped(OraclePresence, SkipNoConstruct)
 	}
@@ -49,7 +49,7 @@ func present(ctx context.Context, cache *shard, at []int, doc CaseDocument) Orac
 	}
 	texts := make([]string, len(neighbours))
 	for i, n := range neighbours {
-		text, why := cache.encoded(ctx, n)
+		text, why := caseShard.encoded(ctx, n)
 		if why != "" {
 			return skipped(OraclePresence, why)
 		}
@@ -63,7 +63,7 @@ func present(ctx context.Context, cache *shard, at []int, doc CaseDocument) Orac
 		}
 		alike = func(i, j int) bool { return gocmp.Equal(trees[i], trees[j]) }
 	}
-	return evaluatePresence(cache.axes, doc, len(texts), alike)
+	return evaluatePresence(caseShard.axes, doc, len(texts), alike)
 }
 
 // relocatedTrees returns each of texts, an encoded document, read with every
@@ -96,22 +96,22 @@ func evaluatePresence(axes []Axis, doc CaseDocument, count int, alike func(i, j 
 		other := caseName(axes, doc.Other)
 		switch {
 		case !doc.Carried && !alike(0, 1):
-			return failed(OraclePresence, sigCarried+"\n"+doc.Reason+"\ndiffers from "+other)
+			return failed(OraclePresence, signatureCarried+"\n"+doc.Reason+"\ndiffers from "+other)
 		case doc.Carried && alike(0, 1):
-			return failed(OraclePresence, sigDiscarded+"\nequal to "+other)
+			return failed(OraclePresence, signatureDiscarded+"\nequal to "+other)
 		}
 		return passed(OraclePresence)
 	}
 	absent := caseName(axes, doc.Absent)
 	switch {
 	case !doc.Carried && !alike(0, 1):
-		return failed(OraclePresence, sigCarried+"\n"+doc.Reason+"\ndiffers from "+absent)
+		return failed(OraclePresence, signatureCarried+"\n"+doc.Reason+"\ndiffers from "+absent)
 	case !doc.Carried:
 		return passed(OraclePresence)
 	case alike(0, 1):
-		return failed(OraclePresence, sigChangesNothing+"\nequal to "+absent)
+		return failed(OraclePresence, signatureChangesNothing+"\nequal to "+absent)
 	case count == 3 && alike(0, 2):
-		return failed(OraclePresence, sigDiscarded+"\nequal to "+caseName(axes, doc.Other))
+		return failed(OraclePresence, signatureDiscarded+"\nequal to "+caseName(axes, doc.Other))
 	}
 	return passed(OraclePresence)
 }

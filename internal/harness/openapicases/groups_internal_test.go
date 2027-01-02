@@ -47,8 +47,8 @@ func TestGroupsWrite_PanicsOnWhatItCannotWrite(t *testing.T) {
 		"an instance that is no JSON": {Name: "f/g", Schema: []byte(`{}`), Tests: []Test{{Data: []byte(`{`), Valid: true}}},
 		"a schema that is no JSON":    {Name: "f/g", Schema: []byte(`{"a"`), Tests: []Test{{Data: []byte(`1`), Valid: true}}},
 	} {
-		groupSuite := Groups().(groupCases)
-		groupSuite.groups = []Group{group}
-		assert.Panics(t, func() { groupSuite.Write([]int{0, 0, 0, 0}) }, name)
+		groupProduct := Groups().(groupCases)
+		groupProduct.groups = []Group{group}
+		assert.Panics(t, func() { groupProduct.Write([]int{0, 0, 0, 0}) }, name)
 	}
 }

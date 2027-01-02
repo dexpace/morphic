@@ -16,12 +16,12 @@ import (
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
-// TestMaxHeapAllocsAfterCancel_ReturnsTheMostOneCanceledRunAllocated has work
-// keep two objects for each check answered and one for each canceled: a run
-// canceled from its first check keeps one for every check after cancellation,
-// the most of any, though a run canceled later keeps more in all. The tests of
-// the helper run alone, as what they read is the process's.
-func TestMaxHeapAllocsAfterCancel_ReturnsTheMostOneCanceledRunAllocated(t *testing.T) {
+// TestMaxHeapAllocsAfterCancel_LargestCanceledRun has work keep two objects for
+// each check answered and one for each canceled: a run canceled from its first
+// check keeps one for every check after cancellation, the most of any, though a
+// run canceled later keeps more in all. The tests of the helper run alone, as
+// what they read is the process's.
+func TestMaxHeapAllocsAfterCancel_LargestCanceledRun(t *testing.T) {
 	const asks = 3
 	kept := make([][]byte, 0, 2*asks)
 	work := func(countdown *ctxtest.Countdown) {
@@ -41,10 +41,10 @@ func TestMaxHeapAllocsAfterCancel_ReturnsTheMostOneCanceledRunAllocated(t *testi
 	assert.Equal(t, uint64(asks), most)
 }
 
-// TestMaxHeapAllocsAfterCancel_TurnsCollectionOffForEachCanceledRun reads the
-// collector's settings inside each run and after: off, by percentage and by
-// memory limit, in a canceled run only, and as they were once it returns.
-func TestMaxHeapAllocsAfterCancel_TurnsCollectionOffForEachCanceledRun(t *testing.T) {
+// TestMaxHeapAllocsAfterCancel_CollectorSettings reads the collector's settings
+// inside each run and after: off, by percentage and by memory limit, in a
+// canceled run only, and as they were once it returns.
+func TestMaxHeapAllocsAfterCancel_CollectorSettings(t *testing.T) {
 	const percent, limit = 123, 1 << 40
 	defer debug.SetGCPercent(debug.SetGCPercent(percent))
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(limit))
@@ -71,12 +71,12 @@ func TestMaxHeapAllocsAfterCancel_TurnsCollectionOffForEachCanceledRun(t *testin
 	assert.Equal(t, uint64(limit), limitAfter)
 }
 
-// TestMaxHeapAllocsAfterCancel_RunsNoCollectionInACanceledRun has a goroutine
+// TestMaxHeapAllocsAfterCancel_ConcurrentCollection has a goroutine
 // allocate beside the helper under a tight memory limit, so that a collection
 // is often starting as the helper turns collection off, and holds each canceled
 // run to no cycle completed inside it. Work allocates as it checks, to give a
 // collection started there time to complete.
-func TestMaxHeapAllocsAfterCancel_RunsNoCollectionInACanceledRun(t *testing.T) {
+func TestMaxHeapAllocsAfterCancel_ConcurrentCollection(t *testing.T) {
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(4 << 20))
 	var churn atomic.Pointer[[]byte]
 	stop, stopped := make(chan struct{}), make(chan struct{})
@@ -130,10 +130,10 @@ func collectorSettings() (percent, limit uint64) {
 	return samples[0].Value.Uint64(), samples[1].Value.Uint64()
 }
 
-// TestMaxHeapAllocsAfterCancel_RefusesWorkItCannotCancel pins the errors: no
-// work, work that never checks its context, and a run that returns before the
-// check it was to be canceled at, each measuring no cancellation.
-func TestMaxHeapAllocsAfterCancel_RefusesWorkItCannotCancel(t *testing.T) {
+// TestMaxHeapAllocsAfterCancel_UncancelableWork pins the errors: no work, work
+// that never checks its context, and a run that returns before the check it was
+// to be canceled at, each measuring no cancellation.
+func TestMaxHeapAllocsAfterCancel_UncancelableWork(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		work func(*ctxtest.Countdown)

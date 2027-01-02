@@ -65,8 +65,8 @@ func usageError(stderr io.Writer, why string) int {
 }
 
 // sweep sweeps every path through the harness oracles, writes the combined
-// report to stdout, then the summary of what each oracle asked of the specs
-// and declined, and returns the exit code: 1 when any spec fails an oracle.
+// report to stdout, then the summary of what each oracle evaluated and
+// skipped, and returns the exit code: 1 when any spec fails an oracle.
 func sweep(ctx context.Context, paths []string, stdout, stderr io.Writer) int {
 	if len(paths) == 0 {
 		emitf(stderr, "%s\n", usage)
@@ -102,8 +102,8 @@ type format struct {
 // written as OpenAPI defaults.
 func formats() []format {
 	return []format{
-		{cases: openapicases.New(), baseline: openapicases.FullRecord},
-		{cases: openapicases.Groups(), baseline: openapicases.FullRecord},
+		{cases: openapicases.New(), baseline: openapicases.FullBaseline},
+		{cases: openapicases.Groups(), baseline: openapicases.FullBaseline},
 	}
 }
 
@@ -227,19 +227,19 @@ it evaluated and those it skipped, by reason. Exit status is 0 when every spec
 passes, 1 when any spec fails an oracle, 2 on a usage or filesystem error.
 
 With -cases, each format's schema cases are checked instead: core, the cases
-the gate runs, or full, every case, as make test-openapi-cases checks them each night. Each
-case is a document the case oracles (spelling, presence, instance) evaluate, the
-first two against its neighbours. A finding a format's baselines list at its
-case or, alike, at the core case it projects to is explained, and so is a
-spelling at a case writing two keywords that differs only where a spelling of
-the case writing either alone does; the rest are a line each, and a summary
-counts, per case oracle, the cases it evaluated and skipped. With -case-index N,
-the case at index N alone is checked, whichever of core or full is named, and
-its name, its sources and each oracle result are written. N counts the cases of
-one product after another: the OpenAPI schema cases, then the JSON Schema Test
-Suite's groups, each written as defaults. A case is written to compile, so an
-oracle skipping one for an error diagnostic is reported as a finding is. Exit
-status is 0 when nothing is left to report, 1 when anything is, 2 on a usage
-error or an index naming no case. -case-index reads no baseline: it exits 1 on
-any finding the case holds, and its output does not say whether a baseline
-lists one.`
+the gate runs, or full, every case, as make test-openapi-cases checks them each
+night. Each case is a document the case oracles (spelling, presence, instance)
+evaluate, the first two against its neighbours. A finding a format's baselines
+list at its case or, alike, at the core case it projects to is explained, and
+so is a spelling at a case writing two keywords that differs only where a
+spelling of the case writing either alone does; the rest are a line each, and a
+summary counts, per case oracle, the cases it evaluated and skipped. With
+-case-index N, the case at index N alone is checked, whichever of core or full
+is named, and its name, its sources and each oracle result are written. N
+counts the cases of one product after another: the OpenAPI schema cases, then
+the JSON Schema Test Suite's groups, each written as defaults. A case is
+written to compile, so an oracle skipping one for an error diagnostic is
+reported as a finding is. Exit status is 0 when nothing is left to report, 1
+when anything is, 2 on a usage error or an index naming no case. -case-index
+reads no baseline: it exits 1 on any finding the case holds, and its output
+does not say whether a baseline lists one.`

@@ -641,7 +641,7 @@ morphic/
 ├── internal/leakcheck/     #           Goroutine leak check for test binaries (tooling).
 ├── internal/lintrules/     #           The repository's go/analysis lint rules (tooling).
 ├── internal/repodoc/       #           Repository document walker and citation reader (tooling).
-├── internal/specdoc/       #           Keyed Markdown specification parser (tooling).
+├── internal/specdoc/       #           Keyed Markdown document parser (tooling).
 ├── internal/testspec/      #           Spec fixtures shared by the tooling (tooling).
 ├── cmd/morphic/            # Layer 4 — CLI.
 ├── cmd/morphic-harness/    #           CLI over internal/harness (tooling, not the pipeline).
@@ -878,12 +878,12 @@ SDK built on it is something a caller asks for with `none`, never a default.
   two-order check, and it is what catches an interning collision: two declarations minting one node
   at a single pointer produce the same document read either way only if neither is the one that got
   there first. Both pointer collisions the compiler has had were invisible to a single-order suite.
-  An error diagnostic stops none of the oracles, and an oracle with nothing to compare declines,
-  saying why, so a sweep's summary counts what each asked and what it could not. The order oracle
+  An error diagnostic stops none of the oracles, and an oracle with nothing to compare is skipped
+  with a reason, so a sweep's summary counts what each evaluated and skipped. The order oracle
   leaves sequences as written. A second, **sequence-order independence**, reverses each `allOf`
   and `required` sequence, which JSON Schema defines without position, unless it or an ancestor
   is anchored, a reference points into it or the source writes its path twice, and leaves every
-  other sequence, whose order the IR keeps as fact or presentation. It declines a spec read from
+  other sequence, whose order the IR keeps as fact or presentation. It skips a spec read from
   more than one file, since another file can name a reversed sequence's element by its index, and
   one whose nodes beneath a reversed sequence name each other in a cycle, which no digest tells
   apart whatever order it meets them in. It forgives which element of a reversed sequence a pointer
@@ -895,7 +895,7 @@ SDK built on it is something a caller asks for with `none`, never a default.
   above, among them the five layers of the OpenAPI compiler's packages, plus the rules the graph
   cannot express — which lowerings are mutually recursive (so a set that grows is noticed rather
   than measured), the method-per-type cap, that no function is
-  reached by tests alone, bar the test-support packages and the API kept, by name, for a caller to
+  reached by tests alone, bar the test-helper packages and the API kept, by name, for a caller to
   come, and how many calls each package makes into one it does not import, through a function, an
   interface or a type argument handed to it, held to a baseline that rises only for a call of a kind
   it keeps, such as a traversal callback.

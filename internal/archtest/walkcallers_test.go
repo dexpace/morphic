@@ -42,7 +42,7 @@ const validateReports = "the Validate run reports a stopped walk once: ir/walk-t
 
 // boundedWalkCallers is every production function outside ir that names one of
 // walkNames, keyed "<package from the module root>.<function>", with how it
-// handles truncation. ir owns the walks and answers for itself.
+// handles truncation. ir owns the walks and handles its own truncation.
 var boundedWalkCallers = map[string]walkCaller{
 	"ir/irverify.Verify": {
 		truncationHandling: "one ir/walk-truncated at the root; a reader claims no absence after it",
@@ -85,7 +85,7 @@ var boundedWalkCallers = map[string]walkCaller{
 		truncationHandling: "a stopped walk only leaves fewer nodes exempted from comparison, never hiding a sequence-order difference",
 	},
 	"internal/harness.carriers": {
-		truncationHandling: "a carrier a stopped walk did not reach declines its case as not judged, so no instance is admitted unread",
+		truncationHandling: "a carrier a stopped walk did not reach skips its case as instance not found, so no instance is admitted unread",
 	},
 	"engine/report.unmodeledAtOrBelow": {truncationHandling: "reads the stop"},
 

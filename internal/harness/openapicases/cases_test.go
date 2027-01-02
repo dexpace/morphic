@@ -18,16 +18,16 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Advice for a record line the tests refuse, named once so each says the same:
+// Advice for a baseline line the tests refuse, named once so each says the same:
 // a line's reason is a key of Reasons, in export_test.go, which cites the open
-// issue its finding is recorded under.
+// issue its finding is baselined under.
 const (
 	unreasonedAdvice = "a line whose reason Reasons does not name: give it a reason key from Reasons " +
-		"(internal/harness/openapicases/export_test.go) that cites the open issue its finding is recorded under, " +
+		"(internal/harness/openapicases/export_test.go) that cites the open issue its finding is baselined under, " +
 		"or fix the finding"
 	changedAdvice = "a line whose finding changed: fix the finding, or run -update and give the line a reason " +
 		"key from Reasons (internal/harness/openapicases/export_test.go) that cites the open issue the " +
-		"changed finding is recorded under"
+		"changed finding is baselined under"
 )
 
 // shards returns the coordinates of every case of cases pick admits, by the
@@ -54,7 +54,7 @@ func TestNew_EachCoreCaseCompilesWithNoError(t *testing.T) {
 
 // TestGroups_EachCoreCaseCompilesWithNoError holds the test suite's groups to
 // eachCoreCaseCompilesWithNoError: a group whose schema the compiler refuses
-// would leave its instances unjudged.
+// would leave its instances unevaluated.
 func TestGroups_EachCoreCaseCompilesWithNoError(t *testing.T) {
 	t.Parallel()
 	eachCoreCaseCompilesWithNoError(t, openapicases.Groups())
@@ -78,7 +78,7 @@ func TestGroups_EachValueCompilesAtALaterVersion(t *testing.T) {
 // leaves out, the first case writing each value of each other axis, as
 // eachCoreCaseCompilesWithNoError compiles the core. The gate checks no other
 // document of such a version, so one the version alone makes the compiler
-// refuse fails here and not first in the nightly run, whose oracles decline
+// refuse fails here and not first in the nightly run, whose oracles skip
 // it; one refused only where two values meet is that run's to find.
 func eachValueCompilesAtALaterVersion(t *testing.T, cases harness.Cases) {
 	t.Helper()
@@ -88,7 +88,7 @@ func eachValueCompilesAtALaterVersion(t *testing.T, cases harness.Cases) {
 	each, err := harness.Each(cases)
 	require.NoError(t, err)
 	for _, at := range each {
-		if axes[0].Values[at[0]].CoreEquivalent == "" {
+		if axes[0].Values[at[0]].CoreProjection == "" {
 			continue
 		}
 		fresh := false
@@ -122,7 +122,8 @@ func eachCoreCaseCompilesWithNoError(t *testing.T, cases harness.Cases) {
 // verified, so a broken invariant or a panic fails the run, and with no error
 // diagnostic. Each case is a valid document of its version, so a case the
 // compiler refuses is the writer's defect. An info or a warning is allowed: it
-// is the compiler's account of a valid construct, which the case oracles judge.
+// is the compiler's account of a valid construct, which the case oracles
+// evaluate.
 func compilesWithNoError(t *testing.T, harnessCases harness.Cases, byShard map[[2]int][][]int) {
 	t.Helper()
 	axes := harnessCases.Axes()
@@ -220,7 +221,7 @@ func eachCaseWritesADocumentOfItsOwn(t *testing.T, cases harness.Cases, minSourc
 
 // TestNew_TheAxesInTheirOrder pins the axes' order and the values a later
 // version, a narrowed target, a second construct, a reordered entry, or an
-// apart placement is recorded under.
+// split-constructs placement is baselined under.
 func TestNew_TheAxesInTheirOrder(t *testing.T) {
 	axes := openapicases.New().Axes()
 	names := make([]string, len(axes))
@@ -228,22 +229,22 @@ func TestNew_TheAxesInTheirOrder(t *testing.T) {
 		names[i] = a.Name
 	}
 	assert.Equal(t, []string{"version", "target", "construct", "second", "position", "spelling"}, names)
-	assert.Equal(t, []harness.Value{{Name: "3.0.3"}, {Name: "3.1.0"}, {Name: "3.2.0", CoreEquivalent: "3.1.0"}}, axes[0].Values)
+	assert.Equal(t, []harness.Value{{Name: "3.0.3"}, {Name: "3.1.0"}, {Name: "3.2.0", CoreProjection: "3.1.0"}}, axes[0].Values)
 	assert.Equal(t, harness.Value{Name: "none"}, axes[2].Values[0])
 	assert.Equal(t, []harness.Value{{Name: "$ref"}, {Name: "$ref~"}}, axes[2].Values[1:3])
 	assert.Equal(t, []harness.Value{{Name: "object"}, {Name: "string"}, {Name: "integer"}, {Name: "array"},
-		{Name: "enum", CoreEquivalent: "string"}, {Name: "union"}, {Name: "formatted", CoreEquivalent: "string"},
-		{Name: "map", CoreEquivalent: "object"}}, axes[1].Values)
+		{Name: "enum", CoreProjection: "string"}, {Name: "union"}, {Name: "formatted", CoreProjection: "string"},
+		{Name: "map", CoreProjection: "object"}}, axes[1].Values)
 	assert.Equal(t, harness.Value{Name: "none"}, axes[3].Values[0])
 	for _, value := range axes[3].Values[1:] {
-		assert.Equal(t, "none", value.CoreEquivalent, "a second construct, %s, is baselined under none", value.Name)
+		assert.Equal(t, "none", value.CoreProjection, "a second construct, %s, is baselined under none", value.Name)
 	}
 	assert.Equal(t, []harness.Value{
 		{Name: "inline"}, {Name: "beside"}, {Name: "wrap"}, {Name: "entry"},
-		{Name: "entryFirst", CoreEquivalent: "entry"}, {Name: "nested"}, {Name: "besideEntry"},
+		{Name: "entryFirst", CoreProjection: "entry"}, {Name: "nested"}, {Name: "besideEntry"},
 		{Name: "keywordOnEntry"}, {Name: "bothOnEntries"}, {Name: "kindOnEntry"},
-		{Name: "secondOnEntry", CoreEquivalent: "wrap"}, {Name: "constructOnEntry", CoreEquivalent: "entry"},
-		{Name: "inlineSecondOnEntry", CoreEquivalent: "keywordOnEntry"}, {Name: "inlineConstructOnEntry", CoreEquivalent: "keywordOnEntry"},
+		{Name: "secondOnEntry", CoreProjection: "wrap"}, {Name: "constructOnEntry", CoreProjection: "entry"},
+		{Name: "inlineSecondOnEntry", CoreProjection: "keywordOnEntry"}, {Name: "inlineConstructOnEntry", CoreProjection: "keywordOnEntry"},
 	}, axes[5].Values)
 	assert.Equal(t, []harness.Value{{Name: "component"}, {Name: "property"}, {Name: "items"}, {Name: "additionalProperties"},
 		{Name: "branch"}, {Name: "anyOfBranch"}, {Name: "prefixItem"}, {Name: "patternProperty"}, {Name: "contentSchema"}, {Name: "parameter"}, {Name: "requestBody"}, {Name: "responseBody"},
@@ -260,25 +261,24 @@ func TestNew_WritesNothingOutsideTheProduct(t *testing.T) {
 	assert.True(t, ok, "the first case writes the object target at a component")
 }
 
-// TestRecord_ReadsEachCaseOraclesRecord holds each record to its file and
-// every line's reason to Reasons, and the full record to holding each line of
-// the core's.
-func TestRecord_ReadsEachCaseOraclesRecord(t *testing.T) {
+// TestBaseline_CaseOracles holds each baseline to its file and every line's
+// reason to Reasons, and the full baseline to holding each line of the core's.
+func TestBaseline_CaseOracles(t *testing.T) {
 	for _, oracle := range harness.CaseOracles() {
-		recorded, err := openapicases.Record(oracle)
+		baseline, err := openapicases.Baseline(oracle)
 		require.NoError(t, err, oracle)
-		_, _, _, unreasoned := recorded.Evaluate(nil, openapicases.Reasons())
+		_, _, _, unreasoned := baseline.Compare(nil, openapicases.Reasons())
 		assert.Empty(t, unreasoned, "%s: %s", oracle, unreasonedAdvice)
-		every, err := openapicases.FullRecord(oracle)
+		every, err := openapicases.FullBaseline(oracle)
 		require.NoError(t, err, oracle)
-		for name := range recorded {
+		for name := range baseline {
 			assert.Contains(t, every, name, oracle)
 		}
 	}
-	for _, read := range []func(harness.Oracle) (harness.FindingsBaseline, error){openapicases.Record, openapicases.FullRecord} {
+	for _, read := range []func(harness.Oracle) (harness.FindingsBaseline, error){openapicases.Baseline, openapicases.FullBaseline} {
 		_, err := read(harness.OracleOrder)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), `oracle "order-invariance" keeps no record`)
+		assert.Contains(t, err.Error(), `oracle "order-invariance" keeps no baseline`)
 	}
 }
 

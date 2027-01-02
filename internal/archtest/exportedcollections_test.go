@@ -18,39 +18,39 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// TestExportedMutableGlobals_AreNotShared holds every production package to
-// handing out no mutable global it holds (GitHub #1316), as
-// exportedMutableGlobals reads one. A list a package exports is one value every
+// TestExportedCollections_ProductionPackages holds every production package
+// to handing out no slice, map or array it holds (GitHub #1316), as
+// exportedCollections reads one. A list a package exports is one value every
 // importer shares, so a caller that sorts or appends to it changes what every
 // other reader sees; a package hands out a predicate or a copy instead.
-func TestExportedMutableGlobals_AreNotShared(t *testing.T) {
+func TestExportedCollections_ProductionPackages(t *testing.T) {
 	t.Parallel()
 	pkgs, err := productionLoad()
 	require.NoError(t, err)
 	root := irtest.RepoRoot(t)
 	var found []string
 	for _, loadedPackage := range pkgs {
-		for _, shared := range exportedMutableGlobals(loadedPackage) {
+		for _, shared := range exportedCollections(loadedPackage) {
 			found = append(found, relPosition(loadedPackage.Fset.Position(shared.pos), root)+": "+shared.name)
 		}
 	}
 	if len(found) > 0 {
-		t.Errorf("each of these hands out a mutable global its package holds, which every importer then shares:\n  %s\n"+
+		t.Errorf("each of these hands out a slice, map or array its package holds, which every importer then shares:\n  %s\n"+
 			"hand out a predicate that answers what callers ask of it, or a copy of it (slices.Clone, "+
-			"maps.Clone), instead of the value itself",
+			"maps.Clone), instead of the collection itself",
 			strings.Join(found, "\n  "))
 	}
 }
 
-// syntheticMutableGlobals hands out a mutable global in each way
-// exportedMutableGlobals finds one, above the values it does not: a copy, an
+// syntheticCollections hands out a collection it holds in each way
+// exportedCollections finds one, above the values it does not: a copy, an
 // immutable element copied into a fresh slice, an array of plain values
 // returned by value, a fresh map key, a received value, a closure's return,
 // another package's call, a recursion with no list in it, an unexported
 // function and one declared without a body. Passing a list through a parameter,
 // receiver or method value is outside this check. Cycle meets two locals
 // assigned each other before the list.
-const syntheticMutableGlobals = `package planted
+const syntheticCollections = `package planted
 
 import "lib"
 
@@ -344,16 +344,16 @@ func Recursive() []string {
 func Ext() []string
 `
 
-// TestExportedMutableGlobals_FindsEachCase holds exportedMutableGlobals to
-// syntheticMutableGlobals: each way it hands out a mutable global it holds is
+// TestExportedCollections_ExposureForms holds exportedCollections to
+// syntheticCollections: each way it hands out a collection it holds is
 // found, and nothing else is.
-func TestExportedMutableGlobals_FindsEachCase(t *testing.T) {
+func TestExportedCollections_ExposureForms(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
 	libraryFile := parseSyntheticFile(t, fset, "lib.go",
 		"package lib\n\nvar Shared = []string{\"a\"}\n\nfunc Fresh() []string { return []string{\"a\"} }\n", 0)
 	library := typeCheckSyntheticPackage(t, fset, "lib", []*ast.File{libraryFile}, nil, nil, nil)
-	file := parseSyntheticFile(t, fset, "planted.go", syntheticMutableGlobals, 0)
+	file := parseSyntheticFile(t, fset, "planted.go", syntheticCollections, 0)
 	info := &types.Info{
 		Types:     map[ast.Expr]types.TypeAndValue{},
 		Defs:      map[*ast.Ident]types.Object{},
@@ -377,35 +377,35 @@ func TestExportedMutableGlobals_FindsEachCase(t *testing.T) {
 		"func ThroughLocal", "func ThroughMethod", "func TypeSwitched", "var ArrayList",
 		"var Arrayed", "var DoublePointerList", "var Embedded", "var KeywordSet",
 		"var Nested", "var Planted", "var Pointed", "var PointerToList", "var SliceList",
-	}, exportedMutableGlobalNames(exportedMutableGlobals(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
+	}, exportedCollectionNames(exportedCollections(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
 }
 
-// exportedMutableGlobalNames returns the name of each of shared.
-func exportedMutableGlobalNames(shared []exportedMutableGlobal) []string {
+// exportedCollectionNames returns the name of each of shared.
+func exportedCollectionNames(shared []exportedCollection) []string {
 	names := make([]string, len(shared))
-	for i, item := range shared {
-		names[i] = item.name
+	for i, collection := range shared {
+		names[i] = collection.name
 	}
 	return names
 }
 
-// exportedMutableGlobal is one symbol a package exports that hands out a
-// mutable global it holds: what it is ("var Name", "func Name") and where it is
+// exportedCollection is one symbol a package exports that hands out a slice,
+// map or array it holds: what it is ("var Name", "func Name") and where it is
 // declared.
-type exportedMutableGlobal struct {
+type exportedCollection struct {
 	name string
 	pos  token.Pos
 }
 
-// exportedMutableGlobals returns, sorted by name, what loadedPackage exports
+// exportedCollections returns, sorted by name, what loadedPackage exports
 // that hands out mutable package-level state: each package-level variable of a
 // mutable container type (listType), and each function or method a result of
 // which is package-level storage (sharedReader.result).
-func exportedMutableGlobals(loadedPackage *decls.Package) []exportedMutableGlobal {
-	var found []exportedMutableGlobal
+func exportedCollections(loadedPackage *decls.Package) []exportedCollection {
+	var found []exportedCollection
 	for variable := range loadedPackage.Objects[*types.Var]() {
 		if variable.Exported() && listType(variable.Type(), true) {
-			found = append(found, exportedMutableGlobal{"var " + variable.Name(), variable.Pos()})
+			found = append(found, exportedCollection{"var " + variable.Name(), variable.Pos()})
 		}
 	}
 	reader := &sharedReader{info: loadedPackage.Info, declarations: map[*types.Func]*ast.FuncDecl{}, assigned: map[*types.Var][]assignment{}}
@@ -435,10 +435,10 @@ func exportedMutableGlobals(loadedPackage *decls.Package) []exportedMutableGloba
 			if declaration.Recv != nil {
 				name = types.ExprString(declaration.Recv.List[0].Type) + "." + name
 			}
-			found = append(found, exportedMutableGlobal{"func " + name, declaration.Pos()})
+			found = append(found, exportedCollection{"func " + name, declaration.Pos()})
 		}
 	}
-	slices.SortFunc(found, func(a, b exportedMutableGlobal) int { return strings.Compare(a.name, b.name) })
+	slices.SortFunc(found, func(a, b exportedCollection) int { return strings.Compare(a.name, b.name) })
 	return found
 }
 

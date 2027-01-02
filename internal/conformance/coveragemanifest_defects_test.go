@@ -41,12 +41,12 @@ const (
 	betaUncovered  = "### `beta`\n\n- Uncovered: nothing reads it yet; this retires when a pass lands\n\n"
 )
 
-// TestValidateCoverageManifest_ReportsEachPlantedDefect gives
+// TestValidateCoverageManifest_EntryDefects gives
 // validateCoverageManifest a document with one defect at a time and requires
 // exactly the messages listed, in order. The first case is the control: a
 // document that is right says nothing, so a message in the others is the
 // defect's and not the fixture's.
-func TestValidateCoverageManifest_ReportsEachPlantedDefect(t *testing.T) {
+func TestValidateCoverageManifest_EntryDefects(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
@@ -96,11 +96,11 @@ func TestValidateCoverageManifest_ReportsEachPlantedDefect(t *testing.T) {
 	}
 }
 
-// TestValidateCoverageManifest_JudgesTheColumnItIsGiven plants the one mistake
-// a pair of columns allows: reading the neighbour's. Gamma is expressible in
-// the first and absent in the second, so the same document is right for one
-// and wrong for the other.
-func TestValidateCoverageManifest_JudgesTheColumnItIsGiven(t *testing.T) {
+// TestValidateCoverageManifest_ColumnIndex plants the one mistake a pair of
+// columns allows: reading the neighbour's. Gamma is expressible in the first
+// and absent in the second, so the same document is right for one and wrong for
+// the other.
+func TestValidateCoverageManifest_ColumnIndex(t *testing.T) {
 	t.Parallel()
 	text := alphaWitnessed + betaUncovered + "### `gamma`\n\n- Uncovered: x\n\n### `delta`\n\n- Uncovered: x\n"
 	assert.Empty(t, validateCoverageManifest(plantedMatrix(), 0, "other", text, plantedSpecs))

@@ -16,7 +16,7 @@ import (
 
 // TestGroups_TheAxesInTheirOrder pins the axes: the versions reading JSON
 // Schema 2020-12, a group per suite group holding a valid instance, named with
-// its slashes encoded, the positions whose defaults the pass judges, and the
+// its slashes encoded, the positions whose defaults the pass evaluates, and the
 // spellings.
 func TestGroups_TheAxesInTheirOrder(t *testing.T) {
 	axes := openapicases.Groups().Axes()
@@ -25,9 +25,9 @@ func TestGroups_TheAxesInTheirOrder(t *testing.T) {
 		names[i] = a.Name
 	}
 	assert.Equal(t, []string{"version", "group", "position", "spelling"}, names)
-	assert.Equal(t, []harness.Value{{Name: "3.1.0"}, {Name: "3.2.0", CoreEquivalent: "3.1.0"}}, axes[0].Values)
-	assert.Equal(t, []harness.Value{{Name: "property"}, {Name: "parameter", CoreEquivalent: "property"},
-		{Name: "header", CoreEquivalent: "property"}}, axes[2].Values)
+	assert.Equal(t, []harness.Value{{Name: "3.1.0"}, {Name: "3.2.0", CoreProjection: "3.1.0"}}, axes[0].Values)
+	assert.Equal(t, []harness.Value{{Name: "property"}, {Name: "parameter", CoreProjection: "property"},
+		{Name: "header", CoreProjection: "property"}}, axes[2].Values)
 	assert.Equal(t, openapicases.New().Axes()[5].Values[1:7], axes[3].Values,
 		"the single-unit $ref spellings: a group's target is named by $ref alone")
 
@@ -88,7 +88,7 @@ func TestGroups_WritesEachValidInstanceAsADefault(t *testing.T) {
 
 // TestGroups_NamesEachCarriersNode pins the node each position's carriers
 // compile to, in the order of the group's valid instances, and holds each to
-// the compiler: the instance oracle asks the case, where it declines one
+// the compiler: the instance oracle evaluates the case, where it skips one
 // naming an instance at a node no carrier compiles to. The core runs the
 // property position alone, so nothing else in the gate holds the other two
 // positions' nodes to the compiler.

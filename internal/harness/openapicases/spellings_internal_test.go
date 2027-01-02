@@ -87,9 +87,9 @@ func TestRelocation_ReadsAnEntryDistributedKeyAsItsEntry(t *testing.T) {
 }
 
 // caseAt returns the coordinates of the case naming each axis's value by name.
-func caseAt(t *testing.T, suite cases, names ...string) []int {
+func caseAt(t *testing.T, product cases, names ...string) []int {
 	t.Helper()
-	axes := suite.Axes()
+	axes := product.Axes()
 	out := make([]int, len(axes))
 	for k, a := range axes {
 		out[k] = slices.IndexFunc(a.Values, func(value harness.Value) bool { return value.Name == names[k] })
@@ -104,7 +104,7 @@ func caseAt(t *testing.T, suite cases, names ...string) []int {
 // apart in two spellings, and the reports a 3.0 use expects, a nullable:
 // true's beside the allOf only where no type is written with it.
 func TestWrite_EachSpellingNamesItsPartner(t *testing.T) {
-	suite := New().(cases)
+	product := New().(cases)
 	for _, tc := range []struct {
 		at      []string
 		written bool
@@ -138,18 +138,18 @@ func TestWrite_EachSpellingNamesItsPartner(t *testing.T) {
 		{[]string{"3.0.3", "string", "nullable", "targetType", "items", "entry"}, true, wrap},
 		{[]string{"3.0.3", "string", "nullable~", "targetType", "items", "besideEntry"}, true, entry},
 	} {
-		doc, ok := suite.Write(caseAt(t, suite, tc.at...))
+		doc, ok := product.Write(caseAt(t, product, tc.at...))
 		require.Equal(t, tc.written, ok, "%v", tc.at)
 		if tc.partner == "" {
 			assert.Nil(t, doc.Equivalence, "%v", tc.at)
 			continue
 		}
 		require.NotNil(t, doc.Equivalence, "%v", tc.at)
-		assert.Equal(t, tc.partner, suite.spellings[doc.Equivalence.To[5]], "%v", tc.at)
+		assert.Equal(t, tc.partner, product.spellings[doc.Equivalence.To[5]], "%v", tc.at)
 	}
 
 	eq := func(names ...string) *harness.EquivalenceSpec {
-		doc, ok := suite.Write(caseAt(t, suite, names...))
+		doc, ok := product.Write(caseAt(t, product, names...))
 		require.True(t, ok)
 		require.NotNil(t, doc.Equivalence)
 		return doc.Equivalence
@@ -201,14 +201,14 @@ func TestSpell_RefusesAUseWritingAKeyTwice(t *testing.T) {
 // since a group's target is named by $ref alone, and each other one naming its
 // partner, its uses relocated beneath the carriers the position writes.
 func TestGroups_EachSpellingNamesItsPartner(t *testing.T) {
-	groupSuite := Groups().(groupCases)
-	require.NotContains(t, groupSuite.spellings, inline)
+	groupProduct := Groups().(groupCases)
+	require.NotContains(t, groupProduct.spellings, inline)
 	want := map[string]string{"property": "/components/schemas/C/properties/",
 		"parameter": "/paths/~1c/get/parameters/", "header": "/paths/~1c/get/responses/200/headers/"}
-	for i, casePosition := range groupSuite.positions {
+	for i, casePosition := range groupProduct.positions {
 		assert.Equal(t, want[casePosition.name], carriersOf(casePosition), casePosition.name)
-		for k, s := range groupSuite.spellings {
-			doc, ok := groupSuite.Write([]int{0, 0, i, k})
+		for k, s := range groupProduct.spellings {
+			doc, ok := groupProduct.Write([]int{0, 0, i, k})
 			require.True(t, ok, "%s %s", casePosition.name, s)
 			partner, _, named := partnerOf(s)
 			if !named {
@@ -216,14 +216,14 @@ func TestGroups_EachSpellingNamesItsPartner(t *testing.T) {
 				continue
 			}
 			require.NotNil(t, doc.Equivalence, s)
-			assert.Equal(t, partner, groupSuite.spellings[doc.Equivalence.To[3]])
+			assert.Equal(t, partner, groupProduct.spellings[doc.Equivalence.To[3]])
 			assert.Equal(t, want[casePosition.name]+"t0", doc.Equivalence.Relocate(want[casePosition.name]+"t0/allOf/1"), "%s %s", casePosition.name, s)
 		}
 	}
-	_, ok := groupSuite.Write([]int{0, 0, 0, len(groupSuite.spellings)})
+	_, ok := groupProduct.Write([]int{0, 0, 0, len(groupProduct.spellings)})
 	assert.False(t, ok)
-	groupSuite.spellings = append(groupSuite.spellings, inline)
-	_, ok = groupSuite.Write([]int{0, 0, 0, len(groupSuite.spellings) - 1})
+	groupProduct.spellings = append(groupProduct.spellings, inline)
+	_, ok = groupProduct.Write([]int{0, 0, 0, len(groupProduct.spellings) - 1})
 	assert.False(t, ok, "a spelling writing no use of a group's target writes nothing")
 }
 
@@ -232,7 +232,7 @@ func TestGroups_EachSpellingNamesItsPartner(t *testing.T) {
 // entries, and kind on an entry, and that none is written for the union target
 // or for none.
 func TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
-	suite, ok := New().(cases)
+	product, ok := New().(cases)
 	require.True(t, ok)
 	for _, tc := range []struct {
 		name string
@@ -269,7 +269,7 @@ func TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
 		{"3.1.0/string/none/none/component/kindOnEntry", ""},
 		{"3.1.0/string/title/typeNull/component/keywordOnEntry", ""},
 	} {
-		doc, writes := suite.Write(caseAt(t, suite, strings.Split(tc.name, "/")...))
+		doc, writes := product.Write(caseAt(t, product, strings.Split(tc.name, "/")...))
 		if tc.want == "" {
 			assert.False(t, writes, tc.name)
 			continue
@@ -341,22 +341,22 @@ func TestGroupAnchorKeywords_MatchesVersionAndRejectsUnknown(t *testing.T) {
 // (docs/compilers/openapi.md#allof-classification).
 func TestWrite_TwoSpellingsDifferInTheUseAlone(t *testing.T) {
 	t.Parallel()
-	suite, ok := New().(cases)
+	product, ok := New().(cases)
 	require.True(t, ok)
-	each, err := harness.Each(suite)
+	each, err := harness.Each(product)
 	require.NoError(t, err)
-	axes := suite.Axes()
+	axes := product.Axes()
 	var pairs int
 	var differ []string
 	for _, at := range each {
-		if suite.positions[at[4]].name != "component" {
+		if product.positions[at[4]].name != "component" {
 			continue
 		}
-		doc, ok := suite.Write(at)
+		doc, ok := product.Write(at)
 		if !ok || doc.Equivalence == nil {
 			continue
 		}
-		partner, ok := suite.Write(doc.Equivalence.To)
+		partner, ok := product.Write(doc.Equivalence.To)
 		require.True(t, ok, "%v", at)
 		pairs++
 		if diff := gocmp.Diff(useOf(t, partner), useOf(t, doc)); diff != "" {

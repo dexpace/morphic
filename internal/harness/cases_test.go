@@ -56,7 +56,7 @@ func numbered(name string, n int) harness.Axis {
 // last axis projecting to the other.
 func threeAxes() []harness.Axis {
 	last := axis("c", "x")
-	last.Values = append(last.Values, harness.Value{Name: "y", CoreEquivalent: "x"})
+	last.Values = append(last.Values, harness.Value{Name: "y", CoreProjection: "x"})
 	return []harness.Axis{axis("a", "a0", "a1"), axis("b", "b0", "b1", "b2"), last}
 }
 
@@ -83,8 +83,8 @@ func TestCaseCount_IsTheProductOfTheAxes(t *testing.T) {
 // TestCaseCount_RefusesWhatNoProductHolds holds each guard of CaseCount to
 // the product it refuses.
 func TestCaseCount_RefusesWhatNoProductHolds(t *testing.T) {
-	equiv := func(name, coreEquivalent string) harness.Axis {
-		return harness.Axis{Name: "a", Values: []harness.Value{{Name: "x"}, {Name: name, CoreEquivalent: coreEquivalent}}}
+	projectingAxis := func(name, coreProjection string) harness.Axis {
+		return harness.Axis{Name: "a", Values: []harness.Value{{Name: "x"}, {Name: name, CoreProjection: coreProjection}}}
 	}
 	for _, tc := range []struct {
 		name  string
@@ -100,8 +100,8 @@ func TestCaseCount_RefusesWhatNoProductHolds(t *testing.T) {
 		{"a value with no name", grid{axes: []harness.Axis{axis("a", "x", "")}}, "a value of axis a has no name"},
 		{"a value named with a slash", grid{axes: []harness.Axis{axis("a", "x/y")}}, `"x/y"`},
 		{"a value named with a tab", grid{axes: []harness.Axis{axis("a", "x\ty")}}, `"x\ty"`},
-		{"a core equivalent naming no value", grid{axes: []harness.Axis{equiv("y", "z")}}, `has core equivalent "z", no core value`},
-		{"a core equivalent naming a non-core value", grid{axes: []harness.Axis{equiv("y", "y")}}, `has core equivalent "y", no core value`},
+		{"a core projection naming no value", grid{axes: []harness.Axis{projectingAxis("y", "z")}}, `has core projection "z", no core value`},
+		{"a core projection naming a non-core value", grid{axes: []harness.Axis{projectingAxis("y", "y")}}, `has core projection "y", no core value`},
 		{"a product past the bound", grid{axes: []harness.Axis{numbered("a", 97), numbered("b", 172961)}}, "past 16777216 cases"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestCore_AdmitsTheCasesOfCoreValuesAlone(t *testing.T) {
 	assert.True(t, core([]int{1, 2, 0}))
 	assert.False(t, core([]int{1, 2, 1}), "y projects to x")
 	first := threeAxes()
-	first[0].Values[1].CoreEquivalent = "a0"
+	first[0].Values[1].CoreProjection = "a0"
 	assert.False(t, harness.Core(grid{axes: first})([]int{1, 2, 0}), "a1 projects to a0, on the first axis")
 	assert.False(t, core([]int{1, 2}), "no case of the product")
 	assert.False(t, core([]int{1, 3, 0}), "no case of the product")
@@ -151,14 +151,14 @@ func TestCheckCases_ResultsFollowTheIndexOrder(t *testing.T) {
 	results, err := harness.CheckCases(t.Context(), product, func(at []int) bool { return at[0] == 1 })
 	require.NoError(t, err)
 
-	specs, coreEquivs := make([]string, 0, len(results)), make([]string, 0, len(results))
+	specs, coreProjections := make([]string, 0, len(results)), make([]string, 0, len(results))
 	for _, result := range results {
-		specs, coreEquivs = append(specs, result.Spec), append(coreEquivs, result.CoreEquivalent)
+		specs, coreProjections = append(specs, result.Spec), append(coreProjections, result.CoreProjection)
 		assert.Equal(t, harness.OutcomeOK, result.Outcome, result.Spec)
 		assert.Equal(t, idleResults(), result.OracleResults, result.Spec)
 	}
 	assert.Equal(t, []string{"a1/b0/x", "a1/b0/y", "a1/b2/x", "a1/b2/y"}, specs)
-	assert.Equal(t, []string{"a1/b0/x", "a1/b0/x", "a1/b2/x", "a1/b2/x"}, coreEquivs)
+	assert.Equal(t, []string{"a1/b0/x", "a1/b0/x", "a1/b2/x", "a1/b2/x"}, coreProjections)
 
 	all, err := harness.CheckCases(t.Context(), grid{axes: threeAxes()}, func([]int) bool { return true })
 	require.NoError(t, err)
@@ -201,7 +201,7 @@ func TestCheckCase_AnswersForOneCase(t *testing.T) {
 	result, ok := harness.CheckCase(t.Context(), product, []int{0, 2, 1})
 	require.True(t, ok)
 	assert.Equal(t, "a0/b2/y", result.Spec)
-	assert.Equal(t, "a0/b2/x", result.CoreEquivalent)
+	assert.Equal(t, "a0/b2/x", result.CoreProjection)
 	assert.Equal(t, idleResults(), result.OracleResults)
 
 	result, ok = harness.CheckCase(t.Context(), product, []int{0, 1, 0})

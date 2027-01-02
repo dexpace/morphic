@@ -146,11 +146,11 @@ func TestRewriterText_OnlyACycleOfTwoOrMoreFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			state := rewriter{seqs: abOrder.written, owners: tc.owners, digests: map[string]string{}, visiting: map[string]bool{}}
+			formRewriter := rewriter{seqs: abOrder.written, owners: tc.owners, digests: map[string]string{}, visiting: map[string]bool{}}
 
-			state.text(tc.start, 0)
+			formRewriter.text(tc.start, 0)
 
-			assert.ErrorIs(t, state.err, tc.want)
+			assert.ErrorIs(t, formRewriter.err, tc.want)
 		})
 	}
 }
@@ -178,10 +178,10 @@ func TestRewriterIndex_RecordsOwnersInNameOrder(t *testing.T) {
 	tree := map[string]any{"chain": chain, "owners": owners}
 
 	for range 20 {
-		state := rewriter{seqs: abOrder.written, owners: map[string][]map[string]any{}, digests: map[string]string{}, visiting: map[string]bool{}}
-		state.index(tree, 0)
-		state.text(shared, 0)
-		assert.ErrorIs(t, state.err, errTooDeep, "the head comes first in name order")
+		formRewriter := rewriter{seqs: abOrder.written, owners: map[string][]map[string]any{}, digests: map[string]string{}, visiting: map[string]bool{}}
+		formRewriter.index(tree, 0)
+		formRewriter.text(shared, 0)
+		assert.ErrorIs(t, formRewriter.err, errTooDeep, "the head comes first in name order")
 	}
 }
 
@@ -267,8 +267,8 @@ func TestDiffSequenceInvariants_ForgivesOnlyWhatTheReversalMoves(t *testing.T) {
 		}
 	}
 	// besideMoved reports at one index in either order, which the reversal
-	// moves, and changes what a model says there. A moved report ties
-	// nothing, and no stated tie decides what it sits at, so untied does not
+	// moves, and changes what a model says there. A moved report ties nothing,
+	// and no stated tie decides what it sits at, so excludeTiedReports does not
 	// forgive it: the report and the model's docs are found.
 	besideMoved := func(doc *ir.Document, i int) []ir.Diagnostic {
 		model := declaring("C", "type/primitive/string")

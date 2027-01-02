@@ -19,11 +19,11 @@ import (
 
 // TestSequenceOrderInvariant_AMovedReportNamingItsNodeForgivesNothing adds a
 // report that moves with the order and names, in its node, the property it
-// decided. A moved report ties nothing, and no stated tie decides p, which
-// both entries declare alike, so untied forgives nothing here: a difference in
-// p, in any fact of it, or in another member is found. Where p differs, the
-// report naming it pairs with nothing and is found too; where p is alike, the
-// two orders' reports name one node and pair (sameNodes).
+// decided. A moved report ties nothing, and no stated tie decides p, which both
+// entries declare alike, so excludeTiedReports forgives nothing here: a
+// difference in p, in any fact of it, or in another member is found. Where p
+// differs, the report naming it pairs with nothing and is found too; where p is
+// alike, the two orders' reports name one node and pair (sameNodes).
 func TestSequenceOrderInvariant_AMovedReportNamingItsNodeForgivesNothing(t *testing.T) {
 	const moved = "/components/schemas/AB/allOf/1/properties/p"
 	retype := func(doc *ir.Document) { property(t, doc, "p").Type.Target = "type/primitive/integer" }
@@ -119,7 +119,7 @@ func settledDoc() *ir.Document {
 	}}
 }
 
-// TestSettledFrom_TiesWhatATiedMemberDecides pins the closure of a tie: a
+// TestExpandTieClosure_DependentsOfATiedMember pins the closure of a tie: a
 // member whose flattening overrides a tied one is tied, its pointer joining
 // the tied members', and so is a union whose discriminator was inferred from
 // it, and the model holding it holds a tied member; a member declared at a
@@ -127,22 +127,22 @@ func settledDoc() *ir.Document {
 // no member is declared at, is not. A declared discriminator, one inferred
 // from a member apart, a member apart, and a document with no tie add
 // nothing.
-func TestSettledFrom_TiesWhatATiedMemberDecides(t *testing.T) {
+func TestExpandTieClosure_DependentsOfATiedMember(t *testing.T) {
 	t.Parallel()
 	doc := settledDoc()
 
-	got := expandConflictClosure(conflictExemptions{nodes: []string{"property/AB/p"}}, doc, nil)
+	got := expandTieClosure(tieExemptions{nodes: []string{"property/AB/p"}}, doc, nil)
 
 	assert.Equal(t, []string{"property/AB/p", "property/M/p", "type/inferred"}, got.nodes)
 	assert.Equal(t, []string{"/AB/p", "/M/allOf/properties/p"}, got.members, "where the tied members sit")
 	assert.Equal(t, []string{"type/AB", "type/M"}, got.holders, "the models holding a tied member")
-	atMember := expandConflictClosure(conflictExemptions{members: []string{"/AB/p"}}, doc, nil)
+	atMember := expandTieClosure(tieExemptions{members: []string{"/AB/p"}}, doc, nil)
 	assert.Equal(t, []string{"property/AB/p", "property/M/p", "type/inferred"}, atMember.nodes, "a member declared where a tied member sits is tied")
-	assert.Empty(t, cmp.Diff(conflictExemptions{members: []string{"/AB"}}, expandConflictClosure(conflictExemptions{members: []string{"/AB"}}, doc, nil), cmp.AllowUnexported(conflictExemptions{})),
+	assert.Empty(t, cmp.Diff(tieExemptions{members: []string{"/AB"}}, expandTieClosure(tieExemptions{members: []string{"/AB"}}, doc, nil), cmp.AllowUnexported(tieExemptions{})),
 		"a member declared beneath a tied member's pointer is written there in either order (-want +got)")
-	assert.Empty(t, cmp.Diff(conflictExemptions{members: []string{"/x"}}, expandConflictClosure(conflictExemptions{members: []string{"/x"}}, doc, nil), cmp.AllowUnexported(conflictExemptions{})),
+	assert.Empty(t, cmp.Diff(tieExemptions{members: []string{"/x"}}, expandTieClosure(tieExemptions{members: []string{"/x"}}, doc, nil), cmp.AllowUnexported(tieExemptions{})),
 		"a pointer no member is declared at ties none (-want +got)")
-	assert.Empty(t, cmp.Diff(conflictExemptions{nodes: []string{"property/AB/p"}}, expandConflictClosure(conflictExemptions{nodes: []string{"property/AB/p"}}, nil, nil), cmp.AllowUnexported(conflictExemptions{})),
+	assert.Empty(t, cmp.Diff(tieExemptions{nodes: []string{"property/AB/p"}}, expandTieClosure(tieExemptions{nodes: []string{"property/AB/p"}}, nil, nil), cmp.AllowUnexported(tieExemptions{})),
 		"a refused compile adds none (-want +got)")
 }
 
@@ -154,7 +154,7 @@ func TestCanonicalForm_LeavesOutANodeATieMints(t *testing.T) {
 	minted := &ir.Model{ID: "type/composed/M/allOf/properties/p", Provenance: ir.Provenance{Pointer: "/M/allOf/properties/p"}}
 	with := settledDoc()
 	with.Types[minted.ID] = minted
-	exemptions := conflictExemptions{nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}}
+	exemptions := tieExemptions{nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}}
 
 	a, err := canonicalForm(with, nil, exemptions)
 	require.NoError(t, err)
@@ -163,7 +163,7 @@ func TestCanonicalForm_LeavesOutANodeATieMints(t *testing.T) {
 	assert.Equal(t, b.document, a.document)
 	assert.Equal(t, b.shape, a.shape)
 
-	untied, err := canonicalForm(with, nil, conflictExemptions{})
+	untied, err := canonicalForm(with, nil, tieExemptions{})
 	require.NoError(t, err)
 	assert.NotEqual(t, b.document, untied.document, "the node is compared where no tie decides it")
 }
@@ -177,7 +177,7 @@ func TestCanonicalForm_LeavesOutANodeATieMints(t *testing.T) {
 func TestCanonicalForm_LeavesOutBeneathATiedMemberOnlyWhatItsFoldMints(t *testing.T) {
 	t.Parallel()
 	const at = "/M/allOf/properties/p"
-	exemptions := conflictExemptions{nodes: []string{"property/M/p"}, members: []string{at}}
+	exemptions := tieExemptions{nodes: []string{"property/M/p"}, members: []string{at}}
 	described := func(id ir.TypeID, pointer, description string) *ir.Document {
 		doc := settledDoc()
 		doc.Types[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: "type/primitive/string"}, Docs: ir.Docs{Description: description},
@@ -270,7 +270,7 @@ func TestCanonicalForm_ForgivesANodeATieNamesWhereverItSits(t *testing.T) {
 	t.Parallel()
 	retyped := settledDoc()
 	retyped.Types["type/M"].(*ir.Model).Properties[0].Type.Target = "type/primitive/integer"
-	exemptions := conflictExemptions{nodes: []string{"property/M/p"}}
+	exemptions := tieExemptions{nodes: []string{"property/M/p"}}
 
 	a, err := canonicalForm(settledDoc(), nil, exemptions)
 	require.NoError(t, err)
@@ -279,18 +279,18 @@ func TestCanonicalForm_ForgivesANodeATieNamesWhereverItSits(t *testing.T) {
 	assert.Equal(t, a.document, b.document)
 	assert.Equal(t, a.shape, b.shape)
 
-	canonical, err := canonicalForm(retyped, nil, conflictExemptions{nodes: []string{"property/Q/q"}})
+	canonical, err := canonicalForm(retyped, nil, tieExemptions{nodes: []string{"property/Q/q"}})
 	require.NoError(t, err)
 	assert.NotEqual(t, a.shape, canonical.shape, "a member no tie names is compared")
 }
 
-// TestUntied_LeavesOutWhatATieDecided pins which reports one order alone makes
-// are no difference: one naming a tied node or a model holding one, or one at
-// or beneath a tied member's pointer, says what a tie decided; any other is a
-// difference.
-func TestUntied_LeavesOutWhatATieDecided(t *testing.T) {
+// TestExcludeTiedReports_TiedNodesAndHolders pins which reports one order alone
+// makes are no difference: one naming a tied node or a model holding one, or
+// one at or beneath a tied member's pointer, says what a tie decided; any other
+// is a difference.
+func TestExcludeTiedReports_TiedNodesAndHolders(t *testing.T) {
 	t.Parallel()
-	exemptions := conflictExemptions{nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p", "/N/q"}, holders: []string{"type/M"}}
+	exemptions := tieExemptions{nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p", "/N/q"}, holders: []string{"type/M"}}
 	rs := []report{
 		{key: "tied node", node: "property/M/p", pointer: "/elsewhere"},
 		{key: "holder", node: "type/M", pointer: "/elsewhere"},
@@ -300,11 +300,11 @@ func TestUntied_LeavesOutWhatATieDecided(t *testing.T) {
 		{key: "beside a tied member", pointer: "/M/allOf/properties/pq"},
 	}
 
-	got := excludeConflictDiagnostics(rs, exemptions, nil)
+	got := excludeTiedReports(rs, exemptions, nil)
 
 	keys := make([]string, 0, len(got))
-	for _, entry := range got {
-		keys = append(keys, entry.key)
+	for _, comparedReport := range got {
+		keys = append(keys, comparedReport.key)
 	}
 	assert.Equal(t, []string{"another node", "beside a tied member"}, keys)
 }
@@ -390,8 +390,8 @@ func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 	got := reportsOf([]ir.Diagnostic{refusal, pair, named}, seqs, seqs)
 
 	nodes := make([]string, len(got))
-	for i, entry := range got {
-		nodes[i] = entry.node
+	for i, comparedReport := range got {
+		nodes[i] = comparedReport.node
 	}
 	assert.Equal(t, []string{"property/M/allOf/0/properties/p", "property/N/allOf/0/properties/p", "", "type/M/allOf/0"}, nodes,
 		"each member rebased, none for a report naming a chosen place, and a named node")
@@ -401,11 +401,11 @@ func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 	assert.Len(t, refusal.Related, 2, "the diagnostics handed in are left as they were")
 }
 
-// TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo pins a report
-// about one declaration, naming no chosen place, that the run said once for two
-// models: read a piece per member it decided, a tie deciding one model's member
-// leaves out that model's piece alone, and the other's is compared.
-func TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo(t *testing.T) {
+// TestExcludeTiedReports_ReportForTwoModels pins a report about one
+// declaration, naming no chosen place, that the run said once for two models:
+// read a piece per member it decided, a tie deciding one model's member leaves
+// out that model's piece alone, and the other's is compared.
+func TestExcludeTiedReports_ReportForTwoModels(t *testing.T) {
 	t.Parallel()
 	decided := func(node string) ir.Related {
 		return ir.Related{Role: ir.RelatedAffectedNode, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
@@ -417,7 +417,7 @@ func TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo(t *testing.T) {
 	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/components/schemas/D/properties/p", "")
 	refusal.Related = []ir.Related{decided(tiedMember), decided(untiedMember)}
 
-	got := excludeConflictDiagnostics(reportsOf([]ir.Diagnostic{refusal}, nil, nil), conflictExemptions{nodes: []string{tiedMember}}, nil)
+	got := excludeTiedReports(reportsOf([]ir.Diagnostic{refusal}, nil, nil), tieExemptions{nodes: []string{tiedMember}}, nil)
 
 	require.Len(t, got, 1, "the untied model's piece alone")
 	assert.Equal(t, untiedMember, got[0].node)
@@ -442,7 +442,7 @@ func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t
 		"name":        func(property *ir.Property) { property.Name = ir.Naming{Source: "n", Canonical: "n"} },
 		"xml":         func(property *ir.Property) { property.XML = &ir.XMLHints{Name: "x"} },
 	}
-	compare := func(exemptions conflictExemptions, change func(*ir.Property)) (document, shape bool) {
+	compare := func(exemptions tieExemptions, change func(*ir.Property)) (document, shape bool) {
 		changed := settledDoc()
 		change(&changed.Types["type/M"].(*ir.Model).Properties[0])
 		a, err := canonicalForm(settledDoc(), nil, exemptions)
@@ -454,7 +454,7 @@ func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t
 	sensitive := settledDoc()
 	sensitive.Types["type/S"] = &ir.Scalar{ID: "type/S", Base: &ir.TypeRef{Target: "type/primitive/string"}, Sensitive: true}
 	sensitive.Types["type/M"].(*ir.Model).Properties[0].Type.Target = "type/S"
-	for how, exemptions := range map[string]conflictExemptions{
+	for how, exemptions := range map[string]tieExemptions{
 		"by its ID":               {nodes: []string{"property/M/p"}},
 		"by its ID where it sits": {nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}},
 	} {
@@ -470,13 +470,13 @@ func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t
 		}
 		for name, change := range stated {
 			document, shape := compare(exemptions, change)
-			assert.False(t, document, "%s, %s, no direct conflict", how, name)
-			assert.False(t, shape, "%s, %s, no direct conflict", how, name)
-			exemptions.directConflicts = []string{"property/M/p"}
+			assert.False(t, document, "%s, %s, not by conflicts alone", how, name)
+			assert.False(t, shape, "%s, %s, not by conflicts alone", how, name)
+			exemptions.conflictOnly = []string{"property/M/p"}
 			document, shape = compare(exemptions, change)
-			exemptions.directConflicts = nil
-			assert.True(t, document, "%s, %s, a direct conflict", how, name)
-			assert.True(t, shape, "%s, %s, a direct conflict", how, name)
+			exemptions.conflictOnly = nil
+			assert.True(t, document, "%s, %s, by conflicts alone", how, name)
+			assert.True(t, shape, "%s, %s, by conflicts alone", how, name)
 		}
 	}
 }
@@ -490,7 +490,7 @@ func TestCanonicalForm_ComparesWhetherATiedMemberIsRequired(t *testing.T) {
 	t.Parallel()
 	required := settledDoc()
 	required.Types["type/M"].(*ir.Model).Properties[0].Required = true
-	for name, exemptions := range map[string]conflictExemptions{
+	for name, exemptions := range map[string]tieExemptions{
 		"by its ID":               {nodes: []string{"property/M/p"}},
 		"by its ID where it sits": {nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}},
 	} {
