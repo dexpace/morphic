@@ -140,15 +140,16 @@ options.
 `MarshalJSONTo` picks tags from `Mapping` alone, never writes a `DecodeOnlyRoutes` tag (a
 `DecodeOnlyRoutes` entry is never an own tag), and writes a variant's tag as [the shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. Where a variant with one own
-tag, a base's own shape aside, is a struct declaring the member and its wrapper holds it by value,
-the method sets the field on its copy and writes that straight to the encoder. For any other variant
-with one, a union, a struct its wrapper holds through a pointer, which a copy would write through to
-the caller's value, or one declaring no such member, it encodes the variant under `enc.Options()`,
-within [the limits](models.md#nesting) of the value around it, and writes the object out again with
-the tag at its member, or first where the object has none, reading it once and decoding nothing
-beneath it. A variant with several own tags, or with none, is written as it is once its tag is
-checked. In a union one of whose variants recognition finds, each of these is written under the
-runtime's options in place of the encoder's ([above](#an-inclusive-union)).
+tag, a base's own shape that leaves the member optional aside, is a struct declaring the member and
+its wrapper holds it by value, the method sets the field on its copy and writes that straight to the
+encoder. For any other variant with one, a union, a struct its wrapper holds through a pointer,
+which a copy would write through to the caller's value, or one declaring no such member, it encodes
+the variant under `enc.Options()`, within [the limits](models.md#nesting) of the value around it,
+and writes the object out again with the tag at its member, or first where the object has none,
+reading it once and decoding nothing beneath it. A variant with several own tags, or with none, is
+written as it is once its tag is checked. In a union one of whose variants recognition finds, each
+of these is written under the runtime's options in place of the encoder's
+([above](#an-inclusive-union)).
 
 A tag routed to a base that reads the same member and does not route it means the base's own shape
 ([the shared rule](../../refine/unions.md#a-polymorphic-base)), and the base's codec, handed it, may

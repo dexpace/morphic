@@ -70,7 +70,7 @@ of one holding the body ([the body](../../refine/requests.md#the-body)). A body 
 with its length and sent again as any such body is, as is a multipart body whose parts are all held,
 and any other is a stream its caller writes, whose length the runtime reads off a `FileInputStream`
 as what its channel has left, where it has one that gives a position ([a stated
-length](../../refine/requests.md#the-body)).  A file part is the runtime's `FilePart(source, name,
+length](../../refine/requests.md#the-body)). A file part is the runtime's `FilePart(source, name,
 contentType)`, the last two nullable. A choice among parameters adds no property and no type, and
 `validate()` checks it.
 
@@ -143,7 +143,7 @@ reads and a redirect sends again, and `source()` what a `Transport` sends: a new
 but for a stream its caller writes, which is given once.
 
 What the client does otherwise than the shared rules ask, and what the runtime does of it ([what
-binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http-library)), each
+binds](../../contract/runtime-policy.md#http-library-differences)), each
 seen on Java 11, 17 and 21 but where it names one:
 - **Redirects are the runtime's** ([runtime
   policy](../../contract/runtime-policy.md#the-canonical-vocabulary)), so the client is built with

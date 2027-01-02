@@ -118,10 +118,10 @@ type asks for it, and a value without it, or with another variant's, does not co
 variant owning no tag admits it, as one whose tag member is optional does a value without it. There
 is no factory, since a literal is shorter than its call. A value annotated with the own exported
 type of a variant intersected with its tag may not fit the union (`TS2345`), and where the tag is
-optional fits only under `exactOptionalPropertyTypes`, one holding no tag among them, which is sent
-without. So the documentation of each such variant gives the type that fits, the union with any one
-tag the variant owns, `JwtKey & { alg: "HS256" }`. The two rules differ for a JavaScript caller and
-for a cast, whose value is sent as given.
+optional fits only under `exactOptionalPropertyTypes`, which then lets a value holding no tag
+through too. So the documentation of each such variant gives the type that fits, the union
+intersected with any one tag the variant owns, `JwtKey & { alg: "HS256" }`. The two rules differ for
+a JavaScript caller and for a cast, whose value is sent as given.
 
 A route in `DecodeOnlyRoutes` adds nothing to the type, since an intersection adds no literal to a
 variant that states its tag, and a caller could send what it did add. The union's documentation

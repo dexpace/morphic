@@ -121,14 +121,14 @@ decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fal
 
 **A variant admits a value it reads, unless it would drop a member, at any depth, that it does not
 name and another variant names there and could hold.** Another could hold it where the value has
-each member that variant requires, whatever it holds, and where, at each member both name for which
-either lists a single value, as a `type` often does, that variant takes the one the value holds.
-Both are asked of the variant's own members alone, a list's of each element. **An inclusive union
-asks this once, of the variants that read the value together**, which drop what none of them holds,
-and sets all of them or none.
+each member that variant requires, whatever the member holds, and where, at each member both name
+for which either lists a single value, as a `type` often does, that variant takes the one the value
+holds. Both are asked of the variant's own members and not of what they hold, and of a variant that
+is a list, of each element's. **An inclusive union asks this once, of the variants that read the
+value together**, which drop what none of them holds, and sets all of them or none.
 
-So a value an API changed stays with its own variant, or is unrecognized and kept whole, as one its
-own document leaves no variant for is: Okta's example of a signing key holds a `use` that the
+So a value an API changed stays with its own variant, or is unrecognized and kept whole. So is a
+value its own document gives no variant: Okta's example of a signing key holds a `use` that the
 encryption key beside it alone declares. Changing one place of a full value of each variant of the
 golden spec's untagged unions had 1,073 of 5,802 values lose a member to the first variant that read
 them, and 2 under this rule, of a new kind no variant lists; a user of a new `type` was read as a
@@ -177,10 +177,11 @@ A tag picks one variant, so a discriminated or key-tagged union is never inclusi
 `Exclusive` says.
 
 Decoding an inclusive union tries each variant whose kinds include the value's JSON kind, or every
-variant where text carries the value, in declaration order, and sets every one that admits the
-value. If none admits it, the order [below](#a-value-no-variant-recognizes) applies: the fallback on
-an open union, a coded decode error on a closed one. Trying every variant is what `anyOf` asks: no
-step of the ladder above can tell whether a second variant admits a value too.
+variant where text carries the value, in declaration order, and sets those that
+[admit](#variant-admission) the value. If none does, the order
+[below](#a-value-no-variant-recognizes) applies: the fallback on an open union, a coded decode error
+on a closed one. Trying every variant is what `anyOf` asks: no step of the ladder above can tell
+whether a second variant admits a value too.
 
 Decoding never repeats beneath a position, however inclusive unions nest. Whether a type admits a
 position of the value is decided once per type and position, and what the position decodes to at

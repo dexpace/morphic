@@ -196,16 +196,16 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   @bc6fad24, morphic @fa253fe19).
 - **What a call can cost** follows from the members, each of which a server's responses push
   against: at most `MaxAttempts` attempts, each following at most `Redirects.Max` redirects and
-  bounded with them by `Timeout.Request`, but for an upload from a source the caller gives, which
-  ends by its silences alone, with no wait between attempts past the longer `Max`, a failure's body
-  read no further than `Errors.MaxBody`, and a body handed over unread waiting no longer than
-  `Timeout.Idle` for its next bytes. A walk fetches at most `Pagination.MaxPages` pages and a poller
-  polls at most `Polling.MaxPolls` times, each a call so bounded. Every one has an upper bound of
-  its own, so no configuration removes a limit by writing a large one. A success body the method
-  decodes has no bound in bytes: it becomes the value the call returns, so what it holds is the
-  caller's answer, which a bound below it would refuse, while `Timeout.Request` bounds its time and
-  `Nesting` its depth and its count of values. No document states any of these limits, so each
-  default is a choice, measured on no input.
+  bounded with them by `Timeout.Request`, which the time an upload's source takes is not counted in,
+  with no wait between attempts past the longer `Max`, a failure's body read no further than
+  `Errors.MaxBody`, and a body handed over unread waiting no longer than `Timeout.Idle` for its next
+  bytes. A walk fetches at most `Pagination.MaxPages` pages and a poller polls at most
+  `Polling.MaxPolls` times, each a call so bounded. Every one has an upper bound of its own, so no
+  configuration removes a limit by writing a large one. A success body the method decodes has no
+  bound in bytes: it becomes the value the call returns, so what it holds is the caller's answer,
+  which a bound below it would refuse, while `Timeout.Request` bounds its time and `Nesting` its
+  depth and its count of values. No document states any of these limits, so each default is a
+  choice, measured on no input.
 - **A redirect** is followed where following it keeps what the request asks, as RFC 9110 §15.4
   allows: 307 and 308 send the method and body again, 303 sends a `GET`, or a `HEAD` for a `HEAD`,
   and 301 and 302 send the request again as it was. A 301 or 302 to a `POST` is returned as the
@@ -628,7 +628,7 @@ something the field does not hold. The engine resolves the layers once for each 
 brings its own top layer, and reports a diagnostic the embedded and project layers alone draw once
 for the run, as the plan's are reported.
 
-## What a target's document says of its HTTP library
+## HTTP library differences
 
 The rules here and in the documents under `operations/` bind every target, and [T-26, T-37, T-47 and
 T-65](../testing/mandatory-tests.md) hold them against the library each target sends through. A

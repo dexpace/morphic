@@ -214,7 +214,7 @@ gives, and counting its calls in `c`'s `Event.Call`, as each sub-client does, fo
 several; its name is reserved among the client's members ([naming](naming.md#reserved-names)).
 
 What follows is what `net/http` does otherwise than the shared rules ask, and a form that kept them
-([what binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http-library)).
+([what binds](../../contract/runtime-policy.md#http-library-differences)).
 
 **`net/http` sends a request again by itself** where a connection an earlier call left open closes
 with no byte of a response: a `GET`, a `HEAD`, an `OPTIONS` and a `TRACE`, and a request of any

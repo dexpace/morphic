@@ -48,10 +48,10 @@ value](types.md#a-json-value) is. It has no factory.
 
 The serializer writes a variant's tag as [the shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. A model's properties are
-`val`s, so it encodes a variant with one own tag, a base's own shape aside, to a `JsonObject` under
-the encoder's `Json` and writes that object with the tag at its member, in the member's place or
-first where the object has none. A variant with several tags or none is written as it is once its
-tag is checked. T-56 holds this section.
+`val`s, so it encodes a variant with one own tag, a base's own shape that leaves the member optional
+aside, to a `JsonObject` under the encoder's `Json` and writes that object with the tag at its
+member, in the member's place or first where the object has none. A variant with several tags or
+none is written as it is once its tag is checked. T-56 holds this section.
 
 ## An inclusive union
 

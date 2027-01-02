@@ -108,7 +108,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A response member added | breaking where its model holds a typed catch-all the member's value does not fit; on a target that decodes, as TypeScript does not, also where `plan.Type.Closed` marks the model, which then decodes strictly ([unknown members](refine/models.md#unknown-members)); none otherwise |
 | A response member's type changed | breaking |
 | A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [TypeScript](targets/typescript/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
-| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; in TypeScript, also where the enum was its one member's literal, or the union is untagged and the new variant is no object whose members no other names, which a deployed `in` or `typeof` takes for another; none elsewhere where its `AllowsUnknown` is set, as the default policy sets it on each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
+| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; in TypeScript, also where its [structural verdict](targets/typescript/overview.md#merging-and-surface-extraction) is; none elsewhere where its `AllowsUnknown` is set, as the default policy sets it on each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
 | An enum or a union gaining a member, only sent | none |
 | A success status added | none where it carries the body the operation returns, since a 2xx the document does not list is read as the return ([return shapes](operations/returns.md)); breaking where it carries another |
 | A failure status added | none: a status no declared case matches is the error taxonomy's to classify ([failures](operations/errors.md)) |
@@ -116,11 +116,9 @@ its first input beyond the path gains a request argument ([request shaping](refi
 
 **A change is breaking too, whatever its row says, where a deployed union's variant then [refuses a
 value](refine/unions.md#variant-admission) it took**, on a target that decodes: the value reaches
-the caller as another variant or unrecognized. For a [recognized
-variant](refine/unions.md#the-tag-a-variants-value-carries), and a type one holds at any depth, that
-is an enum or a union gaining a member, a required member removed or made optional or nullable, and
-a member added that another variant names there, where that one could hold a value of the first.
-TypeScript decodes nothing and takes the last alone, since a caller's `in` tells its variants apart.
+the caller as another variant or unrecognized. TypeScript decodes nothing, and a caller's `in` tells
+its variants apart, so there a member added to a variant of an untagged union, or to a type it
+holds, that another variant names at that position is breaking.
 
 The tables are seeds. Which further changes of the API the behavioral channel reports is [open
 question 6](open-questions.md), decided against real cross-revision diffs.

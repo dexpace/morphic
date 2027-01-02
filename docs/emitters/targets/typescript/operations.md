@@ -104,8 +104,9 @@ to connect, 300 s without a response's head and 300 s without a body's next byte
 while the caller works on what it has read too. The runtime makes each a `TimeoutError`, by its code
 (`UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0), and the
 client's documentation says that on Node.js a response whose head takes 300 s, and a stream quiet
-for 300 s, whatever its reader is doing, each end. So `Timeout.Idle` holds to 5m at most here: a
-configured one past it is reported as [a setting that cannot
+for 300 s, whatever its reader is doing, each end. A configured `Timeout.Request` past 5m is
+reported, and kept, since a body the runtime holds may take that long to send. `Timeout.Idle` holds
+to 5m at most here: a configured one past it is reported as [a setting that cannot
 apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option past it
 is refused, but for a client given a `transport` of its own, whose documentation says that one
 calling `fetch` keeps these bounds unless it passes a `dispatcher` setting them that the release of
@@ -128,7 +129,7 @@ which headers go to the next origin, and a key in a header of the API's own coul
 ## Platform restrictions
 
 What `fetch` does otherwise than the shared rules ask, and a form that kept them ([what
-binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http-library)):
+binds](../../contract/runtime-policy.md#http-library-differences)):
 
 - **`User-Agent` and `Cookie`.** Chromium 159 dropped both without an error, and Node.js 22.24.0
   sent both. So in a browser a cookie parameter, and an `api_key` in a cookie, are the browser's to

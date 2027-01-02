@@ -401,44 +401,44 @@ them.
     value not listed of an enum of several or of a nested union, a member it requires missing or
     `null` in a model it holds, and a `null` at an optional member, leaves the value in its variant,
     in one that drops nothing another names, or whole and unrecognized: made so in turn to one full
-    value of each variant, of a `oneOf` and an `anyOf`, open and closed, in a list and under a
-    variant that is a union. A member another variant declares leaves the value in its variant where
-    the other requires a member it lacks, or where a `type` one of the two lists a single value for
-    tells them apart, and two closed variants only their constraints tell apart leave it in the one
-    whose constraints it meets; in Go, a struct of a caller's holding an inclusive union, a closed
-    one of a number, a string and a model with a list, and a tagged one that leaves the tag optional
-    reads back equal to what it wrote, through `encoding/json` too, with one text however often it
-    is written, under `json.StringifyNumbers`, `RejectUnknownMembers`, a marshaler and an
-    unmarshaler of its own for a time and one that buffers a model, each element of a list of such
-    unions keeping its own value, two of them their fallbacks; and two closed variants each
-    requiring a member of its own that neither declares are told apart by it, as a free-form object
-    requiring one is from a closed model without it. A `string` variant beside a `datetime_offset`
-    one re-encodes a timestamp as the text it arrived as. A value one set variant holds within its
-    bounds validates though another's bound fails, where the target checks a constraint, and a
-    member one variant marks `Secret` is redacted in the union's rendering though the other declares
-    it plainly. A union of two models that both hold a list of the union decodes a value nested 64
-    deep, each position once per type, and does so under a caller's own json/v2 options, which stop
-    at the union, or a caller's own `Json`, whose settings keep applying inside the variants; two
-    elements of a list, each an inclusive union reached through a closed one at the same place, each
-    decode to their own value. An `anyOf` the plan proves disjoint, by JSON kind, by enum values and
-    by a member one model requires and the other cannot hold, lowers as a closed sum and decodes
-    each value into the one variant admitting it, by trying each where the ladder tells none apart
-    or names one that does not admit it, while a closed model with a catch-all governing that member
-    separates nothing, nor does a `ClientOptional` member, a member compared under any name but its
-    JSON one, or, where the union is read, a `writeOnly` member or one an open model declares at
-    another type only `writeOnly`; an `any` primitive (`{}`) shares a kind with every variant, and
-    `Inclusive` is the same in either order the unions are planned. An `anyOf` of `string` and
-    `integer` that a query parameter carries is inclusive, and a mock reads `since=-10` into both. A
-    union of two models a required member separates, sent in a merge-patch body and read in a
-    response, is inclusive in its patch shape and a closed sum where it is read, and adding the
-    `PATCH` operation changes no other declaration; sent as that body's list, its elements keep the
-    member and it stays closed. A required member no shape holds (`Visibility.None`) is required of
-    no value, and of two tuple variants, one with two required positions and one with one and no
-    `Rest`, each admits only its own length. A `null` that two nullable variants admit, one of them
-    a nullable reference to an enum with no member, or a variant that is such a union does, is held
-    by the reference, as a nullable one's is. A value no variant admits takes the fallback on an
-    open union and is a coded error on a closed one
-    ([unions](../refine/unions.md#a-value-several-variants-admit),
+    value of each variant, of an open union, a `oneOf` and an `anyOf`, over open and closed models,
+    in a list and under a variant that is a union. A member another variant declares leaves the
+    value in its variant where the other requires a member it lacks, or where a `type` one of the
+    two lists a single value for tells them apart, and two closed variants only their constraints
+    tell apart leave it in the one whose constraints it meets; in Go, a struct of a caller's holding
+    an inclusive union, a closed one of a number, a string and a model with a list, and a tagged one
+    that leaves the tag optional reads back equal to what it wrote, through `encoding/json` too,
+    with one text however often it is written, under `json.StringifyNumbers`,
+    `RejectUnknownMembers`, a marshaler and an unmarshaler of its own for a time and one that
+    buffers a model, each element of a list of such unions keeping its own value, two of them their
+    fallbacks; and two closed variants each requiring a member of its own that neither declares are
+    told apart by it, as a free-form object requiring one is from a closed model without it. A
+    `string` variant beside a `datetime_offset` one re-encodes a timestamp as the text it arrived
+    as. A value one set variant holds within its bounds validates though another's bound fails,
+    where the target checks a constraint, and a member one variant marks `Secret` is redacted in the
+    union's rendering though the other declares it plainly. A union of two models that both hold a
+    list of the union decodes a value nested 64 deep, each position once per type, and does so under
+    a caller's own json/v2 options, which stop at the union, or a caller's own `Json`, whose
+    settings keep applying inside the variants; two elements of a list, each an inclusive union
+    reached through a closed one at the same place, each decode to their own value. An `anyOf` the
+    plan proves disjoint, by JSON kind, by enum values and by a member one model requires and the
+    other cannot hold, lowers as a closed sum and decodes each value into the one variant admitting
+    it, by trying each where the ladder tells none apart or names one that does not admit it, while
+    a closed model with a catch-all governing that member separates nothing, nor does a
+    `ClientOptional` member, a member compared under any name but its JSON one, or, where the union
+    is read, a `writeOnly` member or one an open model declares at another type only `writeOnly`; an
+    `any` primitive (`{}`) shares a kind with every variant, and `Inclusive` is the same in either
+    order the unions are planned. An `anyOf` of `string` and `integer` that a query parameter
+    carries is inclusive, and a mock reads `since=-10` into both. A union of two models a required
+    member separates, sent in a merge-patch body and read in a response, is inclusive in its patch
+    shape and a closed sum where it is read, and adding the `PATCH` operation changes no other
+    declaration; sent as that body's list, its elements keep the member and it stays closed. A
+    required member no shape holds (`Visibility.None`) is required of no value, and of two tuple
+    variants, one with two required positions and one with one and no `Rest`, each admits only its
+    own length. A `null` that two nullable variants admit, one of them a nullable reference to an
+    enum with no member, or a variant that is such a union does, is held by the reference, as a
+    nullable one's is. A value no variant admits takes the fallback on an open union and is a coded
+    error on a closed one ([unions](../refine/unions.md#a-value-several-variants-admit),
     [plan.Type](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
     and a map of models with a `readOnly` and a `writeOnly` member each, sent in a `POST`, a `PUT`
@@ -570,12 +570,12 @@ them.
     upload from a source its caller gives that outlasts `Timeout.Request` completes, and ends by
     `Timeout.Idle` at the latest where its source gives nothing, its server takes nothing, over
     HTTP/2 with the response's head sent too, or its host answers no TLS handshake; one answered
-    once its source has given some, and before it ends, returns that answer, and one whose answer is
-    cut short leaves in TypeScript no rejection unhandled, but on Kotlin/JVM and on Multiplatform's
-    JS and Wasm, which hand over no response while they send; in Go and Kotlin/JVM a file that grows
-    while it is sent arrives at the length it had and its call succeeds, an empty one arrives with a
-    length of 0, and one of `/proc` with what it holds, and in Go the writer of a pipe a refused
-    upload read from, an `io.Pipe`'s or a command's `StdoutPipe`, is unblocked; a call whose
+    once its source has given some, and before it ends, returns that answer, but on Kotlin/JVM and
+    on Multiplatform's JS and Wasm, which hand over no response while they send, and in TypeScript
+    one whose answer is cut short leaves no rejection unhandled; in Go and Kotlin/JVM a file that
+    grows while it is sent arrives at the length it had and its call succeeds, an empty one arrives
+    with a length of 0, and one of `/proc` with what it holds, and in Go the writer of a pipe a
+    refused upload read from, an `io.Pipe`'s or a command's `StdoutPipe`, is unblocked; a call whose
     `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
     returns its response, and one to a silent server its timeout at its bound, with each thread of
     `Dispatchers.Default`, of `Dispatchers.IO`, of the common pool and of kotlinx's own timers held,
@@ -1864,28 +1864,26 @@ them.
     ([verification](../verification.md#the-manifest-says-what-the-output-holds)).
 75. **T-75 · Severity and levels** — each row of both seeded tables, on every target; an enum
     gaining a member read in a response is structurally additive on Go, and behaviorally breaking
-    only where the enum is closed and declares no fallback member, or is held by a recognized
-    variant at any depth, one of a tagged union whose tag its shape leaves optional among them, as a
-    union so held gaining a variant is; a response member added is behaviorally breaking for a model
-    whose typed catch-all its value does not fit, for one `plan.Type.Closed` marks, and for a
-    recognized variant, or a model one holds at any depth, where another variant names the member
-    there and could hold a value of the first, as it could not where it requires a member the first
-    has none of, and for no other; a required member removed, or made optional or nullable, is
-    breaking where such a variant or model holds it; a run naming no prior revision of the spec, and
-    one whose prior revision does not compile, each report no behavioral record under
-    `engine/no-prior-revision`; for each fixture pair of generated Go packages differing by one
-    change, Go's structural verdict is breaking exactly where apidiff reports an incompatible
-    change, a model and a `Params` struct gaining a list member each additive among them, the one
-    divergence Go's overview lists aside, a method added to a client's interface; a parameter
-    renamed is breaking on Kotlin and none on Go; on Kotlin an operation's return of another type or
-    made nullable, a member made nullable and a list's element changed are each breaking, and a
-    shape's alias is in what the extractor reads, an operation turned `alpha` is breaking, and so is
-    a model whose codec moves from the plugin's to a generated one; and a regeneration's level
-    follows the rule: major, minor, a deprecation on Go and on Kotlin among the minors, a patch
-    where a file was written, pruned or its digest moved with no record, none where no file changed,
-    `level-unknown` for a target with no extractor, a behavioral record raising none of them, and
-    none on a first generation; and no generated file but one written once states an SDK's version,
-    a Kotlin build whose `version` is set publishing every module and its platform at it ([surface
+    only where the enum is closed and declares no fallback member; a response member added is
+    behaviorally breaking for a model whose typed catch-all its value does not fit and for one
+    `plan.Type.Closed` marks; and these, a union gaining a variant and a required member removed or
+    made optional or nullable are each breaking where a deployed variant, one of a tagged union
+    whose tag its shape leaves optional among them, or a model it holds at any depth, then refuses a
+    value it took, and for no other; a run naming no prior revision of the spec, and one whose prior
+    revision does not compile, each report no behavioral record under `engine/no-prior-revision`;
+    for each fixture pair of generated Go packages differing by one change, Go's structural verdict
+    is breaking exactly where apidiff reports an incompatible change, a model and a `Params` struct
+    gaining a list member each additive among them, the one divergence Go's overview lists aside, a
+    method added to a client's interface; a parameter renamed is breaking on Kotlin and none on Go;
+    on Kotlin an operation's return of another type or made nullable, a member made nullable and a
+    list's element changed are each breaking, and a shape's alias is in what the extractor reads, an
+    operation turned `alpha` is breaking, and so is a model whose codec moves from the plugin's to a
+    generated one; and a regeneration's level follows the rule: major, minor, a deprecation on Go
+    and on Kotlin among the minors, a patch where a file was written, pruned or its digest moved
+    with no record, none where no file changed, `level-unknown` for a target with no extractor, a
+    behavioral record raising none of them, and none on a first generation; and no generated file
+    but one written once states an SDK's version, a Kotlin build whose `version` is set publishing
+    every module and its platform at it ([surface
     verification](../surface-verification.md#the-level-a-regeneration-reports)).
 76. **T-76 · A choice among parameters** — on every target, a request setting one variant's
     parameters validates, one setting two variants' fails naming the choice, and one setting none
@@ -1975,19 +1973,19 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-32 | as written, the flag read from the body and a success whose flag is not among `Succeeds` a failure, whose `body` is `unknown`; the member at `Value` is taken out as it came |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
 | T-30 | a member a shape a caller writes leaves out, but the tags and the names [its rule](../targets/typescript/models.md#a-shape-per-lifecycle) leaves out, is declared `?: never`, so a value holding it does not compile |
-| T-37 | as written, with `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
+| T-37 | as written, with a configured `Timeout.Request` past 5m reported as `emitters/typescript/setting-not-applied` and kept, and `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered; an integer a `number` cannot hold is a `bigint` literal, so no member is reported |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
 | T-45 | as written, but that an offset past an `int32` input's range is sent, exact, a `number` holding it |
 | T-46 | a payload of each variant, and a literal a caller writes in each shape, fits the model's type and narrows to the entry composed over that variant, the model's own members beside; no codec encodes or decodes one ([a model narrowing a union](../targets/typescript/unions.md#a-model-narrowing-a-union)) |
 | T-47, T-51 | a date, a time, a UUID, bytes and a string under an encoding are strings, each the text its wire form is, sent as the caller wrote it, percent-encoded and quoted as their position asks, a file part's media type as its `Blob` holds it, in lower case, and none is normalized or refused for what it spells; numbers, lists, maps and every refusal about a position's characters hold as written |
 | T-49 | a header's date is the text that arrived |
-| T-55 | the fixture compiles, and a consumer builds each variant, as a literal or by its union with one tag it owns, and each model from the types its properties name; nothing wraps a variant |
+| T-55 | the fixture compiles, and a consumer builds each variant, as a literal or by its union intersected with one tag it owns, and each model from the types its properties name; nothing wraps a variant |
 | T-56 | the type asks the caller for the variant's tag, and a literal without it, or with another variant's, does not compile, a variant with no tag of its own whose member lists the others' among them, but where a variant with no tag of its own admits it, its member a plain string or number, or optional and the value without one; a variant that is a list takes a list, and each listed tag narrows to its variant in a union, one a variant of which declares no tag among them, in a union nested in it, in a model composing either and in a base one of whose subtypes is a base; a value carrying a tag `DecodeOnlyRoutes` alone holds reaches `default`; a value is sent as given; of two tags that spell one number, each `case` narrows to both variants, and a tag of another JSON kind than its member's reaches `default` |
 | T-60 | a shape's alias compiles before and after it becomes a type of its own, as on Go and Kotlin; a union names no factory and no wrapper, a tuple and a literal are written in place, and an external type is the caller's own |
 | T-61 | each spelling reads as its value, exact, a `number` or a `bigint` by [the rule](../targets/typescript/types.md#integers), through the client and through the runtime's `parse`; a fraction, a value out of a kind's range and a string are handed on, `1e-400` reads as 0, a number past a double's range is refused, and two names spelling one key are two members |
 | T-63 | as written for the client, with `Nesting.MaxDepth` no higher than 2,000; a value of a body has no printed form, hash or comparison of the SDK's |
-| T-75 | as written, but that a structural verdict is additive for each change [its list](../targets/typescript/overview.md#merging-and-surface-extraction) names, none where the shared table gives none, and breaking for every other, with a fixture for each entry and each change the document calls breaking, a caller's program compiled over both; that, nothing being refused, what the table says of a target that decodes breaks nothing here; and that, where it is read, an enum's second member where it was its one member's literal, and a member of an enum or a union a configuration closes are each a break, a caller's `switch` meeting a value its type says cannot arrive |
+| T-75 | as written, but that a structural verdict is additive for each change [its list](../targets/typescript/overview.md#merging-and-surface-extraction) names, none where the shared table gives none, and breaking for every other, with a fixture for each entry and each change the document calls breaking, a caller's program compiled over both; that, nothing being refused, no change is a break for a refusal, while a member added to a variant of an untagged union, or to a type it holds, that another variant names at that position is one; and that, where it is read, an enum's second member where it was its one member's literal, and a member of an enum or a union a configuration closes are each a break, a caller's `switch` meeting a value its type says cannot arrive |
 | T-81 | an undeclared member is kept and goes back out with the object, absent from the type, and `OpenModels` off is reported as `emitters/typescript/setting-not-applied`; a free-form object admits any member |
 
 Each clause here is a test, and a target added later whose values are the JSON itself takes the same
