@@ -238,14 +238,16 @@ name, and the [collision rules](#collisions-and-the-names-a-generation-shipped) 
 type with no owner path, which no declaration holds, is named from its `Hint` by `NameOf`.
 
 A target always takes the whole path. Taking only as much as tells two types apart was weighed: its
-names are shorter, and a type added elsewhere lengthens one that stood alone, so an edit would rename
-types it does not touch. The hint alone, the rule before this one, gave 21,448 of the golden spec's
-29,549 models, enums and unions a numeric suffix, and an operation added to it renamed 8,447 of them,
-where owner paths give 52 a suffix and the operation renames none (spec @490dda2e, morphic
-@3afbe988, `Resolve` over each name's words joined, in one scope).
+names are shorter, and a type added elsewhere lengthens one that stood alone, so an edit would
+rename types it does not touch. The hint alone, the rule before this one, gave 21,448 of the golden
+spec's 29,549 models, enums and unions a numeric suffix, and an operation added to it renamed 8,447
+of them, where owner paths give 52 a suffix and the operation renames none (spec @490dda2e, compiled
+by morphic @3afbe988, each name its words joined in PascalCase and resolved by `Resolve` in one
+scope).
 
-A schema's `title` is its compiler's hint ([`title-names`](../../cli.md#inference-and-naming)), so it
-names a type only where a hint does: a union's branch, and a type several places hold.
+A schema's `title` is its compiler's hint ([`title-names`](../../cli.md#inference-and-naming)), so
+it names a type only where a hint does: a union's branch, and a type several operations hold. A word
+is never made singular, `errors_item` staying so, as that is a heuristic of one language.
 
 An operation's method, a response and a union's variant keep the names they have. A name a target
 derives from two others, as Go names a union's wrapper by the union and its variant, has the words of
@@ -347,9 +349,9 @@ once found held, reserved or taken stays so. Names sharing one name by the thous
 which over the golden spec's 30,773 model, enum, union and scalar types, taken as one scope by their
 neutral names, the largest group 3,432 types, is 10,263,929 probes against 20,797 (spec @68d5d773,
 morphic @9be567bdb). That counts an anonymous type by its hint. By its [owner
-path](#anonymous-type-names) the largest group is 8 models, enums or unions (spec @490dda2e, morphic
-@3afbe988), and a document can still name thousands alike, as by components whose names differ in
-punctuation alone:
+path](#anonymous-type-names) the largest group is 8 models, enums or unions (spec @490dda2e,
+compiled by morphic @3afbe988), and a document can still name thousands alike, as by components whose
+names differ in punctuation alone:
 
 ```bash
 morphic compile openapi.json -o ir.json   # exits 1 on the spec's errors and still writes
@@ -774,13 +776,13 @@ function that is not inline, as the runtime's pager and stream are and as `flow`
 runtime's unit, whose names are its own, calls an inline function that writes a class. The cap stays
 at 110, the shapes above taking 4 of the 12 bytes, and no name the golden spec declares reaches it:
 the longest name its `Canonical` or `Hint` gives is 99 bytes as words joined, 106 with the
-`WithResponse` a method may add (spec @bc6fad24, morphic @fa253fe19). An owner path is longer: 44 of
-its 24,360 anonymous models, enums and unions pass the cap, the longest at 127 bytes, and are
-shortened as any name is, and its longest union and variant joined by `$` is 123 bytes before that, a
-wrapper being named for its variant and not for the type it wraps
-([Kotlin](../targets/kotlin/unions.md)) (spec @490dda2e, morphic @3afbe988). Any other class the
-target's own code makes kotlinc name past those 12 bytes is held by T-53, which lowers the cap in the
-options version adding it.
+`WithResponse` a method may add (spec @bc6fad24, morphic @fa253fe19). An owner path is longer: of
+the spec's 24,360 anonymous models, enums and unions 44 pass the cap, the longest at 127 bytes, and
+are shortened as any name is, and the longest union and variant joined by `$` is 123 bytes before
+that, a wrapper being named for its variant and not for the type it wraps
+([Kotlin](../targets/kotlin/unions.md)) (spec @490dda2e, compiled by morphic @3afbe988). Any other
+class the target's own code makes kotlinc name past those 12 bytes is held by T-53, which lowers the
+cap in the options version adding it.
 
 Refusing the run was not taken: a valid spec would generate nothing, where shortening costs only the
 readability of a name no reader takes in whole. Nor was a cap on the segment rather than the name,

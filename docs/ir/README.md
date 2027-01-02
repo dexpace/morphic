@@ -86,7 +86,7 @@ the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md)
 | node | A type the document's `Types` registry holds, of any kind. A node of a parsed YAML source is always a *YAML node*. |
 | admits | A type admits a value that is valid against it. |
 | answer | The result of asking whether a type admits a value, an `ir.Admission`: yes, no, or unknown where a fact the reader could not read might decide. |
-| owner path | The names that together name an anonymous type: its owner's first, such as a declared type or an operation, and its own place last, each one *step* ([derived facts](./derived-facts.md#owner-paths)). |
+| owner path | The names that together name an anonymous type: its owner's first, such as a declared type or an operation, and its own position last, each one *step* ([derived facts](./derived-facts.md#owner-paths)). |
 | alias chain | The nodes met from a `Scalar` by following `Base` while each node is a `Scalar` with a `Base` ([scalars](./scalars.md#aliases)). |
 | chain end | The first node on an alias chain that is no such `Scalar`: the type the chain names. |
 | Unmodeled entry | One key of an `Unmodeled` map, with the value written verbatim under it, its reason and its provenance ([unmodeled](./unmodeled.md#what-an-entry-carries)). It is always written in full: in a compiler's rules, an *entry* alone is an `allOf` element. |

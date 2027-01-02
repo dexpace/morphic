@@ -607,7 +607,8 @@ throughout these documents.
     anonymous type whose hint repeats it, whose ID sorts first, under an acronym that cases both
     too; an anonymous type is named by its owner path, so in either declaration order an operation
     added, with inline bodies or using what two operations share, a member added and a status added
-    above the lowest rename no type ([what an edit renames](../../ir/derived-facts.md#owner-paths));
+    above the lowest rename no type, where no name they bring collides with one there ([what an edit
+    renames](../../ir/derived-facts.md#owner-paths));
     a thousand names rendering alike in one scope resolve in work that grows as their count does,
     the search for a suffix never starting again from `2`; and on Multiplatform a type added in
     another unit, its ID sorting first, leaves an incumbent's Objective-C name as it shipped

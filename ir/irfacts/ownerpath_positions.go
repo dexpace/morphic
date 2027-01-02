@@ -12,42 +12,42 @@ import (
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
-// ownerRoots records the place of each anonymous type the document holds
-// outside its registry, as in an operation's response: the last step of the
-// path the place gives. A type held at several is no one place's, as an owner
-// added later could give it a lesser path, so its place is its own name, the
-// hint its compiler composed.
+// ownerRoots records the position of each anonymous type the document holds
+// outside its registry, as in an operation's response, by the last step of the
+// path it gives. A type held at several is named by none, as an owner added
+// later could give it a lesser path, so its one step is its own name, the hint
+// its compiler composed.
 type ownerRoots struct {
-	types  ir.TypeRegistry
-	places map[ir.TypeID]*ownerStep
+	types     ir.TypeRegistry
+	positions map[ir.TypeID]*ownerStep
 }
 
-// hold records step as a place of the type id, where it is anonymous.
+// hold records step as a position of the type id, where it is anonymous.
 func (r ownerRoots) hold(step *ownerStep, id ir.TypeID) {
 	if !isAnonymous(r.types, id) {
 		return
 	}
-	place := r.places[id]
-	if place != nil && (place.root() != step.root() || compareOwnerSteps(place, step) != 0) {
+	held := r.positions[id]
+	if held != nil && (held.root() != step.root() || compareOwnerSteps(held, step) != 0) {
 		step = newOwnerStep(r.types[id].Common().Name)
 	}
-	r.places[id] = step
+	r.positions[id] = step
 }
 
 // holdIfAbsent is hold where the operation step starts from holds the type
 // nowhere yet: a stream or a long-running operation can name again what a body
-// holds, and that is no second place.
+// holds, and that is no second position.
 func (r ownerRoots) holdIfAbsent(step *ownerStep, ref *ir.TypeRef) {
 	if ref == nil {
 		return
 	}
-	if place := r.places[ref.Target]; place == nil || place.root() != step.root() {
+	if held := r.positions[ref.Target]; held == nil || held.root() != step.root() {
 		r.hold(step, ref.Target)
 	}
 }
 
 // share names by itself each anonymous type two owners reach, two operations
-// say, at a place or beneath one. What is reached through such a type alone is
+// say, at a position or beneath one. What is reached through such a type alone is
 // beneath it and has no other owner.
 func (r ownerRoots) share() {
 	index, ids := map[ir.TypeID]int{}, []ir.TypeID{}
@@ -58,15 +58,15 @@ func (r ownerRoots) share() {
 		}
 	}
 	reach := newOwnerReach(heldTypes(r.types, ids, index))
-	for id, place := range r.places {
+	for id, step := range r.positions {
 		if vertex, ok := index[id]; ok {
-			reach.add(vertex, place.root())
+			reach.add(vertex, step.root())
 		}
 	}
 	reach.settle()
 	for vertex, shared := range reach.shared {
 		if shared {
-			r.places[ids[vertex]] = newOwnerStep(r.types[ids[vertex]].Common().Name)
+			r.positions[ids[vertex]] = newOwnerStep(r.types[ids[vertex]].Common().Name)
 		}
 	}
 }

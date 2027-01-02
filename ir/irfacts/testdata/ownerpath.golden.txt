@@ -20,12 +20,12 @@ MapT.Value	holder value
 Model.AdditionalProperties/AdditionalProperties.Key	holder key
 Model.AdditionalProperties/AdditionalProperties.Patterns/PatternProperties.Value	holder pattern
 Model.AdditionalProperties/AdditionalProperties.Value	holder value
-Model.Base	holder part
+Model.Base	holder base
 Model.Discriminator/Discriminator.DecodeOnlyRoutes	holder decode_only_tag
 Model.Discriminator/Discriminator.Default	holder default
 Model.Discriminator/Discriminator.Mapping	holder tag
-Model.Implements	holder part
-Model.Mixins	holder part
+Model.Implements	holder interface
+Model.Mixins	holder mixin
 Model.Properties/Property.Args/Parameter.Encoding/Encoding.Schema	holder property parameter content
 Model.Properties/Property.Args/Parameter.Type	holder property parameter
 Model.Properties/Property.Encoding/Encoding.Schema	holder property content

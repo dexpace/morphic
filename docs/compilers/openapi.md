@@ -1755,15 +1755,16 @@ component, so a pair meeting elsewhere is the names pass's to report (`pass/name
 comparing would resolve every sibling's chain for each branch. A hint composed from a position is
 mechanical, while one read from an annotation is a reading, so policy (invariant 6): JSON Schema
 declares `title` a label for display, a request body titled with a sentence under
-`operationId: createThing` is named by its dozen words where its position gives
-`create_thing_request`, and editing a title renames the node. The title-names policy, on by default,
+`operationId: createThing` is hinted by its dozen words where its position gives
+`create_thing_request`, and editing a title moves the hint. The title-names policy, on by default,
 is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema by its
 position, and the text option `title-names`, which `false` turns off; the title is the node's
 `Docs.Summary` either way. A hint read under it is marked no `Inferred`, since a `Hint` with no
 `Source` is a suggestion already. A hint changes no ID. A const branch's title is its member's
 summary alone ([`string-const-union`](#string-const-union)).
 
-These names are what an emitter renders, so a change to how one is derived moves `IRVersion`
+An emitter renders identifiers from these names, an anonymous type's by its [owner
+path](../ir/derived-facts.md#owner-paths), so a change to how one is derived moves `IRVersion`
 ([ir-version](../ir/ir-version.md)), and `testdata/golden/openapi/hint_positions.yaml` writes the
 positions within one document that a hint is composed from, one for each way the naming composes
 one.

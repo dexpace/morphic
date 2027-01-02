@@ -160,8 +160,9 @@ default; Go appends `_`).
 with `WireName` (+ numeric wire ID where applicable) as sibling fields on the owning entity, and
 **nothing cased** — validated by all. Model the emitter name resolver as TypeSpec's two-function
 policy (wire namer reads `WireName`; application namer reads `Canonical` + per-language casing +
-reserved words), injectable per emitter (invariant #6). Give anonymous-type `Hint`s enough parent+role
-context to be legible (ogen: `FooItem`, `UserAdditional`). **CHALLENGES to guard:** oagen froze a
+reserved words), injectable per emitter (invariant #6). Name an anonymous type by enough parent+role
+context to be legible (ogen: `FooItem`, `UserAdditional`), as its [owner
+path](ir/derived-facts.md#owner-paths) does. **CHALLENGES to guard:** oagen froze a
 snake_case method-name deriver + English singularizer/verb-list into its shared layer-0
 (`operation-hints.ts`), un-swappable per target — Morphic must run the verb/singularization heuristic
 as **injectable policy marked `Inferred`**, never a shared frozen function. Route per-language name

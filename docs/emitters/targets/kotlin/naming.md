@@ -58,7 +58,7 @@ What each [scope](../../refine/reserved-names.md) reserves in Kotlin:
     declaration private in its file and one package-private, left out, as no caller reaches either,
     and a shape's declaration, whose name adds a word, not counted). That was measured when a hint
     alone named an anonymous type: by its [owner path](../../refine/naming.md#anonymous-type-names),
-    none of 31,961 takes one (spec @490dda2e, morphic @3afbe988).
+    none of 31,961 takes one (spec @490dda2e, compiled by morphic @3afbe988).
   - Each Windows device name above, in any letter case, as the JVM writes a top-level class to a
     file of its name, `Aux.class`, which Windows refuses whatever the extension.
   - Every name ending in `Kt` by the path fold, the form of the class kotlinc compiles a file's

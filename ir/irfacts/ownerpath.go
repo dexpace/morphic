@@ -12,7 +12,7 @@ import (
 )
 
 // OwnerPath returns the names that together name the anonymous type id, its
-// owner's first and its own place last (docs/ir/derived-facts.md#owner-paths):
+// owner's first and its own position last (docs/ir/derived-facts.md#owner-paths):
 // Zone and plan for the enum the member plan of a component Zone holds. It is
 // false for a type the source names, for one the document does not declare and
 // for one no declaration holds. Partial says when operations went unread. The
@@ -35,19 +35,19 @@ type ownerStep struct {
 	parent *ownerStep
 	name   ir.Naming
 	length int
-	rank   int // its path's place among those of its length, equal paths sharing one; 0 where no type takes it
+	rank   int // its path's rank among those of its length, equal paths sharing one; 0 where no type takes it
 }
 
 // newOwnerStep returns the first step of a path, naming a declaration.
 func newOwnerStep(name ir.Naming) *ownerStep { return &ownerStep{name: name, length: 1} }
 
-// child returns the step after s, for a place name names.
+// child returns the step after s, for a position name names.
 func (s *ownerStep) child(name ir.Naming) *ownerStep {
 	return &ownerStep{parent: s, name: name, length: s.length + 1}
 }
 
-// position is child for a place the source writes no name for, named by words
-// in the IR's neutral form.
+// position is child for a position the source writes no name for, named by
+// words in the IR's neutral form.
 func (s *ownerStep) position(words string) *ownerStep {
 	return s.child(ir.Naming{Hint: words})
 }
@@ -129,18 +129,18 @@ func newOwnerPaths(doc *ir.Document) map[ir.TypeID]*ownerStep {
 	}
 	walk.expandAll(declared)
 	walk.settleAll()
-	roots := ownerRoots{types: doc.Types, places: map[ir.TypeID]*ownerStep{}}
+	roots := ownerRoots{types: doc.Types, positions: map[ir.TypeID]*ownerStep{}}
 	roots.document(doc)
 	roots.share()
-	for id, place := range roots.places {
-		walk.offer(place, id)
+	for id, step := range roots.positions {
+		walk.offer(step, id)
 	}
 	walk.settleAll()
 	return walk.settled
 }
 
 // ownerVisitor is called with each type a declaration holds and the step of the
-// place holding it.
+// position holding it.
 type ownerVisitor func(step *ownerStep, id ir.TypeID)
 
 // ref visits the type ref names, when there is a reference.
@@ -299,8 +299,8 @@ func (w *ownerPathWalk) model(step *ownerStep, irModel *ir.Model) {
 			continue
 		}
 		w.visited[declaring] = true
+		w.composed(step, declaring)
 		for _, conjunct := range composed(declaring) {
-			w.offer(step.position("part"), conjunct.Target)
 			model, ok := w.types[conjunct.Target].(*ir.Model)
 			if ok && model != nil && model.Anonymous && w.settled[conjunct.Target] == nil {
 				pending = append(pending, model)
@@ -311,6 +311,19 @@ func (w *ownerPathWalk) model(step *ownerStep, irModel *ir.Model) {
 		}
 		w.catchAll(step, declaring.AdditionalProperties)
 		w.routes(step, declaring.Discriminator)
+	}
+}
+
+// composed offers the path of each type declaring composes, by the field that
+// names it.
+func (w *ownerPathWalk) composed(step *ownerStep, declaring *ir.Model) {
+	offer := ownerVisitor(w.offer)
+	offer.ref(step.position("base"), declaring.Base)
+	for i := range declaring.Mixins {
+		offer(step.position("mixin"), declaring.Mixins[i].Target)
+	}
+	for i := range declaring.Implements {
+		offer(step.position("interface"), declaring.Implements[i].Target)
 	}
 }
 

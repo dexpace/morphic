@@ -362,7 +362,7 @@ func TestOwnerPath_EqualOwnerWords(t *testing.T) {
 	}
 }
 
-// TestOwnerPath_EqualPaths holds two types of one path to sharing its place
+// TestOwnerPath_EqualPaths holds two types of one path to sharing one rank
 // among the paths of their length, whichever is met first: what both hold is
 // named by the lesser member, not by the one the earlier type declares.
 func TestOwnerPath_EqualPaths(t *testing.T) {
@@ -380,10 +380,10 @@ func TestOwnerPath_EqualPaths(t *testing.T) {
 	}
 }
 
-// sharedPlaces are the kinds of place outside the declared types that hold a
+// sharedPositions are the kinds of position outside the declared types that hold a
 // type, each adding to a document one of an owner of the given name holding the
-// type held, and the path one such place alone gives it.
-var sharedPlaces = map[string]struct {
+// type held, and the path one such position alone gives it.
+var sharedPositions = map[string]struct {
 	path string
 	add  func(doc *ir.Document, owner string)
 }{
@@ -462,28 +462,28 @@ func documentHolding(defs ...ir.TypeDef) *ir.Document {
 	return doc
 }
 
-// TestOwnerPath_SharedPlace adds one owner at a time holding one type at each
-// kind of place. The first alone names it, and from the second on its own hint
+// TestOwnerPath_SharedPosition adds one owner at a time holding one type at each
+// kind of position. The first alone names it, and from the second on its own hint
 // does, so no later one renames it, whatever its name.
-func TestOwnerPath_SharedPlace(t *testing.T) {
+func TestOwnerPath_SharedPosition(t *testing.T) {
 	t.Parallel()
-	for name, place := range sharedPlaces {
+	for name, position := range sharedPositions {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc := documentHolding()
-			place.add(doc, "a")
-			assert.Equal(t, map[ir.TypeID]string{"held": place.path, "kind": place.path + " kind"}, ownerPathsOf(doc), "one owner")
+			position.add(doc, "a")
+			assert.Equal(t, map[ir.TypeID]string{"held": position.path, "kind": position.path + " kind"}, ownerPathsOf(doc), "one owner")
 			for _, owner := range []string{"b", "a", "0"} {
-				place.add(doc, owner)
+				position.add(doc, owner)
 				assert.Equal(t, map[ir.TypeID]string{"held": "limited", "kind": "limited kind"}, ownerPathsOf(doc), "then %s", owner)
 			}
 		})
 	}
 }
 
-// TestOwnerPath_SharedWithinOperation holds one type at two places of one
-// operation: under two paths it is no one place's, and a stream or a
-// long-running result naming what a body holds is no place of its own.
+// TestOwnerPath_SharedWithinOperation holds one type at two positions of one
+// operation: under two paths it is named by neither, and a stream or a
+// long-running result naming what a body holds is no position of its own.
 func TestOwnerPath_SharedWithinOperation(t *testing.T) {
 	t.Parallel()
 	held := &ir.TypeRef{Target: "held"}
@@ -525,10 +525,10 @@ func operationAnswering(name string, id ir.TypeID) ir.Operation {
 	return ir.Operation{ID: ir.OperationID(name), Name: ir.NamingFor(name), Responses: []ir.Response{{Payload: jsonBody(id)}}}
 }
 
-// TestOwnerPath_SharedBeneathPlaces holds one type beneath the bodies of
+// TestOwnerPath_SharedBeneathPositions holds one type beneath the bodies of
 // several operations, at any depth of each. Two owners reaching a type share
 // it, and it alone owns what only it reaches.
-func TestOwnerPath_SharedBeneathPlaces(t *testing.T) {
+func TestOwnerPath_SharedBeneathPositions(t *testing.T) {
 	t.Parallel()
 	list := func(id, element ir.TypeID) *ir.List {
 		return &ir.List{ID: id, Anonymous: true, ElementType: useRef(element)}
@@ -579,7 +579,7 @@ func TestOwnerPath_SharedBeneathPlaces(t *testing.T) {
 				&ir.List{ID: "list", Anonymous: true, Name: ir.Naming{Hint: "nodes"}, ElementType: useRef("node")}},
 			want: map[ir.TypeID]string{"node": "node", "list": "nodes", "held": "node held", "kind": "node held kind"},
 		},
-		"two operations, one of them at two places": {
+		"two operations, one of them at two positions": {
 			operations: []ir.Operation{operationAnswering("m", "body"), operationAnswering("a", "other")},
 			defs: []ir.TypeDef{inlineModel("body", "response", memberOf("zone", "held")),
 				inlineModel("other", "response", memberOf("area", "held"), memberOf("all", "list")), list("list", "held")},
@@ -677,13 +677,13 @@ func TestOwnerPath_DeclaredTypeAndOperation(t *testing.T) {
 	want := map[ir.TypeID]string{"audit": "holder last", "held": "holder last reason", "kind": "holder last reason kind"}
 	doc := documentHolding(holder...)
 	for _, owner := range []string{"a", "b"} {
-		sharedPlaces["a request body"].add(doc, owner)
+		sharedPositions["a request body"].add(doc, owner)
 		assert.Equal(t, want, ownerPathsOf(doc), "held by operation %s too", owner)
 	}
 
 	doc = documentHolding(inlineModel("body", "response", memberOf("reason", "held")))
-	sharedPlaces["an error body"].add(doc, "a")
-	sharedPlaces["an error body"].add(doc, "b")
+	sharedPositions["an error body"].add(doc, "a")
+	sharedPositions["an error body"].add(doc, "b")
 	operationHolding(func(operation *ir.Operation) { operation.Responses = []ir.Response{{Payload: jsonBody("body")}} })(doc, "c")
 	assert.Equal(t, map[ir.TypeID]string{"body": "c response", "held": "limited", "kind": "limited kind"}, ownerPathsOf(doc),
 		"a shared body that an operation's own body holds too")
@@ -703,14 +703,14 @@ func TestOwnerPath_InlineConjuncts(t *testing.T) {
 	defs := withAnonymous([]ir.TypeDef{rule, later, conjunct, inner, narrowed}, "status", "extra", "depth", "own", "first", "second")
 	for range 8 { // A map's order is drawn afresh by each document.
 		assert.Equal(t, map[ir.TypeID]string{
-			"conjunct": "rule part", "status": "rule status", "extra": "rule value", "inner": "rule part", "depth": "rule depth",
-			"own": "zone own", "narrowed": "rule part", "first": "rule part variant_0", "second": "rule part second",
+			"conjunct": "rule mixin", "status": "rule status", "extra": "rule value", "inner": "rule mixin", "depth": "rule depth",
+			"own": "zone own", "narrowed": "rule mixin", "first": "rule mixin variant_0", "second": "rule mixin second",
 		}, ownerPathsOf(irtest.DocOf(defs...)), "named from the lesser of the models composing them, a declared conjunct's members from it")
 	}
 
 	holder := modelNamed("holder", "Holder", memberOf("rule", "conjunct"))
 	assert.Equal(t, map[ir.TypeID]string{"conjunct": "holder rule", "status": "holder rule status", "extra": "holder rule value",
-		"inner": "holder rule part", "depth": "holder rule depth"},
+		"inner": "holder rule mixin", "depth": "holder rule depth"},
 		ownerPathsOf(irtest.DocOf(withAnonymous([]ir.TypeDef{holder, conjunct, inner}, "status", "extra", "depth")...)), "a member holding the conjunct itself")
 }
 
@@ -758,7 +758,7 @@ func TestOwnerPath_NamedOrUndeclaredType(t *testing.T) {
 	doc.Types["held"] = (*ir.Enum)(nil)
 	doc.Services = []ir.Service{{ID: "service/test/0", Groups: []ir.OperationGroup{{ID: "operation-group/default"}}}}
 	for _, owner := range []string{"a", "b"} {
-		sharedPlaces["a request body"].add(doc, owner)
+		sharedPositions["a request body"].add(doc, owner)
 	}
 	facts := irfacts.New(doc)
 	for _, id := range []ir.TypeID{"zone", "tier", "ghost", "typedNil", "nil", ""} {
