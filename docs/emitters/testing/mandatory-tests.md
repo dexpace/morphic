@@ -571,34 +571,34 @@ them.
     `Timeout.Idle` at the latest where its source gives nothing, its server takes nothing, over
     HTTP/2 with the response's head sent too, or its host answers no TLS handshake; one answered
     once its source has given some, and before it ends, returns that answer, but on Kotlin/JVM and
-    on Multiplatform's JS and Wasm, which hand over no response while they send, and in TypeScript
-    one whose answer is cut short leaves no rejection unhandled; in Go and Kotlin/JVM a file that
-    grows while it is sent arrives at the length it had and its call succeeds, an empty one arrives
-    with a length of 0, and one of `/proc` with what it holds, and in Go the writer of a pipe a
-    refused upload read from, an `io.Pipe`'s or a command's `StdoutPipe`, is unblocked; a call whose
-    `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
-    returns its response, and one to a silent server its timeout at its bound, with each thread of
-    `Dispatchers.Default`, of `Dispatchers.IO`, of the common pool and of kotlinx's own timers held,
-    as do 100 at once from each of those dispatchers and `Dispatchers.Unconfined`, each uploading an
-    `InputStream`, calling `writeTo`, its `Authenticator` blocking on a call of the SDK's, and its
-    caller blocking once it has returned; on both Kotlin targets an `Authenticator`'s own
-    `withTimeout` passing is a `TransportException`; a `Retry-After` is waited for up to the `Max`
-    of the backoff that applies, `Throttled`'s after a 429 no error case marks and `Backoff`'s after
-    a 503, one past it returns the response, one shorter than the wait the backoff drew waits that,
-    a `Retry-After: 0` under a `Jitter` of 1 waiting the wait drawn and not the schedule's, and one
-    that is no count of seconds and no date is read as absent. Under a `MaxAttempts` of 5 and a
-    `Jitter` of 0, a call failing 503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the
-    attempt's number. A stream held open with no byte for `Timeout.Idle` fails its reader with a
-    timeout, which in Go `errors.Is` matches to neither `context.Canceled` nor
-    `context.DeadlineExceeded`, and one sent a comment line within it reads on, a writer whose bytes
-    the server stops taking fails the same way, and neither is ended by `Timeout.Request`; a walk
-    refuses the fetch past `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each
-    failing by naming its member, the poller pollable again. A 307 and a 308 each send the method
-    and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
-    `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`, a 307 whose body was
-    a stream, a redirect from `https` to `http` and the redirect past `Redirects.Max` are returned
-    as the response; a redirect to another origin carries none of the client's credentials, and one
-    to `/é` in UTF-8 is requested as `/%C3%A9` ([runtime
+    on Multiplatform's JS and Wasm, which hand over no response while they send, and no call leaves
+    in TypeScript a rejection unhandled; in Go and Kotlin/JVM a file that grows while it is sent
+    arrives at the length it had and its call succeeds, an empty one arrives with a length of 0, and
+    one of `/proc` with what it holds, and in Go the writer of a pipe a refused upload read from, an
+    `io.Pipe`'s or a command's `StdoutPipe`, is unblocked; a call whose `Authenticator` fails with
+    the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call returns its response, and
+    one to a silent server its timeout at its bound, with each thread of `Dispatchers.Default`, of
+    `Dispatchers.IO`, of the common pool and of kotlinx's own timers held, as do 100 at once from
+    each of those dispatchers and `Dispatchers.Unconfined`, each uploading an `InputStream`, calling
+    `writeTo`, its `Authenticator` blocking on a call of the SDK's, and its caller blocking once it
+    has returned; on both Kotlin targets an `Authenticator`'s own `withTimeout` passing is a
+    `TransportException`; a `Retry-After` is waited for up to the `Max` of the backoff that applies,
+    `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one past it returns
+    the response, one shorter than the wait the backoff drew waits that, a `Retry-After: 0` under a
+    `Jitter` of 1 waiting the wait drawn and not the schedule's, and one that is no count of seconds
+    and no date is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call failing
+    503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A stream
+    held open with no byte for `Timeout.Idle` fails its reader with a timeout, which in Go
+    `errors.Is` matches to neither `context.Canceled` nor `context.DeadlineExceeded`, and one sent a
+    comment line within it reads on, a writer whose bytes the server stops taking fails the same
+    way, and neither is ended by `Timeout.Request`; a walk refuses the fetch past
+    `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each failing by naming its
+    member, the poller pollable again. A 307 and a 308 each send the method and body again, a 303 a
+    `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the `DELETE`, while a 302 the
+    operation declares, a 301 and a 302 to a `POST`, a 307 whose body was a stream, a redirect from
+    `https` to `http` and the redirect past `Redirects.Max` are returned as the response; a redirect
+    to another origin carries none of the client's credentials, and one to `/é` in UTF-8 is
+    requested as `/%C3%A9` ([runtime
     policy](../contract/runtime-policy.md#the-canonical-vocabulary)). A call failing every attempt
     is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
     a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
@@ -1973,7 +1973,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-32 | as written, the flag read from the body and a success whose flag is not among `Succeeds` a failure, whose `body` is `unknown`; the member at `Value` is taken out as it came |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
 | T-30 | a member a shape a caller writes leaves out, but the tags and the names [its rule](../targets/typescript/models.md#a-shape-per-lifecycle) leaves out, is declared `?: never`, so a value holding it does not compile |
-| T-37 | as written, with a configured `Timeout.Request` past 5m reported as `emitters/typescript/setting-not-applied` and kept, and `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
+| T-37 | as written, and a configured `Timeout.Request` or `Timeout.Idle` past 5m is reported as `emitters/typescript/setting-not-applied`; an upload from a source is sent whole where a `Request` built over a stream is given a `Content-Type`, as a `Request` standing in for an older browser's does |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered; an integer a `number` cannot hold is a `bigint` literal, so no member is reported |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
 | T-45 | as written, but that an offset past an `int32` input's range is sent, exact, a `number` holding it |

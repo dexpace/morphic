@@ -234,8 +234,8 @@ documentation tells a `Transport` wrapper of it: a `POST` so written arrived onc
 **The runtime reads a body's source on a goroutine of its own.** `net/http` ends a call only once
 the body's `Read` has returned, so over a source that gave nothing, such as a pipe, a call under a
 deadline of 1.5 s had not returned after 4 s. So `net/http` is handed an `io.Pipe`'s reader, which a
-goroutine copies the source into and the end of the call closes, and `Timeout.Idle` counts the bytes
-read from it (Go 1.27.5).
+goroutine copies the source into and the end of the call's context closes, since `net/http` may
+return only after that, and `Timeout.Idle` counts the bytes read from it (Go 1.27.5).
 
 **A source that cannot seek is closed once the call has ended**, where it is an `io.Closer`, as
 `net/http` closes one, which ends a pipe's writer; a file is its caller's to rewind or close. A

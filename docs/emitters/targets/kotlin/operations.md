@@ -158,8 +158,10 @@ seen on Java 11, 17 and 21 but where it names one:
 - **Ending a call ends its exchange.** The wait cancels the client's future with `cancel(true)`,
   where `await()` of `kotlinx.coroutines` cancels with `false` and left the connection open; it
   cancels the response's `Subscription`, or closes a response handed over as it ends, and fails the
-  publisher of a body still being written (`onError`). On Java 11 the connection to a server that
-  has sent nothing stays open all the same.
+  publisher of a body still being written (`onError`). A call that has read its response whole
+  cancels nothing: the future may not be done yet, and cancelling it closed a connection another
+  call had taken, in 33 of 3,000 calls on Java 21 and 18 on 17. On Java 11 the connection to a
+  server that has sent nothing stays open all the same.
 - **It completes its future on the common pool**, whatever executor it has, and a program that holds
   that pool, as a parallel stream can, then held a response that had come. So the transport takes
   the status, the headers and the body's publisher where the client calls the `BodyHandler`, on its
