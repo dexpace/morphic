@@ -93,15 +93,16 @@ left to `fetch`, an endless source was still being read 300 ms after its call wa
 `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
-attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has three bounds of its own, which
-no option of it raises: 10 s to connect, 300 s without a response's head and 300 s without a body's
-next byte, the last counted while the caller works on what it has read too. The runtime makes each a
-`TimeoutError`, by its code (`UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and
-`UND_ERR_BODY_TIMEOUT`, 22.24.0), and the client's documentation says that on Node.js a stream quiet
-for 300 s ends whatever its reader is doing. So `Timeout.Request` and `Timeout.Idle` hold to 5m at
-most here: a configured one past it is reported as [a setting that cannot
-apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option, or
-`Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
+attempt ends. It rejects with a `TimeoutError`. It counts from the send for a body `fetch` is handed
+whole, since `fetch` says nothing of what it has sent. Node.js's `fetch` has three bounds of its
+own, which no option of it raises: 10 s to connect, 300 s without a response's head and 300 s
+without a body's next byte, the last counted while the caller works on what it has read too. The
+runtime makes each a `TimeoutError`, by its code (`UND_ERR_CONNECT_TIMEOUT`,
+`UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0), and the client's documentation says
+that on Node.js a stream quiet for 300 s ends whatever its reader is doing. So `Timeout.Request` and
+`Timeout.Idle` hold to 5m at most here: a configured one past it is reported as [a setting that
+cannot apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option,
+or `Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
 own, whose documentation says that one calling `fetch` keeps these bounds. Joining the two signals
 with `AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
 

@@ -18,12 +18,13 @@ each spelled as the target spells it ([Go](../targets/go/returns.md),
   `BinaryResponse`, holding the response's bytes and the media type it arrived as. Nothing decodes
   or buffers the body, so a large download streams.
 - **A compressed response.** For a body it decodes, the runtime asks for `gzip` where the caller
-  gave no `Accept-Encoding` parameter, undoes a `gzip` whoever asked for it, and holds the decoded
-  bytes to the bounds a body has, and the raw body a failure or an `OtherResponse` holds is those
-  bytes. The response's headers stay as they arrived, `Content-Encoding` and `Content-Length` among
-  them. A file's request, and a stream's of bytes, asks for `identity`, and its bytes are handed on
-  as they arrive, but in TypeScript, whose `fetch` undoes a coding whatever was asked. Kotlin
-  Multiplatform asks for `identity` alone and undoes none ([its
+  gave no `Accept-Encoding` parameter and no `Range`, whose part of a coded body decodes to nothing
+  meant, undoes a `gzip` whoever asked for it, and holds the decoded bytes to the bounds a body has,
+  and the raw body a failure or an `OtherResponse` holds is those bytes. The response's headers stay
+  as they arrived, `Content-Encoding` and `Content-Length` among them. A `HEAD` asks for `identity`,
+  so its `Content-Length` is the body's, and so does a file's request and a stream's of bytes, whose
+  bytes are handed on as they arrive, but in TypeScript, whose `fetch` undoes a coding whatever was
+  asked. Kotlin Multiplatform asks for `identity` alone and undoes none ([its
   transport](../targets/kotlin/multiplatform.md#the-transport)).
 - **No body** (`DELETE /pet/{id}` → `204`, or any `HEAD`). **plan.** `Shape` `void`, or for a `HEAD`
   its binding's `NoBody` ([bindings](../plan/bindings.md)). **refine.** The method returns no value.

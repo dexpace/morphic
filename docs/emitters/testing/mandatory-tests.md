@@ -568,22 +568,27 @@ them.
     never for a `POST`; a request whose body was a stream is not sent again after a 503, and in Go a
     caller that then rewinds its file and sends it again sends it whole, each of 300 times; an
     upload whose source gives nothing more fails once its server closes the connection unanswered,
-    over plain HTTP and TLS; a `Retry-After` is waited for up to the `Max` of the backoff that
-    applies, `Throttled`'s after a 429 no error case marks and `Backoff`'s after a 503, one past it
-    returns the response, one shorter than the wait the backoff drew waits that, a `Retry-After: 0`
-    under a `Jitter` of 1 waiting the wait drawn and not the schedule's, and one that is no count of
-    seconds and no date is read as absent. Under a `MaxAttempts` of 5 and a `Jitter` of 0, a call
-    failing 503, 503, 429, 429 waits 500ms, 1s, 4s and 8s, the step being the attempt's number. A
-    stream held open with no byte for `Timeout.Idle` fails its reader with a timeout, which in Go
-    `errors.Is` matches to neither `context.Canceled` nor `context.DeadlineExceeded`, and one sent a
-    comment line within it reads on, a writer whose bytes the server stops taking fails the same
-    way, and neither is ended by `Timeout.Request`; a walk refuses the fetch past
-    `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`, each failing by naming its
-    member, the poller pollable again. A 307 and a 308 each send the method and body again, a 303 a
-    `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the `DELETE`, while a 302 the
-    operation declares, a 301 and a 302 to a `POST`, a 307 whose body was a stream, a redirect from
-    `https` to `http` and the redirect past `Redirects.Max` are returned as the response; a redirect
-    to another origin carries none of the client's credentials ([runtime
+    over plain HTTP and TLS, after an interim response too, and over HTTP/2 once its server resets
+    the stream, and returns an answer that comes first; an upload that outlasts `Timeout.Request`
+    completes; over HTTP/2 a cancel and `Timeout.Idle` each end a stream whose server has answered
+    and takes no more of the upload; in Go 50 calls timed out at a host that never answers a TLS
+    handshake leave no goroutine once the longest `Timeout.Request` has passed, and a call whose
+    `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; a `Retry-After` is
+    waited for up to the `Max` of the backoff that applies, `Throttled`'s after a 429 no error case
+    marks and `Backoff`'s after a 503, one past it returns the response, one shorter than the wait
+    the backoff drew waits that, a `Retry-After: 0` under a `Jitter` of 1 waiting the wait drawn and
+    not the schedule's, and one that is no count of seconds and no date is read as absent. Under a
+    `MaxAttempts` of 5 and a `Jitter` of 0, a call failing 503, 503, 429, 429 waits 500ms, 1s, 4s
+    and 8s, the step being the attempt's number. A stream held open with no byte for `Timeout.Idle`
+    fails its reader with a timeout, which in Go `errors.Is` matches to neither `context.Canceled`
+    nor `context.DeadlineExceeded`, and one sent a comment line within it reads on, a writer whose
+    bytes the server stops taking fails the same way, and neither is ended by `Timeout.Request`; a
+    walk refuses the fetch past `Pagination.MaxPages` and a poller the poll past `Polling.MaxPolls`,
+    each failing by naming its member, the poller pollable again. A 307 and a 308 each send the
+    method and body again, a 303 a `GET` and to a `HEAD` a `HEAD`, a 301 and a 302 to a `DELETE` the
+    `DELETE`, while a 302 the operation declares, a 301 and a 302 to a `POST`, a 307 whose body was
+    a stream, a redirect from `https` to `http` and the redirect past `Redirects.Max` are returned
+    as the response; a redirect to another origin carries none of the client's credentials ([runtime
     policy](../contract/runtime-policy.md#the-canonical-vocabulary)). A call failing every attempt
     is sent `MaxAttempts` times and no more, but where a target's own transport sends one again over
     a connection that closes unanswered, a request answered 421 in TypeScript, a `GET` or a `HEAD`
@@ -594,29 +599,30 @@ them.
     its context, in TypeScript through its signal and in Kotlin through its job, before the head,
     within the body, while a body is being written, its source giving bytes and giving none, and in
     a wait between attempts, and one a deadline of the caller's own ends, in Go under a context
-    cancelled with a cause that is another call's failure too, each ends at once as the language has
-    it, `context.Canceled` or `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`,
-    and a `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout
-    of the runtime's, in Kotlin with each thread of `Dispatchers.Default` held in a `runBlocking`
-    around a call as on a free one, is sent again by nothing, starts no further read of the source
-    of a body it was writing, and, where a request was open, closes its connection, or over HTTP/2
-    its stream, but on Java 11 to a server that has sent no byte of an answer, which a cancelled
-    `GET` or `HEAD` may reach twice there; under `RetryOnUncertain` `always` a `POST`'s 500 is sent
-    again and under `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for
-    as the seconds it names would be, and with `RetryAfter` false the backoff's wait alone is; a
-    response whose headers arrive past `Timeout.Request`, after a redirect or not, fails with a
-    timeout at that bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range
-    gives it to each operation whose own entry sets no `Request`, and one holding none is refused,
-    naming the variable and not its value; a pager waits `AutoPageDelay` before each page after the
-    first, and a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After`
-    where it is longer; a key the runtime generates goes on each attempt of one call and differs
-    between calls, a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one
-    in `Header`, while one declaring a header parameter of that name sends what its caller gave it,
-    once, and no key where the caller gave none, and under `never` none goes; the `User-Agent` is
-    the template's expansion with the caller's application as one more product and then the product
-    of each `AgentEnvVars` variable set, in their names' byte order whichever the list names first,
-    an application name that is no token refusing the client, a client under `AppInfo` false having
-    no setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
+    cancelled with a cause that is another call's failure too, each ends at once, in Go within the
+    100 ms a source's `Read` is waited for, as the language has it, `context.Canceled` or
+    `context.DeadlineExceeded` under `errors.Is`, the signal's `reason`, and a
+    `CancellationException`, or null from the caller's `withTimeoutOrNull`, and as no timeout of the
+    runtime's, in Kotlin with each thread of `Dispatchers.Default` held in a `runBlocking` around a
+    call as on a free one, is sent again by nothing, starts no further read of the source of a body
+    it was writing, and, where a request was open, closes its connection, or over HTTP/2 its stream,
+    but on Java 11 to a server that has sent no byte of an answer, which a cancelled `GET` or `HEAD`
+    may reach twice there; under `RetryOnUncertain` `always` a `POST`'s 500 is sent again and under
+    `never` a `PUT`'s is not; a `Retry-After` written as an HTTP date is waited for as the seconds
+    it names would be, and with `RetryAfter` false the backoff's wait alone is; a response whose
+    headers arrive past `Timeout.Request`, after a redirect or not, fails with a timeout at that
+    bound; a client whose `Timeout.RequestEnvVar` variable holds a duration in range gives it to
+    each operation whose own entry sets no `Request`, and one holding none is refused, naming the
+    variable and not its value; a pager waits `AutoPageDelay` before each page after the first, and
+    a poller each wait of `Polling.Backoff` before each poll, or a poll's `Retry-After` where it is
+    longer; a key the runtime generates goes on each attempt of one call and differs between calls,
+    a caller's own goes as given, under `unsafe` a `POST` declaring no token gets one in `Header`,
+    while one declaring a header parameter of that name sends what its caller gave it, once, and no
+    key where the caller gave none, and under `never` none goes; the `User-Agent` is the template's
+    expansion with the caller's application as one more product and then the product of each
+    `AgentEnvVars` variable set, in their names' byte order whichever the list names first, an
+    application name that is no token refusing the client, a client under `AppInfo` false having no
+    setting for an application and sending none, and `Telemetry.ClientHeader`, set, carries the
     same; a hook is handed only the kinds `Logging.Events` lists, and an empty list leaves the
     client no hook to take; an event carries the value of the `Telemetry.RequestIDHeader` header; a
     `RequestGuard.ForbiddenOptionKeys` naming a key is reported on each first target as a setting it

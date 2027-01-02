@@ -100,11 +100,13 @@ walked whole gave 786,431 links and a 14 MB `Error`, and 32 gave 611 bytes, a bo
 3 links a refused connection's chain holds. `Error` writes the members and `Causes` joined by ` > `,
 and neither type has an `Unwrap`, since a reporter walking a chain prints each link's text.
 `Chain`'s `Is` answers `io.EOF` never, which ends a stream's loop and which `net/http` gives for a
-connection closed unanswered. It lets a caller ask the library's chain a question whose answer is a
-boolean, `errors.Is(err, syscall.ECONNREFUSED)` or `context.DeadlineExceeded`, and `errors.As` finds
-none of its values, which a caller wanting one reads in a `Transport` wrapper. **A bound of the
-runtime's own is a `TimeoutError`**, which `errors.Is` matches to neither context error. The runtime
-keeps both bounds by cancelling a context of its own, and a `TransportError` around what that gives
+connection closed unanswered, nor any error of the runtime's: an `Authenticator` that asks for its
+token through the SDK's own operation had each call it failed answer `runtime.ErrNotFound` for the
+token call's 404. It lets a caller ask the library's chain a question whose answer is a boolean,
+`errors.Is(err, syscall.ECONNREFUSED)` or `context.DeadlineExceeded`, and `errors.As` finds none of
+its values, which a caller wanting one reads in a `Transport` wrapper. **A bound of the runtime's
+own is a `TimeoutError`**, which `errors.Is` matches to neither context error. The runtime keeps
+both bounds by cancelling a context of its own, and a `TransportError` around what that gives
 answered `context.Canceled` for an idle stream, as a caller's own cancel does. So the runtime reads
 which context ended: the caller's, or one a hook returned, gives a `TransportError` whose `Chain`
 holds that context's `Err()`, `context.Canceled` or `context.DeadlineExceeded`, and not what

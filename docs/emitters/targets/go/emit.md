@@ -51,6 +51,8 @@ adds its own:
 | Body | Decisions it holds | What the printer writes |
 |---|---|---|
 | `SendRequest` | HTTP method, URL template, each input's position and style, the credential options in their order, the content, the return and the errors | a call of the runtime's send with the operation's settings |
+| `BuildClient` | the servers and their variables, the schemes, each setting's default | a call of the runtime's client constructor |
+| `SetOption` | the setting or the scheme it sets | the function that sets it |
 | `ReturnPager` | the inputs a page changes, each path and stop rule | a call of the runtime's pager constructor |
 | `RedactedLog` | none | a call of `internal/state`'s, which returns the value [rendered](models.md#rendering) for a log |
 | `BoundedFormat` | none | a call of the one that prints it so |
