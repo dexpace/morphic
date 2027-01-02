@@ -67,8 +67,7 @@ generator cannot have.
 
 A `oneOf` value is valid in exactly one variant, yet two variants can admit it, since admitting
 leaves constraints to validation ([below](#variant-admission)) and a `pattern` may be all that tells
-two string variants apart. So the variant recognition names holds the value where it admits it and
-meets its constraints. Otherwise, of the variants that admit it, the one naming the most of its
+two string variants apart. So, of the variants that admit it, the one naming the most of its
 members, at any depth, holds it, then the first whose constraints it meets, then the first listed:
 one of the events GitHub answers with is `type: object` alone, and listed ninth of 16 it would take
 each event after it. Under `plan.Type.StrictOneOf` ([plan policy](../plan/policy.md)) the variants
@@ -120,28 +119,30 @@ union](models.md#optionality--nullability--presence-inv8). A polymorphic base re
 decode order [below](#a-value-no-variant-recognizes) holds in a variant, its fallback aside.
 
 **A variant admits a value it reads, unless it would drop a member it does not name, at any depth,
-that another variant names there, and that other names at least as many of the value's own
-members**, or of its elements' where the value is a list. An inclusive union asks this once, of the
-variants that read the value as if they were one, which drop what none of them holds, and sets all
-of them or none.
+that another variant names there or, reading the value too, would keep there, and that other names
+at least as many of the value's own members**, or of its elements' where the value is a list. An
+inclusive union asks this once, of the variants that read the value as if they were one, which drop
+what none of them holds, and sets all of them or none.
 
 So a value its own variant no longer reads is unrecognized and kept whole, and not handed to a
 sibling that would lose part of it. Making one change to a full value of each variant of the golden
 spec's untagged unions, an enum's or a nested union's value it does not list, a `null` at an
 optional member or a required member left out, had 1,086 of 11,324 values lose a member to the first
-variant that read them, and has none under this rule; a user of a new `type` was read as a team, and
-a host of two addresses as one of the first alone (spec @490dda2e). The rule also refuses some
-values a document admits: Okta's example of a signing key holds a `use` its variant does not declare
-and the encryption key beside it lists one other value for, and read as the signing key it would
-lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes 4,830
-leave it unrecognized, where a rule that also asked whether the sibling's required members are there
-left 2,690, and lost a member in 646 of the 11,324. Over 11 pairs of published revisions of four
-APIs the two differ on 2 of 14,404 values. T-29 holds this section.
+variant that read them, and has none under this rule; a host of two addresses was read as one of the
+first alone (spec @490dda2e), and a GitHub user of a new `type` as a team. The rule also refuses
+some values a document admits: Okta's example of a signing key holds a `use` its variant does not
+declare and the encryption key beside it lists one other value for, and read as the signing key it
+would lose it. The cost falls on a value that gains a member a sibling names: of 11,880 such changes
+4,830 leave it unrecognized, and 10 lose a member to a sibling that names more. A rule that asked
+instead whether the sibling's required and single-valued members are there left 2,690, and lost a
+member in 646 of the 11,324. Over 11 pairs of published revisions of four APIs the two differ on 8
+of 14,404 values, 2 of which are unrecognized here. T-29 holds this section.
 
-A model names what it declares and what it requires with no property declared. A union, a
-polymorphic base and a model narrowing a union each name what any of their variants does, and are
-first read by this rule over them. A map, an `any`, a catch-all and a [free-form
-object](../plan/types.md#a-free-form-object) hold what they are given and name nothing more.
+A model names what it declares, a member its shape leaves out among them, and what it requires with
+no property declared. A union, a polymorphic base and a model narrowing a union each name what any
+of their variants does, and are first read by this rule over them. A map, an `any`, a catch-all and
+a [free-form object](../plan/types.md#a-free-form-object) hold what they are given and name nothing
+more.
 
 Bar what a scalar's codec reads, all this is a fact of the value and the IR, so targets set the same
 variants wherever their codecs read the same texts, and a target's check decides it from the IR
