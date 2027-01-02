@@ -77,8 +77,8 @@ reports the position as unsatisfiable instead of `pass/enum-value-out-of-bounds`
 `plan.Type.AllowsUnknown` false so `OpenEnums` never widens an empty value space ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)), and the refiner drops every
 member so the enum lowers as an [enum with no members](#an-enum-with-no-members). Keeping
-`plan.Type.AllowsUnknown` false in `plan` ensures the SDK, docs and mock each read that one field and
-agree. On an open enum (`Enum.Closed` false), refusing every listed member still leaves unlisted
+`plan.Type.AllowsUnknown` false in `plan` ensures the SDK, docs and mock each read that one field
+and agree. On an open enum (`Enum.Closed` false), refusing every listed member still leaves unlisted
 values of `ValueType` satisfying `Constraints` admitted (unless `Constraints` admits no value of its
 kind, which draws `pass/unsatisfiable-bounds`): `passes` still reports
 `pass/enum-value-out-of-bounds`, `plan.Type.AllowsUnknown` stays true, the refiner drops the refused

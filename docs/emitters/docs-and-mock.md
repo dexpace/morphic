@@ -258,8 +258,8 @@ as one failing validation is.
   union beside a member of their own, 3 of them over a discriminated one.
 - **What the document lists is all a request carries.** A handler refuses a variant or an enum value
   the document does not list wherever the IR declares the type closed, whatever
-  `plan.Type.AllowsUnknown` says: `AllowsUnknown` is what a client survives in a response, and the API
-  accepts what `Closed` states ([plan
+  `plan.Type.AllowsUnknown` says: `AllowsUnknown` is what a client survives in a response, and the
+  API accepts what `Closed` states ([plan
   policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). A mock built to accept what the
   SDK keeps would pass a test sending a member the API has never listed.
 

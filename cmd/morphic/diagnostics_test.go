@@ -78,7 +78,7 @@ func TestRun_TriageAppliesBeforeTheVerdict(t *testing.T) {
 			lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
 			require.Len(t, lines, 3, stderr)
 			assert.True(t, strings.HasPrefix(lines[0], "warning "+valuesCode+" "), lines[0])
-			assert.Equal(t, "  triage rule for openapi/unmet matched no finding", lines[1])
+			assert.Equal(t, "  triage rule for openapi/unmet matched no diagnostic", lines[1])
 			assert.Equal(t, "  1 of 2 findings shown: 0 error, 1 warning, 0 info, 1 suppressed", lines[2])
 		})
 	}

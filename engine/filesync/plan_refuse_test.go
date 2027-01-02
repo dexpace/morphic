@@ -541,14 +541,20 @@ func TestReconcile_NamesWhatStandsAtAReservedName(t *testing.T) {
 		says  string
 		whole bool
 	}{
-		"another target's manifest": {root: func(memory *fakeMemoryVolume) {
+		"another target's write journal": {root: func(memory *fakeMemoryVolume) {
 			memory.put(manifest.PendingName, `{"schemaVersion":1,"target":"kotlin"}`)
 		},
 			says: `"morphic.manifest.pending.json" under the output root "/sdk" is target "kotlin"'s, not "go"'s, and each target needs an output root of its own`, whole: true},
 		"a newer Morphic's manifest": {root: func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, `{"schemaVersion":2,"target":"go"}`) },
 			says: `"morphic.manifest.json" under the output root "/sdk" was written by a newer Morphic, of a manifest schema past 1`, whole: true},
-		"a directory": {root: func(memory *fakeMemoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
-		"a symlink":   {root: func(memory *fakeMemoryVolume) { memory.symlink(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
+		"a newer Morphic's write journal": {root: func(memory *fakeMemoryVolume) {
+			memory.put(manifest.PendingName, `{"schemaVersion":2,"target":"go"}`)
+		},
+			says: `"morphic.manifest.pending.json" under the output root "/sdk" was written by a newer Morphic, of a write journal schema past 1`, whole: true},
+		"a file that is no manifest":      {root: func(memory *fakeMemoryVolume) { memory.put(manifest.FileName, `{}`) }, says: "is no manifest: decode manifest: "},
+		"a file that is no write journal": {root: func(memory *fakeMemoryVolume) { memory.put(manifest.PendingName, `{}`) }, says: "is no write journal: decode write journal: "},
+		"a directory":                     {root: func(memory *fakeMemoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
+		"a symlink":                       {root: func(memory *fakeMemoryVolume) { memory.symlink(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
 	} {
 		memory := newFakeMemoryVolume(false)
 		tc.root(memory)
@@ -567,7 +573,7 @@ const (
 		"move this away: the next run can rewrite or remove such a file, as nothing tells it from the target's own"
 	pendingRemedy = "unless a run is writing there now, copy out each file edited under this root and then " +
 		"move this away: the next run can rewrite or remove such a file, as nothing tells it from the target's own"
-	temporaryRemedy = "move it away: a run writes its manifests through that name"
+	temporaryRemedy = "move it away: a run writes its manifest and its write journal through that name"
 )
 
 // TestReconcile_SaysWhatToDoAboutAnUnreadableManifest holds the refusal of what

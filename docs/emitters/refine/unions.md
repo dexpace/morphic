@@ -210,10 +210,10 @@ routed by `Discriminator.Mapping`, or by a variant's type name where a union's `
 by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag that
 names none or no tag at all, the one recognition finds among the variants no tag routes to
 ([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on a union whose
-`AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode
-error. A tag that names a variant whose body fails to decode is an error either way: the variant is
-known, and the value does not match it. The fallback is one more variant, `Unknown`, holding the
-value as the target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
+`AllowsUnknown` is set ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded
+decode error. A tag that names a variant whose body fails to decode is an error either way: the
+variant is known, and the value does not match it. The fallback is one more variant, `Unknown`,
+holding the value as the target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
 [Kotlin](../targets/kotlin/unions.md#the-fallback)). It re-encodes as the same JSON value, its
 members in order and each number's text intact. It has no factory, since only a response produces
 one, and one a caller sends back goes out as it came. A closed union declares none.

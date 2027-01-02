@@ -62,10 +62,10 @@ it.
 
 Go has only embedding. Kotlin's single class inheritance cannot hold several `Mixins`, and extending
 a base would make it an open class the SDK must keep compatible for every subclass. So on every
-first target a model's `Base` and `Mixins` are flattened into it (`plan.Type.FlattenedProperties`), which
-holds the members its `Implements` declare as well, since a type conforming to an interface carries
-them. Subtyping survives as interfaces: `Implements` becomes an interface, and a discriminated or
-abstract base a sealed interface of its subtypes, which Go holds in a struct ([Go
+first target a model's `Base` and `Mixins` are flattened into it (`plan.Type.FlattenedProperties`),
+which holds the members its `Implements` declare as well, since a type conforming to an interface
+carries them. Subtyping survives as interfaces: `Implements` becomes an interface, and a
+discriminated or abstract base a sealed interface of its subtypes, which Go holds in a struct ([Go
 unions](../targets/go/unions.md)).
 
 A union in `plan.Type.Unflattened`, an entry along the model's composition, or one an alias scalar

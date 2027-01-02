@@ -165,14 +165,18 @@ func remedyAt(name string) string {
 	case manifest.PendingName:
 		return "unless a run is writing there now, " + moveAwayRemedy
 	default:
-		return "move it away: a run writes its manifests through that name"
+		return "move it away: a run writes its manifest and its write journal through that name"
 	}
 }
 
 // refuseReservedFile refuses what exists at the reserved name, found and
-// decoded with err, its decoded target stated, where it is no manifest of
-// target.
+// decoded with err, its decoded target stated, where it is no manifest or
+// write journal of target.
 func refuseReservedFile(name string, found reservedFile, err error, stated string, target emitters.TargetKey, refuse func(name, code, why string)) {
+	noun := "manifest"
+	if name == manifest.PendingName {
+		noun = "write journal"
+	}
 	switch {
 	case found.kind == kindNone:
 	case found.kind != kindFile:
@@ -180,9 +184,9 @@ func refuseReservedFile(name string, found reservedFile, err error, stated strin
 	case found.tooLong:
 		refuse(name, CodeManifestInvalid, fmt.Sprintf("cannot be read: it holds more than %d MiB", maxManifestBytes>>20))
 	case errors.Is(err, manifest.ErrNewerVersion):
-		refuse(name, CodeManifestUnsupportedVersion, fmt.Sprintf("was written by a newer Morphic, of a manifest schema past %d", manifest.SchemaVersion))
+		refuse(name, CodeManifestUnsupportedVersion, fmt.Sprintf("was written by a newer Morphic, of a %s schema past %d", noun, manifest.SchemaVersion))
 	case err != nil:
-		refuse(name, CodeManifestInvalid, "is no manifest: "+panicguard.FormatOneLine(err))
+		refuse(name, CodeManifestInvalid, "is no "+noun+": "+panicguard.FormatOneLine(err))
 	case stated != string(target):
 		refuse(name, CodeManifestTargetMismatch, fmt.Sprintf(
 			"is target %.64q's, not %q's, and each target needs an output root of its own", stated, target))

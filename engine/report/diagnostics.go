@@ -183,11 +183,11 @@ func writeUnused(lw *lineWriter, unused []triage.Rule, perCode int) {
 			continue
 		}
 		named[rule.Code]++
-		lw.printf("  triage rule for %s%s matched no finding\n", printable(rule.Code), rulePlace(rule))
+		lw.printf("  triage rule for %s%s matched no diagnostic\n", printable(rule.Code), rulePlace(rule))
 	}
 	for _, code := range codes {
 		if more[code] > 0 {
-			lw.printf("  %d more of the triage rules for %s matched no finding\n", more[code], printable(code))
+			lw.printf("  %d more of the triage rules for %s matched no diagnostic\n", more[code], printable(code))
 		}
 	}
 }

@@ -123,7 +123,7 @@ or the top type where the model has no catch-all or scopes values by `Patterns`,
 governs a name is ECMA-262's to say and no target's matcher is held to it. A conjunct that is no
 model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref: Tags}]` when `Tags` is a list, is in
 `Unflattened` as the entry names it: the declaration over `FlattenedProperties` does not hold what
-it admits, so each refiner lowers it or degrades with a code of its own; the three targets lower a
+it admits, so each refiner lowers it or degrades with a code of its own; the first targets lower a
 union there as [inheritance](../refine/models.md#inheritance) says.
 
 ## A discriminator's routes

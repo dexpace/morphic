@@ -5,7 +5,7 @@
 // output root before the run's verdict, and applies a changeset after it
 // (docs/emitters/write-integrate.md). Reconcile reads the root, the
 // manifest and the write journal, reconciles every path the generation
-// produces or either of the two tracks, and writes nothing. Apply decides
+// produces or either tracks, and writes nothing. Apply decides
 // nothing: it executes the Changeset, so an interrupted write is recovered on
 // the next run.
 //

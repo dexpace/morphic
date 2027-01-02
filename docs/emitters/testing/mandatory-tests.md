@@ -645,7 +645,7 @@ throughout these documents.
     above it that leaves empty; a symlink at a generated path or above one is the same error, and
     one at or above an orphaned tracked path is kept and reported `engine/file-edited`, nothing
     written or pruned through it, though `os.Root` follows a symlink above the path to a file whose
-    digest the manifest records; a manifest or a write journal that is no manifest, or a
+    digest the manifest records; a file at either path that is no manifest or no write journal, or a
     directory or a symlink at its path or at the temporary path both are written through, is
     `engine/invalid-manifest` with nothing written, and a file at that temporary path makes a
     regeneration that otherwise changes nothing remove that temporary file first and write its
@@ -1286,8 +1286,8 @@ throughout these documents.
     bounding its length refusing a value past the bound in a model narrowing no union too, or
     carries a tag routing to no entry, the model's own members admitting all of them. It refuses, in
     a request, an enum value and a variant the document does not list whatever
-    `plan.Type.AllowsUnknown` says, and accepts one where the IR declares the type open; and it tries
-    each entry of a body narrowing an untagged union at most once ([what a mock
+    `plan.Type.AllowsUnknown` says, and accepts one where the IR declares the type open; and it
+    tries each entry of a body narrowing an untagged union at most once ([what a mock
     accepts](../docs-and-mock.md#what-a-mock-accepts)).
 58. **T-58 · A declaration no operation moves** — adding to a fixture an operation that returns an
     enum, a union, a polymorphic base and a model narrowing a union until then only sent, and

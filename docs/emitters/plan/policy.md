@@ -109,7 +109,7 @@ then kept rather than refused ([unions](../refine/unions.md)). The policy leaves
 the IR marks `InputOnly`, a union, a base or a narrowing model: its identity is a request's alone,
 so no response carries it, and the mark is the type's own ([open
 unions](../../ir/unions.md#open-unions)). A union the IR declares open, `Closed` false as a Smithy
-union lowers or a promoted key makes one, has `AllowsUnknown` set too, and so is a model narrowing
+union lowers or a promoted key makes one, has `AllowsUnknown` set too, and so has a model narrowing
 one, unmarked since the IR states it, as
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win. Turning the policy off leaves every union as the IR says, and every polymorphic
