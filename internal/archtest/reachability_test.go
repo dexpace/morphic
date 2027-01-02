@@ -33,7 +33,7 @@ const (
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
 		"which the first target's types slice calls (GitHub #2141)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-digest " +
-		"keys on its Version, which is not built yet"
+		"keys on its Digest, which is not built yet"
 	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md#generating), as " +
 		"WithCompilers is for its compilers, which no binary of the module calls"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +

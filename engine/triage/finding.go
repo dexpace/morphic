@@ -24,7 +24,7 @@ type Finding struct {
 	Rule *Rule `json:"rule,omitzero"`
 }
 
-// Apply evaluates each of diags under s, index for index, and returns the rules
+// Apply returns each of diags with s applied, index for index, and the rules
 // that matched none of them, in the order s holds them. A diagnostic meets one
 // rule: the one placed at its pointer in the spec, else the one placed at its
 // node, else the one naming its code alone. A severity no rule matches is left

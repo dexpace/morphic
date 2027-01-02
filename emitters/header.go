@@ -20,8 +20,8 @@ const MaxHeaderBytes = 1024
 // headerConversionMargin is how many bytes a UTF-8 byte-order mark and "\r\n"
 // line endings, which a checkout may give a file, add before a generated-by
 // line: three of the mark before the first line, and one "\r" ending the first
-// line. Generate holds a marker that many bytes inside MaxHeaderBytes, so the
-// write plan, reading MaxHeaderBytes of a file a checkout gave either, still
+// line. Generate holds a marker that many bytes inside MaxHeaderBytes, so
+// reconciliation, reading MaxHeaderBytes of a file a checkout gave either, still
 // finds it.
 const headerConversionMargin = len("\uFEFF") + len("\r")
 
@@ -31,8 +31,8 @@ const headerConversionMargin = len("\uFEFF") + len("\r")
 // second is the bytes after that "\n", to the next or to the end of those read,
 // so a file of one line has none. HeaderNone, and a value outside the
 // placements, is never marked. Generate holds each marker to it with room for a
-// byte-order mark and a "\r", and the write plan calls it on a file not its
-// own (docs/emitters/contract/emitter.md#the-generated-by-line).
+// byte-order mark and a "\r", and reconciliation calls it on a file not the
+// generation's (docs/emitters/contract/emitter.md#the-generated-by-line).
 func (p HeaderPlacement) HasMarker(content []byte) bool {
 	read := content[:min(len(content), MaxHeaderBytes)]
 	switch p {

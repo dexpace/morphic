@@ -18,12 +18,12 @@ import (
 	"github.com/dexpace/morphic/pathfmt"
 )
 
-// TestGenerate_SaysARootItLeftAsItWas holds the summary of a root whose plan
-// drew an error, rated below --fail-on so the run passes, to a line of its
+// TestGenerate_SaysARootItLeftUnchanged holds the summary of a root whose plan
+// drew an error, below --fail-on so the run passes, to a line of its
 // own: it writes, prunes and keeps nothing, and its owner's edit, reported a
 // warning, is no count of an applied plan, so a reader must not take it for a
 // root already up to date.
-func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
+func TestGenerate_SaysARootItLeftUnchanged(t *testing.T) {
 	generation := map[string]string{"index.ts": "export {};\n"}
 	registering(t, writingTarget("go", goFiles), changingTarget("ts", &generation))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)

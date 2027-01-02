@@ -157,8 +157,8 @@ func (r *sweepRuns) run(t *testing.T, start *fakeMemoryVolume, index int, held m
 
 // operationsMissing returns a finding where a finished run left fewer trees than
 // its plan takes operations, which has a sweep cut it at fewer places than it
-// can be cut: each file is a temporary file and a rename, either manifest among
-// them, each prune a removal, and so is the write journal's.
+// can be cut: each file is a temporary file and a rename, the manifest or the
+// journal among them, each prune a removal, and so is the write journal's.
 func operationsMissing(ran sweepRun) []string {
 	const manifests = 2
 	least := 2*(len(ran.plan.Writes)+manifests) + len(ran.plan.Prunes) + 1

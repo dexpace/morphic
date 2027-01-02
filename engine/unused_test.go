@@ -127,7 +127,7 @@ func TestRun_NamesARuleUnusedOnlyWhereAllThatReportsItsCodeRan(t *testing.T) {
 	}
 }
 
-// rulesOf returns a rule rating the findings of each of codes as info.
+// rulesOf returns a rule overriding each of codes to info.
 func rulesOf(codes ...string) []triage.Rule {
 	rules := make([]triage.Rule, 0, len(codes))
 	for _, code := range codes {

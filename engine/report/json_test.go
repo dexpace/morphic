@@ -79,13 +79,13 @@ func TestSchemas_AppendInOrder(t *testing.T) {
 }
 
 // sampleReport is a report holding a member of every kind: a source, a finding
-// a rule rated, one a rule accepted, one no rule met, an unused rule and a
+// a rule overrode, one a rule suppressed, one no rule met, an unused rule and a
 // warning.
 func sampleReport(t *testing.T) report.Summary {
 	t.Helper()
 	rules := []triage.Rule{
-		{Code: "openapi/x", Severity: ir.SeverityWarning, Reason: "rated"},
-		{Code: "openapi/y", Pointer: "/a", Suppress: true, Reason: "accepted"},
+		{Code: "openapi/x", Severity: ir.SeverityWarning, Reason: "overridden"},
+		{Code: "openapi/y", Pointer: "/a", Suppress: true, Reason: "suppressed"},
 		{Code: "openapi/z", Node: "service/x", Severity: ir.SeverityInfo, Reason: "unused"},
 	}
 	ruleset, err := triage.NewRuleset(rules)
@@ -106,7 +106,7 @@ func sampleReport(t *testing.T) report.Summary {
 
 // TestWriteJSON_WritesTheReportAsData decodes what WriteJSON wrote back into
 // the report, so each member is what a program reads, and pins the version and
-// the text of a rated finding as literal JSON a consumer's query names.
+// the text of an overridden finding as literal JSON a consumer's query names.
 func TestWriteJSON_WritesTheReportAsData(t *testing.T) {
 	t.Parallel()
 	runReport := sampleReport(t)
@@ -125,7 +125,7 @@ func TestWriteJSON_WritesTheReportAsData(t *testing.T) {
 	assert.Empty(t, cmp.Diff(runReport, back.Summary))
 
 	assert.Contains(t, out, `{"diagnostic":{"severity":"error","code":"openapi/x","message":"esc \u001b[31m",`+
-		`"provenance":{"source":0,"pointer":"/b"}},"severity":"warning","rule":{"code":"openapi/x","severity":"warning","reason":"rated"}}`)
+		`"provenance":{"source":0,"pointer":"/b"}},"severity":"warning","rule":{"code":"openapi/x","severity":"warning","reason":"overridden"}}`)
 	assert.Contains(t, out, `"suppressed":true`)
 	assert.True(t, strings.HasPrefix(out, `{"version":5,"failed":true,`), "%s", out)
 }
@@ -143,7 +143,7 @@ func TestWriteJSON_WritesEveryListWhenEmpty(t *testing.T) {
 // refused before anything is written, so a reader never meets half a report.
 func TestWriteJSON_RefusesWhatJSONCannotCarry(t *testing.T) {
 	t.Parallel()
-	runReport := report.Summary{Findings: rated([]ir.Diagnostic{diag("c", ir.Provenance{Pointer: "/\xff"})})}
+	runReport := report.Summary{Findings: untriaged([]ir.Diagnostic{diag("c", ir.Provenance{Pointer: "/\xff"})})}
 	failingWriterValue := &failingWriter{failAt: 1}
 	err := report.WriteJSON(failingWriterValue, runReport)
 	require.Error(t, err)

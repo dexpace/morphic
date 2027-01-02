@@ -625,7 +625,7 @@ morphic/
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
 │   ├── docloader/          #           Reads what a run's references name: disk, network or memory.
-│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings once applied.
+│   ├── triage/             #           The rules a caller writes about a run's findings, and the findings once they are applied.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
 │   ├── irwrite/            #           Writes the IR document to a stream, or to a file atomically.
 │   ├── project/            #           The project a run generates from: each target's root and options.

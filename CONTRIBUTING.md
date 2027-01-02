@@ -227,7 +227,7 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   ```
 
   The first is generation 1 run whole over the root, with no run before it. The second is the same
-  run, which made an operation fewer than its plan asks for, here the removal of that manifest: a
+  run, which made an operation fewer than its plan asks for, here the removal of that journal: a
   sweep has no more places to cut a run at than it makes operations, so where no line beside it says
   what is left undone, the modelled volume fails to record one. The third is generation 2 run whole,
   then 1. Read such lines first, since the same fault shows again in lines naming a cut. A line with

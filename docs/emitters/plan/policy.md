@@ -20,8 +20,8 @@ type Policy struct {
                                        // does not know (below)
     OpenEnums       bool               // default on: a closed enum keeps a value it does
                                        // not list (below)
-    StrictExclusive bool               // default off: every one_of union is plan.Type.StrictOneOf
-                                       // (../refine/unions.md)
+    StrictExclusive bool               // default off: sets plan.Type.StrictOneOf on every
+                                       // one_of union (../refine/unions.md)
     ProtocolEffects bool               // default on: an operation stating no effects takes
                                        // what its binding's protocol defines (below)
     MergePatch      bool               // default on: a PATCH body sent as a merge patch relaxes

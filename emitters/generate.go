@@ -120,7 +120,7 @@ func checkOutput(key TargetKey, output Output, sources []ir.SourceInfo) error {
 	if err := ValidateArtifacts(output.Artifacts); err != nil {
 		return err
 	}
-	if err := validateDiagnostics(key, output.Diagnostics, sources); err != nil {
+	if err := checkDiagnostics(key, output.Diagnostics, sources); err != nil {
 		return err
 	}
 	return checkNoArtifacts(key, output)

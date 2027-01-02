@@ -27,7 +27,7 @@ import (
 // deprecated mixed-in member and an undeclared name, and redeclares two
 // members of its base, stating none of what the base says of them: one
 // required and deprecated there, one secret; plus an empty model whose
-// Flattened stays nil.
+// FlattenedProperties stays nil.
 func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 	t.Parallel()
 	useUID := &ir.Deprecation{Message: "use uid"}

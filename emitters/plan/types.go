@@ -43,7 +43,7 @@ type Type struct {
 	// Discriminator is the discriminator of a discriminated union or of the
 	// model holding one, routes resolved to type IDs; nil for any other type
 	// and where no one locator places the tag, which the plan reports as
-	// emitters/plan/missing-discriminator-locator.
+	// emitters/plan/invalid-discriminator-locator.
 	Discriminator *DiscriminatorFacts `json:"discriminator,omitzero"`
 	// Scalar is a scalar's Base chain, walked to its root once with its
 	// constraints intersected and its encodings merged; nil = not a scalar.

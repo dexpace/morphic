@@ -278,8 +278,8 @@ func TestReconcile_NeedsNoTemporaryNameForACollidingDirectoryAlone(t *testing.T)
 }
 
 // TestApply_MindsATemporaryNameBesideACollidingFileItPrunes holds the directory
-// of an untracked file at a colliding path, which the plan prunes and its pending
-// manifest records, to the rule of every directory that manifest records a path
+// of an untracked file at a colliding path, which the plan prunes and its write
+// journal records, to the rule of every directory that journal records a path
 // in: a file its owner saves at the temporary name there is refused by name, and
 // one saved between the plan and its run changes the root, where a cut run would
 // have the next one prune it for a leftover.

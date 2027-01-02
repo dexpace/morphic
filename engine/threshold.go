@@ -119,7 +119,7 @@ func (t threshold) fails(doc *ir.Document, findings []triage.Finding) (bool, err
 // and unused rules on res, and sets Result.Failed at the run's threshold. It
 // returns res, or the error fails refused it with.
 //
-// changesets is what the run reconciled to write, nil before it generates. A
+// changesets are the run's, nil before it generates. A
 // rule is shown to have outlived its diagnostic only where the run ran all that
 // reports its code (targetRun.unusedRules). A run that produced no document
 // stopped short of most of the diagnostics a rule is written for, so it lists

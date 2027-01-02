@@ -52,10 +52,10 @@ func compose(prefix string, words []Word, convention Convention, tables Tables) 
 // casedWord writes word in the case of its position, and reports whether an
 // acronym's entry wrote it: Lower as its neutral form holds it, Upper with
 // every letter upper-cased, and Capital as an acronym's entry says, else as the
-// source spells it where spelled, else as its neutral form holds it, its first
-// letter upper-cased. A case outside the three writes the neutral form, as
-// Lower does.
-func casedWord(word Word, position WordCase, spelled bool, tables Tables) (cased string, byAcronym bool) {
+// source spells it where preserveSourceCase, else as its neutral form holds it,
+// its first letter upper-cased. A case outside the three writes the neutral
+// form, as Lower does.
+func casedWord(word Word, position WordCase, preserveSourceCase bool, tables Tables) (cased string, byAcronym bool) {
 	switch position {
 	case Upper:
 		return strings.Map(func(character rune) rune { return caseRune(tables.caseTables, character) }, word.Canonical), false
@@ -64,7 +64,7 @@ func casedWord(word Word, position WordCase, spelled bool, tables Tables) (cased
 			return entry, true
 		}
 		text := word.Canonical
-		if spelled && word.Source != "" {
+		if preserveSourceCase && word.Source != "" {
 			text = word.Source
 		}
 		first, size := utf8.DecodeRuneInString(text)
@@ -82,11 +82,11 @@ func casedWord(word Word, position WordCase, spelled bool, tables Tables) (cased
 // unmarked, the word written beginning with the character its neutral form
 // does, unless the break falls between a letter and a digit, where the
 // grammar breaks anyway.
-func takesUnderscore(previous rune, word Word, cased, join string, caseTables CaseTables) bool {
+func takesUnderscore(previous rune, word Word, cased, separator string, caseTables CaseTables) bool {
 	// A "_" follows a "_" as well, as after a prefix ending in one: "Result_"
 	// and "1" are Result__1, and an upper-snake "VALUE_" and "x" VALUE__X. The
 	// identifier is valid, and Resolve tells apart any name it meets.
-	if join == "_" {
+	if separator == "_" {
 		return true
 	}
 	first, _ := utf8.DecodeRuneInString(cased)

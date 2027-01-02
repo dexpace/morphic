@@ -22,8 +22,8 @@ if err != nil {
 }
 
 // The CLI's own rendering, one finding per line, each one no rule suppressed.
-s := report.Summary{Sources: res.Sources, Findings: res.Findings, UnusedRules: res.UnusedRules}
-if err := report.WriteText(os.Stderr, s, report.TextOptions{}); err != nil {
+summary := report.Summary{Sources: res.Sources, Findings: res.Findings, UnusedRules: res.UnusedRules}
+if err := report.WriteText(os.Stderr, summary, report.TextOptions{}); err != nil {
     return err
 }
 if res.Failed {
@@ -183,11 +183,11 @@ temporary file an interrupted write left not among `PrunePaths`, are what the CL
 with `Changeset.Blocked`, which tells a root skipped because of an error from one already up to
 date, as neither changeset writes or prunes. A changeset that drew an error, such as a file in the
 root the target did not write and would overwrite, holds no write at all, so under the `none`
-threshold, or a triage rule overriding that code below the threshold, the other roots are written
-and that one is left untouched. Project, target-lifecycle, configure-upgrade and changeset
-diagnostics carry `ir.NoSource` and name no node, so a triage rule can override them by code but
-suppress none; plan and target-generation diagnostics that name a spec pointer or an IR node can be
-suppressed like any other.
+threshold, or a triage rule overriding that code's severity to one below the threshold, the other
+roots are written and that one is left untouched. Project, target-lifecycle, configure-upgrade and
+changeset diagnostics carry `ir.NoSource` and name no node, so a triage rule can override their
+severity by code but suppress none; plan and target-generation diagnostics that name a spec pointer
+or an IR node can be suppressed like any other.
 
 `filesync.Apply` carries a changeset out and decides nothing: what it writes and prunes is what
 `filesync.Reconcile` reconciled. It verifies every recorded path again first and fails with

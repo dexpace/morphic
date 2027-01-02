@@ -357,10 +357,10 @@ func (danglingDocCompiler) Compile(_ context.Context, sources []compilers.Source
 	}, nil, nil
 }
 
-// TestRun_PassFlagsSilenceTheValidatePass pins that --disable-pass validate
+// TestRun_DisablePassSilencesTheValidatePass pins that --disable-pass validate
 // turns the pass off end to end, on both commands: the document's dangling ref
 // fails the run by default and goes unreported under the flag.
-func TestRun_PassFlagsSilenceTheValidatePass(t *testing.T) {
+func TestRun_DisablePassSilencesTheValidatePass(t *testing.T) {
 	orig := newEngine
 	t.Cleanup(func() { newEngine = orig })
 	newEngine = func(...engine.Option) (*engine.Engine, error) {

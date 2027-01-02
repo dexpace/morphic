@@ -278,10 +278,10 @@ func (h *randomHistory) ownerDeletes(stored string) {
 	}
 }
 
-// ownerDeletesARecord removes either manifest, so nothing it alone tracked is
-// known for the generation's any longer. It is a person's act, long after the
-// disk has settled: a write journal removed at once would leave the next run
-// no record of what a cut one left unsynced.
+// ownerDeletesARecord removes the manifest or the journal, so nothing it alone
+// tracked is known for the generation's any longer. It is a person's act, long
+// after the disk has settled: a write journal removed at once would leave the
+// next run no record of what a cut one left unsynced.
 func (h *randomHistory) ownerDeletesARecord(name string) {
 	h.volume.settle()
 	for stored := range h.volume.entries {

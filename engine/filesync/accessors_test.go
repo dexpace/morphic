@@ -47,9 +47,9 @@ func TestChangeset_ReportsWritesPrunesAndPreserved(t *testing.T) {
 	}
 }
 
-// TestChangeset_CountsAPrunedFileAtACollidingPath holds Prunes to every file of
-// the SDK a run removes, one of the generation's at a colliding path nothing
-// tracks among them.
+// TestChangeset_CountsAPrunedFileAtACollidingPath holds PrunePaths to every
+// file of the SDK a run removes, one of the generation's at a colliding path
+// nothing tracks among them.
 func TestChangeset_CountsAPrunedFileAtACollidingPath(t *testing.T) {
 	t.Parallel()
 	one := marked("1")
@@ -61,7 +61,7 @@ func TestChangeset_CountsAPrunedFileAtACollidingPath(t *testing.T) {
 	assert.Equal(t, []string{"Readme.md", "gone.go"}, planned.PrunePaths())
 }
 
-// TestChangeset_SaysWhetherAnErrorBlocksIt holds Refused to a plan whose
+// TestChangeset_SaysWhetherAnErrorBlocksIt holds Blocked to a changeset whose
 // records or reconciliation drew an error, each of which changes nothing,
 // and apart from a plan that changes nothing because the root is up to date.
 func TestChangeset_SaysWhetherAnErrorBlocksIt(t *testing.T) {

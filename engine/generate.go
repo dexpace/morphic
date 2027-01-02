@@ -253,7 +253,7 @@ func (t targetRun) unusedRules(unmatched []triage.Rule, changesets []filesync.Ch
 			ran[changeset.Target()] = true
 		}
 	}
-	// A run reconciles none but targets its project configures, each once.
+	// A run has changesets for targets its project configures alone, one each.
 	everyTargetRan := len(ran) > 0 && len(ran) == len(t.projectConfig.Targets)
 
 	var unused []triage.Rule

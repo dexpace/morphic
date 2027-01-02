@@ -251,7 +251,7 @@ func latestMarkerAdmitted(t *testing.T, placement emitters.HeaderPlacement) stri
 }
 
 // TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked holds every header
-// Generate admits to one the write plan still finds: the latest-ending marker
+// Generate admits to one reconciliation still finds: the latest-ending marker
 // it admits on each line, behind a byte-order mark and with each "\n" made
 // "\r\n", as a checkout may write it, is marked within MaxHeaderBytes.
 func TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked(t *testing.T) {
