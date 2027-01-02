@@ -98,16 +98,8 @@ func SettledRequests(recorder *Recorder) []compilers.DocumentRequest {
 	return requests
 }
 
-// SettledDirectories returns each directory recorder placed and where, in the
-// order an entry lists them.
-func SettledDirectories(recorder *Recorder) [][2]string {
-	dirs := recorder.directories()
-	out := make([][2]string, 0, len(dirs))
-	for _, locatedDirectory := range dirs {
-		out = append(out, [2]string{locatedDirectory.Directory, locatedDirectory.Located})
-	}
-	return out
-}
+// SettledDirectories returns where recorder placed each directory asked of it.
+func SettledDirectories(recorder *Recorder) map[string]string { return recorder.directories() }
 
 // SealedEntry returns an entry for key holding head and body, sealed as a store
 // would hand it back intact: what a test writes to reach what follows the seal.

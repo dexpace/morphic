@@ -29,9 +29,9 @@ type entryHead struct {
 	// Reads is every document the compile read. An entry answers only a run
 	// reading the same bytes from each.
 	Reads []documentRead `json:"reads,omitempty"`
-	// Directories is every directory the compile's reader placed. An entry
-	// answers only a run placing each where it did.
-	Directories []locatedDirectory `json:"directories,omitempty"`
+	// Directories is where the compile's reader placed each directory asked of
+	// it. An entry answers only a run placing each there.
+	Directories map[string]string `json:"directories,omitempty"`
 }
 
 // sealOf hashes key and then content. Sealing with the key is what ties an entry
@@ -53,12 +53,12 @@ func sealed(key cache.Key, head, body []byte) []byte {
 }
 
 // encodeEntry writes res as the entry named key, its body the compact document.
-func encodeEntry(key cache.Key, res *Result, reads []documentRead, dirs []locatedDirectory) ([]byte, error) {
+func encodeEntry(key cache.Key, res *Result, reads []documentRead, dirs map[string]string) ([]byte, error) {
 	body, err := json.Marshal(res.Document)
 	if err != nil {
 		return nil, fmt.Errorf("encode document: %w", jsonerror.Format(err))
 	}
-	head, err := json.Marshal(entryHead{Format: res.Format, Reads: reads, Directories: dirs})
+	head, err := json.Marshal(entryHead{Format: res.Format, Reads: reads, Directories: dirs}, json.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("encode head: %w", jsonerror.Format(err))
 	}

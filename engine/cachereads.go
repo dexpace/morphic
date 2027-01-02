@@ -6,6 +6,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -14,10 +15,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// documentRead is one read a compile made, the bytes it got, the address
-// space they came from, which bounds what the document's references may dial,
-// and the most private one the read can have dialled, by which a reference to
-// it is judged (compilers.DocumentRead).
+// documentRead is one read a compile made, the bytes it got, as ir.SourceHash
+// spells them, the address space they came from, which bounds what the
+// document's references may dial, and the most private one the read can have
+// dialled, by which a reference to it is judged (compilers.DocumentRead).
 type documentRead struct {
 	Request compilers.DocumentRequest `json:"request"`
 	Hash    string                    `json:"hash"`
@@ -38,19 +39,13 @@ func readsUnchanged(ctx context.Context, docs compilers.DocumentReader, reads []
 	return true
 }
 
-// locatedDirectory is one directory a compile asked its reader to locate, and
-// where the reader placed it.
-type locatedDirectory struct {
-	Directory string `json:"directory"`
-	Located   string `json:"located"`
-}
-
-// directoriesUnchanged reports whether docs places each directory where the
-// compile's reader placed it: a link retargeted since moves the documents a
-// compile names through it, and the labels their IDs carry.
-func directoriesUnchanged(docs compilers.DocumentReader, dirs []locatedDirectory) bool {
-	for _, locatedDirectory := range dirs {
-		if locateDirectory(docs, locatedDirectory.Directory) != locatedDirectory.Located {
+// directoriesUnchanged reports whether docs places each directory, a key of
+// dirs, where the compile's reader placed it, its value: a link retargeted since
+// moves the documents a compile names through it, and the labels their IDs
+// carry.
+func directoriesUnchanged(docs compilers.DocumentReader, dirs map[string]string) bool {
+	for directory, located := range dirs {
+		if locateDirectory(docs, directory) != located {
 			return false
 		}
 	}
@@ -74,9 +69,9 @@ type recorder struct {
 	docs compilers.DocumentReader
 
 	mu sync.Mutex
-	// reads holds what each request answered: its bytes as ir.SourceHash
-	// spells them, its space and its bound.
-	reads map[compilers.DocumentRequest]answered
+	// reads holds the read each request last made, holding the request alone
+	// where it failed.
+	reads map[compilers.DocumentRequest]documentRead
 	// dirs holds where docs placed each directory asked of it.
 	dirs map[string]string
 	// unsound is set by a read no replay could vouch for: one that failed, since
@@ -85,15 +80,9 @@ type recorder struct {
 	unsound bool
 }
 
-// answered is what one request was answered with.
-type answered struct {
-	hash         string
-	space, bound compilers.AddressSpace
-}
-
 // newRecorder returns a recorder reading through docs, with nothing read yet.
 func newRecorder(docs compilers.DocumentReader) *recorder {
-	return &recorder{docs: docs, reads: map[compilers.DocumentRequest]answered{}, dirs: map[string]string{}}
+	return &recorder{docs: docs, reads: map[compilers.DocumentRequest]documentRead{}, dirs: map[string]string{}}
 }
 
 // LocateDirectory implements compilers.DirectoryLocator as docs does, noting
@@ -106,24 +95,19 @@ func (r *recorder) LocateDirectory(dir string) string {
 	return located
 }
 
-// directories returns every directory placed, in one order.
-func (r *recorder) directories() []locatedDirectory {
+// directories returns where docs placed each directory asked of it.
+func (r *recorder) directories() map[string]string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]locatedDirectory, 0, len(r.dirs))
-	for dir, located := range r.dirs {
-		out = append(out, locatedDirectory{Directory: dir, Located: located})
-	}
-	slices.SortFunc(out, func(a, b locatedDirectory) int { return strings.Compare(a.Directory, b.Directory) })
-	return out
+	return maps.Clone(r.dirs)
 }
 
 // ReadDocument implements compilers.DocumentReader.
 func (r *recorder) ReadDocument(ctx context.Context, req compilers.DocumentRequest) (compilers.DocumentRead, error) {
 	got, err := r.docs.ReadDocument(ctx, req)
-	var now answered
+	now := documentRead{Request: req}
 	if err == nil {
-		now = answered{hash: ir.SourceHash(got.Data), space: got.AddressSpace, bound: got.MaxDialedSpace}
+		now.Hash, now.Space, now.Bound = ir.SourceHash(got.Data), got.AddressSpace, got.MaxDialedSpace
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -139,11 +123,7 @@ func (r *recorder) ReadDocument(ctx context.Context, req compilers.DocumentReque
 func (r *recorder) snapshot() ([]documentRead, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	reads := make([]documentRead, 0, len(r.reads))
-	for req, got := range r.reads {
-		reads = append(reads, documentRead{Request: req, Hash: got.hash, Space: got.space, Bound: got.bound})
-	}
-	slices.SortFunc(reads, func(a, b documentRead) int {
+	reads := slices.SortedFunc(maps.Values(r.reads), func(a, b documentRead) int {
 		return cmp.Or(strings.Compare(a.Request.Location, b.Request.Location),
 			strings.Compare(a.Request.RootDir, b.Request.RootDir), cmp.Compare(a.Request.Limit, b.Request.Limit),
 			cmp.Compare(a.Request.MaxAddressSpace, b.Request.MaxAddressSpace))

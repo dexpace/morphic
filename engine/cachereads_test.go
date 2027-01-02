@@ -107,8 +107,7 @@ func TestRecorder_PlacesADirectoryAsTheReaderBeneath(t *testing.T) {
 	rec := engine.NewRecorder(docs)
 	assert.Equal(t, "/real/b", rec.LocateDirectory("/b"))
 	assert.Equal(t, "/real/a", rec.LocateDirectory("/a"))
-	assert.Equal(t, [][2]string{{"/a", "/real/a"}, {"/b", "/real/b"}}, engine.SettledDirectories(rec),
-		"each answer noted, in one order")
+	assert.Equal(t, map[string]string{"/a": "/real/a", "/b": "/real/b"}, engine.SettledDirectories(rec), "each answer noted")
 
 	assert.Equal(t, "/a", engine.NewRecorder(&fickleReader{}).LocateDirectory("/a"),
 		"a reader placing none leaves the directory as spelled")

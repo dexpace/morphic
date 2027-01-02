@@ -206,19 +206,20 @@ func (c Changeset) carryOut(ctx context.Context, fsys rootFS) error {
 			return err
 		}
 	}
+	root := &changedRoot{rootFS: fsys, dirty: make(map[string]bool)}
 	if c.observed[manifest.PendingTemporaryName].kind == kindFile {
-		if err := remove(ctx, fsys, manifest.PendingTemporaryName); err != nil {
+		if err := root.remove(ctx, manifest.PendingTemporaryName); err != nil {
 			return err
 		}
 	}
-	if err := replace(ctx, fsys, manifest.PendingName, manifest.PendingTemporaryName, c.pending); err != nil {
+	if err := root.replace(ctx, manifest.PendingName, manifest.PendingTemporaryName, c.pending); err != nil {
 		return err
 	}
 	if err := makeDurable(ctx, fsys, "."); err != nil {
 		return err
 	}
-	tracker := &syncTracker{rootFS: fsys, dirty: make(map[string]bool)}
-	if err := applyPrunes(ctx, tracker, c.prunes, c.droppedDirectories); err != nil {
+	clear(root.dirty)
+	if err := applyPrunes(ctx, root, c.prunes, c.droppedDirectories); err != nil {
 		return err
 	}
 	// Each directory a write passes through is looked up once in the run, not
@@ -229,64 +230,67 @@ func (c Changeset) carryOut(ctx context.Context, fsys rootFS) error {
 	// it (docs/emitters/write-integrate.md, "Known limitations").
 	checked := make(map[string]bool)
 	for _, write := range c.writes {
-		if err := writeArtifact(ctx, tracker, write, checked); err != nil {
+		if err := writeArtifact(ctx, root, write, checked); err != nil {
 			return err
 		}
 	}
-	if err := tracker.syncDirty(ctx); err != nil {
+	if err := root.syncDirty(ctx); err != nil {
 		return err
 	}
-	if err := replace(ctx, fsys, manifest.FileName, manifest.PendingTemporaryName, c.manifest); err != nil {
+	if err := root.replace(ctx, manifest.FileName, manifest.PendingTemporaryName, c.manifest); err != nil {
 		return err
 	}
 	if err := makeDurable(ctx, fsys, "."); err != nil {
 		return err
 	}
-	if err := remove(ctx, fsys, manifest.PendingName); err != nil {
+	if err := root.remove(ctx, manifest.PendingName); err != nil {
 		return err
 	}
 	return makeDurable(ctx, fsys, ".")
 }
 
-// syncTracker wraps a rootFS to record each directory dirtied by a removal,
-// directory creation, or replace, so they are synced together once rather than
-// after each operation.
-type syncTracker struct {
+// changedRoot is a rootFS that applying changes: each operation asks ctx first,
+// names the path it failed at, and records the directory it changed as dirty,
+// so they are synced together once rather than after each operation.
+type changedRoot struct {
 	rootFS
 
 	dirty map[string]bool
 }
 
-func (t *syncTracker) Remove(name string) error {
-	if err := t.rootFS.Remove(name); err != nil {
-		return err
-	}
-	t.dirty[path.Dir(name)] = true
-	return nil
+// remove is one operation: name removed.
+func (r *changedRoot) remove(ctx context.Context, name string) error {
+	return r.change(ctx, "remove", name, func() error { return r.Remove(name) })
 }
 
-func (t *syncTracker) Mkdir(name string) error {
-	if err := t.rootFS.Mkdir(name); err != nil {
-		return err
-	}
-	t.dirty[path.Dir(name)] = true
-	return nil
+// mkdir is one operation: the directory name created.
+func (r *changedRoot) mkdir(ctx context.Context, name string) error {
+	return r.change(ctx, "make directory", name, func() error { return r.Mkdir(name) })
 }
 
-func (t *syncTracker) Replace(ctx context.Context, name, temporary string, content []byte) error {
-	if err := t.rootFS.Replace(ctx, name, temporary, content); err != nil {
+// replace is one operation: name replaced with content through temporary.
+func (r *changedRoot) replace(ctx context.Context, name, temporary string, content []byte) error {
+	return r.change(ctx, "write", name, func() error { return r.Replace(ctx, name, temporary, content) })
+}
+
+// change carries out operation, which changes the directory holding name.
+func (r *changedRoot) change(ctx context.Context, operation, name string, carryOut func() error) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	t.dirty[path.Dir(name)] = true
+	if err := carryOut(); err != nil {
+		return fmt.Errorf("%s %s: %w", operation, pathfmt.Quote(name), err)
+	}
+	r.dirty[path.Dir(name)] = true
 	return nil
 }
 
 // syncDirty syncs each dirty directory, in byte order, skipping any that no
 // longer exist: removed since, under its own name or a colliding one, its
 // removal dirtied its parent directory, which is synced.
-func (t *syncTracker) syncDirty(ctx context.Context) error {
-	for _, directory := range slices.Sorted(maps.Keys(t.dirty)) {
-		if err := makeDurable(ctx, t.rootFS, directory); err != nil && !isNotExistOrNotDirectory(err) {
+func (r *changedRoot) syncDirty(ctx context.Context) error {
+	for _, directory := range slices.Sorted(maps.Keys(r.dirty)) {
+		if err := makeDurable(ctx, r, directory); err != nil && !isNotExistOrNotDirectory(err) {
 			return err
 		}
 	}
@@ -308,26 +312,26 @@ func makeDurable(ctx context.Context, fsys rootFS, name string) error {
 // one still exists, each followed by the removal of empty ancestor directories;
 // then removes each of droppedDirectories that is empty and any ancestor that
 // leaves empty.
-func applyPrunes(ctx context.Context, fsys rootFS, prunes, droppedDirectories []string) error {
+func applyPrunes(ctx context.Context, root *changedRoot, prunes, droppedDirectories []string) error {
 	gone := make(map[string]bool)
 	for _, requestedPath := range prunes {
-		info, err := lstat(ctx, fsys, requestedPath)
+		info, err := lstat(ctx, root, requestedPath)
 		switch {
 		case isNotExistOrNotDirectory(err):
 		case err != nil:
 			return fmt.Errorf("read %s: %w", pathfmt.Quote(requestedPath), err)
 		case info.Mode().IsRegular():
-			if err = remove(ctx, fsys, requestedPath); err != nil {
+			if err = root.remove(ctx, requestedPath); err != nil {
 				return err
 			}
 		}
 		directory, _ := split(requestedPath)
-		if err = removeEmptyFrom(ctx, fsys, directory, gone); err != nil {
+		if err = removeEmptyFrom(ctx, root, directory, gone); err != nil {
 			return err
 		}
 	}
 	for _, directory := range droppedDirectories {
-		if err := removeEmptyFrom(ctx, fsys, directory, gone); err != nil {
+		if err := removeEmptyFrom(ctx, root, directory, gone); err != nil {
 			return err
 		}
 	}
@@ -339,12 +343,12 @@ func applyPrunes(ctx context.Context, fsys rootFS, prunes, droppedDirectories []
 // non-empty or not a directory, including a file in a directory's place. It
 // records each path found absent or removed in gone so later walks reaching an
 // ancestor already gone stop there.
-func removeEmptyFrom(ctx context.Context, fsys rootFS, directory string, gone map[string]bool) error {
+func removeEmptyFrom(ctx context.Context, root *changedRoot, directory string, gone map[string]bool) error {
 	for ; directory != ""; directory, _ = split(directory) {
 		if gone[directory] {
 			return nil
 		}
-		info, err := lstat(ctx, fsys, directory)
+		info, err := lstat(ctx, root, directory)
 		if isNotExistOrNotDirectory(err) {
 			gone[directory] = true
 			continue
@@ -355,11 +359,11 @@ func removeEmptyFrom(ctx context.Context, fsys rootFS, directory string, gone ma
 		if !info.IsDir() {
 			return nil
 		}
-		empty, err := isEmptyDirectory(ctx, fsys, directory)
+		empty, err := isEmptyDirectory(ctx, root, directory)
 		if err != nil || !empty {
 			return err
 		}
-		if err = remove(ctx, fsys, directory); err != nil {
+		if err = root.remove(ctx, directory); err != nil {
 			return err
 		}
 		gone[directory] = true
@@ -397,11 +401,11 @@ func isEmptyDirectory(ctx context.Context, fsys rootFS, name string) (bool, erro
 // temporary path. Planning refuses a write over a directory anything stays in,
 // so one holding anything by then, even an empty directory, is ErrRootChanged
 // and left as it is.
-func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked map[string]bool) error {
-	info, err := lstat(ctx, fsys, write.path)
+func writeArtifact(ctx context.Context, root *changedRoot, write plannedWrite, checked map[string]bool) error {
+	info, err := lstat(ctx, root, write.path)
 	switch {
 	case err == nil && info.IsDir():
-		err = remove(ctx, fsys, write.path)
+		err = root.remove(ctx, write.path)
 		if errors.Is(err, fs.ErrExist) {
 			return fmt.Errorf("the directory %s holds something by now, in the way of writing it: %w", pathfmt.Quote(write.path), ErrRootChanged)
 		}
@@ -411,17 +415,17 @@ func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked
 	case err != nil && !isNotExistOrNotDirectory(err):
 		return fmt.Errorf("read %s: %w", pathfmt.Quote(write.path), err)
 	}
-	if err = makeDirectoriesFor(ctx, fsys, write.path, checked); err != nil {
+	if err = makeDirectoriesFor(ctx, root, write.path, checked); err != nil {
 		return err
 	}
-	return replace(ctx, fsys, write.path, manifest.TemporaryName, write.content)
+	return root.replace(ctx, write.path, manifest.TemporaryName, write.content)
 }
 
 // makeDirectoriesFor creates each parent directory requestedPath needs, shallow
 // first, where none exists; a file or symlink there is ErrRootChanged. It
 // checks only directories not yet in checked, below the deepest recorded one,
 // and records each it checks or creates.
-func makeDirectoriesFor(ctx context.Context, fsys rootFS, requestedPath string, checked map[string]bool) error {
+func makeDirectoriesFor(ctx context.Context, root *changedRoot, requestedPath string, checked map[string]bool) error {
 	var from int
 	for directory, _ := split(requestedPath); directory != ""; directory, _ = split(directory) {
 		if checked[directory] {
@@ -434,10 +438,10 @@ func makeDirectoriesFor(ctx context.Context, fsys rootFS, requestedPath string, 
 			continue
 		}
 		directory := requestedPath[:end]
-		info, err := lstat(ctx, fsys, directory)
+		info, err := lstat(ctx, root, directory)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			if err = mkdir(ctx, fsys, directory); err != nil {
+			if err = root.mkdir(ctx, directory); err != nil {
 				return err
 			}
 		case err != nil:
@@ -456,38 +460,4 @@ func lstat(ctx context.Context, fsys rootFS, name string) (fs.FileInfo, error) {
 		return nil, err
 	}
 	return fsys.Lstat(name)
-}
-
-// remove is one operation: name removed, checking ctx first.
-func remove(ctx context.Context, fsys rootFS, name string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := fsys.Remove(name); err != nil {
-		return fmt.Errorf("remove %s: %w", pathfmt.Quote(name), err)
-	}
-	return nil
-}
-
-// mkdir is one operation: the directory name created, checking ctx first.
-func mkdir(ctx context.Context, fsys rootFS, name string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := fsys.Mkdir(name); err != nil {
-		return fmt.Errorf("make directory %s: %w", pathfmt.Quote(name), err)
-	}
-	return nil
-}
-
-// replace is one operation: name replaced with content through temporary,
-// checking ctx first.
-func replace(ctx context.Context, fsys rootFS, name, temporary string, content []byte) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := fsys.Replace(ctx, name, temporary, content); err != nil {
-		return fmt.Errorf("write %s: %w", pathfmt.Quote(name), err)
-	}
-	return nil
 }
