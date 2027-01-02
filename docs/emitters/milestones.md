@@ -8,24 +8,27 @@ each of M3a to M3c is met by all three.
 1. **M3a — the shared layer and each target's first slice.** `emitters/plan` with its
    language-independent golden corpus; `emitters/golang`, `emitters/typescript` and
    `emitters/kotlin` each emitting models, enums, scalars, primitives, `any`, lists and maps, and a
-   client for one operation group end-to-end, from the golden spec and not from fixtures alone. That
-   client needs the four optionality states and the visibility projections, which the group's bodies
-   use, the credentials its operations declare, one failure value holding a response's status and
-   body, and the runtime templates that send a request and read its response. Proves the
-   plan/refine/emit boundary and that the IR retains what a refiner needs (architecture.md §6 M3).
-   Three targets at once make the plan's neutrality a test from the first model: a plan field only
-   one of them can use fails the [plan-or-refine test](plan/plan-or-refine.md) at M3a, not when a
-   later language lands. The [build check](verification.md#the-output-builds) lands here too, so
-   every golden builds from the first one, and so do the first workflows of the [behavior
-   server](testing/behavior-server.md), since code that builds can still send the wrong request.
+   client for one operation group end-to-end, from the golden spec and not from fixtures alone. Values
+   are redacted, and declarations carry their deprecation and stability, from the start, since a
+   member redacted later changes its type on Go. That client needs the four optionality states and the
+   visibility projections, which the group's bodies use, the credentials its operations declare, one
+   failure value holding a response's status and body, and the runtime templates that send a request
+   and read its response. Proves the plan/refine/emit boundary and that the IR retains what a refiner
+   needs (architecture.md §6 M3). Three targets at once make the plan's neutrality a test from the
+   first model: a plan field only one of them can use fails the [plan-or-refine
+   test](plan/plan-or-refine.md) at M3a, not when a later language lands. The [build
+   check](verification.md#the-output-builds) lands here too, so every golden builds from the first
+   one, and so do the first workflows of the [behavior server](testing/behavior-server.md), since
+   code that builds can still send the wrong request.
 2. **M3b — the hard axes.** Unions (all four wire shapes), discriminators, literals, constraints,
    tuples, external types, values. Each is a refine step tied to a specific un-lowered IR fact — the
    acceptance test cashed.
 3. **M3c — operations & runtime.** The client over every operation group, and the contents that are
-   not JSON; pagination, streaming, LRO, the error taxonomy, every other kind of credential; the
-   runtime policy's layers and the reader of embedded policy, and the rest of the boilerplate
-   templates; the wire-conformance harness; the rest of the behavior server's workflows and its
-   coverage gate (T-14).
+   not JSON; pagination, streaming, LRO, the headers a response declares, the error taxonomy, every
+   other kind of credential, and the receiver of the operations an API sends; the runtime policy's
+   layers and the reader of embedded policy, and the rest of the boilerplate templates; the
+   wire-conformance harness; the rest of the behavior server's workflows and its coverage gate
+   (T-14).
 4. **M3d — docs + mock emitters.** Prove reuse of `Doc + Plan` over two more target ASTs, and
    that docs/mock agree with the SDK by construction.
 5. **M4 — write/integrate + surface verification.** The manifest's entities and the names a
@@ -83,7 +86,7 @@ or with that work where nothing else calls it, as the step runner does.
 Each target owns its package under `emitters/`, its documents under `targets/`, its runtime, its
 toolchain in the gate and its goldens. Work on one target edits another's only where a shared change
 asks it to ([below](#dependencies-between-targets)): a helper both now call, a changed rule, a new
-fixture's golden, or a new workflow to run or skip.
+plan field its documents answer for, a new fixture's golden, or a new workflow to run or skip.
 
 ### The first client's group
 
@@ -94,7 +97,7 @@ settle, and reaches no union and no stream, which M3a leaves out. Every operatio
 a key, each in a header, and all but one a bearer token instead. One operation is paged, and M3c
 walks its pages (spec @5b7e5e40, morphic @dafb5a08).
 
-### What the first runtime does
+### The first client's runtime
 
 Each target's M3a runtime sends one request for each call and reads one response:
 
@@ -136,7 +139,9 @@ returns the JSON.
 
 ### Acceptance criteria
 
-A milestone is met by a target, and closed by all three, on the same evidence:
+A target meets a milestone when it lowers what the milestone lists, a construct of a later one
+degrading with its code until then ([what M3 lowers](#what-m3-lowers)). All three close it, on the
+same evidence:
 
 1. **It builds.** The golden spec's whole SDK, and every fixture's, compiles with the language's own
    compiler under its strict settings.
@@ -242,7 +247,7 @@ test:
 
 | Work | Lands with |
 |---|---|
-| `emitters/runtimepolicy`, as the defaults M3a's runtime reads | the first client |
+| `emitters/runtimepolicy`, as the defaults M3a's runtime reads from the package until M3c brings `EmitterInput.Policy` | the first client |
 | Its layers, `emitters/hints`, `emitters/vendorextensions`, and a run's policy and hint layers | M3c, their first reader |
 | `emitters/symbolkey` | the first derived symbol, a shape's declaration, or the manifest's entities |
 | `emitters/refine`'s step runner | the first target's refine pipeline, its first caller that is not generic |
