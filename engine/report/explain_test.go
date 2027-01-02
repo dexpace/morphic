@@ -314,8 +314,8 @@ func fullExplanation() (report.Explanation, []string) {
 			{Severity: ir.SeverityError, Code: "openapi/e", Message: "broken"},
 		},
 		Unmodeled: []report.UnmodeledEntry{
-			{Pointer: "/components/schemas/S/not", Key: "openapi:not", Reason: ir.ReasonValidationOnly, OwnerPath: "document.Types[type/s]"},
-			{Pointer: "/components/schemas/S/x-a", Key: "openapi:x-a", Reason: ir.ReasonVendorExtension, OwnerPath: "document.Types[type/s]"},
+			{Pointer: "/components/schemas/S/not", Key: "openapi:not", Reason: ir.ReasonValidationOnly, WalkPath: "document.Types[type/s]"},
+			{Pointer: "/components/schemas/S/x-a", Key: "openapi:x-a", Reason: ir.ReasonVendorExtension, WalkPath: "document.Types[type/s]"},
 		},
 		Truncated: true,
 	}
@@ -380,7 +380,7 @@ func TestWriteExplanation_RendersEachShape(t *testing.T) {
 			"a miss with only something kept below it",
 			report.Explanation{
 				Pointer:   "/paths/~1p",
-				Unmodeled: []report.UnmodeledEntry{{Pointer: "/paths/~1p/x-a", Key: "openapi:pathItem/x-a", Reason: ir.ReasonVendorExtension, OwnerPath: "document.Services[0].Groups[0].Operations[0]"}},
+				Unmodeled: []report.UnmodeledEntry{{Pointer: "/paths/~1p/x-a", Key: "openapi:pathItem/x-a", Reason: ir.ReasonVendorExtension, WalkPath: "document.Services[0].Groups[0].Operations[0]"}},
 			},
 			"coordinate /paths/~1p\n" +
 				"  the document holds no type node at this coordinate\n" +
@@ -510,8 +510,8 @@ func TestExplanation_EncodesAsData(t *testing.T) {
 			`{"pointer":"/components/schemas/S/properties/b","id":"type/b","kind":"model"}],` +
 			`"diagnostics":[{"severity":"warning","code":"openapi/w","message":"careful","provenance":{"source":0}},` +
 			`{"severity":"error","code":"openapi/e","message":"broken","provenance":{"source":0}}],` +
-			`"unmodeled":[{"pointer":"/components/schemas/S/not","key":"openapi:not","reason":"validation_only","ownerPath":"document.Types[type/s]"},` +
-			`{"pointer":"/components/schemas/S/x-a","key":"openapi:x-a","reason":"vendor_extension","ownerPath":"document.Types[type/s]"}],` +
+			`"unmodeled":[{"pointer":"/components/schemas/S/not","key":"openapi:not","reason":"validation_only","walkPath":"document.Types[type/s]"},` +
+			`{"pointer":"/components/schemas/S/x-a","key":"openapi:x-a","reason":"vendor_extension","walkPath":"document.Types[type/s]"}],` +
 			`"truncated":true}`},
 		{"a miss at the root", report.Explanation{}, `{"pointer":""}`},
 	}
@@ -573,14 +573,14 @@ func TestExplain_ListsWhatIsKeptAtAndBelow(t *testing.T) {
 		Unmodeled: kept("openapi:x-d", 0, pet+"/x-d"),
 		Services:  []ir.Service{{Groups: []ir.OperationGroup{{Operations: operations}}}},
 	}
-	entry := func(pointer jsontext.Pointer, key, holder string) report.UnmodeledEntry {
-		return report.UnmodeledEntry{Pointer: pointer, Key: key, Reason: ir.ReasonVendorExtension, OwnerPath: holder}
+	entry := func(pointer jsontext.Pointer, key, walkPath string) report.UnmodeledEntry {
+		return report.UnmodeledEntry{Pointer: pointer, Key: key, Reason: ir.ReasonVendorExtension, WalkPath: walkPath}
 	}
 
 	got := report.Explain(doc, nil, pet)
 
 	assert.Empty(t, cmp.Diff([]report.UnmodeledEntry{
-		{Pointer: pet, Key: "openapi:not", Reason: ir.ReasonValidationOnly, OwnerPath: "document.Types[type/pet]"},
+		{Pointer: pet, Key: "openapi:not", Reason: ir.ReasonValidationOnly, WalkPath: "document.Types[type/pet]"},
 		entry(pet+"/properties/p/x-p", "openapi:x-p", "document.Types[type/pet].Properties[0]"),
 		entry(pet+"/x-a", "openapi:x-a", "document.Types[type/pet]"),
 		entry(pet+"/x-b", "openapi:x-b", "document.Types[type/pet]"),
@@ -619,7 +619,7 @@ func TestExplain_ListsAnEntryOnManyNodesInTheirOrder(t *testing.T) {
 	var got []string
 	for _, kept := range report.Explain(doc, nil, at).Unmodeled {
 		if kept.Key == key {
-			got = append(got, kept.OwnerPath)
+			got = append(got, kept.WalkPath)
 		}
 	}
 
@@ -650,7 +650,7 @@ func TestExplain_SaysWhenTheWalkWasTruncated(t *testing.T) {
 func TestWriteExplanation_EscapesWhatItListsAsKept(t *testing.T) {
 	t.Parallel()
 	explanation := report.Explanation{Pointer: "/p", Unmodeled: []report.UnmodeledEntry{{
-		Pointer: "/p/x-\x1b[31m", Key: "openapi:x-\nerror forged", Reason: "vendor\a", OwnerPath: "document.Types[t/\xff\u202e]",
+		Pointer: "/p/x-\x1b[31m", Key: "openapi:x-\nerror forged", Reason: "vendor\a", WalkPath: "document.Types[t/\xff\u202e]",
 	}}}
 	var w strings.Builder
 

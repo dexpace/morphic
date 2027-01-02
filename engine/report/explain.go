@@ -53,11 +53,11 @@ type UnmodeledEntry struct {
 	// Key is the entry's key in its Unmodeled map.
 	Key    string             `json:"key"`
 	Reason ir.UnmodeledReason `json:"reason"`
-	// OwnerPath is the path to the node whose Unmodeled map holds the entry,
-	// as ir.WalkDocument spells it, such as document.Types[<id>]. A construct a
+	// WalkPath is the path to the node whose Unmodeled map holds the entry, as
+	// ir.WalkPath renders it, such as document.Types[<id>]. A construct a
 	// compiler keeps on several nodes, as a path item's on each operation, is
 	// one UnmodeledEntry per node.
-	OwnerPath string `json:"ownerPath"`
+	WalkPath string `json:"walkPath"`
 }
 
 // TypeNode is one source coordinate and the type node it interned.
@@ -119,14 +119,14 @@ func unmodeledAtOrBelow(doc *ir.Document, pointer jsontext.Pointer) ([]Unmodeled
 		if v.Type() != unmodeledType {
 			return true // any other value may still hold a map below it
 		}
-		ownerPath := strings.TrimSuffix(at.String(), ".Unmodeled")
+		walkPath := strings.TrimSuffix(at.String(), ".Unmodeled")
 		for iter := v.MapRange(); iter.Next(); {
 			entry := iter.Value()
 			prov := entry.FieldByName("Provenance")
 			written := jsontext.Pointer(prov.FieldByName("Pointer").String())
 			if inSource(int(prov.FieldByName("Source").Int())) && pointer.Contains(written) {
 				entries = append(entries, UnmodeledEntry{Pointer: written, Key: iter.Key().String(),
-					Reason: ir.UnmodeledReason(entry.FieldByName("Reason").String()), OwnerPath: ownerPath})
+					Reason: ir.UnmodeledReason(entry.FieldByName("Reason").String()), WalkPath: walkPath})
 			}
 		}
 		return false // an entry holds no node, so no map is beneath one
@@ -192,7 +192,7 @@ func writeUnmodeled(lw *lineWriter, explanation Explanation) {
 		lw.printf("  kept unmodeled at or below it (%d):\n", len(explanation.Unmodeled))
 		for _, entry := range explanation.Unmodeled {
 			lw.printf("    %s -> %s (%s) on %s\n",
-				printable(string(entry.Pointer)), printable(entry.Key), printable(string(entry.Reason)), printable(entry.OwnerPath))
+				printable(string(entry.Pointer)), printable(entry.Key), printable(string(entry.Reason)), printable(entry.WalkPath))
 		}
 	}
 	if explanation.Truncated {
