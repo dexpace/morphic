@@ -159,8 +159,8 @@ coordinate as the path, as it does for any other entity. Either way the ID is un
 whole document, nested groups and every service included, because a consumer keys a group by it
 alone; `irverify` reports a repeat as `ir/duplicate-group-id` and an absent one as
 `ir/empty-group-id`. The group's `Naming` is never part of it, so two groups that render the same
-words stay two entities, and what an emitter does about that collision is a rendering decision it
-makes by rank, a name the source declared and nothing shaped first, and then by ID
+words stay two entities, and what an emitter does about that collision is a rendering decision, made
+by its collision rule
 ([naming](../emitters/refine/naming.md#collisions-and-the-names-a-generation-shipped)).
 
 ## Parameters

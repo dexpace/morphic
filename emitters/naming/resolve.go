@@ -38,11 +38,11 @@ type Meeting struct {
 // Resolve names every member of one scope (docs/emitters/refine/naming.md),
 // returning each member's Rendered with Identifier its symbol, which a member
 // of a second scope takes, and the meetings sorted by the member's ID. Ranks
-// are named ascending, each in two passes over its members: the source's
-// before a hint's, unshaped ones first of each, then by ID. The first pass
-// gives each its escaped name where it is free, the second each other that name
-// with the lowest free suffix, 2 up. It refuses, with [ErrScope], the zero scope
-// and a member list it cannot name, and, with [ErrTables], the zero tables.
+// are named ascending, each in two passes over its members: declared names
+// before hints, of each the inferred identifiers last, then by ID. The first
+// pass gives each its escaped name where it is free, the second each other that
+// name with the lowest free suffix, 2 up. It refuses, with [ErrScope], the zero
+// scope and a member list it cannot name, and, with [ErrTables], the zero tables.
 func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered, []Meeting, error) {
 	if scope.compared == nil {
 		return nil, nil, fmt.Errorf("a scope was not built by its constructor: %w", ErrScope)
@@ -73,20 +73,19 @@ func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered,
 	return state.symbols, state.meetings, nil
 }
 
-// compareMembers orders members by rank, then those the source declared before
-// those named from a hint, then those nothing shaped before the others, then by
-// ID.
+// compareMembers orders members by rank, then a declared name before a hint,
+// then an inferred identifier after one that is not, then by ID.
 func compareMembers(left, right Member) int {
 	return cmp.Or(
 		cmp.Compare(left.Rank, right.Rank),
-		falseFirst(left.Name.FromHint, right.Name.FromHint),
-		falseFirst(shaped(left), shaped(right)),
+		compareFalseFirst(left.Name.FromHint, right.Name.FromHint),
+		compareFalseFirst(hasInferredIdentifier(left), hasInferredIdentifier(right)),
 		strings.Compare(left.ID, right.ID),
 	)
 }
 
-// falseFirst orders false before true.
-func falseFirst(left, right bool) int {
+// compareFalseFirst orders false before true.
+func compareFalseFirst(left, right bool) int {
 	switch {
 	case left == right:
 		return 0
@@ -97,12 +96,12 @@ func falseFirst(left, right bool) int {
 	}
 }
 
-// shaped reports whether something changed member's identifier from the words
-// it is named by: the names of its characters, a heuristic of Render or
-// PathName, or an earlier scope's suffix. The name's own mark is read on the
-// name as well as on what Render or PathName returned, so a member rendered by
-// other means is ordered alike.
-func shaped(member Member) bool {
+// hasInferredIdentifier reports whether anything inferred gave member's
+// identifier: the names of its characters, a heuristic of Render or PathName,
+// or an earlier scope's suffix. The name's own mark is read on the name as well
+// as on what Render or PathName returned, so a member rendered by other means is
+// ordered alike.
+func hasInferredIdentifier(member Member) bool {
 	return member.Name.Inferred != "" || member.Rendered.Inferred != "" || member.Rendered.Suffixed
 }
 

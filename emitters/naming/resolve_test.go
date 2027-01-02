@@ -264,78 +264,100 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	assert.Empty(t, meetings)
 }
 
-func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		shape func(*naming.Member)
-	}{
-		{"a hint", func(shapedMember *naming.Member) { shapedMember.Name.FromHint = true }},
-		{"a leading word", func(shapedMember *naming.Member) { shapedMember.Rendered.Inferred = naming.InferredLeadingWord }},
-		{"an acronym", func(shapedMember *naming.Member) { shapedMember.Rendered.Inferred = naming.InferredAcronyms }},
-		{"characters' names", func(shapedMember *naming.Member) { shapedMember.Rendered.Inferred = naming.InferredCharacterNames }},
-		{"a name its characters name, rendered by other means", func(shapedMember *naming.Member) { shapedMember.Name.Inferred = naming.InferredCharacterNames }},
-		{"a cut", func(shapedMember *naming.Member) { shapedMember.Rendered.Inferred = naming.InferredShortened }},
-		{"an earlier scope's suffix", func(shapedMember *naming.Member) { shapedMember.Rendered.Suffixed = true }},
-	} {
-		for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-			shapedMember := member(ids[0], "Thing", "thing_shaped")
-			tc.shape(&shapedMember)
-			symbols, _ := resolved(t, scopeOf(t, naming.Exact), shapedMember, member(ids[1], "Thing", "thing"))
-			assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols, "%s, the shaped member's ID %s", tc.name, ids[0])
-		}
+// identifierInferences returns each way a member's identifier is inferred, as
+// what marks a member so.
+func identifierInferences() map[string]func(*naming.Member) {
+	return map[string]func(*naming.Member){
+		"leading word":                func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredLeadingWord },
+		"acronym":                     func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredAcronyms },
+		"character names in Rendered": func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredCharacterNames },
+		"character names in Name":     func(marked *naming.Member) { marked.Name.Inferred = naming.InferredCharacterNames },
+		"shortened identifier":        func(marked *naming.Member) { marked.Rendered.Inferred = naming.InferredShortened },
+		"suffix of another scope":     func(marked *naming.Member) { marked.Rendered.Suffixed = true },
 	}
 }
 
-func TestResolve_NamesADeclaredMemberBeforeAHintWhateverShapedIt(t *testing.T) {
+func TestResolve_InferredIdentifierCollision(t *testing.T) {
 	t.Parallel()
-	shapes := map[string]func(*naming.Member){
-		"nothing":                   func(*naming.Member) {},
-		"a leading word":            func(shaped *naming.Member) { shaped.Rendered.Inferred = naming.InferredLeadingWord },
-		"an acronym":                func(shaped *naming.Member) { shaped.Rendered.Inferred = naming.InferredAcronyms },
-		"characters' names":         func(shaped *naming.Member) { shaped.Name.Inferred = naming.InferredCharacterNames },
-		"a cut":                     func(shaped *naming.Member) { shaped.Rendered.Inferred = naming.InferredShortened },
-		"an earlier scope's suffix": func(shaped *naming.Member) { shaped.Rendered.Suffixed = true },
-	}
-	for declaredBy, shapeDeclared := range shapes {
-		for hintedBy, shapeHinted := range shapes {
+	for inference, mark := range identifierInferences() {
+		for _, fromHint := range []bool{false, true} {
 			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-				declared, hinted := member(ids[0], "URLNorm", "url_norm"), member(ids[1], "URLNorm", "url_norm")
-				hinted.Name.FromHint = true
-				shapeDeclared(&declared)
-				shapeHinted(&hinted)
-				symbols, _ := resolved(t, scopeOf(t, naming.Exact), declared, hinted)
-				assert.Equal(t, map[string]string{ids[0]: "URLNorm", ids[1]: "URLNorm2"}, symbols,
-					"declared shaped by %s, hinted by %s, IDs %v", declaredBy, hintedBy, ids)
+				inferred, plainMember := member(ids[0], "Thing", "thing_inferred"), member(ids[1], "Thing", "thing")
+				inferred.Name.FromHint, plainMember.Name.FromHint = fromHint, fromHint
+				mark(&inferred)
+				symbols, _ := resolved(t, scopeOf(t, naming.Exact), inferred, plainMember)
+				assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols,
+					"%s, both from hints: %t, the inferred identifier's ID %s", inference, fromHint, ids[0])
 			}
 		}
 	}
 }
 
-func TestResolve_AnAcronymTableRenamesNoDeclaredTypeForAHint(t *testing.T) {
+func TestResolve_DeclaredNameAndHintCollision(t *testing.T) {
 	t.Parallel()
-	// The IDs are of the form the OpenAPI compiler gives a component and a
-	// response's inline body, whose ID sorts first.
-	const anonymous, declared = "type/anonymous/components/responses/UrlNorm/content", "type/openapi/components/schemas/UrlNorm"
-	namings := map[string]ir.Naming{
-		anonymous: {Hint: "url_norm"},
-		declared:  {Source: "UrlNorm", Canonical: "url_norm"},
+	inferences := identifierInferences()
+	inferences["none"] = func(*naming.Member) {}
+	for declaredInference, markDeclared := range inferences {
+		for hintInference, markHinted := range inferences {
+			for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
+				declared, hinted := member(ids[0], "URLNorm", "url_norm"), member(ids[1], "URLNorm", "url_norm")
+				hinted.Name.FromHint = true
+				markDeclared(&declared)
+				markHinted(&hinted)
+				symbols, _ := resolved(t, scopeOf(t, naming.Exact), declared, hinted)
+				assert.Equal(t, map[string]string{ids[0]: "URLNorm", ids[1]: "URLNorm2"}, symbols,
+					"inference of the declared name: %s, of the hint: %s, IDs %v", declaredInference, hintInference, ids)
+			}
+		}
 	}
-	for _, acronyms := range []map[string]string{nil, {"url": "URL"}} {
-		tables := tablesWithAcronyms(t, acronyms)
-		members := make([]naming.Member, 0, len(namings))
-		for id, named := range namings {
-			name, err := naming.NameOf(named, tables)
-			require.NoError(t, err)
-			rendered, err := naming.Render("", name, goField(t), tables)
-			require.NoError(t, err)
-			members = append(members, naming.Member{ID: id, Name: name, Rendered: rendered})
+}
+
+func TestResolve_RankOfInferredHint(t *testing.T) {
+	t.Parallel()
+	for inference, mark := range identifierInferences() {
+		hinted := member("type/b", "UserCreate", "user_create")
+		hinted.Name.FromHint = true
+		mark(&hinted)
+		declared := member("type/a", "UserCreate", "user_create")
+		declared.Rank = 1
+		symbols, _ := resolved(t, scopeOf(t, naming.Exact), hinted, declared)
+		assert.Equal(t, map[string]string{"type/b": "UserCreate", "type/a": "UserCreate2"}, symbols, inference)
+	}
+}
+
+func TestResolve_AcronymOfDeclaredNameAndHint(t *testing.T) {
+	t.Parallel()
+	// The IDs the OpenAPI compiler gives a component and the body of a response
+	// of its name, whose ID sorts first.
+	const hinted = "type/anonymous/components/responses/UrlNorm/content/application~1json/schema"
+	const declared = "type/openapi/components/schemas/UrlNorm"
+	for _, tc := range []struct {
+		acronyms map[string]string
+		want     map[string]string
+	}{
+		{nil, map[string]string{declared: "UrlNorm", hinted: "UrlNorm2"}},
+		{map[string]string{"url": "URL"}, map[string]string{declared: "URLNorm", hinted: "URLNorm2"}},
+	} {
+		tables := tablesWithAcronyms(t, tc.acronyms)
+		members := []naming.Member{
+			typeMember(t, hinted, ir.Naming{Hint: "url_norm"}, tables),
+			typeMember(t, declared, ir.Naming{Source: "UrlNorm", Canonical: "url_norm"}, tables),
 		}
 		symbols, _, err := naming.Resolve(scopeOf(t, naming.Exact), tables, members)
 		require.NoError(t, err)
-		assert.False(t, symbols[declared].Suffixed, "acronyms %v gave the declared type %s", acronyms, symbols[declared].Identifier)
-		assert.True(t, symbols[anonymous].Suffixed, "acronyms %v gave the anonymous type %s", acronyms, symbols[anonymous].Identifier)
+		got := map[string]string{hinted: symbols[hinted].Identifier, declared: symbols[declared].Identifier}
+		assert.Equal(t, tc.want, got, "acronyms %v", tc.acronyms)
 	}
+}
+
+// typeMember is the member of id, its name read and rendered under tables.
+func typeMember(t *testing.T, id string, named ir.Naming, tables naming.Tables) naming.Member {
+	t.Helper()
+	name, err := naming.NameOf(named, tables)
+	require.NoError(t, err)
+	rendered, err := naming.Render("", name, goField(t), tables)
+	require.NoError(t, err)
+	return naming.Member{ID: id, Name: name, Rendered: rendered}
 }
 
 func TestResolve_ASecondScopeOrdersWhatTheFirstSuffixed(t *testing.T) {
