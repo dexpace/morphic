@@ -10,11 +10,11 @@ import (
 	"io"
 	"io/fs"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/panicguard"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // reservedFile is what exists at one of the root's reserved names: its kind,
@@ -67,7 +67,7 @@ func readReservedFile(ctx context.Context, fsys rootFS, name string) (reservedFi
 		return reservedFile{kind: kindNone}, nil
 	}
 	if err != nil {
-		return reservedFile{}, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
+		return reservedFile{}, fmt.Errorf("read %s: %w", pathfmt.Quote(name), err)
 	}
 	kind := kindOf(info.Mode().Type())
 	if kind != kindFile {
@@ -99,7 +99,7 @@ func readBounded(ctx context.Context, fsys rootFS, name string) ([]byte, error) 
 	}
 	raw, err := readBoundedFile(ctx, fsys, name)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
+		return nil, fmt.Errorf("read %s: %w", pathfmt.Quote(name), err)
 	}
 	return raw, nil
 }
@@ -123,7 +123,7 @@ func readBoundedFile(ctx context.Context, fsys rootFS, name string) (raw []byte,
 func decodeReservedFiles(root string, target emitters.TargetKey, reserved reservedFiles) (prior *manifest.Manifest, pending *manifest.Pending, findings []ir.Diagnostic) {
 	var refusals []placedFinding
 	refuse := func(name, code, why string) {
-		message := fmt.Sprintf("%s under the output root %s %s, so nothing is written to the root", pathquote.Quote(name), pathquote.Quote(root), why)
+		message := fmt.Sprintf("%s under the output root %s %s, so nothing is written to the root", pathfmt.Quote(name), pathfmt.Quote(root), why)
 		if code == CodeManifestUnreadable {
 			message += "; " + remedyAt(name)
 		}
@@ -182,7 +182,7 @@ func refuseReservedFile(name string, found reservedFile, err error, stated strin
 	case errors.Is(err, manifest.ErrNewerSchema):
 		refuse(name, CodeManifestNewer, fmt.Sprintf("was written by a newer Morphic, of a manifest schema past %d", manifest.Schema))
 	case err != nil:
-		refuse(name, CodeManifestUnreadable, "is no manifest: "+barrier.Line(err))
+		refuse(name, CodeManifestUnreadable, "is no manifest: "+panicguard.FormatOneLine(err))
 	case stated != string(target):
 		refuse(name, CodeManifestForeign, fmt.Sprintf(
 			"is target %.64q's, not %q's, and each target needs an output root of its own", stated, target))

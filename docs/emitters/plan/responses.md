@@ -1,6 +1,6 @@
 # How a response is read
 
-`Return`, `Others` and `Errors` ([`OpPlan`](operations.md)) each hold a response the operation
+`Return`, `OtherResponses` and `Errors` ([`OpPlan`](operations.md)) each hold a response the operation
 declares, read by one `ResponsePlan`.
 
 ```go
@@ -21,12 +21,12 @@ type ResponsePlan struct {
 // which its reader gets and its writer is given as text
 // (../refine/text.md#a-value-no-style-arranges).
 type TextPlan struct {
-    Content bool            // the content itself: a text/plain one whose type is no leaf, or a
-                            // response's form or multipart one read raw (below)
-    Props   []ir.PropertyID // a request content's fields and parts, in TypePlan.Flattened's
-                            // order; a response's headers, in Headers' order
-    Rest    bool            // a request content's fields and parts no member declares: its
-                            // model's catch-all's, or its entries where its type is a map
+    Content  bool            // the content itself: a text/plain one whose type is no leaf, or a
+                             // response's form or multipart one read raw (below)
+    Props    []ir.PropertyID // a request content's fields and parts, in TypePlan.Flattened's
+                             // order; a response's headers, in Headers' order
+    CatchAll bool            // a request content's fields and parts no member declares: its
+                             // model's catch-all's, or its entries where its type is a map
 }
 
 // EnvelopeRead is a body one of plan.Policy.Envelopes matched (policy.md), as it is read here.
@@ -45,9 +45,10 @@ type EnvelopeRead struct {
 type BodyShape string                 // "value" | "void" | "raw" | "stream"
 
 type PlannedResponse struct {
-    Conditions ir.ResponseConditions  // the statuses it answers, ranges collapsed
-    Response   ResponsePlan           // how it is read (below)
-    AsReturn   bool                   // it reads as Return does, so a method returns it likewise
+    Conditions        ir.ResponseConditions // the statuses it answers, ranges collapsed
+    Response          ResponsePlan          // how it is read (below)
+    MatchesReturnType bool                  // it decodes to the type Return does, so a method
+                                            // returns it likewise
 }
 
 type PlannedError struct {
@@ -141,7 +142,7 @@ read as follows:
 - **A page or a monitor, whole.** The paths the IR states into a body start at the whole body, so
   a paginated operation's page is read whole, as any page is: `Value` is nil, `Type` stays the page,
   and its items are where `Page.ItemPath` says. A poller likewise reads each body whole, its poll's
-  as `LRO.PollType`, and finds the result where its `LROPlan` says. Either still reads the flag. So
+  as `LRO.PollType`, and finds the result where its `LongRunningPlan` says. Either still reads the flag. So
   an envelope records no page information: a pager's own paths reach it in the whole page, and on
   OpenAPI the compiler's pagination policy reads them off the names a page uses
   ([`pagination-policy`](../../compilers/openapi.md#pagination-policy)).
@@ -167,7 +168,7 @@ read as follows:
 - **Only a success.** A failure is never unwrapped, so an entry of `Errors` has no `Envelope`, and
   a body that does not match is read as it would be with no envelope configured.
 
-An entry of `Others` is read by the same rules as `Return`, so `AsReturn` compares the types its
+An entry of `OtherResponses` is read by the same rules as `Return`, so `MatchesReturnType` compares the types its
 reader gets. One that reaches an `OtherResponse` holds the member at `Value` in `Body`, and
 `RawBody` holds the envelope as it arrived.
 
@@ -175,7 +176,7 @@ reader gets. One that reaches an `OtherResponse` holds the member at `Value` in 
 
 `Headers` are what the response declares, each whole, so its name, its type and the `Style`,
 `Explode` and [`Prefix`](../../ir/responses.md#prefix-headers) it is read by reach the reader.
-`Return`'s are the primary response's, and each entry of `Others` and `Errors` holds its own. A
+`Return`'s are the primary response's, and each entry of `OtherResponses` and `Errors` holds its own. A
 success and a failure then read alike: the raw headers are on the value, and the declared ones typed
 beside its body ([failures](../operations/errors.md), [return shapes](../operations/returns.md)).
 Each header's text is read as [values as text](../refine/text.md#reading-a-text) says, and one
@@ -183,15 +184,15 @@ Each header's text is read as [values as text](../refine/text.md#reading-a-text)
 
 ## Other responses
 
-`Others` holds every entry of `Operation.Responses` but the primary, and entries that agree on
+`OtherResponses` holds every entry of `Operation.Responses` but the primary, and entries that agree on
 everything but `Conditions` collapse into one. A declared response is one the API said it may send,
-so its status never makes it a failure: it has no `Fault`, no kind and no retry, though an
+so its status never makes it a failure: it has no `Fault`, no error class and no retry, though an
 envelope's flag may report a failure in its body ([envelopes](#envelopes)). Each is read by the
 rules above, and what a method does with it follows from how that reading compares with `Return`
 ([return shapes](../operations/returns.md)):
 
 1. **It reads as `Return` does**: the same `Shape`, the same `Type` through `Alias`, its `Nullable`
-   aside, for a `value` and the same `Element` for a `stream`. `AsReturn` is set, and the method
+   aside, for a `value` and the same `Element` for a `stream`. `MatchesReturnType` is set, and the method
    returns it as it returns the primary, in the nullable form where either `Type` is nullable.
 2. **It has no body, beside a `Return` that has one**: a `204` or a `304` beside a `200`. The method
    has nothing to return, so the caller gets no value and no error: a return takes the target's
@@ -203,7 +204,7 @@ rules above, and what a method does with it follows from how that reading compar
    every failure. Nothing decodes it as `Return.Type`.
 
 A stream method reads `Recv` in `Return`'s place, and a poller takes each response of its start as
-its `LROPlan` says ([long-running operations](../operations/long-running.md)).
+its `LongRunningPlan` says ([long-running operations](../operations/long-running.md)).
 
 ## A body that does not decode
 
@@ -225,7 +226,7 @@ model, and where each lands in the SDK is in [failures](../operations/errors.md)
 
 ## Which entry answers
 
-A response takes, across the primary response, `Others` and `Errors`, the entry with the most
+A response takes, across the primary response, `OtherResponses` and `Errors`, the entry with the most
 specific condition that holds — an exact status, then a range, then the catch-all — and the first
 such entry where several tie, so a declared `202` never reaches a catch-all. A status's class bounds
 a catch-all ([responses](../../ir/responses.md)): a primary `Default` holds only below 400, and the

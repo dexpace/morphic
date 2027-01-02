@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // MaxHeaderBytes is how much of a file's start HeaderPlacement.Marked reads.
@@ -63,7 +63,7 @@ func checkHeaders(artifacts []Artifact) error {
 	for index, artifact := range artifacts {
 		if err := checkHeader(artifact.Header, artifact.Content); err != nil {
 			return fmt.Errorf("artifact %d path %s: header %s: %w",
-				index, pathquote.Quote(artifact.Path), quoteBounded(string(artifact.Header)), err)
+				index, pathfmt.Quote(artifact.Path), quoteBounded(string(artifact.Header)), err)
 		}
 	}
 	return nil

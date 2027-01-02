@@ -121,7 +121,7 @@ them, and a tuple with no `Rest` holds no element past its `ElementTypes`; each 
 its text; every model it reaches reads its members as the shape it travels in declares them, a
 member that shape leaves out being undeclared, and carries each member its `TypePlan.Required` and
 `Undeclared` list that the shape holds and keeps required
-([ModelShape](../plan/types.md#modelshape--visibility-projection)), none of a patch shape making
+([ProjectedShape](../plan/types.md#projectedshape--visibility-projection)), none of a patch shape making
 them optional, nor one `ClientOptional` marks; and every tuple it reaches carries the positions its
 `MinItems` requires ([tuples](../../ir/containers.md#tuples)). Bar what each scalar's codec reads,
 that is a fact of the value and the IR, so targets set the same variants wherever their codecs read
@@ -220,7 +220,7 @@ one, and one a caller sends back goes out as it came. A closed union declares no
 
 ## Discriminators
 
-`LowerDiscriminator` reads a `Discriminator` whose `Mapping` points at **TypeIDs, not names**, so a
+`LowerDiscriminators` reads a `Discriminator` whose `Mapping` points at **TypeIDs, not names**, so a
 presentation rename never breaks the wiring. It emits a tag-dispatched decoder that peeks the
 discriminator **wire** key (never a rendered field name), typed factory functions, and an encoder
 that writes the tag. `Property` vs `PropertyName` vs `TupleElementIndex` (positional), `Envelope` vs
@@ -281,7 +281,7 @@ since no encoder writes it.
   coded encode error, since decoding would hand it to that one, as is a value of `Default`'s that
   another variant no tag routes to admits. So an encoded value decodes back to the variant that
   wrote it. A factory takes the variant's value and sets nothing.
-- **Examples.** A value the plan synthesizes for a variant, and a member `plan.Shown` fills, takes
+- **Examples.** A value the plan synthesizes for a variant, and a member `plan.ProjectExample` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.
 

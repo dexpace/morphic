@@ -56,11 +56,11 @@ func sealed(key cache.Key, head, body []byte) []byte {
 func encodeEntry(key cache.Key, res *Result, reads []documentRead, dirs []locatedDirectory) ([]byte, error) {
 	body, err := json.Marshal(res.Document)
 	if err != nil {
-		return nil, fmt.Errorf("encode document: %w", jsonerror.Describe(err))
+		return nil, fmt.Errorf("encode document: %w", jsonerror.Format(err))
 	}
 	head, err := json.Marshal(entryHead{Format: res.Format, Reads: reads, Directories: dirs})
 	if err != nil {
-		return nil, fmt.Errorf("encode head: %w", jsonerror.Describe(err))
+		return nil, fmt.Errorf("encode head: %w", jsonerror.Format(err))
 	}
 	return sealed(key, head, body), nil
 }
@@ -75,7 +75,7 @@ func decodeEntry(key cache.Key, entry []byte) (entryHead, []byte, error) {
 	line, body, _ := bytes.Cut(content, []byte{entrySeparator})
 	var head entryHead
 	if err := json.Unmarshal(line, &head); err != nil {
-		return entryHead{}, nil, fmt.Errorf("decode head: %w", jsonerror.Describe(err))
+		return entryHead{}, nil, fmt.Errorf("decode head: %w", jsonerror.Format(err))
 	}
 	return head, body, nil
 }

@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // position is a place where a type, bounds and a value meet: a property, a
@@ -46,7 +46,7 @@ type positionScratch struct {
 	responses []int
 	errors    []int
 	contents  []int
-	whole     scratchstate.Map[ir.ParameterID, shapeSet]
+	whole     scratchmap.Map[ir.ParameterID, shapeSet]
 }
 
 // eachPosition calls visit for each live model property (in liveTypeIDs and
@@ -255,8 +255,8 @@ func shapesWritten(style string, explode *bool) shapeSet {
 // content type's, which writes the parameter whatever Style it states, as the
 // OpenAPI compiler lowers a style written beside content
 // (docs/compilers/openapi.md#content-parameters).
-func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.ParameterID, shapeSet]) map[ir.ParameterID]shapeSet {
-	written := whole.Emptied()
+func wholeParameters(operation *ir.Operation, whole *scratchmap.Map[ir.ParameterID, shapeSet]) map[ir.ParameterID]shapeSet {
+	written := whole.Reset()
 	for i := range operation.Bindings.HTTP {
 		for j := range operation.Bindings.HTTP[i].ParamBindings {
 			paramBinding := &operation.Bindings.HTTP[i].ParamBindings[j]

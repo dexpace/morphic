@@ -14,8 +14,8 @@ import (
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/pathfmt"
 	"github.com/dexpace/morphic/pathfold"
-	"github.com/dexpace/morphic/pathquote"
 )
 
 // pathRuleCase is a generation whose paths break a rule over paths, and the
@@ -52,7 +52,7 @@ func generateAt(t *testing.T, paths []string) (emitters.Generation, error) {
 // atPath returns the words a breach of artifact index at artifactPath opens
 // with: its index and its path, quoted.
 func atPath(index int, artifactPath string) string {
-	return fmt.Sprintf("artifact %d path %s: ", index, pathquote.Quote(artifactPath))
+	return fmt.Sprintf("artifact %d path %s: ", index, pathfmt.Quote(artifactPath))
 }
 
 // atSegment returns the words a breach of a segment rule opens with: the
@@ -64,7 +64,7 @@ func atSegment(index int, artifactPath string, segmentIndex int, segment string)
 
 // portableRuleCase is a generation whose one artifact holds segment as a
 // directory, since the rules hold for every segment and not a file's own name
-// alone, and the breach naming the segment, then the rule pathfold.Portable
+// alone, and the breach naming the segment, then the rule pathfold.ValidateSegment
 // refuses it by.
 func portableRuleCase(name, segment, rule string) pathRuleCase {
 	artifactPath := segment + "/y.go"
@@ -132,7 +132,7 @@ func reservedNameCases() []pathRuleCase {
 
 // lexicalCases returns a case for each path manifest.CheckPath refuses by
 // its spelling alone, with the words of the rule it breaks and of the rule
-// pathfold.Portable refuses one of its segments by, which each breaks too.
+// pathfold.ValidateSegment refuses one of its segments by, which each breaks too.
 func lexicalCases() []pathRuleCase {
 	const empty, dot = "is empty", "ends in a dot or a space"
 	rules := []struct{ path, rule, portable string }{
@@ -160,7 +160,7 @@ func lexicalCases() []pathRuleCase {
 // wherever the pair meets in the tree. It also holds a file name one byte
 // longer than a segment may be, and a file and a directory not UTF-8 beside one
 // spelled with U+FFFD, which the fold joins them with though no file system
-// does: each is refused by pathfold.Portable's rule, since the tree folds only
+// does: each is refused by pathfold.ValidateSegment's rule, since the tree folds only
 // what that admitted.
 func treeCases() []pathRuleCase {
 	const decomposed, composed = "e\u0301", "\u00E9"
@@ -198,7 +198,7 @@ func treeCases() []pathRuleCase {
 	}
 }
 
-// directorySegmentCases returns a case for each rule pathfold.Portable holds
+// directorySegmentCases returns a case for each rule pathfold.ValidateSegment holds
 // a segment to beside its characters, each at a directory position.
 func directorySegmentCases() []pathRuleCase {
 	return []pathRuleCase{

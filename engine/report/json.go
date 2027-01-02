@@ -37,7 +37,7 @@ func WriteJSON(w io.Writer, runReport Report) error {
 	}
 	data, err := json.Marshal(versioned{Version: SchemaVersion, Report: runReport}, json.Deterministic(true))
 	if err != nil {
-		return fmt.Errorf("report: encode: %w", jsonerror.Describe(err))
+		return fmt.Errorf("report: encode: %w", jsonerror.Format(err))
 	}
 	_, err = w.Write(append(data, '\n'))
 	return err

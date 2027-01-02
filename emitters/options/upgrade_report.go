@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/jsonerror"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 const (
@@ -54,7 +54,7 @@ func upgradeReport[T any](written jsontext.Value, stated, current T, versionStat
 // apart where they are alike.
 func encode(value any) (jsontext.Value, error) {
 	text, err := json.Marshal(value, json.Deterministic(true), json.OmitZeroStructFields(true))
-	return text, jsonerror.Describe(err)
+	return text, jsonerror.Format(err)
 }
 
 // reportBetween returns upgradeReport's findings for the texts of the two
@@ -69,7 +69,7 @@ func reportBetween(written, before, after jsontext.Value, versionStated, lastVer
 		beforeText, afterText := change.describe()
 		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
 			fmt.Sprintf("%s: %s at options version %d, the one stated, and %s at version %d, the current one",
-				pathquote.Quote(change.pointer), beforeText, versionStated, afterText, lastVersion),
+				pathfmt.Quote(change.pointer), beforeText, versionStated, afterText, lastVersion),
 			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diagnostics, nil
@@ -79,7 +79,7 @@ func reportBetween(written, before, after jsontext.Value, versionStated, lastVer
 // there and what each of two texts holds there, as readTree reads each, nil for
 // nothing.
 type encodedPair struct {
-	// pointer is the tail of the place's JSON pointer, all pathquote.Quote
+	// pointer is the tail of the place's JSON pointer, all pathfmt.Quote
 	// reads of it, so that spelling a member's costs no more the deeper it is.
 	pointer                string
 	written, before, after any
@@ -166,12 +166,12 @@ func (p encodedPair) whole() (defaultChange, error) {
 }
 
 // pointerTail returns the end of the JSON pointer of the member called name
-// beneath parent, itself such an end: one rune more than pathquote.Quote quotes
+// beneath parent, itself such an end: one rune more than pathfmt.Quote quotes
 // whole, so that it quotes the end as it would the pointer.
 func pointerTail(parent, name string) string {
 	pointer := string(jsontext.Pointer(parent).AppendToken(name))
 	start := len(pointer)
-	for range pathquote.MaxRunes + 1 {
+	for range pathfmt.MaxRunes + 1 {
 		_, size := utf8.DecodeLastRuneInString(pointer[:start])
 		start -= size
 	}

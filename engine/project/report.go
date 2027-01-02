@@ -8,7 +8,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // CheckUpgradeReport holds findings a caller hands a run beside a project to
@@ -27,7 +27,7 @@ func CheckUpgradeReport(findings []ir.Diagnostic) error {
 			return fmt.Errorf("project: upgrade report: finding %d names source %d, not ir.NoSource", index, finding.Provenance.Source)
 		case finding.Provenance.Node != "":
 			return fmt.Errorf("project: upgrade report: finding %d names node %s, where an upgrade report reads no document",
-				index, pathquote.Quote(finding.Provenance.Node))
+				index, pathfmt.Quote(finding.Provenance.Node))
 		case len(finding.Related) > 0:
 			return fmt.Errorf("project: upgrade report: finding %d carries %d related entries, where an upgrade report names no place in a document",
 				index, len(finding.Related))

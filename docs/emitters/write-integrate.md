@@ -82,18 +82,18 @@ root as `morphic.manifest.json`:
 package manifest
 
 type Manifest struct {
-    Schema   int                 // this format's version; an older one is migrated forward
-    Target   string              // the emitter's TargetKey
-    Options  int                 // Configuration.Version, the behavior pinned for this SDK
-                                 // (contract/options.md)
-    Inputs   Inputs              // what the generation was built from
-    Files    []File              // every file of the SDK, sorted by path, written by this run
-                                 // or kept from the prior manifest (below)
-    Entities map[string]Entry    // every entity the SDK declares and each symbol derived from
-                                 // one, keyed by EntityID (contract/emitter.md)
-    Keys     int                 // irfacts.CorrelationVersion, the derivation of every Key here
-                                 // (ir/derived-facts.md#correlation-keys)
-    Regions  []Region            // the hand-written regions found, sorted by entity, then name
+    Schema             int              // this format's version; an older one is migrated forward
+    Target             string           // the emitter's TargetKey
+    Options            int              // Configuration.Version, the behavior pinned for this SDK
+                                        // (contract/options.md)
+    Inputs             Inputs           // what the generation was built from
+    Files              []File           // every file of the SDK, sorted by path, written by this run
+                                        // or kept from the prior manifest (below)
+    Entities           map[string]Entry // every entity the SDK declares and each symbol derived from
+                                        // one, keyed by EntityID (contract/emitter.md)
+    CorrelationVersion int              // irfacts.CorrelationVersion, the derivation of every
+                                        // CorrelationKey here (ir/derived-facts.md#correlation-keys)
+    Regions            []Region         // the hand-written regions found, sorted by entity, then name
 }
 
 // Generations is a cross-version target's manifest, in the place any target's lies: each run's
@@ -104,44 +104,44 @@ type Generations struct {
 }
 
 type Inputs struct {
-    Doc     string               // the document's digest, which Plan.Version takes
-                                 // (plan/overview.md)
-    Plan    string               // Plan.Version
-    Emitter string               // the Morphic version and the Go release that built it, from
-                                 // its build information
-    Config  string               // SHA-256 of the decoded options (Configuration.Canonical),
-                                 // resolved policy and resolved hints, each as options.Canonical
-                                 // writes it (contract/options.md)
-    Handed  string               // SHA-256 of the snapshot label, samples and routes the engine
-                                 // handed the run beside its document (contract/emitter.md), as
-                                 // options.Canonical writes them; "" = none
+    Doc           string          // the document's digest, which Plan.Version takes
+                                  // (plan/overview.md)
+    Plan          string          // Plan.Version
+    Emitter       string          // the Morphic version and the Go release that built it, from
+                                  // its build information
+    Config        string          // SHA-256 of the decoded options (Configuration.Canonical),
+                                  // resolved policy and resolved hints, each as options.Canonical
+                                  // writes it (contract/options.md)
+    ContextDigest string          // SHA-256 of the snapshot label, samples and routes the engine
+                                  // handed the run beside its document (contract/emitter.md), as
+                                  // options.Canonical writes them; "" = none
 }
 
 type File struct {
-    Path    string
-    Digest  string               // SHA-256 over the bytes written, normalized (below), as
-                                 // "sha256:" and its lowercase hex
-    Origins []string             // entity IDs, as Artifact.Origins lists them
-    Once    bool                 // its Artifact's SkipIfExists: written by the first generation
-                                 // that finds it absent, the user's thereafter
+    Path         string
+    Digest       string           // SHA-256 over the bytes written, normalized (below), as
+                                  // "sha256:" and its lowercase hex
+    Origins      []string         // entity IDs, as Artifact.Origins lists them
+    SkipIfExists bool             // its Artifact's SkipIfExists: written by the first generation
+                                  // that finds it absent, the user's thereafter
 }
 
 type Entry struct {
-    Key    string                // the entity's correlation key, which ir/irfacts derives
-    Scope  string                // the scope its name was resolved in, as its target names the
-                                 // scopes it resolves (refine/reserved-names.md)
-    Base   string                // its rendered name before a collision was resolved
-    Symbol string                // the name the generation gave it (refine/naming.md)
-    Kind   string                // the target-AST node kind it was declared as
-    File   string                // the path it was written to
+    CorrelationKey string         // the entity's correlation key, which ir/irfacts derives
+    Scope          string         // the scope its name was resolved in, as its target names the
+                                  // scopes it resolves (refine/reserved-names.md)
+    BaseSymbol     string         // its rendered name before a collision was resolved
+    Symbol         string         // the name the generation gave it (refine/naming.md)
+    Kind           string         // the target-AST node kind it was declared as
+    File           string         // the path it was written to
 }
 ```
 
 - **What the first write records.** `Schema`, `Target`, `Options`, `Inputs` and `Files`, a file's
-  `Path` and `Digest`, are written from the first generation on. `Entities`, `Keys`, `Regions`, a
-  file's `Origins` and `Once`, `Inputs.Handed` and `Generations` each join with the code that fills
-  and reads it: the entities and regions with M4, `Once` with the first scaffolding file, and
-  `Handed` and `Generations` with the docs target. `Inputs.Config` digests the decoded options
+  `Path` and `Digest`, are written from the first generation on. `Entities`, `CorrelationVersion`, `Regions`, a
+  file's `Origins` and `SkipIfExists`, `Inputs.ContextDigest` and `Generations` each join with the code that fills
+  and reads it: the entities and regions with M4, `SkipIfExists` with the first scaffolding file, and
+  `ContextDigest` and `Generations` with the docs target. `Inputs.Config` digests the decoded options
   alone until policy and hints are resolved. A manifest is decoded strictly, so each member that
   joins is a new `Schema`, whose migration from the one before adds nothing: an older Morphic
   meeting it refuses the manifest as newer, where it would otherwise refuse a member it does not
@@ -203,7 +203,7 @@ type Entry struct {
 - **Checked.** A manifest is held to the output it describes, its coverage exactly and its symbols
   against the built tree ([verification](verification.md#the-manifest-says-what-the-output-holds)).
 - **Written once.** A file a target generates for the user to own, such as a test to fill in, is an
-  artifact with `SkipIfExists` ([the contract](contract/emitter.md)), recorded as `Once`: written by
+  artifact with `SkipIfExists` ([the contract](contract/emitter.md)), recorded as `SkipIfExists`: written by
   the first generation that finds it absent and never again, so one its user deleted stays deleted,
   never pruned, and never checked for an edit, since editing it is what it is for. It is matched to
   a later generation through its origins, each followed to the entity whose prior entry
@@ -217,7 +217,7 @@ type Entry struct {
   shipped. A manifest whose `Target` is another target's is an error `engine/manifest-foreign`, and
   nothing is written: the root belongs to another target. A manifest whose bytes are no manifest of
   any `Schema`, or a directory or a symlink at its path, is an error `engine/manifest-unreadable`
-  naming the path and quoting why on one bounded line (`barrier.Line`), and nothing is written,
+  naming the path and quoting why on one bounded line (`panicguard.FormatOneLine`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
   one. The finding says what to do: put back the manifest the last run wrote, or copy out each file
   edited under the root and move away what is there. Without it, what no readable pending manifest
@@ -644,13 +644,13 @@ then it is kept, and the regions stay in it ([above](#what-the-manifest-records)
 
 ```go
 type Region struct {
-    Entity string                // the entity ID it belongs to
-    Key    string                // that entity's correlation key
-    Name   string                // the name its marker gives it, unique within the entity
-    Place  string                // where it lay against the entity's declaration: "inside" its
+    Entity         string        // the entity ID it belongs to
+    CorrelationKey string        // that entity's correlation key
+    Name           string        // the name its marker gives it, unique within the entity
+    Position       string        // where it lay against the entity's declaration: "inside" its
                                  // body, or "before" or "after" it at the file's top level
-    File   string                // where it was found
-    Text   string                // what it held, markers excluded
+    File           string        // where it was found
+    Text           string        // what it held, markers excluded
 }
 ```
 
@@ -687,7 +687,7 @@ example per feature, a table of contents. A keep region protects hand-written is
 code; a README is the reverse, so it is integrated as blocks. The docs emitter
 ([docs and mocks](docs-and-mock.md)) returns each generated section as a block with a stable ID,
 between `<!-- morphic:block <id> -->` and `<!-- morphic:block:end -->`, in an artifact whose
-`Integrate.Blocks` is set. The ID is written percent-encoded as a URI path segment is (RFC 3986
+`Integration.Blocks` is set. The ID is written percent-encoded as a URI path segment is (RFC 3986
 §3.3), since one built from an IR ID can hold a space or `-->`, either of which would break the
 marker. The engine's integrate step then rewrites only those blocks in the file on disk:
 

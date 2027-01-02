@@ -14,7 +14,7 @@ import (
 	"syscall"
 
 	"github.com/dexpace/morphic/emitters/manifest"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // ErrRootChanged reports a root that changed since its writes were planned: a
@@ -41,7 +41,7 @@ func applyOn(ctx context.Context, open opener, create creator, planned WritePlan
 		return errors.New("apply: a zero WritePlan; only Plan builds one")
 	}
 	if err := planned.apply(ctx, open, create); err != nil {
-		return fmt.Errorf("apply %q under %s: %w", planned.target, pathquote.Quote(planned.root), err)
+		return fmt.Errorf("apply %q under %s: %w", planned.target, pathfmt.Quote(planned.root), err)
 	}
 	return nil
 }
@@ -79,7 +79,7 @@ func (p WritePlan) checkContent(ctx context.Context) error {
 			return err
 		}
 		if manifest.Digest(write.content) != write.digest {
-			return fmt.Errorf("the content of %s changed since its write was planned", pathquote.Quote(write.path))
+			return fmt.Errorf("the content of %s changed since its write was planned", pathfmt.Quote(write.path))
 		}
 	}
 	return nil
@@ -147,7 +147,7 @@ func (p WritePlan) readAgain(ctx context.Context, fsys rootFS) error {
 	}
 	for _, requestedPath := range planned {
 		if again[requestedPath] != p.observed[requestedPath] {
-			return fmt.Errorf("%s no longer holds what was read there: %w", pathquote.Quote(requestedPath), ErrRootChanged)
+			return fmt.Errorf("%s no longer holds what was read there: %w", pathfmt.Quote(requestedPath), ErrRootChanged)
 		}
 	}
 	return p.checkCollisions(reads.snapshot.entriesByFoldKey)
@@ -168,7 +168,7 @@ func (p WritePlan) checkCollisions(entriesByFoldKey map[string][]storedEntry) er
 	slices.Sort(folded)
 	for _, key := range folded {
 		if changed, differs := firstDifference(entriesByFoldKey[key], p.entriesByFoldKey[key]); differs {
-			return fmt.Errorf("entry at %s, colliding with a planned path, changed since: %w", pathquote.Quote(changed), ErrRootChanged)
+			return fmt.Errorf("entry at %s, colliding with a planned path, changed since: %w", pathfmt.Quote(changed), ErrRootChanged)
 		}
 	}
 	return nil
@@ -299,7 +299,7 @@ func makeDurable(ctx context.Context, fsys rootFS, name string) error {
 		return err
 	}
 	if err := fsys.Sync(name); err != nil {
-		return fmt.Errorf("sync %s: %w", pathquote.Quote(name), err)
+		return fmt.Errorf("sync %s: %w", pathfmt.Quote(name), err)
 	}
 	return nil
 }
@@ -315,7 +315,7 @@ func applyPrunes(ctx context.Context, fsys rootFS, prunes, droppedDirectories []
 		switch {
 		case isNotExistOrNotDirectory(err):
 		case err != nil:
-			return fmt.Errorf("read %s: %w", pathquote.Quote(requestedPath), err)
+			return fmt.Errorf("read %s: %w", pathfmt.Quote(requestedPath), err)
 		case info.Mode().IsRegular():
 			if err = remove(ctx, fsys, requestedPath); err != nil {
 				return err
@@ -350,7 +350,7 @@ func removeEmptyFrom(ctx context.Context, fsys rootFS, directory string, gone ma
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("read %s: %w", pathquote.Quote(directory), err)
+			return fmt.Errorf("read %s: %w", pathfmt.Quote(directory), err)
 		}
 		if !info.IsDir() {
 			return nil
@@ -386,7 +386,7 @@ func isEmptyDirectory(ctx context.Context, fsys rootFS, name string) (bool, erro
 	case errors.Is(err, errLimitExceeded):
 		return false, nil
 	case err != nil:
-		return false, fmt.Errorf("list %s: %w", pathquote.Quote(name), err)
+		return false, fmt.Errorf("list %s: %w", pathfmt.Quote(name), err)
 	}
 	return true, nil
 }
@@ -403,13 +403,13 @@ func writeArtifact(ctx context.Context, fsys rootFS, write plannedWrite, checked
 	case err == nil && info.IsDir():
 		err = remove(ctx, fsys, write.path)
 		if errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("the directory %s holds something by now, in the way of writing it: %w", pathquote.Quote(write.path), ErrRootChanged)
+			return fmt.Errorf("the directory %s holds something by now, in the way of writing it: %w", pathfmt.Quote(write.path), ErrRootChanged)
 		}
 		if err != nil {
 			return err
 		}
 	case err != nil && !isNotExistOrNotDirectory(err):
-		return fmt.Errorf("read %s: %w", pathquote.Quote(write.path), err)
+		return fmt.Errorf("read %s: %w", pathfmt.Quote(write.path), err)
 	}
 	if err = makeDirectoriesFor(ctx, fsys, write.path, checked); err != nil {
 		return err
@@ -441,9 +441,9 @@ func makeDirectoriesFor(ctx context.Context, fsys rootFS, requestedPath string, 
 				return err
 			}
 		case err != nil:
-			return fmt.Errorf("read %s: %w", pathquote.Quote(directory), err)
+			return fmt.Errorf("read %s: %w", pathfmt.Quote(directory), err)
 		case !info.IsDir():
-			return fmt.Errorf("%s is no directory, in the way of writing %s: %w", pathquote.Quote(directory), pathquote.Quote(requestedPath), ErrRootChanged)
+			return fmt.Errorf("%s is no directory, in the way of writing %s: %w", pathfmt.Quote(directory), pathfmt.Quote(requestedPath), ErrRootChanged)
 		}
 		checked[directory] = true
 	}
@@ -464,7 +464,7 @@ func remove(ctx context.Context, fsys rootFS, name string) error {
 		return err
 	}
 	if err := fsys.Remove(name); err != nil {
-		return fmt.Errorf("remove %s: %w", pathquote.Quote(name), err)
+		return fmt.Errorf("remove %s: %w", pathfmt.Quote(name), err)
 	}
 	return nil
 }
@@ -475,7 +475,7 @@ func mkdir(ctx context.Context, fsys rootFS, name string) error {
 		return err
 	}
 	if err := fsys.Mkdir(name); err != nil {
-		return fmt.Errorf("make directory %s: %w", pathquote.Quote(name), err)
+		return fmt.Errorf("make directory %s: %w", pathfmt.Quote(name), err)
 	}
 	return nil
 }
@@ -487,7 +487,7 @@ func replace(ctx context.Context, fsys rootFS, name, temporary string, content [
 		return err
 	}
 	if err := fsys.Replace(ctx, name, temporary, content); err != nil {
-		return fmt.Errorf("write %s: %w", pathquote.Quote(name), err)
+		return fmt.Errorf("write %s: %w", pathfmt.Quote(name), err)
 	}
 	return nil
 }

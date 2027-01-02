@@ -32,7 +32,7 @@ const maxQuotedBytes = len(`""`) + 64*len(`\U0010ffff`)
 // quoted beside the segment and the character it holds (checkSegment in
 // key.go). A path the tree in paths.go refuses for a node already there is
 // quoted beside the segment and that node's spelling, and one
-// pathfold.Portable refuses beside the segment and the character or device
+// pathfold.ValidateSegment refuses beside the segment and the character or device
 // name its error quotes. A path whose header line lacks the marker is quoted
 // beside its placement and GeneratedMarker (header.go). Every other form
 // quotes fewer.
@@ -46,7 +46,7 @@ const breachWordsBytes = 300
 
 // maxBreachLength bounds, in bytes, a breach's message whatever the length of
 // what the target wrote: its words and at most quotesPerBreach quotes, each
-// at most maxQuotedBytes. A panic's text is barrier's to bound, at 4 KiB, so
+// at most maxQuotedBytes. A panic's text is panicguard's to bound, at 4 KiB, so
 // a row's panic says little.
 const maxBreachLength = breachWordsBytes + quotesPerBreach*maxQuotedBytes
 
@@ -108,7 +108,7 @@ func TestQuoteBounded_WritesAtMostMaxQuotedBytes(t *testing.T) {
 // function quoting a string. An unbounded quote lets a target's string size
 // the message, and a bound written at each site is one a site can drop.
 // quoteBounded's own quote is found exactly once, so moving it is noticed. A
-// path goes through pathquote, whose bound is its own. It cannot see a verb
+// path goes through pathfmt, whose bound is its own. It cannot see a verb
 // built by concatenation, nor text inside another package's error it wraps.
 func TestSources_QuoteOnlyThroughQuoteBounded(t *testing.T) {
 	t.Parallel()

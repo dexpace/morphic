@@ -83,11 +83,11 @@ func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
 	case PrimitiveDate:
 		return AdmissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
 	case PrimitiveTime:
-		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.PartialTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.PartialTime))
 	case PrimitiveDatetime:
-		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.LocalDateTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.LocalDateTime))
 	case PrimitiveDatetimeOffset:
-		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.DateTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Valid(value.String, rfc3339.DateTime))
 	case PrimitiveUUID:
 		return AdmissionOf(value.Kind == ValueString && isUUID(value.String))
 	case PrimitiveURL:

@@ -8,7 +8,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 var (
@@ -55,7 +55,7 @@ func checkInteractions(*ir.Document) walkCheck {
 	var vs []Violation
 	// Every pagination's stops are read through this one, so a list costs no
 	// map of its own.
-	var stops scratchstate.Map[ir.PageStop, int]
+	var stops scratchmap.Map[ir.PageStop, int]
 	bodyless := false // the operation the walk is in sends no request body
 	return walkCheck{
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
@@ -189,12 +189,12 @@ func appendFlagViolation(vs []Violation, pg ir.Pagination, owner ir.WalkPath) []
 // owner, that ir does not declare, and each repeat of one at its later index, as
 // a set's repeat is (ir/set-entry-duplicate): it ends nothing more.
 func appendStopViolations(vs []Violation, stops []ir.PageStop, owner ir.WalkPath,
-	entries *scratchstate.Map[ir.PageStop, int],
+	entries *scratchmap.Map[ir.PageStop, int],
 ) []Violation {
 	if len(stops) == 0 {
 		return vs // an empty Stop states no rule, and costs no map
 	}
-	first := entries.Emptied()
+	first := entries.Reset()
 	for i, stop := range stops {
 		where := owner.String() + ".Stop[" + strconv.Itoa(i) + "]"
 		switch earlier, repeated := first[stop]; {

@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // The capabilities of a target in each state of its life, with no successor.
@@ -192,7 +192,7 @@ func TestRegister_Refuses(t *testing.T) {
 				assert.Contains(t, err.Error(), word)
 			}
 			if tc.panicked != "" {
-				var panicErr *barrier.PanicError
+				var panicErr *panicguard.PanicError
 				require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
 				assert.Equal(t, tc.panicked, panicErr.Value())
 			}

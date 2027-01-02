@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // breaker is a compiler that panics in the method at names, with value, and
@@ -75,7 +75,7 @@ func (b *breaker) SourceTable(sources []compilers.Source, opts compilers.Options
 func requirePanic(t *testing.T, err error, value any) {
 	t.Helper()
 	require.ErrorIs(t, err, compilers.ErrContract)
-	perr, ok := errors.AsType[*barrier.PanicError](err)
+	perr, ok := errors.AsType[*panicguard.PanicError](err)
 	require.True(t, ok, "the breach should carry the panic: %v", err)
 	assert.Equal(t, value, perr.Value())
 	assert.NotContains(t, err.Error(), "\n", "a breach is one line")

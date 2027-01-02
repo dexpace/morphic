@@ -26,7 +26,7 @@ func (r *Registry) Capabilities(key TargetKey) (Capabilities, bool)
 func (key TargetKey) Validate() error
 ```
 
-`Register` reads an emitter's key and capabilities once, behind `barrier.Catch`, as
+`Register` reads an emitter's key and capabilities once, behind `panicguard.Catch`, as
 `compilers.Registry` reads a compiler's formats, so a panic in either is a breach of the contract
 (`emitters.ErrContract`, [the checked calls](emitter.md#the-checked-calls)) and no crash. It
 refuses, as a plain error for a caller's mistake and wrapping `emitters.ErrContract` for an
@@ -44,7 +44,7 @@ emitter's:
 - a key whose first segment names a kernel package, by the last element of its path: a package the
   `Tier` column of the [layer table](../packages.md#the-layers) places in tier 0, 1 or 2, which
   `TestEmitterDocs_KernelPackagesAreReservedKeys` holds the reserved segments to. A shared package
-  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `policy` and `embed` do
+  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `runtimepolicy` and `vendorextensions` do
   today, so a target keyed `plan` would report under `emitters/plan/…`, and a reader of a code could
   not tell the plan's finding from the target's ([codes](emitter.md#the-codes-a-target-reports)).
   The packages that report no code yet are reserved too: a key is a durable public name, and a
@@ -57,8 +57,8 @@ emitter's:
 The registry's refusals over a member of `Capabilities` that is not there yet land with it ([the
 structs grow with their readers](emitter.md#the-structs-grow-with-their-readers)): `rpc` listed with
 no system, or a system with no `rpc`, and a protocol outside the vocabulary, with `Protocols` and
-`RPCSystems` (#2259); and a declared build check on an emitter that does not implement `Checker`,
-with `Build` (#2260).
+`RPCSystems` (#2259); and a declared build check on an emitter that does not implement `CheckOutputParser`,
+with `BuildChecks` (#2260).
 
 T-77 holds the key's rules and the lifecycle's warnings.
 
@@ -97,7 +97,7 @@ and what it lowers are one list.
 ```go
 type Capabilities struct {
     WritesSamples   bool            // returns EmitterOutput.Samples, so a docs target may name it
-    Build           Build           // the toolchains and checks that build its output
+    BuildChecks     BuildChecks     // the toolchains and checks that build its output
                                     // (../verification.md#the-output-builds)
     Protocols       []plan.Protocol // the protocols whose bindings it lowers (../plan/bindings.md)
     RPCSystems      []string        // the RPCBinding.System values it lowers; set exactly when
@@ -119,10 +119,10 @@ and a protocol outside the vocabulary. T-68 holds what a target covers. No field
 `TypeKind`s a target lowers: every target dispatches over every kind (T-1), a kind it cannot lower
 draws a code (T-7), and its support table is derived from what it draws
 ([verification](../verification.md#what-a-target-cannot-lower)), so a list would be a second
-statement of the dispatch that could disagree with it. `Build` names the checks the engine runs over
+statement of the dispatch that could disagree with it. `BuildChecks` names the checks the engine runs over
 a target's written output when a run asks for them
 ([verification](../verification.md#the-output-builds)), and the registry's refusal of a target that
-declares a check without implementing `Checker` lands with it (#2260). A message binding's system is
+declares a check without implementing `CheckOutputParser` lands with it (#2260). A message binding's system is
 each of its channel's servers' `Protocol`, such as `kafka` or `mqtt`, and capabilities name none
 until a messaging target needs to
 ([open question 4](../open-questions.md)), since no compiler lowers a channel yet. `Lifecycle` is
@@ -141,8 +141,8 @@ a target that states no lifecycle, so none is stable by omission.
 Four things a target may do are no field of `Capabilities`, because an interface the target
 implements already shows each, and a flag beside it could say otherwise:
 
-- **Reading every snapshot's routes** is implementing `Router`, and **showing other targets'
-  samples** is implementing `SampleReader`, each on the target's generator ([the
+- **Reading every snapshot's routes** is implementing `RoutePlanner`, and **showing other targets'
+  samples** is implementing `SampleConsumer`, each on the target's generator ([the
   contract](emitter.md#a-target-is-configured-once)). The engine reads each off a target once that
   target is configured, and orders the run once every target it needs is, before any generates.
 - **Merging into a live tree** and **extracting a surface** are a merge adapter and an extractor
@@ -152,6 +152,6 @@ implements already shows each, and a flag beside it could say otherwise:
 
 Flags `CrossVersion`, `ReadsSamples`, `WriteIntegrate` and `SurfaceVerify` were here before. Each
 restated what an interface shows, so the two could disagree. The registry refused `CrossVersion`
-set without `Router`, and a run refused `ReadsSamples` on a target whose options were no
-`SampleReader`, while a target that implemented either and left its flag unset ran as if it had
+set without `RoutePlanner`, and a run refused `ReadsSamples` on a target whose options were no
+`SampleConsumer`, while a target that implemented either and left its flag unset ran as if it had
 neither.

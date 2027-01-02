@@ -14,8 +14,8 @@ import (
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/pathfmt"
 	"github.com/dexpace/morphic/pathfold"
-	"github.com/dexpace/morphic/pathquote"
 )
 
 const (
@@ -97,7 +97,7 @@ func (r *reader) list(ctx context.Context, directory string) (*listing, error) {
 	}
 	directoryEntries, err := r.fsys.ReadDir(ctx, fsName(directory), maxListedEntries)
 	if err != nil {
-		return nil, fmt.Errorf("list %s: %w", pathquote.Quote(fsName(directory)), err)
+		return nil, fmt.Errorf("list %s: %w", pathfmt.Quote(fsName(directory)), err)
 	}
 	entries := make([]entry, len(directoryEntries))
 	for index, directoryEntry := range directoryEntries {
@@ -143,14 +143,14 @@ func (r *reader) resolveOnVolume(ctx context.Context, listed *listing, segment s
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read %s: %w", pathquote.Quote(asked), err)
+		return fmt.Errorf("read %s: %w", pathfmt.Quote(asked), err)
 	}
 	index, matched, err := r.matchEntry(ctx, listed, foldKey, segment, resolved, candidates)
 	if err != nil {
 		return err
 	}
 	if !matched {
-		return fmt.Errorf("read %s: the volume resolves it to an entry its directory does not list", pathquote.Quote(asked))
+		return fmt.Errorf("read %s: the volume resolves it to an entry its directory does not list", pathfmt.Quote(asked))
 	}
 	listed.aliases[segment] = alias{index: index, found: true}
 	return nil
@@ -212,7 +212,7 @@ func (r *reader) candidateInfo(ctx context.Context, listed *listing, index int) 
 	storedPath := join(listed.storedPath, listed.entries[index].name)
 	info, err := r.fsys.Lstat(storedPath)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(storedPath), err)
+		return nil, fmt.Errorf("read %s: %w", pathfmt.Quote(storedPath), err)
 	}
 	if listed.lstatCache == nil {
 		listed.lstatCache = make(map[int]fs.FileInfo)
@@ -435,7 +435,7 @@ func digestOf(ctx context.Context, fsys rootFS, name string, buffer []byte) (str
 	}
 	digest, head, err := digestFile(ctx, fsys, name, buffer)
 	if err != nil {
-		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
+		return "", nil, fmt.Errorf("read %s: %w", pathfmt.Quote(name), err)
 	}
 	return digest, head, nil
 }

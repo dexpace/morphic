@@ -196,10 +196,10 @@ bug, never the spec's.
 
 A panic is a breach too. Every call the `compilers` package makes of a compiler (`Formats`,
 `Detect`, configuring it through `DecodeOptions`, `SourceLimit`, `Compile` and `SourceTable`) runs
-behind `barrier.Catch`, and the panic comes back as an error wrapping `compilers.ErrContract` and
-the `*barrier.PanicError`, whose message is one line and whose value and stack stay beside it for a
+behind `panicguard.Catch`, and the panic comes back as an error wrapping `compilers.ErrContract` and
+the `*panicguard.PanicError`, whose message is one line and whose value and stack stay beside it for a
 caller that wants them. The registry asks `Formats` once, when the compiler registers, and keeps a
-copy, so no later call can panic outside the registration or disagree with it. A barrier recovers
+copy, so no later call can panic outside the registration or disagree with it. `panicguard.Catch` recovers
 the calling goroutine only: a fatal error such as stack exhaustion, a panic on a goroutine the
 compiler started, and a call that never returns are not its to catch. A compiler that ignores its
 context holds `Run` until it returns, because the engine cannot stop a call it did not start on a
@@ -223,7 +223,7 @@ document, the SHA-256 of its canonical JSON, so a pass that changes the document
 caught: the one duty no walk of a single document can check.
 
 **What stays in the OpenAPI compiler.** Some of its pieces read as if any format could use them: the
-YAML view (`internal/nodeview`), the JSON reader (`internal/jsontree`), version sniffing
+YAML view (`internal/nodeview`), the JSON reader (`internal/doctree`), version sniffing
 (`internal/detect`) and document identity (`componentlookup.Locate`, `componentlookup.Places`,
 `componentlookup.IsURL`). None moves into `compilers/compile`, because what each owes is agreement
 with the OpenAPI parser library, not with YAML, JSON or RFC 3986 alone. The view reads a mapping as
@@ -451,9 +451,9 @@ Passes operate on the IR only; they know nothing about source formats or target 
 ### 2.3 Emitters (IR → artifacts)
 
 Emitters are plugins: SDKs per language, docs, mock servers and, planned as an extension point, a
-command-line client (`docs/emitters/docs-and-mock.md`). Out of scope for this session except for
-the boundary they impose on the IR; the internal shape mirrors what Kiota and oagen converged on
-independently:
+command-line client (`docs/emitters/docs-and-mock.md`). Their normative design lives under
+[`docs/emitters/`](./emitters/README.md); the internal shape mirrors what Kiota and oagen converged
+on independently:
 
 1. **Plan** — compute language-*neutral* per-operation and per-type decisions once (is-paginated,
    error taxonomy, primary-content/response selection, return-shape classification (a success body
@@ -504,7 +504,7 @@ IR document can drive SDKs, docs, and mock servers without dragging SDK opinions
 The canonical policy-input vocabulary, taken from oagen's production `SdkBehavior` (the best
 real-world enumeration available): **retry** (retryable status codes, max attempts, full backoff
 strategy with jitter), **timeouts** (defaults + env override), **error taxonomy** (status →
-logical exception-kind and fault, doc-URL template), **telemetry** (request-
+error class and fault, doc-URL template), **telemetry** (request-
 ID and client-telemetry headers), **logging** (a closed lifecycle-event list), **user-agent**
 construction (identifier template, app-info enrichment), **idempotency injection** (header name,
 auto-generate rules), **pagination pacing** (auto-page delay), and **request guards** (option
@@ -597,10 +597,10 @@ limit by that eighth between prunes, and a ledger it cannot read prunes at once.
 
 ```
 morphic/
-├── barrier/                # Layer 0 — turns a panic in code the caller does not own into an error.
-├── scratchstate/           # Layer 0 — scratch state both checkers read collection after collection.
+├── panicguard/             # Layer 0 — turns a panic in code the caller does not own into an error.
+├── scratchmap/             # Layer 0 — scratch map both checkers read collection after collection.
 ├── pathfold/               # Layer 0 — the path fold, and what makes a path segment portable.
-├── pathquote/              # Layer 0 — a path or JSON pointer quoted for a message, keeping its tail.
+├── pathfmt/                # Layer 0 — a path or JSON pointer quoted for a message, keeping its tail.
 ├── jsonerror/              # Layer 0 — an error of the JSON library, worded for whoever wrote the JSON.
 ├── stronglyconnected/      # Layer 0 — Tarjan's search for a directed graph's strongly connected components.
 ├── rfc3339/                # Layer 0 — the RFC 3339 time and date-time texts, read by their grammar.
@@ -669,24 +669,24 @@ Dependency rules, enforced by an architecture test as in oagen:
   strongly connected components of a directed graph, and the RFC 3339 time texts read by their
   grammar, no morphic concept in either, so they sit below `ir`, and every package that condenses
   a graph or reads such a text shares one copy of each.
-- `barrier` imports only the standard library, and sits below the packages that run code they do not
-  own behind it or quote its errors on one bounded line: `compilers`, which runs a compiler,
+- `panicguard` imports only the standard library, and sits below the packages that run code they do
+  not own behind it or quote its errors on one bounded line: `compilers`, which runs a compiler,
   `emitters`, which runs a target, `engine`, which runs a pass or a cache store, `engine/artifacts`,
-  which quotes a manifest decode error with `barrier.Line`, and the OpenAPI compiler's `diag`,
-  behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay with and
-  its own alias scan. No other package recovers a panic outside its tests, as `.golangci.yml`
-  enforces.
-- `scratchstate` imports only the standard library: the map `ir/irverify` and `pass` each empty
+  which quotes a manifest decode error with `panicguard.FormatOneLine`, and the OpenAPI compiler's
+  `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies an overlay
+  with and its own alias scan. No other package recovers a panic outside its tests, as
+  `.golangci.yml` enforces.
+- `scratchmap` imports only the standard library: the map `ir/irverify` and `pass` each empty
   between collections, one type rather than a copy in each, and no morphic concept, so it sits below
   `ir`.
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
-  rules of a portable segment, no morphic concept, so it sits beside `barrier`, below the engine,
+  rules of a portable segment, no morphic concept, so it sits beside `panicguard`, below the engine,
   the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
-  `pathquote` imports only the standard library: a path quoted for a message by its tail and
-  stripped from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
+  `pathfmt` imports only the standard library: a path quoted for a message by its tail and stripped
+  from system errors, which `emitters`, `emitters/manifest`, `emitters/options`,
   `engine/internal/atomicfile`, `engine/project`, `engine/artifacts`, `jsonerror` and the CLI
-  import. `jsonerror` imports `pathquote` alone: an error of the JSON library under a message
-  naming the place and the kind of value wanted in JSON's words, for `emitters/options`,
+  import. `jsonerror` imports `pathfmt` alone: an error of the JSON library under a message naming
+  the place and the kind of value wanted in JSON's words, for `emitters/options`,
   `emitters/manifest`, `engine/triage` and a compiler's options, whose text a user reads about JSON
   they wrote, and for what fails to encode or decode JSON of Morphic's own, `emitters/plan`, the
   engine, `engine/output` and `engine/report`, so that one fault reads alike on every run (INV7).
@@ -694,12 +694,12 @@ Dependency rules, enforced by an architecture test as in oagen:
   words one fault in two ways, one picked as a process starts.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
-  `ir/irfacts` and `scratchstate` — never each other, never `emitters` or `engine`. A compiler also
+  `ir/irfacts` and `scratchmap` — never each other, never `emitters` or `engine`. A compiler also
   names the contract package, `compilers/compile` and `jsonerror`; each is allowed in its own right,
   so no sibling compiler rides in beside them.
 - A compiler's own `internal/` packages each carry their own allowlist rather than inheriting the
   compiler's. That is what keeps the ordering among them real: `diag` reaches only `ir` and
-  `barrier`, and no lowering package may reach the compiler that calls it.
+  `panicguard`, and no lowering package may reach the compiler that calls it.
 - The OpenAPI compiler's own packages also sit in five layers, described below.
 - Each package under `emitters/` imports what [package layout](./emitters/packages.md) tables for
   it — never a compiler, the engine or another target, and no package of that layout's kernel

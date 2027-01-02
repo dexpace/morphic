@@ -17,7 +17,7 @@ import (
 func readTree(text jsontext.Value) (any, error) {
 	var read any
 	err := json.Unmarshal(text, &read, json.WithUnmarshalers(json.UnmarshalFromFunc(readScalar)))
-	return read, jsonerror.Describe(err)
+	return read, jsonerror.Format(err)
 }
 
 // readScalar reads a value but an object or a list as it is written, leaving

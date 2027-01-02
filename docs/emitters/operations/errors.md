@@ -26,7 +26,7 @@ response decoder fills from the entry a response takes. The retry wiring reads
 says nothing
 ([precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule));
 throttling selects the throttling backoff, `Retry.Throttled`. The error types are runtime
-boilerplate ([structure and boilerplate](../emit/templates.md)): their kinds come from
+boilerplate ([structure and boilerplate](../emit/templates.md)): their classes come from
 `Policy.Errors`, so a template renders them and no spec changes them.
 
 ## The status tells failures apart
@@ -48,9 +48,9 @@ setting of its options where it has a choice
 ([Go](../targets/go/errors.md#how-a-failure-reaches-its-caller),
 [Kotlin](../targets/kotlin/errors.md#how-a-failure-reaches-its-caller)).
 
-## The kinds are the taxonomy's
+## Error classes
 
-`Policy.Errors`' default table names `BadRequest` 400, `Unauthorized` 401, `Forbidden` 403,
+`Policy.Errors` maps each status to an error class. Its default table names `BadRequest` 400, `Unauthorized` 401, `Forbidden` 403,
 `NotFound` 404, `Conflict` 409, `UnprocessableEntity` 422, `TooManyRequests` 429, `InternalServer`
 500 and `ServiceUnavailable` 503. A configuration adds rows, and a protocol with statuses of its own
 has rows of its own. A range such as `4XX` is no obstacle: the status that arrives is exact.
@@ -60,10 +60,10 @@ has rows of its own. A range such as `4XX` is no obstacle: the status that arriv
 Every failure has one place, which the status and the entry it takes decide ([which entry
 answers](../plan/responses.md#which-entry-answers)):
 
-- what a caller matches it by follows from its kind and its `Fault`
+- what a caller matches it by follows from its error class and its `Fault`
   ([Go](../targets/go/errors.md#a-failures-place),
   [Kotlin](../targets/kotlin/errors.md#a-failures-place));
-- `Fault` is the entry's, else the class the status states: 4xx `client`, 5xx `server`, any other
+- `Fault` is the entry's, else what the status class states: 4xx `client`, 5xx `server`, any other
   none, which is what `Policy.Errors` classifies by default
   ([precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule)). A
   `default` reads this way, and so does any status but a 2xx that no entry answers ([which entry
@@ -76,7 +76,7 @@ answers](../plan/responses.md#which-entry-answers)):
   the caller must learn;
 - a failure an envelope reports in-band, a success whose flag holds a value its `Succeeds` does not
   list ([envelopes](../plan/responses.md#envelopes)), takes no entry of `Errors`: it has no `Fault`
-  and no kind, since its status states neither, its `Body` is what the first of
+  and no error class, since its status states neither, its `Body` is what the first of
   `EnvelopeRead.Failures` its flag admits decodes, its `Headers` are what the response it arrived as
   declares, and it is retried only as that response would be, which no default retries.
 

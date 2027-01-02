@@ -9,7 +9,7 @@ FinalType:&TypeRef→Export, ResultPath:body→result }, Request:{ExportRequest}
 `HTTPBinding{POST /exports}`; the
 declared poll op `GetExport` is `HTTPBinding{GET /exports/{id}}` returning an `ExportStatus` monitor.
 
-`OpPlan{ Return:{Shape:value}, LRO:&LROPlan{ FinalStateVia:"status-monitor", PollOp:GetExport.ID,
+`OpPlan{ Return:{Shape:value}, LRO:&LongRunningPlan{ FinalStateVia:"status-monitor", PollOp:GetExport.ID,
 FinalType:Export, PollType:ExportStatus, ResultPath:body→result } }`. Which response signals
 terminal state, and where the result lives, are plan facts unwrapped from the monitor type — the
 same "classify, don't decide" split pagination uses. Poll *pacing* is **not** here; it is runtime

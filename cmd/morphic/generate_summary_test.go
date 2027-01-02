@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/testspec"
-	"github.com/dexpace/morphic/pathquote"
+	"github.com/dexpace/morphic/pathfmt"
 )
 
 // TestGenerate_SaysARootItLeftAsItWas holds the summary of a root whose plan
@@ -40,10 +40,10 @@ func TestGenerate_SaysARootItLeftAsItWas(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
 	assert.Contains(t, stderr, "engine/artifact-would-overwrite")
-	assert.Contains(t, stderr, fmt.Sprintf("ts: left as it was, an error was reported for it, under %s\n", pathquote.Quote(tsRoot)))
+	assert.Contains(t, stderr, fmt.Sprintf("ts: left as it was, an error was reported for it, under %s\n", pathfmt.Quote(tsRoot)))
 	assert.NotContains(t, stderr, "ts: 0 written", "a refused root reads apart from one up to date")
 	assert.Contains(t, stderr, fmt.Sprintf("go: 0 written, 0 pruned, 0 kept, under %s\n",
-		pathquote.Quote(filepath.Join(directory, "sdk", "go"))))
+		pathfmt.Quote(filepath.Join(directory, "sdk", "go"))))
 }
 
 // TestGenerate_QuotesTheRootItSummarizes holds the summary line to one line
@@ -63,7 +63,7 @@ func TestGenerate_QuotesTheRootItSummarizes(t *testing.T) {
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	want := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathquote.Quote(root))
+	want := fmt.Sprintf("go: 2 written, 0 pruned, 0 kept, under %s\n", pathfmt.Quote(root))
 	assert.True(t, strings.HasSuffix(stderr, want), "the summary is one quoted line:\n%q", stderr)
 	assert.NotContains(t, stderr, "\x1b", "no control sequence reaches the terminal")
 }

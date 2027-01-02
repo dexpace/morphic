@@ -87,7 +87,7 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
 
 ## Discriminators
 
-`LowerDiscriminator` emits a tag-dispatched `UnmarshalJSONFrom` that peeks the discriminator
+`LowerDiscriminators` emits a tag-dispatched `UnmarshalJSONFrom` that peeks the discriminator
 **wire** key (never the Go field name) and dispatches by `Mapping`, then `DecodeOnlyRoutes` (routes
 accepted on decode alone), then recognition, then `Default`; typed factory functions; and a
 `MarshalJSONTo` that writes the tag ([the shared rule](../../refine/unions.md#discriminators)). Go
@@ -123,7 +123,7 @@ The IR and the plan are in [unions](../../refine/unions.md#a-discriminated-union
 
 - **refine.** Go has no sum type → `LowerUnions` declares the struct, its sealed interface and a
   wrapper per variant: `type Payment struct{ Value PaymentVariant }`, with `PaymentCard` and
-  `PaymentBankTransfer` implementing an unexported marker. `LowerDiscriminator` reads `Mapping` (and
+  `PaymentBankTransfer` implementing an unexported marker. `LowerDiscriminators` reads `Mapping` (and
   `DecodeOnlyRoutes` on decode alone, both keyed by **TypeID**) and generates, on the struct, an
   `UnmarshalJSONFrom` that peeks the `"type"` wire key and dispatches; a tag that selects no
   variant, with no `Default`, lands in `PaymentUnknown` on an open union and is a coded decode error

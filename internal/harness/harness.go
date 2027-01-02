@@ -14,11 +14,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
+	"github.com/dexpace/morphic/panicguard"
 	"github.com/dexpace/morphic/pass"
 )
 
@@ -89,7 +89,7 @@ func (r Result) Faulted() bool {
 }
 
 // Check runs data through the engine as `morphic compile --verify` runs a
-// spec, its passes included, behind barrier.Catch, and applies every oracle in
+// spec, its passes included, behind panicguard.Catch, and applies every oracle in
 // order. An error diagnostic stops none of them: each oracle with something to
 // compare compares it, and one with nothing declines, saying why. A panic
 // anywhere is OutcomePanic, and the oracles not yet run decline as not reached.
@@ -105,7 +105,7 @@ func Check(ctx context.Context, spec string, data []byte) Result {
 
 	var verdicts []Verdict
 	var fault error
-	if err := barrier.Catch(func() {
+	if err := panicguard.Catch(func() {
 		fault = check(ctx, spec, data, func(verdict Verdict) { verdicts = append(verdicts, verdict) })
 	}); err != nil {
 		return judge(spec, append([]Verdict{found(OracleNoPanic, panicDetail(err))}, verdicts...))
@@ -161,7 +161,7 @@ func judgeAmong(spec string, oracles []Oracle, verdicts []Verdict, missing func(
 // or a pass's panic that reraise raised again says what it said where it was
 // first raised, rather than naming reraise as its site.
 func panicDetail(err error) string {
-	if raised, ok := errors.AsType[*barrier.PanicError](errors.Unwrap(err)); ok {
+	if raised, ok := errors.AsType[*panicguard.PanicError](errors.Unwrap(err)); ok {
 		return raised.Error()
 	}
 	return err.Error()
@@ -323,7 +323,7 @@ func undetected(code string) bool {
 // is that none occurs, in every run an oracle makes of a source, so the panic
 // goes on to Check's barrier as it would have without the engine's.
 func reraise(err error) error {
-	if perr, ok := errors.AsType[*barrier.PanicError](err); ok {
+	if perr, ok := errors.AsType[*panicguard.PanicError](err); ok {
 		panic(perr)
 	}
 	return err

@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/pathfmt"
 	"github.com/dexpace/morphic/pathfold"
-	"github.com/dexpace/morphic/pathquote"
 )
 
 // node is a segment of the tree one generation's paths make: the spelling
@@ -31,7 +31,7 @@ func newDirectory(spelling string) *node {
 // docs/emitters/emit/rules.md states over them, and otherwise an error naming
 // the first artifact to break one, its path and the rule. Each path, in the
 // order returned, sorts at or after the one before by bytes, is one
-// manifest.CheckPath admits, holds only segments pathfold.Portable admits,
+// manifest.CheckPath admits, holds only segments pathfold.ValidateSegment admits,
 // and takes its place in one tree of segments keyed by fold, handing fold
 // each segment once.
 func checkPaths(artifacts []Artifact, fold func(string) string) error {
@@ -39,7 +39,7 @@ func checkPaths(artifacts []Artifact, fold func(string) string) error {
 	previous := ""
 	for index, artifact := range artifacts {
 		if err := checkPath(root, previous, artifact.Path, fold); err != nil {
-			return fmt.Errorf("artifact %d path %s: %w", index, pathquote.Quote(artifact.Path), err)
+			return fmt.Errorf("artifact %d path %s: %w", index, pathfmt.Quote(artifact.Path), err)
 		}
 		previous = artifact.Path
 	}
@@ -48,13 +48,13 @@ func checkPaths(artifacts []Artifact, fold func(string) string) error {
 
 // checkPath returns nil where artifactPath sorts at or after previous, the
 // path before it, is one manifest.CheckPath admits, holds only segments
-// pathfold.Portable admits, and takes its place in the tree under root;
+// pathfold.ValidateSegment admits, and takes its place in the tree under root;
 // otherwise an error naming the rule it breaks. The
 // error of manifest.CheckPath is wrapped as it is, since it quotes the path
-// through pathquote, and so is that of pathfold.Portable, which quotes no
-// segment: segmentError names it. Portable reads every segment before the
-// tree folds any, since the fold reads a byte that is not UTF-8 as U+FFFD and
-// so joins names no file system joins.
+// through pathfmt, and so is that of pathfold.ValidateSegment, which quotes no
+// segment: segmentError names it. ValidateSegment reads every segment before
+// the tree folds any, since the fold reads a byte that is not UTF-8 as U+FFFD
+// and so joins names no file system joins.
 func checkPath(root *node, previous, artifactPath string, fold func(string) string) error {
 	if artifactPath < previous {
 		return errors.New("sorts before the path of the artifact before it")
@@ -64,7 +64,7 @@ func checkPath(root *node, previous, artifactPath string, fold func(string) stri
 	}
 	segments := strings.Split(artifactPath, "/")
 	for index, segment := range segments {
-		if err := pathfold.Portable(segment); err != nil {
+		if err := pathfold.ValidateSegment(segment); err != nil {
 			return segmentError(index, segment, err)
 		}
 	}

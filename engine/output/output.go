@@ -144,7 +144,7 @@ func encode(ctx context.Context, w io.Writer, doc *ir.Document, layout Layout) e
 		if dest.err != nil {
 			return fmt.Errorf("write ir document: %w", dest.err)
 		}
-		return fmt.Errorf("marshal ir document: %w", jsonerror.Describe(err))
+		return fmt.Errorf("marshal ir document: %w", jsonerror.Format(err))
 	}
 	if _, err := dest.Write([]byte("\n")); err != nil {
 		return fmt.Errorf("write ir document: %w", err)

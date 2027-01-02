@@ -219,7 +219,7 @@ func TestCheck_CompilerPanicIsCaptured(t *testing.T) {
 }
 
 // TestCheck_APanicsDetailIsOneBoundedLine pins that a panic of any size and
-// shape is reported on one line, as barrier.Catch renders it, so a sweep's
+// shape is reported on one line, as panicguard.Catch renders it, so a sweep's
 // report keeps one line per spec.
 func TestCheck_APanicsDetailIsOneBoundedLine(t *testing.T) {
 	huge := strings.Repeat("the oracle exploded here\n", 1<<10)

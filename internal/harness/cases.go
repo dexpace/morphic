@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/panicguard"
 )
 
 // maxCases bounds a product: CaseCount refuses one of more cases, so an index
@@ -425,7 +425,7 @@ func (s *shard) compile(ctx context.Context, at []int) (compilation, bool) {
 	return got, true
 }
 
-// check writes the case at and asks it every case oracle, behind barrier.Catch
+// check writes the case at and asks it every case oracle, behind panicguard.Catch
 // as Check is, and returns false, with the case's name alone, where the case
 // writes nothing. A panic is OutcomePanic, and the oracles not yet asked
 // decline as not reached.
@@ -434,7 +434,7 @@ func (s *shard) check(ctx context.Context, at []int) (Result, bool) {
 	written := true
 	var verdicts []Verdict
 	var parts []string
-	err := barrier.Catch(func() {
+	err := panicguard.Catch(func() {
 		var doc CaseDocument
 		if doc, written = s.cases.Write(slices.Clone(at)); !written {
 			return

@@ -16,6 +16,10 @@ quoting what a command prints names the revision it held at is #2544's question.
 `gh pr view <N> --json state --jq .state` prints a cited PR's `OPEN`, `CLOSED` or `MERGED`. Cite a
 rule as `references/<file>.md#<key>`, from another skill by its full path.
 
+A heading or key a change writes names the rule's subject in one phrase, and the Rule alone says
+what to do (`.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology`).
+A key the change leaves as it was stays, whatever its heading becomes, as other files cite it.
+
 ## Pin a revision to `main` or to the PR whose head holds it
 `pin-a-revision-where-it-stays`
 
@@ -34,10 +38,10 @@ rule as `references/<file>.md#<key>`, from another skill by its full path.
 ## Hold a rule's heading and key to its Rule's scope after every edit to either
 `heading-matches-the-rule`
 
-- **Rule.** After every edit to a rule's heading or key, or to its Rule, read the heading and key
-  against the Rule's scope: who acts, when, and which cases. Neither may be narrower, sending a
-  reader past the rule, or wider, sending one to it for a case it does not cover. No lint judges
-  scope: author and reviewer read it.
+- **Rule.** After every edit to a rule's heading, key or Rule, hold the heading, and a key the change
+  writes, to the Rule's scope: its subject covers each actor, moment and case the Rule does. Neither
+  may be narrower, sending a reader past the rule, or wider, sending one for a case it lacks. No
+  lint judges scope; author and reviewer do.
 - **Why.** Headings disagreed with their Rule in #1338, #1510 and #2379, which headed
   `.claude/skills/morphic-planning-work/references/large-changes.md#re-search-the-tracker-before-the-build`
   for a design reviewed over days while its Rule asked before every build (#2402).
@@ -59,3 +63,15 @@ rule as `references/<file>.md#<key>`, from another skill by its full path.
   `git grep -n -F '#<key>' -- .claude CLAUDE.md AGENTS.md CONTRIBUTING.md docs` lists its
   citations; with none, read its file's topic line. `grep -n '^## ' <file>` lists the rules a
   shortened line must still cover.
+
+## Domain-terminology citation
+`domain-terminology-citation`
+
+- **Rule.** Each `SKILL.md`, a new one included, cites
+  `.claude/skills/morphic-designing-code/references/design-rules.md#domain-terminology` where its
+  work makes or judges a name, saying which names those are, as an agent loads the skill for its
+  work and not the one for writing code.
+- **Why.** #2534 made the naming rule strict, but at `dafb5a081` only `morphic-designing-code`'s
+  `SKILL.md` cited it, so the skills for planning, testing and shipping led to none.
+- **Probe.** `go test ./internal/archtest -run TestSkills_DomainTerminologyCitation` names each
+  `SKILL.md` lacking the citation.

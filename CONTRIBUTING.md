@@ -43,12 +43,13 @@ Read the documents for your layer, and skip the rest until you need them.
 ### Where a test goes
 
 - **A unit test sits beside the code it tests,** in its package, in the `_test.go` named after the
-  file that declares what the test's name says it tests, as `TestTypes_RegisterTakesNoCoordinate`,
-  of `Types` in `compilers/compile/types.go`, sits in `types_test.go`. Once a file's tests split by
-  topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside `load.go`. A
-  scenario several files of a package decide together goes in a file named for the scenario, as
-  `pass/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
-  as `ir/nofloat_test.go` is, and in a package of one source file a test file needs no prefix.
+  file that declares what the test's name says it tests, as `TestCheckDeclaredIDs_EmptyPropertyID`,
+  of `checkDeclaredIDs` in `ir/irverify/declared.go`, sits in `declared_internal_test.go`. Once a
+  file's tests split by topic, each part keeps that prefix, as `load_entry_internal_test.go` does
+  beside `load.go`. A scenario several files of a package decide together goes in a file named for
+  the scenario, as `pass/validate_propids_test.go` is, a check over a whole package in one named for
+  what it checks, as `ir/nofloat_test.go` is, and in a package of one source file a test file needs
+  no prefix.
   *Fails if missed:* `make coverage`, for a test in another package than its code, since coverage
   counts only a package's own tests. Nothing fails for a test in the wrong file of its package.
 - **A test is external, `package x_test`, unless it cannot be.** It reaches what it must of the
@@ -63,11 +64,13 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A test written inside the package that could be external compiles and
   runs.
 - **A test is named for what it tests.** A `TestFunc_Scenario` name is a function's or a type's, and
-  the file follows from it as above. A test that pins a construct or a lowering rule may take the
-  construct's name instead, as the `TestPathItemRefSiblings` tests do, and then sits in the file of
-  the construct or of the entry point it runs through. A function that asserts on a test's behalf
-  calls `t.Helper`, except one a table runs as a case's body, as the conformance corpus's assertions
-  and the canaries are: it is the case, so its failure reports the line in it that fails.
+  the file follows from it as above. The scenario, or a table case's name, takes the form
+  `CLAUDE.md`'s "Domain terminology" gives it, as in `TestCheckDeclaredIDs_EmptyPropertyID`. A test
+  that pins a construct or a lowering rule may take the construct's name instead, as the
+  `TestPathItemRefSiblings` tests do, and then sits in the file of the construct or of the entry
+  point it runs through. A function that asserts on a test's behalf calls `t.Helper`, except one a
+  table runs as a case's body, as the conformance corpus's assertions and the canaries are: it is
+  the case, so its failure reports the line in it that fails.
   *Fails if missed:* nothing checks a test's name. `TestTestHelpers_StartWithHelper` holds a function
   a test calls directly to `t.Helper`, by that use and not by its signature, which is all `thelper`
   could read.
@@ -318,7 +321,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    which builds the bindings from it before any statement is read, and the operation walk. Wherever
    the model is read, it can read an absent field and an empty one alike, so check what it returns
    before you branch on it. A call of the library that panics on input it accepts runs behind
-   `diag.Catch`, whose text the diagnostic quotes, as `load`'s barriers do: no package but `barrier`
+   `diag.Catch`, whose text the diagnostic quotes, as `load`'s guards do: no package but `panicguard`
    may call `recover` outside its tests. The root guidance's caps apply: no function over 70 lines
    or a cognitive complexity of 20, no type under `compilers/` over 20 methods, no doc comment over
    100 words, and no lint suppression in the source. A call into a package the caller does not
@@ -536,7 +539,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
 2. **Rule its imports.** Add `compilers/<format>` to the `rules` map in
    `internal/archtest/arch_test.go`, allowing what it imports and nothing more: `ir`, `compilers`
    and `compilers/compile` by exact path, its own internal tree once it has one, and its format
-   libraries, with `barrier` for a package that runs one of them behind `barrier.Catch`, the one
+   libraries, with `panicguard` for a package that runs one of them behind `panicguard.Catch`, the one
    way to recover a panic outside a test. Give each package under its `internal/` an entry of its
    own. Run `gofmt -w` on the file afterwards: a longer key realigns its neighbours. A package of
    the OpenAPI compiler also needs a row in `layers` (`internal/archtest/layers_test.go`), in the

@@ -7,7 +7,7 @@ demonstrably needed:
 type OpPlan struct {
     PrimaryResponse *ir.Response      // SDK-ergonomic pick; IR keeps ALL responses
     Return          ResponsePlan      // how the primary response is read
-    Others          []PlannedResponse // every other response the operation declares (responses.md)
+    OtherResponses  []PlannedResponse // every other response the operation declares (responses.md)
     RequestContent  *ir.Content       // the request content chosen; nil = no body
     RequestText     map[string]TextPlan // by Content.MediaType as written, what of the chosen
                                       // content, and of every content of an operation the API
@@ -17,7 +17,7 @@ type OpPlan struct {
                                       // (404/4XX/catch-all)
     Page            *PagePlan         // nil = not paginated
     Stream          *StreamPlan       // nil = neither direction streams (docs/ir/interaction-patterns.md)
-    LRO             *LROPlan          // nil = not long-running
+    LRO             *LongRunningPlan  // nil = not long-running
     Stability       ir.Stability      // its own tier, else its nearest group's; "" = none
                                       // states one (../operations/stability.md)
     Auth            []AuthOption      // OR-of-ANDs, priority-ordered (../operations/auth.md)
@@ -48,7 +48,7 @@ type PagePlan struct {                // item-type unwrap is a PLAN decision
     Inferred   bool                   // heuristic pagination (may be disabled by policy)
 }
 
-type LROPlan struct {                 // maps ir.LongRunning (docs/ir/interaction-patterns.md)
+type LongRunningPlan struct {         // maps ir.LongRunning (docs/ir/interaction-patterns.md)
     FinalStateVia string              // "operation-location" | "status-monitor" | "original-uri" | …
     PollOp     *ir.OperationID        // declared polling operation; nil = poll the start op's monitor
     FinalOp    *ir.OperationID        // declared final-result operation; nil = result is inline
@@ -68,7 +68,7 @@ type AuthOption struct {              // one option in the OR-of-ANDs; slice ord
 }
 ```
 
-How `Return`, `Others` and `Errors` read a response is in [responses](responses.md), and
+How `Return`, `OtherResponses` and `Errors` read a response is in [responses](responses.md), and
 `StreamPlan` is in [streams](streams.md). An operation the API sends keeps each field's meaning, its
 responses written rather than read ([operations the API sends](../operations/inbound.md)).
 

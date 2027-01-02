@@ -61,7 +61,7 @@ the tree the rule exists to prevent.
   segment rule than this and the next: a pending manifest records what was on disk at a path that
   collides with a generated one, which may be longer than a segment the engine writes, and a
   manifest a build with newer Unicode tables wrote may record a character this build's tables leave
-  unassigned, which `Portable` would refuse. No valid document leads a target there: a snapshot
+  unassigned, which `ValidateSegment` would refuse. No valid document leads a target there: a snapshot
   label takes a directory other than any of the three names ([contract
   rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)), and the docs
   route plan refuses a page routed there as its own finding
@@ -119,7 +119,7 @@ the tree the rule exists to prevent.
   the word grammar either, so a name holding one changes its words with the release whatever the
   fold reads. T-52 holds it.
 - **A segment every file system writes.** Each segment of an artifact's path, a snapshot label's
-  directory among them, is one `pathfold.Portable` admits. It is not empty, is valid UTF-8, which
+  directory among them, is one `pathfold.ValidateSegment` admits. It is not empty, is valid UTF-8, which
   APFS refuses a name without, and is at most 255 bytes, the least any file system takes: ext4
   documents 255 bytes, and APFS, as NTFS documents, 255 UTF-16 units, which on macOS 26.5.2 took
   255 `日`, 765 bytes, and refused 256 `a`. No segment is a Windows device name up to its first dot,
@@ -185,7 +185,7 @@ the tree the rule exists to prevent.
   next run's manifest refuses to read. `filepath.IsLocal`, which this rule once named, reads the
   host's syntax: over a clean path other than `.` holding no `\` it agrees with this rule on Linux
   and macOS, and on Windows it also refuses `nul` and `C:/a`, which no generation writes, since
-  `pathfold.Portable` refuses a device name and a `:` in a segment (above). The engine then reads
+  `pathfold.ValidateSegment` refuses a device name and a `:` in a segment (above). The engine then reads
   and writes through an `os.Root` opened at the target's output root, which refuses what only the
   disk shows: a symlink in the tree that leaves it. A string prefix is no check, as `out-evil`
   starts with `out`, and a lexical check alone passes the symlink.

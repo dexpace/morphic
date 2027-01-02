@@ -28,7 +28,7 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   and each response content's [example set](#one-set-of-examples) for canned responses, synthesizing
   none of its own, so with `Synthesize` off its streams and page walks hold only values the document
   declares, bar the links and totals a walk states of itself, sending the whole `Envelope.Body`
-  where a response is enveloped, `Others` to answer as each declared response does, the error
+  where a response is enveloped, `OtherResponses` to answer as each declared response does, the error
   taxonomy to simulate declared failures, the declared `Closed` of a union or an enum to say whether
   a request may carry a variant or a value the document does not list, `TypePlan.Composed` to read a
   body narrowing a union ([what a mock accepts](#what-a-mock-accepts)), `TypePlan.Strict` to refuse
@@ -61,12 +61,12 @@ the IR.
 
 The primary response and content are an SDK's ergonomic choice: a method returns one. A reader of
 the docs needs every answer the API gives, so the docs emitter renders every answer the plan lists,
-`Return`, `Others` and `Errors`, the last holding the service's `CommonErrors` too
+`Return`, `OtherResponses` and `Errors`, the last holding the service's `CommonErrors` too
 ([responses](plan/responses.md)), the `Default` once, with the statuses it answers, wherever the
 plan places it, and every `Content` each declares, the primary response first and the chosen
 content first within each, and those choices order the page and decide nothing else. A type is
 rendered once for each projection its `TypePlan.Shapes` gives it
-([ModelShape](plan/types.md#modelshape--visibility-projection)), each table holding the members
+([ProjectedShape](plan/types.md#projectedshape--visibility-projection)), each table holding the members
 visible in that shape and marking those it requires, and shapes whose projections coincide share one
 table, which names each declaration an SDK gives them ([the declaration a shape
 takes](plan/types.md#the-declaration-a-shape-takes)). So a write-only property is in no read shape's
@@ -80,8 +80,8 @@ default onto the wire, so its table shows none, and on the golden spec (spec @57
 @ab953d45) 15,694 of 17,872 models carry none on their own members or on any model they hold or
 inherit, so a table per shape would repeat itself for any of them two shapes but a patch reach. A
 type no shape reaches, one no operation sends or returns, is rendered once, unprojected, its table
-anchored by its model's anchor alone and shown through no shape, which `Shown` takes as a nil
-`ModelShape`, as an SDK declares it ([a shape reaches what it
+anchored by its model's anchor alone and shown through no shape, which `ProjectExample` takes as a nil
+`ProjectedShape`, as an SDK declares it ([a shape reaches what it
 holds](plan/types.md#a-shape-reaches-what-it-holds)).
 
 Each choice among an operation's parameters is rendered with them: its name, whether one variant is
@@ -114,10 +114,10 @@ A model narrowing a union is rendered as the union it narrows, as the SDK target
 the rules above with the entry's `Flattened`, `Required`, `Undeclared` and `Shapes` in place of the
 model's, so each lists every member an instance of that shape carries, as the entry's flattening
 takes it ([TypePlan](plan/types.md#a-model-narrowing-a-union)). A table names the variants its
-entry's `Over` lists, each linked where it is rendered, and the tags routing to it where its unions
+entry's `SelectedVariants` lists, each linked where it is rendered, and the tags routing to it where its unions
 are discriminated — the tags `Discrim.Mapping` writes and any decode-only aliases in
 `Discrim.DecodeOnlyRoutes`, marked as accepted on decode alone — its anchor named from the model,
-that `Over` and its shape, and the model is documented as its union is (above). A member is anchored where the model declaring it is rendered,
+that `SelectedVariants` and its shape, and the model is documented as its union is (above). A member is anchored where the model declaring it is rendered,
 one the model declares in the first of its tables that holds it, in `Composed`'s order and then
 `Shapes`', and one a variant declares where that variant is rendered, which the table links as a
 subtype's links an inherited member; the rule for a member no table of its declaring model holds
@@ -127,7 +127,7 @@ is composed in place, no table of its own, named unlinked since no route reaches
 anchored in the first of the model's tables holding them. A value of the model is redacted at each
 member the `Redacted` of any entry admitting it lists, an inclusive value being several of them at
 once ([a value several variants admit](refine/unions.md#a-value-several-variants-admit)), and whole
-where a variant such an entry's `Over` lists is sensitive, as a union's variant is. A model adding
+where a variant such an entry's `SelectedVariants` lists is sensitive, as a union's variant is. A model adding
 nothing to its union, which the SDK targets alias, has no table: it is shown as the union it names,
 linked, on its page or, where it has none, where it is referenced. One the plan composes no entry
 for otherwise, which they degrade, lists its flattening's members and names its union, linked.
@@ -240,10 +240,10 @@ as one failing validation is.
   — by `Discrim.Mapping`, then `Discrim.DecodeOnlyRoutes`, then recognition, then `Default`, taking
   the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives — and an untagged one by
   the variants admitting the value, which is refused where two do and the union is `Strict`, and
-  held by each where the shape's `ModelShape.Inclusive` is set.
+  held by each where the shape's `ProjectedShape.Inclusive` is set.
 - **A model narrowing a union** is read as that union, each entry of its `TypePlan.Composed` a
   variant ([inheritance](refine/models.md#inheritance)). The tag routes to the entry over the
-  variant it names, through each union the entry's `Over` passes by `Mapping` then
+  variant it names, through each union the entry's `SelectedVariants` passes by `Mapping` then
   `DecodeOnlyRoutes`, and the body is held to the
   members the entry's `Shapes` hold and require in the request's shape and to the constraints of
   every declaration of each member its `Flattened` holds, taken and overridden. The model's own
@@ -340,7 +340,7 @@ a way to show one entity across API versions. Each is decided by data, never by 
   manifest holds each run's under its label ([write /
   integrate](write-integrate.md#what-the-manifest-records)). A document no pass slices by version,
   one stating none among them, is one snapshot labelled `""`, written at the output root. For a
-  cross-version target, one whose generator implements `Router` ([the
+  cross-version target, one whose generator implements `RoutePlanner` ([the
   contract](contract/emitter.md#a-target-is-configured-once)), the engine asks it for every
   snapshot's route table through that interface, before any snapshot's
   `Generate`, handing it the input it will hand that `Generate` but for `Samples` and `Routes`,
@@ -398,7 +398,7 @@ model's constructor — is that SDK emitter's refine output, and an emitter neve
 disagree with the SDK it documents. So each SDK emitter returns its usage samples per operation in
 `EmitterOutput.Samples`, one for each language its callers write: a Multiplatform target's callers
 write Kotlin and Swift ([Swift](targets/kotlin/swift.md)). A target that shows samples names in
-its options the targets whose samples it shows, and its generator implements `SampleReader`, which
+its options the targets whose samples it shows, and its generator implements `SampleConsumer`, which
 the engine reads them through ([the contract](contract/emitter.md#a-target-is-configured-once)),
 and the engine runs each of them on every snapshot before it, whether or not the run names them,
 with the configuration that target would run with, which the engine finds in the project's
@@ -433,7 +433,7 @@ on the page, and so is one for an operation whose required input holds no exampl
 call that succeeds, so its values are the `Input` of its operation's first success scenario (below):
 one ending in no `Error`, since an `Error` scenario's input is chosen to fail, and perhaps in no
 `Output`, as an operation answering with no body does. Its values are shown through the shape the
-operation sends them in, and where `Shown` cannot complete them the sample takes the next success
+operation sends them in, and where `ProjectExample` cannot complete them the sample takes the next success
 scenario. That is one the operation declares in `Operation.Examples`, as a Smithy or TypeSpec
 document can, else the one the plan assembles. An operation with neither has no sample: where
 `Assemble` is off it draws no diagnostic, whatever its inputs hold, since the policy chose it, and
@@ -477,15 +477,15 @@ member, operation and message:
   `TypePlan.Strict`, which decodes it as no variant, reporting it once as above, and a value of a
   discriminated union that the variant its tag routes to does not admit, whichever other variant
   does, since decoding reads it by its tag
-  ([unions](refine/unions.md#the-tag-a-variants-value-carries)), and `Shown` shows such a value
+  ([unions](refine/unions.md#the-tag-a-variants-value-carries)), and `ProjectExample` shows such a value
   elsewhere through all of them, keeping each member one of them holds in the shape, since an
   inclusive value may be several variants at once. A shape can make a value two variants of a
-  `Strict` union admit, by dropping the member that kept one of them out, so `Shown` checks
+  `Strict` union admit, by dropping the member that kept one of them out, so `ProjectExample` checks
   admission again in the shape it shows and is false there, as for a member it cannot fill. A model
   narrowing a union is checked and shown as that union, the entries of its `TypePlan.Composed` its
   variants, each in its entry's shape and filled from what that entry requires there, strict and
   inclusive where the union is ([TypePlan](plan/types.md#a-model-narrowing-a-union)), so a value no
-  entry admits is refused, and a model adding nothing to its union as that union. `plan.Shown` does
+  entry admits is refused, and a model adding nothing to its union as that union. `plan.ProjectExample` does
   this, the one projection every consumer reads an example through, reading `Assemble` from
   `Plan.Policy.Examples`, and returns false for an example it cannot complete, a required member's
   set being empty, so the consumer takes the set's next one; with none left the position has no
@@ -571,7 +571,7 @@ member, operation and message:
   tag's member one of that variant's own tags
   ([unions](refine/unions.md#the-tag-a-variants-value-carries)): the first of them in the member's
   own set where its declarations pin one, and otherwise the first in the byte order of their texts,
-  as a value of the member's type, and `plan.Shown` fills a tag a shape requires and an example
+  as a value of the member's type, and `plan.ProjectExample` fills a tag a shape requires and an example
   lacks the same way. A variant with no own tag takes the first value of its member's set that
   routes to no variant, and has no example where the member is required and its set holds none,
   which is reported as `emitters/plan/example-unsynthesized`. So a synthesized `nsc_Interconnect`

@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
-	"github.com/dexpace/morphic/scratchstate"
+	"github.com/dexpace/morphic/scratchmap"
 )
 
 // checkDiscriminators reports discriminator mappings whose target either does
@@ -56,7 +56,7 @@ func checkDiscriminators(ctx context.Context, doc *ir.Document, live []ir.TypeID
 // through, so none costs a collection of its own: a union's variant targets,
 // a mapping's keys, sorted, and what the tag and route checks read.
 type discriminatorReads struct {
-	variants scratchstate.Map[ir.TypeID, bool]
+	variants scratchmap.Map[ir.TypeID, bool]
 	keys     []string
 	tags     variantTagReads
 	routes   routeReads
@@ -69,7 +69,7 @@ func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *discrimina
 	if union.Discriminator == nil {
 		return nil
 	}
-	variants := read.variants.Emptied()
+	variants := read.variants.Reset()
 	for _, variant := range union.Variants {
 		variants[variant.Type.Target] = true
 	}
