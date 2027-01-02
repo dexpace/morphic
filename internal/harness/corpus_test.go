@@ -171,7 +171,8 @@ func knownInvalid() map[string]bool {
 		filepath.FromSlash("../../testdata/dangling/openapi/f13-refs.yaml"):                     true,
 		filepath.FromSlash("../../testdata/dangling/openapi/f31-discriminator-empty-name.yaml"): true,
 		// The other dangling reproducers (f07, f10, f11, f28) intern their
-		// targets and compile clean, so they are absent.
+		// targets and compile clean, so they are absent, as is f30, whose
+		// requirement names an undeclared scheme and draws a warning alone.
 	}
 }
 
