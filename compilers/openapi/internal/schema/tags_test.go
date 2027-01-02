@@ -97,7 +97,7 @@ func TestDiscriminatorInference_MapsAnUnmappedDiscriminator(t *testing.T) {
 			for _, doc := range taggedOrders(t, "    U:\n"+disc+c.union, taggedVariants+c.rest) {
 				union := taggedUnion(t, doc)
 				require.NotNil(t, union.Discriminator)
-				assert.False(t, union.Discriminator.Inferred, "the discriminator is declared")
+				assert.False(t, union.Discriminator.IsInferred, "the discriminator is declared")
 				if c.want == nil {
 					assert.Nil(t, union.Discriminator.Mapping, "the implicit mapping remains")
 					assert.Empty(t, union.Provenance.Inferred)
@@ -190,7 +190,7 @@ func TestDiscriminatorInference_InfersAnUndeclaredDiscriminator(t *testing.T) {
 	}
 	// drawn holds the codes a row's document draws, by the row's name: a
 	// constraint ruling a string out of one branch refuses a member it lists.
-	drawn := map[string][]string{"a oneOf of values two admit": {"pass/enum-member-outside-bounds"}}
+	drawn := map[string][]string{"a oneOf of values two admit": {"pass/enum-value-out-of-bounds"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -203,7 +203,7 @@ func TestDiscriminatorInference_InfersAnUndeclaredDiscriminator(t *testing.T) {
 					continue
 				}
 				assert.True(t, union.WireTagged)
-				assert.Equal(t, &ir.Discriminator{PropertyName: c.tag, Mapping: mappingOf(c.want), Inferred: true}, union.Discriminator)
+				assert.Equal(t, &ir.Discriminator{PropertyName: c.tag, Mapping: mappingOf(c.want), IsInferred: true}, union.Discriminator)
 				assert.Equal(t, openapi.DiscriminatorInferenceHeuristic, union.Provenance.Inferred)
 				assert.False(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.InferredDiscriminator, unionAt),
 					"an undeclared discriminator departs from nothing the document says, so it is not reported")
@@ -289,7 +289,7 @@ func TestDiscriminatorInference_CombinesTheMarksANodeCarries(t *testing.T) {
 		union, ok := typeByName(doc, "V").(*ir.Union)
 		require.True(t, ok, "V lowers to a union; got %T", typeByName(doc, "V"))
 		require.NotNil(t, union.Discriminator)
-		assert.True(t, union.Discriminator.Inferred, "V's discriminator is read in")
+		assert.True(t, union.Discriminator.IsInferred, "V's discriminator is read in")
 		assert.Equal(t, want, union.Provenance.Inferred)
 		sub, ok := typeByName(doc, "Sub").(*ir.Model)
 		require.True(t, ok, "Sub lowers to a model; got %T", typeByName(doc, "Sub"))
@@ -323,7 +323,7 @@ func TestDiscriminatorInference_ReadsADistributedUnion(t *testing.T) {
 				union := taggedUnion(t, doc)
 				require.Len(t, union.Variants, 2)
 				require.NotNil(t, union.Discriminator)
-				assert.Equal(t, c.disc == "", union.Discriminator.Inferred, "only an undeclared discriminator is inferred")
+				assert.Equal(t, c.disc == "", union.Discriminator.IsInferred, "only an undeclared discriminator is inferred")
 				assert.Equal(t, "type", union.Discriminator.PropertyName)
 				assert.Equal(t, map[string]ir.TypeID{"json": union.Variants[0].Type.Target, "text": union.Variants[1].Type.Target},
 					union.Discriminator.Mapping)

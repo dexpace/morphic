@@ -3,14 +3,14 @@
 
 package ir
 
-// SensitivityReader reads whether a type is Sensitive, or whether its Base
+// SensitivityLookup reads whether a type is Sensitive, or whether its Base
 // chain reaches one, across one registry (docs/ir/type-graph.md). A chain
 // follows models and scalars, the kinds with a Base, and ends at a type the
 // registry does not hold or a cycle. Each type whose Base it follows is read
 // once per reader, so a chain many types or declarations name is walked once.
-// Like a [Flattening], it describes the registry as it was when it read it.
-// A SensitivityReader is not safe for concurrent use.
-type SensitivityReader struct {
+// Like a [FlattenedModel], it describes the registry as it was when it read it.
+// A SensitivityLookup is not safe for concurrent use.
+type SensitivityLookup struct {
 	types TypeRegistry
 	// known holds, for each type with a Base a walk has passed, whether its
 	// chain reaches a Sensitive type: false while the type is on the chain
@@ -21,17 +21,17 @@ type SensitivityReader struct {
 	steps int
 }
 
-// NewSensitivityReader returns a SensitivityReader over types that has read
+// NewSensitivityLookup returns a SensitivityLookup over types that has read
 // nothing.
-func NewSensitivityReader(types TypeRegistry) *SensitivityReader {
-	return &SensitivityReader{types: types}
+func NewSensitivityLookup(types TypeRegistry) *SensitivityLookup {
+	return &SensitivityLookup{types: types}
 }
 
 // Sensitive reports whether id names a type that is Sensitive, or whose Base
 // chain reaches one, a scalar's or a model's (docs/ir/type-graph.md). It is
 // false for an empty ID, a type the registry does not hold, a nil entry, or a
 // cycle holding no Sensitive type.
-func (r *SensitivityReader) Sensitive(id TypeID) bool {
+func (r *SensitivityLookup) Sensitive(id TypeID) bool {
 	if id == "" {
 		return false
 	}
@@ -61,7 +61,7 @@ func (r *SensitivityReader) Sensitive(id TypeID) bool {
 			base = typed.Base
 		case *Model:
 			base = typed.Base
-		case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+		case *Primitive, *Union, *Enum, *List, *Map, *Tuple, *Literal, *External, *Any:
 			// No other kind has a Base to inherit through.
 		default:
 		}

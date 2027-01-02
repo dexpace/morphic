@@ -27,9 +27,9 @@ func TestEnumMemberKey_EncodesEveryAdmissibleKind(t *testing.T) {
 		{"string with % and #", ir.Value{Kind: ir.ValueString, String: "100%#1"}, "string:100%#1"},
 		{"empty string", ir.Value{Kind: ir.ValueString}, "string:"},
 		{"symbol", ir.Value{Kind: ir.ValueSymbol, String: "ok"}, "symbol:ok"},
-		{"number", ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("-1.5")}, "number:-1.5e0"},
-		{"number spelled with an exponent", ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("-15e-1")}, "number:-1.5e0"},
-		{"number outside the decimal grammar", ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("1p4")}, "number:1p4"},
+		{"number", ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("-1.5")}, "number:-1.5e0"},
+		{"number spelled with an exponent", ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("-15e-1")}, "number:-1.5e0"},
+		{"number outside the decimal grammar", ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1p4")}, "number:1p4"},
 		{"bool", ir.Value{Kind: ir.ValueBool, Bool: true}, "bool:true"},
 		{"bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte("hi?>")}, "bytes:aGk_Pg"},
 		{"null", ir.Value{Kind: ir.ValueNull}, "null:"},
@@ -52,7 +52,7 @@ func TestEnumMemberKey_IsInjectiveAcrossKinds(t *testing.T) {
 	values := []ir.Value{
 		{Kind: ir.ValueString, String: "1"},
 		{Kind: ir.ValueSymbol, String: "1"},
-		{Kind: ir.ValueNumber, Number: ir.BigVal("1")},
+		{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1")},
 		{Kind: ir.ValueString, String: "true"},
 		{Kind: ir.ValueBool, Bool: true},
 		{Kind: ir.ValueString, String: ""},
@@ -82,7 +82,7 @@ func TestEnumMemberKey_IsInjectiveAcrossKinds(t *testing.T) {
 func TestEnumMemberKey_RefusesWhatNoEnumHolds(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []ir.ValueKind{
-		ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueConstructor,
+		ir.ValueList, ir.ValueObject, ir.ValueReference, ir.ValueConstructor,
 		ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN,
 		ir.ValueKind("a kind ir does not declare"),
 	} {

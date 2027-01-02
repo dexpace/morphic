@@ -13,7 +13,7 @@ import (
 
 const (
 	labelBlank      = "ir/version-label-blank"
-	labelRepeated   = "ir/version-label-repeated"
+	labelRepeated   = "ir/version-label-duplicate"
 	labelUndeclared = "ir/version-label-undeclared"
 	outOfOrder      = "ir/availability-out-of-order"
 
@@ -68,7 +68,7 @@ func TestVerify_AvailabilityLabelsAreDeclared(t *testing.T) {
 		Deprecated:      "v7",
 		RenamedFrom:     []ir.VersionedName{{Version: "", Name: "b"}},
 		TypeChangedFrom: []ir.VersionedType{{Version: "v8", Type: ir.TypeRef{Target: "type/primitive/string"}}},
-		RequiredChanged: []ir.VersionedBool{{Version: "v6"}},
+		RequiredChanged: []ir.VersionedRequired{{Version: "v6"}},
 	})
 	assert.ElementsMatch(t, []string{
 		modelAvailability + ".Added[0]",
@@ -87,7 +87,7 @@ func TestVerify_AvailabilityLabelsAreDeclared(t *testing.T) {
 		Deprecated:      "",
 		RenamedFrom:     []ir.VersionedName{{Version: "v1", Name: "b"}},
 		TypeChangedFrom: []ir.VersionedType{{Version: "v2", Type: ir.TypeRef{Target: "type/primitive/string"}}},
-		RequiredChanged: []ir.VersionedBool{{Version: "v3"}},
+		RequiredChanged: []ir.VersionedRequired{{Version: "v3"}},
 	})
 	assert.Empty(t, scenarioCodes(valid, labelUndeclared), "every label declared, Deprecated empty")
 

@@ -836,7 +836,7 @@ func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pend
 	}
 	if len(k.text) > 0 {
 		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
-			keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			keys: k.text, reason: ir.ReasonUnimplemented, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 				return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.root)
 			},
 		})

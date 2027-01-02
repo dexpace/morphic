@@ -29,10 +29,10 @@ variant is redacted when its type is. The docs and a command-line target read wh
 as an SDK does, so none shows a value another hides.
 
 A parameter is redacted as well where it sits in the slot a scheme of the document writes its
-credential to, whatever its declaration marks: the header, query parameter or cookie an `apiKey`
-scheme's `In` and `KeyName` name, a header's name compared without case, and the `Authorization`
+credential to, whatever its declaration marks: the header, query parameter or cookie an `api_key`
+scheme's `Location` and `KeyName` name, a header's name compared without case, and the `Authorization`
 header where `Document.Auth` holds an `http_basic`, an `http_bearer`, an `oauth2` or an
-`openid_connect` scheme, or a `custom` one stating an HTTP `Scheme`, as OpenAPI's `scheme: digest`
+`openid_connect` scheme, or a `custom` one stating an `HTTPScheme`, as OpenAPI's `scheme: digest`
 lowers. No other kind's credential sits where a parameter can
 ([auth](../operations/auth.md#where-a-credential-can-be-read)). A document may declare such a
 parameter beside its scheme, and the compiler keeps an `Authorization` header parameter OpenAPI says

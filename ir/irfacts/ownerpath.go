@@ -15,15 +15,15 @@ import (
 // owner's first and its own position last (docs/ir/derived-facts.md#owner-paths):
 // Zone and plan for the enum the member plan of a component Zone holds. It is
 // false for a type the source names, for one the document does not declare and
-// for one no declaration holds. Partial says when operations went unread. The
+// for one no declaration holds. OperationsTruncated says when operations went unread. The
 // slice is the caller's.
-func (x *DocumentFacts) OwnerPath(id ir.TypeID) ([]ir.Naming, bool) {
+func (x *Index) OwnerPath(id ir.TypeID) ([]ir.Naming, bool) {
 	path := x.ownerPathIndex()[id].path()
 	return path, len(path) > 0
 }
 
 // ownerPathIndex returns every anonymous type's owner path, derived once.
-func (x *DocumentFacts) ownerPathIndex() map[ir.TypeID]*ownerStep {
+func (x *Index) ownerPathIndex() map[ir.TypeID]*ownerStep {
 	x.ownerPathOnce.Do(func() { x.ownerPaths = newOwnerPaths(x.doc) })
 	return x.ownerPaths
 }
@@ -267,7 +267,7 @@ func (w *ownerPathWalk) expand(step *ownerStep, typeDef ir.TypeDef) {
 	case *ir.List:
 		offer(step.position("item"), node.ElementType.Target)
 		offer.decoded(step, node.Encoding)
-	case *ir.MapT:
+	case *ir.Map:
 		offer.ref(step.position("key"), node.Key)
 		offer(step.position("value"), node.Value.Target)
 	case *ir.Tuple:

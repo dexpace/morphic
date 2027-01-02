@@ -140,7 +140,7 @@ func TestFuncReachGraph_CoversCyclesSinksAndInternalTreeNodes(t *testing.T) {
 
 // TestSameMeaning_MaxMeaningPairsExactBoundaryAndSharedFoldBudget pins
 // maxMeaningPairs at N and N+1, bare-alias budget exhaustion in admitAlike,
-// shared fold budgets, and ir.PlacingJSONMember ignoring examples and xml.
+// shared fold budgets, and ir.IsMetadataJSONField ignoring examples and xml.
 func TestSameMeaning_MaxMeaningPairsExactBoundaryAndSharedFoldBudget(t *testing.T) {
 	t.Parallel()
 	reg := ir.TypeRegistry{}
@@ -196,11 +196,11 @@ func TestEnumBoundsReader_CompilesPatternOncePerRun(t *testing.T) {
 	before := cache.BudgetLeft()
 	reader := enumBoundsReader(serviceContext.Ctx)
 	cons := &ir.Constraints{Pattern: "^[a-z]{3}$"}
-	assert.Equal(t, ir.AdmitsYes, reader.ConstraintsAdmit(cons, ir.Value{Kind: ir.ValueString, String: "abc"}))
+	assert.Equal(t, ir.MatchValid, reader.CheckConstraints(cons, ir.Value{Kind: ir.ValueString, String: "abc"}))
 	afterFirst := cache.BudgetLeft()
 	assert.Less(t, afterFirst, before, "first check compiles pattern")
 	for i := range 10 {
-		assert.Equal(t, ir.AdmitsNo, reader.ConstraintsAdmit(cons, ir.Value{Kind: ir.ValueString, String: strconv.Itoa(i)}))
+		assert.Equal(t, ir.MatchInvalid, reader.CheckConstraints(cons, ir.Value{Kind: ir.ValueString, String: strconv.Itoa(i)}))
 	}
 	assert.Equal(t, afterFirst, cache.BudgetLeft(), "subsequent checks reuse cached pattern")
 }
@@ -259,7 +259,7 @@ func TestCatchAllSummary_FallbackPathsAndClosedTargetRefusal(t *testing.T) {
 func TestValueSetBranches_ScalarTypesAdmitValueAndKindFiltering(t *testing.T) {
 	t.Parallel()
 	str := ir.Value{Kind: ir.ValueString, String: "hi"}
-	num := ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("3")}
+	num := ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("3")}
 	assert.True(t, scalarTypesAdmitValue(nil, str))
 	assert.True(t, scalarTypesAdmitValue([]statement.JSONSchemaTypeName{statement.KindObject, statement.KindString}, str))
 	assert.False(t, scalarTypesAdmitValue([]statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}, str))
@@ -631,7 +631,7 @@ func TestAdmissionBudgets_ExhaustionFallsBackCleanly(t *testing.T) {
 }
 
 // TestModelRoutes_SubtypeTagUnionAndOrderInvariance pins subtypeTagReading's
-// constrained-tag refusal and lazy admission reader, *ir.Union constrained
+// constrained-tag refusal and lazy value checker, *ir.Union constrained
 // string tag routing to DecodeOnlyRoutes, maxRouteTagDeclarations cap
 // boundaries, diamond deduplication, repeated-constraint collapsing, and
 // order-invariance across reversed allOf and cyclic SCC entry orders.
@@ -715,7 +715,7 @@ func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
 		_, plainDiags := plainLowerer.Types.Finish(t.Context())
 		openapitest.RequireNoErrorDiags(t, plainDiags)
 		assert.Nil(t, modelDiscriminatorsOf(plainLowerer.Ctx).admission,
-			"unconstrained tag hierarchy must not allocate a value admission reader")
+			"unconstrained tag hierarchy must not allocate a value checker")
 	})
 
 	t.Run("declaration cap boundary and reversed allOf order-invariance", func(t *testing.T) {

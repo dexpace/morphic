@@ -384,7 +384,7 @@ func foldedDeprecation(t *testing.T, doc *ir.Document) *ir.Deprecation {
 	require.True(t, ok)
 	decorator, ok := doc.Types[param.Type.Target].(*ir.Model)
 	require.True(t, ok, "an allOf over one $ref is a decorator")
-	base, decorated := ir.Decorated(decorator)
+	base, decorated := ir.UnwrapDecorator(decorator)
 	require.True(t, decorated)
 	near, far := decorator.Common().Deprecation, doc.Types[base.Target].Common().Deprecation
 	if near == nil {

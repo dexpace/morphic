@@ -243,7 +243,7 @@ What a response may hold that the document does not list is not runtime policy, 
 type or a decoder rather than the boilerplate around them, and docs and mocks have to agree with it.
 A union keeps an unknown variant and an enum an unknown value under `plan.Policy`, and a `oneOf` two
 variants admit decodes as `plan.Policy` says ([plan policy](../plan/policy.md)). Unknown members
-follow each model's `Additional`, a declared fact, so no setting widens a model the spec closes or
+follow each model's `AdditionalPropertiesMode`, a declared fact, so no setting widens a model the spec closes or
 closes one it leaves open. An enum and a union differ because an OpenAPI `enum`, `oneOf` or `anyOf`
 can only be closed, so their `Closed` records no choice, where `additionalProperties: false` is one
 its author writes ([unions](../plan/policy.md#a-union-keeps-a-variant-it-does-not-know),
@@ -317,7 +317,7 @@ Each leaf's comment above gives its type, its default and its range, and a value
 
 **A header the document writes** shows in no layer's text, so `Resolve`, which reads the document,
 finds it. An operation writes a header itself as a header parameter it declares, or as the slot of
-an `apiKey` scheme its `Auth` names
+an `api_key` scheme its `Auth` names
 ([slots](../operations/auth.md#a-parameter-in-a-credentials-slot)). Where `Telemetry.ClientHeader` names
 such a header, or `Idempotency.Header` does and `Generate` puts a key in it on that operation, the
 names compared without case, the operation resolves with `ClientHeader` empty or with `Generate`

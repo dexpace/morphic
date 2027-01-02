@@ -140,7 +140,7 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 	return out
 }
 
-// nullBranchesKept returns each of kept whole under its key, as no_ir_home:
+// nullBranchesKept returns each of kept whole under its key, as unimplemented:
 // the null is typed exactly, and only what else the branch says has no field.
 // Each report is paired with the branch's key.
 func nullBranchesKept(loweringContext lowering.Ctx, kept []keptNullBranch) (ir.Unmodeled, annotation.KeptReports) {
@@ -170,7 +170,7 @@ func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, k
 // each extension no JSON holds, reporting one written below keptBranch's own
 // keywords, which the branch's reading does not reach.
 func keepNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keptBranch keptNullBranch) (bool, []ir.Diagnostic) {
-	reason := ir.ReasonNoIRHome
+	reason := ir.ReasonUnimplemented
 	if typeExcludesEnumMember(keptBranch.schema) {
 		// The enum lists members its type excludes, which the IR holds nowhere.
 		reason = ir.ReasonDegradedLowering

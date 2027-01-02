@@ -25,7 +25,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // This package's tests come in two halves, and the split is not stylistic.
@@ -36,23 +36,23 @@ import (
 // package either way: the package under test is the instrumented one, whichever
 // side of the boundary the caller sits on.
 
-// validated is what pass.Validate reports about doc under the test's context,
+// validated is what passes.Validate reports about doc under the test's context,
 // failing t unless it finishes.
 func validated(t *testing.T, doc *ir.Document) []ir.Diagnostic {
 	t.Helper()
-	diags, err := pass.Validate(t.Context(), doc)
+	diags, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	return diags
 }
 
-// routeFindings returns what pass.Validate reports of doc other than a
+// routeFindings returns what passes.Validate reports of doc other than a
 // variant or subtype no route reaches, a note on what the source routes,
 // for a test holding every route a discriminator writes to a variant.
 func routeFindings(t *testing.T, doc *ir.Document) []ir.Diagnostic {
 	t.Helper()
 	var out []ir.Diagnostic
 	for _, diagnostic := range validated(t, doc) {
-		if diagnostic.Code != "pass/discriminator-unrouted-variant" {
+		if diagnostic.Code != "pass/discriminator-unmapped-variant" {
 			out = append(out, diagnostic)
 		}
 	}

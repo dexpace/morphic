@@ -9,7 +9,7 @@ type List struct    { TypeCommon; ElementType TypeRef; Constraints *Constraints;
                     // Encoding: container-level wire encoding — protobuf packed vs expanded repeated
                     // fields ("packed"/"expanded"); stacks with the element's own encoding
                     // (repeated sint64 [packed=false] = zigzag element + expanded list)
-type MapT struct    { TypeCommon; Key *TypeRef; Value TypeRef; Constraints *Constraints }
+type Map struct     { TypeCommon; Key *TypeRef; Value TypeRef; Constraints *Constraints }
                     // a map and nothing else: TypeSpec Record, a protobuf, Smithy or Avro map, an
                     // object whose one statement about its members is additionalProperties.
                     // Key: nil = string keys, the one spelling of them, as for AdditionalProperties.Key.
@@ -50,12 +50,12 @@ second time, on a node, where every other spelling states it once.
 
 ## Maps
 
-**A map and nothing else is a `MapT`.** `Model.AdditionalProperties` and `MapT` both type a value
+**A map and nothing else is a `Map`.** `Model.AdditionalProperties` and `Map` both type a value
 under arbitrary keys, and what tells them apart is what else the source says about the members. A
 catch-all beside any other member fact — a declared property, a pattern-scoped value, composition
-(`Base`, `Implements`, `Mixins`), a closure (`Additional`), a discriminator or a subtype's tag, or
+(`Base`, `Implements`, `Mixins`), a closure (`AdditionalPropertiesMode`), a discriminator or a subtype's tag, or
 any other field only a `Model` has — is that model's `AdditionalProperties`. A catch-all with
-nothing beside it is a `MapT`, never a `Model` with no properties. TypeSpec's `Record<T>`, a
+nothing beside it is a `Map`, never a `Model` with no properties. TypeSpec's `Record<T>`, a
 protobuf map and an OpenAPI object writing only `additionalProperties` are one construct, and a
 document that held some of them as models would leave every emitter to recognize the map itself, the
 work a dictionary node exists to spare it (prior-art: Kiota has no map type, TCGC has one). Both
@@ -69,8 +69,8 @@ another `Model` field keeps the node a model with no second predicate to update,
 holds every document to the same function (`ir/map-as-model`). The conversion keeps the model's
 `TypeCommon` — its ID, name, docs and unmodeled entries — and takes the catch-all's key and value
 and the model's `Constraints`, which on a map bound how many entries an instance may carry. A map
-requires no key, so an object whose `required` names one is a `Model` whose `Requires` lists it
-([models](./models.md#required-members)), never a `MapT`, however it is composed. What a map has no
+requires no key, so an object whose `required` names one is a `Model` whose `RequiredProperties` lists it
+([models](./models.md#required-members)), never a `Map`, however it is composed. What a map has no
 field for is kept the way any keyword without a home is: `propertyNames` stays the validation-only
 entry [boundaries](./boundaries.md#validation-only-constructs) makes it, since it constrains keys
 without being a key type.

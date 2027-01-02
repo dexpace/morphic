@@ -230,7 +230,7 @@ disambiguate, and reordering members of distinct values renames none.
 ## Anonymous type names
 
 A target that declares an anonymous type names it by its [owner
-path](../../ir/derived-facts.md#owner-paths), `irfacts.DocumentFacts.OwnerPath`. The enum a component
+path](../../ir/derived-facts.md#owner-paths), `irfacts.Index.OwnerPath`. The enum a component
 `Zone`'s member `plan` holds is `ZonePlan`, and a body written inline in the response of `getZone` is
 `GetZoneResponse`. `naming.NameOfOwnerPath` reads each of the path's names as `NameOf` reads one, and
 joins their words. It marks the name as a hint's (`Name.FromHint`), since the source declares no such

@@ -269,7 +269,7 @@ func TestKindOfValue_NamesEachValuesKind(t *testing.T) {
 		// `type: integer` (Python jsonschema, Draft 2020-12).
 		{ir.Value{Kind: ir.ValueNumber, Number: "1e2"}, kindInteger},
 		{ir.Value{Kind: ir.ValueNumber, Number: "1e-2"}, kindFraction},
-		{ir.Value{Kind: ir.ValueRefKind}, 0},
+		{ir.Value{Kind: ir.ValueReference}, 0},
 		{ir.Value{Kind: ir.ValueConstructor}, 0},
 		{ir.Value{Kind: ir.ValueInfinity}, 0},
 		{ir.Value{Kind: ir.ValueNegativeInfinity}, 0},

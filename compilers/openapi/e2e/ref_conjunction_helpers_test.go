@@ -113,7 +113,7 @@ func anonymousOver(doc *ir.Document, target ir.TypeID) []ir.TypeID {
 			if n.Base != nil && n.Base.Target == target {
 				ids = append(ids, id)
 			}
-		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}
 	}

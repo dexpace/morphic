@@ -109,7 +109,7 @@ func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 		declared("note", "type/primitive/string", "/O2/properties/note"))
 	a, b := model("type/A", "/A"), model("type/B", "/B")
 	a.Base, a.Mixins = &ir.TypeRef{Target: b.ID}, []ir.TypeRef{{Target: o1.ID}}
-	b.Base, b.Mixins, b.Requires = &ir.TypeRef{Target: a.ID}, []ir.TypeRef{{Target: o2.ID}}, []string{"id"}
+	b.Base, b.Mixins, b.RequiredProperties = &ir.TypeRef{Target: a.ID}, []ir.TypeRef{{Target: o2.ID}}, []string{"id"}
 	aFields, bFields := NewModelPropertyDeclarations(a), NewModelPropertyDeclarations(b)
 	aFields.Compose(b.ID, "/A/allOf/0")
 	aFields.Compose(o1.ID, "/A/allOf/1")
@@ -133,7 +133,7 @@ func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 	bID := idOf(t, reg, b.ID)
 	assert.Equal(t, mintedProperty("/B/allOf/properties/id"), bID.ID, "B, declaring none, takes one in the composed namespace")
 	assert.True(t, bID.Required, "required, as B requires it")
-	assert.Empty(t, b.Requires, "which the name leaves")
+	assert.Empty(t, b.RequiredProperties, "which the name leaves")
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.ElementsMatch(t, []string{string(mintedProperty("/A/allOf/properties/tag")), string(mintedProperty("/B/allOf/properties/tag"))},
 		decidedBy(diags[0]), "the parts' tags fold once, deciding each member's")
@@ -185,7 +185,7 @@ func TestAgainstOtherInstance_ReadsAModelEndAsItIsWhenAsked(t *testing.T) {
 	judgment := stubbed.judgeAt(nil, nil)
 	assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true))
 
-	model.Unmodeled = ir.Unmodeled{"x-kept": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`1`)}}
+	model.Unmodeled = ir.Unmodeled{"x-kept": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`1`)}}
 	assert.Equal(t, relOverlap, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), "an entry kept since")
 
 	model.Provenance = ptrAt("/typed/obj")

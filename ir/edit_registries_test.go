@@ -24,8 +24,8 @@ func registriesDoc() *ir.Document {
 	return &ir.Document{
 		IRVersion: ir.IRVersion,
 		Servers: map[ir.ServerID]ir.Server{
-			"v/a": {ID: "v/a", Description: ir.Docs{Summary: "v/a"}, Tags: []string{"kept"}},
-			"v/b": {ID: "v/b", Description: ir.Docs{Summary: "v/b"}},
+			"v/a": {ID: "v/a", Docs: ir.Docs{Summary: "v/a"}, Tags: []string{"kept"}},
+			"v/b": {ID: "v/b", Docs: ir.Docs{Summary: "v/b"}},
 		},
 		Channels: map[ir.ChannelID]ir.Channel{
 			"c/a": {ID: "c/a", Docs: ir.Docs{Summary: "c/a"}, Params: []ir.Parameter{{ID: "c/a/p"}}},
@@ -47,7 +47,7 @@ func registriesDoc() *ir.Document {
 func summaries(doc *ir.Document) map[string]string {
 	out := map[string]string{}
 	for id, server := range doc.Servers {
-		out[string(id)] = server.Description.Summary
+		out[string(id)] = server.Docs.Summary
 	}
 	for id, channel := range doc.Channels {
 		out[string(id)] = channel.Docs.Summary
@@ -77,7 +77,7 @@ func TestEditor_ARegistryReadIsNotChangedByWhatFollows(t *testing.T) {
 
 	editor.UpdateType("type/a", func(typeDef ir.TypeDef) { changed(&typeDef.Common().Docs) })
 	editor.UpdateServer("v/a", func(server *ir.Server) {
-		changed(&server.Description)
+		changed(&server.Docs)
 		server.Tags[0] = "changed"
 	})
 	editor.UpdateChannel("c/a", func(channel *ir.Channel) {
@@ -93,7 +93,7 @@ func TestEditor_ARegistryReadIsNotChangedByWhatFollows(t *testing.T) {
 
 	require.Empty(t, diags)
 	assert.Equal(t, "type/a", typeDef.Common().Docs.Summary)
-	assert.Equal(t, "v/a", server.Description.Summary)
+	assert.Equal(t, "v/a", server.Docs.Summary)
 	assert.Equal(t, []string{"kept"}, server.Tags)
 	assert.Equal(t, "c/a", channel.Docs.Summary)
 	assert.Empty(t, channel.Params[0].Docs.Summary)
@@ -127,7 +127,7 @@ func TestEditor_WritesTheRegistriesAndNotTheDocument(t *testing.T) {
 		written string
 	}{
 		{"update a server", func(editor *ir.Editor) {
-			editor.UpdateServer("v/a", func(server *ir.Server) { changed(&server.Description) })
+			editor.UpdateServer("v/a", func(server *ir.Server) { changed(&server.Docs) })
 		},
 			with("v/a", "changed"), "Servers"},
 		{"remove a server", func(editor *ir.Editor) { editor.RemoveServer("v/b") }, without("v/b"), "Servers"},
@@ -154,7 +154,7 @@ func TestEditor_WritesTheRegistriesAndNotTheDocument(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc := registriesDoc()
-			before := irtest.Encoded(t, doc)
+			before := irtest.MarshalJSON(t, doc)
 
 			editor := ir.NewEditor(doc)
 			tt.write(editor)
@@ -162,7 +162,7 @@ func TestEditor_WritesTheRegistriesAndNotTheDocument(t *testing.T) {
 
 			assert.Empty(t, diags)
 			assert.Equal(t, tt.want, summaries(out))
-			assert.Equal(t, before, irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, before, irtest.MarshalJSON(t, doc), "the edited document changed")
 			for _, field := range []string{"Servers", "Channels", "Messages", "Auth"} {
 				in := reflect.ValueOf(doc).Elem().FieldByName(field).Pointer()
 				got := reflect.ValueOf(out).Elem().FieldByName(field).Pointer()
@@ -211,7 +211,7 @@ func TestEditor_ReadsTheRegistriesAsTheEditHoldsThem(t *testing.T) {
 	t.Parallel()
 	doc := registriesDoc()
 	editor := ir.NewEditor(doc)
-	editor.UpdateServer("v/a", func(server *ir.Server) { changed(&server.Description) })
+	editor.UpdateServer("v/a", func(server *ir.Server) { changed(&server.Docs) })
 	editor.RemoveServer("v/b")
 	editor.UpdateChannel("c/a", func(channel *ir.Channel) { changed(&channel.Docs) })
 	editor.RemoveMessage("m/a")
@@ -226,7 +226,7 @@ func TestEditor_ReadsTheRegistriesAsTheEditHoldsThem(t *testing.T) {
 	_, absent := editor.AuthScheme("a/x")
 
 	assert.True(t, sHeld)
-	assert.Equal(t, "changed", server.Description.Summary)
+	assert.Equal(t, "changed", server.Docs.Summary)
 	assert.False(t, gone)
 	assert.True(t, cHeld)
 	assert.Equal(t, "changed", channel.Docs.Summary)
@@ -297,8 +297,8 @@ func TestEditor_RefusesRegistryWritesOnlyABugMakes(t *testing.T) {
 			got := refusals(t, diags)
 			require.Len(t, got, 1, "one refused write, one refusal: %v", got)
 			assert.Contains(t, got[0], "internal: edit: "+tt.want)
-			assert.Equal(t, irtest.Encoded(t, want), irtest.Encoded(t, out), "the refused write changed the edit")
-			assert.Equal(t, irtest.Encoded(t, registriesDoc()), irtest.Encoded(t, doc), "the edited document changed")
+			assert.Equal(t, irtest.MarshalJSON(t, want), irtest.MarshalJSON(t, out), "the refused write changed the edit")
+			assert.Equal(t, irtest.MarshalJSON(t, registriesDoc()), irtest.MarshalJSON(t, doc), "the edited document changed")
 		})
 	}
 }

@@ -238,7 +238,7 @@ func TestMessageBinding_JSONContract(t *testing.T) {
 		Messages:  []ir.MessageID{"m/OrderPlaced", "m/OrderCancelled"},
 		Reply: &ir.Reply{
 			Channel:  new(ir.ChannelID("c/reply")),
-			Address:  &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{"property/replyTo"}},
+			Address:  &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{"property/replyTo"}},
 			Messages: []ir.MessageID{"m/OrderConfirmed"},
 			Docs:     populatedDocs(),
 		},
@@ -278,7 +278,7 @@ func TestReply_JSONContract(t *testing.T) {
 	t.Parallel()
 	assertJSONContract(t, ir.Reply{}, `{"docs":{}}`, ir.Reply{
 		Channel:  new(ir.ChannelID("c/reply")),
-		Address:  &ir.PropertyPath{In: "header", Segments: []ir.PropertyID{"property/replyTo"}},
+		Address:  &ir.PropertyPath{Location: "header", Segments: []ir.PropertyID{"property/replyTo"}},
 		Messages: []ir.MessageID{"m/Reply1", "m/Reply2"},
 		Docs:     populatedDocs(),
 	})

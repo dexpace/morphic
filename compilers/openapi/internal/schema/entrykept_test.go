@@ -35,7 +35,7 @@ func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.
 		kept := typeByName(doc, "S").Common().Unmodeled
 		assert.Equal(t, []string{"openapi:allOf/1", "openapi:allOf/2"}, unmodeledKeys(kept), entries)
 		for _, key := range []string{"openapi:allOf/1", "openapi:allOf/2"} {
-			assert.Equal(t, ir.ReasonNoIRHome, kept[key].Reason, entries)
+			assert.Equal(t, ir.ReasonUnimplemented, kept[key].Reason, entries)
 		}
 		for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
@@ -206,7 +206,7 @@ func TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt(t *testing.T) {
 		assert.Equal(t, want, got, "%s lowers as %s", name, twinSchema)
 		assert.Equal(t, testCase.refs, refs, "%s keeps each reference once", name)
 		if model, isModel := typeByName(doc, "S").(*ir.Model); isModel && name == "each keyword beside it" {
-			assert.Equal(t, []string{"b"}, model.Requires, "its required list reads on the model")
+			assert.Equal(t, []string{"b"}, model.RequiredProperties, "its required list reads on the model")
 		}
 	}
 }

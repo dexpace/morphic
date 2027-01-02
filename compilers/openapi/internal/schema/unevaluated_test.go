@@ -157,10 +157,10 @@ func TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch(t *testing.T) {
 				_, keeps := model.Unmodeled["openapi:unevaluated"]
 				assert.Equal(t, kept, keeps, "%s keeps the keyword", schema)
 				if kept {
-					assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "%s closes nothing", schema)
+					assert.Equal(t, ir.AdditionalUnspecified, model.AdditionalPropertiesMode, "%s closes nothing", schema)
 					assert.Nil(t, model.AdditionalProperties, "%s types no catch-all", schema)
 				} else {
-					assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional, "%s closes after composition", schema)
+					assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode, "%s closes after composition", schema)
 				}
 			}
 		})
@@ -222,7 +222,7 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 			model, ok := typeByName(doc, name).(*ir.Model)
 			require.True(t, ok, name)
 			assert.NotContains(t, model.Unmodeled, "openapi:unevaluated", name)
-			assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional, name)
+			assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode, name)
 		}
 		noRequired := typeByName(doc, "NoRequired")
 		require.NotNil(t, noRequired)
@@ -243,13 +243,13 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 		require.True(t, ok)
 		assert.NotContains(t, atBudget.Unmodeled, "openapi:unevaluated",
 			"65536 steps stays within maxOneOfExclusiveSteps and closes after composition")
-		assert.Equal(t, ir.AdditionalClosedAfterComposition, atBudget.Additional)
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, atBudget.AdditionalPropertiesMode)
 
 		pastBudget, ok := typeByName(doc, "PastBudget").(*ir.Model)
 		require.True(t, ok)
 		assert.Contains(t, pastBudget.Unmodeled, "openapi:unevaluated",
 			"65537 steps exceeds maxOneOfExclusiveSteps and keeps unevaluatedProperties verbatim")
-		assert.Equal(t, ir.AdditionalUnspecified, pastBudget.Additional)
+		assert.Equal(t, ir.AdditionalUnspecified, pastBudget.AdditionalPropertiesMode)
 	})
 
 	t.Run("near-budget multi-property oneOf is deterministic across runs and property orders", func(t *testing.T) {
@@ -283,7 +283,7 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 		baselineModel, ok := typeByName(baselineDoc, "Multi").(*ir.Model)
 		require.True(t, ok)
 		assert.NotContains(t, baselineModel.Unmodeled, "openapi:unevaluated")
-		assert.Equal(t, ir.AdditionalClosedAfterComposition, baselineModel.Additional)
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, baselineModel.AdditionalPropertiesMode)
 		baselineJSON, err := json.Marshal(baselineModel, json.Deterministic(true))
 		require.NoError(t, err)
 
@@ -294,7 +294,7 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 				model, isModel := typeByName(doc, "Multi").(*ir.Model)
 				require.True(t, isModel)
 				assert.NotContains(t, model.Unmodeled, "openapi:unevaluated")
-				assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional)
+				assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode)
 				gotJSON, marshalErr := json.Marshal(model, json.Deterministic(true))
 				require.NoError(t, marshalErr)
 				assert.Empty(t, cmp.Diff(string(baselineJSON), string(gotJSON)),
@@ -307,6 +307,6 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 		reversedModel, ok := typeByName(reversedDoc, "Multi").(*ir.Model)
 		require.True(t, ok)
 		assert.NotContains(t, reversedModel.Unmodeled, "openapi:unevaluated")
-		assert.Equal(t, ir.AdditionalClosedAfterComposition, reversedModel.Additional)
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, reversedModel.AdditionalPropertiesMode)
 	})
 }

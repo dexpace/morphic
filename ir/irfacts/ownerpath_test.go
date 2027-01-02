@@ -370,7 +370,7 @@ func TestOwnerPath_EqualPaths(t *testing.T) {
 	doc := irtest.DocOf(withAnonymous([]ir.TypeDef{
 		irtest.ModelOf("rule", func(model *ir.Model) {
 			model.Name = ir.NamingFor("Rule")
-			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Value: useRef("one")}, {Value: useRef("two")}}}
+			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Value: useRef("one")}, {Value: useRef("two")}}}
 		}),
 		inlineModel("one", "one", memberOf("late", "held")),
 		inlineModel("two", "two", memberOf("early", "held")),

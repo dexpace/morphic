@@ -1279,7 +1279,7 @@ func TestRefinement_AValueSetIsTypedByEveryConjunct(t *testing.T) {
 				assert.Equal(t, testCase.want, n.ValueType)
 			case *ir.Enum:
 				assert.Equal(t, testCase.want, n.ValueType)
-			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.Map, *ir.Tuple, *ir.External, *ir.Any:
 				t.Fatalf("lowered to %T", node)
 			default:
 			}
@@ -1350,7 +1350,7 @@ func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 	bounded, ok := typeByName(doc, "Bounded").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "Bounded"))
 	assert.Equal(t, ir.PrimitiveInt64, bounded.ValueType)
-	assert.Equal(t, &ir.Constraints{Max: new(ir.BigVal("10"))}, bounded.Constraints)
+	assert.Equal(t, &ir.Constraints{Max: new(ir.DecimalLiteral("10"))}, bounded.Constraints)
 	assert.Empty(t, bounded.Unmodeled)
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bounded/allOf/0"))
 
@@ -2398,7 +2398,7 @@ func TestRefinement_ATypeArrayPrincipalKeepsWhatNoVariantHolds(t *testing.T) {
 func TestRefinement_AValueBoundOnAnEntryBesideATypeListLandsOnItsVariant(t *testing.T) {
 	t.Parallel()
 	stringConstraints := &ir.Constraints{MaxLength: new(int64(2))}
-	number := &ir.Constraints{Min: new(ir.BigVal("1"))}
+	number := &ir.Constraints{Min: new(ir.DecimalLiteral("1"))}
 	for _, testCase := range []struct {
 		name, allOf string
 		held        [2]*ir.Constraints

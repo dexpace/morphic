@@ -28,11 +28,11 @@ const ownIDField = "ID"
 // IDReference is one typed-ID reference a walk reached: its class, the ID it
 // names, and where it sits.
 type IDReference struct {
-	// Class is the Go type of the ID, which names the registry it resolves in.
-	Class reflect.Type
+	// IDType is the Go type of the ID, which names the registry it resolves in.
+	IDType reflect.Type
 	// ID is the identity referenced.
 	ID string
-	// Path locates the reference, as [WalkValues] spells it.
+	// Path locates the reference, as [WalkDocument] spells it.
 	Path string
 }
 
@@ -55,7 +55,7 @@ type IDReferences struct {
 	// declared holds the IDs the walk's nodes declare for every other class,
 	// read through ids.
 	declared map[reflect.Type]map[string]bool
-	ids      IDReader
+	ids      IDLookup
 	// sites holds the references that may not resolve, in walk order, each
 	// with its path unspelled at the same position of paths.
 	sites []IDReference
@@ -81,7 +81,7 @@ func NewIDReferences(doc *Document) *IDReferences {
 		if _, keyed := idReferences.keyed[class]; keyed || class == propertyIDType {
 			continue
 		}
-		idReferences.labels[class] = RefNoun(class) + " declarations"
+		idReferences.labels[class] = EntityKindName(class) + " declarations"
 	}
 	return idReferences
 }
@@ -152,7 +152,7 @@ func (r *IDReferences) refer(value reflect.Value, path WalkPath) {
 	if _, name, ok := path.Field(); keyed && ok && name == ownIDField {
 		return
 	}
-	r.sites = append(r.sites, IDReference{Class: class, ID: id})
+	r.sites = append(r.sites, IDReference{IDType: class, ID: id})
 	r.paths.Record(path)
 }
 
@@ -182,8 +182,8 @@ func (r *IDReferences) Unresolved(truncated bool) []IDReference {
 // registry, as Unresolved says, truncated saying whether the walk was cut
 // short.
 func (r *IDReferences) dangles(idReference IDReference, truncated bool) bool {
-	_, keyed := r.keyed[idReference.Class]
-	return keyed || (!truncated && !r.declared[idReference.Class][idReference.ID])
+	_, keyed := r.keyed[idReference.IDType]
+	return keyed || (!truncated && !r.declared[idReference.IDType][idReference.ID])
 }
 
 // Declares reports whether a node the walk reached declares id as its identity
@@ -203,11 +203,11 @@ func (r *IDReferences) Label(class reflect.Type) string {
 	return r.labels[class]
 }
 
-// KeyedClasses returns the classes of ID a Document field keys a registry map
+// RegistryIDTypes returns the classes of ID a Document field keys a registry map
 // by, such as [TypeID] for Types and [ChannelID] for Channels. It reads
 // Document's type rather than a document, so it answers alike for every one,
 // and covers a registry added to Document the moment it exists.
-func KeyedClasses() map[reflect.Type]bool {
+func RegistryIDTypes() map[reflect.Type]bool {
 	regs := keyedRegistries()
 	classes := make(map[reflect.Type]bool, len(regs))
 	for _, reg := range regs {
@@ -260,10 +260,10 @@ func registryKeys(doc *Document, index int) map[string]bool {
 	return ids
 }
 
-// RefNoun names the reference class an ID type identifies: its type name minus
+// EntityKindName names the reference class an ID type identifies: its type name minus
 // the ID suffix, lowercased ("ChannelID" → "channel"). Both of Morphic's
 // checkers spell a dangling-reference code with it, so one defect reads under
 // one code whichever of them reports it.
-func RefNoun(idType reflect.Type) string {
+func EntityKindName(idType reflect.Type) string {
 	return strings.ToLower(strings.TrimSuffix(idType.Name(), "ID"))
 }

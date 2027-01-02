@@ -421,7 +421,7 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		{schema: "{oneOf: [{enum: [a, bb]}, {type: integer}], maxLength: 1}", held: &ir.Constraints{MaxLength: new(int64(1))}},
 		{schema: "{oneOf: [{const: a}, {const: bb}], maxLength: 1}", held: &ir.Constraints{MaxLength: new(int64(1))},
 			besides: "holds no member of the enum", union: "openapi:oneOf"},
-		{schema: "{anyOf: [{const: 1}, {enum: [2, 3]}], maximum: 1}", held: &ir.Constraints{Max: new(ir.BigVal("1"))},
+		{schema: "{anyOf: [{const: 1}, {enum: [2, 3]}], maximum: 1}", held: &ir.Constraints{Max: new(ir.DecimalLiteral("1"))},
 			besides: "holds no member of the enum", union: "openapi:anyOf"},
 		{schema: "{type: string, enum: [a, bb], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},
 		{schema: "{type: [string, 'null'], enum: [a, null], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},

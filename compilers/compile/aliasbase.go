@@ -108,8 +108,8 @@ func (digests *aliasDigests) chainReadingDigest(typeDef ir.TypeDef) [2]uint64 {
 		return digests.nodeDigest(&ir.List{ID: node.ID, Constraints: node.Constraints, Encoding: node.Encoding})
 	case *ir.Tuple:
 		return digests.nodeDigest(&ir.Tuple{ID: node.ID, Constraints: node.Constraints})
-	case *ir.MapT:
-		return digests.nodeDigest(&ir.MapT{ID: node.ID, Constraints: node.Constraints})
+	case *ir.Map:
+		return digests.nodeDigest(&ir.Map{ID: node.ID, Constraints: node.Constraints})
 	case *ir.Union, *ir.External, *ir.Any:
 	default:
 	}

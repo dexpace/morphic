@@ -10,34 +10,35 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// CorrelationVersion is the version of the derivation Correlation's keys come
+// CorrelationVersion is the version of the derivation CorrelationKey's keys come
 // from (docs/ir/derived-facts.md#correlation-keys). It moves with every change
 // to how a key is derived, so a consumer storing keys records it beside them: a
 // key another version derived agrees with none of this one's.
 // TestCorrelationVersion_PinsTheDerivation holds it to the keys derived.
 const CorrelationVersion = 5
 
-// Correlation returns the correlation key of the entity id names, of any class
-// of ID (docs/ir/derived-facts.md#correlation-keys): a key built from what the
-// document names the entity by, so it survives a reordered array or a moved
-// schema that changes the ID. It is false for an id the document does not
+// CorrelationKey returns the correlation key of the entity id names, of any
+// class of ID (docs/ir/derived-facts.md#correlation-keys): a key built from
+// what the document names the entity by, so it survives a reordered array or a
+// moved schema that changes the ID. It is false for an id the document does not
 // declare, for an entity no named position reaches, and for one whose key
 // another entity of the document shares.
-func (x *DocumentFacts) Correlation(id string) (string, bool) {
+func (x *Index) CorrelationKey(id string) (string, bool) {
 	key, ok := x.correlationIndex().keys[id]
 	return key, ok
 }
 
-// Correlated returns the ID of the entity whose correlation key is key, and
-// false when no entity of the document has it. Matching an entity across two
-// revisions is Correlation in one and Correlated in the other.
-func (x *DocumentFacts) Correlated(key string) (string, bool) {
+// EntityByCorrelationKey returns the ID of the entity whose correlation key is
+// key, and false when no entity of the document has it. Matching an entity
+// across two revisions is CorrelationKey in one and EntityByCorrelationKey in
+// the other.
+func (x *Index) EntityByCorrelationKey(key string) (string, bool) {
 	id, ok := x.correlationIndex().ids[key]
 	return id, ok
 }
 
 // correlationIndex returns the correlation keys of the document, derived once.
-func (x *DocumentFacts) correlationIndex() *correlations {
+func (x *Index) correlationIndex() *correlations {
 	x.correlationOnce.Do(func() { x.correlation = newCorrelations(x.doc) })
 	return x.correlation
 }

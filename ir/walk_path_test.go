@@ -42,12 +42,12 @@ func TestWalkPath_NothingIsRenderedForAVisitThatReadsNoPath(t *testing.T) {
 		reached++
 		return true
 	})
-	ir.WalkValues(long, "document", visit)
+	ir.WalkDocument(long, "document", visit)
 	require.Greater(t, reached, 1000, "the walk must reach every element, or the count compares nothing")
 
 	assert.Equal(t,
-		testing.AllocsPerRun(10, func() { _ = ir.WalkValues(short, "document", visit) }),
-		testing.AllocsPerRun(10, func() { _ = ir.WalkValues(long, "document", visit) }),
+		testing.AllocsPerRun(10, func() { _ = ir.WalkDocument(short, "document", visit) }),
+		testing.AllocsPerRun(10, func() { _ = ir.WalkDocument(long, "document", visit) }),
 		"990 more elements must cost no more allocations when no path is read")
 }
 
@@ -60,7 +60,7 @@ func TestWalkPath_StringAndAppendToRenderAlike(t *testing.T) {
 		Examples: []ir.Example{{Value: &ir.Value{Kind: ir.ValueList, List: []ir.Value{{Kind: ir.ValueNull}}}}},
 	}}}
 	var visits int
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		visits++
 		assert.Equal(t, at.String(), string(at.AppendTo(nil)))
 		assert.Equal(t, "prefix:"+at.String(), string(at.AppendTo([]byte("prefix:"))))
@@ -89,7 +89,7 @@ type fieldAt struct {
 // walk reaches, the reports at one path in walk order.
 func fieldsOf(root any) map[string][]fieldAt {
 	got := map[string][]fieldAt{}
-	ir.WalkValues(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		owner, name, ok := at.Field()
 		got[at.String()] = append(got[at.String()], fieldAt{owner, name, ok})
 		return true
@@ -178,7 +178,7 @@ func TestWalkPath_FieldAllocatesNothing(t *testing.T) {
 		}
 		return true
 	})
-	ir.WalkValues(doc, "document", asking)
+	ir.WalkDocument(doc, "document", asking)
 	require.Positive(t, fields, "some path must end in a field, or nothing is measured")
 
 	assert.Empty(t, irtest.AllocatingVisits(doc, asking))
@@ -190,7 +190,7 @@ func TestWalkPath_LongPathsRenderWhole(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("k", 600)
 	var got string
-	ir.WalkValues(map[string]int{long: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(map[string]int{long: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if value.Kind() == reflect.Int {
 			got = at.String()
 		}
@@ -245,7 +245,7 @@ func TestWalkPath_MapKeysAreSpelledAsFmtSpellsThem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var got []string
-			ir.WalkValues(tt.root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			ir.WalkDocument(tt.root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 				if value.Kind() == reflect.Int && value.Int() == 1 {
 					got = append(got, at.String())
 				}
@@ -268,7 +268,7 @@ func (k countdownKey) String() string { return fmt.Sprint(100 - int(k)) }
 func TestWalkPath_EntriesAreOrderedByTheirSpelling(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[countdownKey]int{1: 1, 2: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(map[countdownKey]int{1: 1, 2: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if value.Kind() == reflect.Int && value.Type() != reflect.TypeFor[countdownKey]() {
 			got = append(got, at.String())
 		}
@@ -284,7 +284,7 @@ func TestWalkPath_IsMapKeyIsTheKeyAlone(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{Services: []ir.Service{{Renames: map[ir.TypeID]ir.Naming{"type/x/M": {Source: "m"}}}}}
 	got := map[string]bool{}
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		got[at.String()] = at.IsMapKey()
 		return true
 	}))
@@ -323,7 +323,7 @@ func TestWalkPath_DepthAndAtSliceAncestors(t *testing.T) {
 		},
 	}
 	var checkedTarget bool
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		assert.Empty(t, at.At(-1).String(), "negative depth returns zero WalkPath")
 		assert.Empty(t, at.At(at.Depth()+1).String(), "depth past current returns zero WalkPath")
 		assert.Equal(t, "document", at.At(0).String(), "depth 0 is always the walk root")

@@ -16,7 +16,7 @@ import (
 
 const (
 	armMisplaced = "ir/example-arm-misplaced"
-	outcomeTwice = "ir/example-outcome-twice"
+	outcomeTwice = "ir/multiple-example-outcomes"
 )
 
 // exampleFindings returns each violation of the two example codes doc draws, as

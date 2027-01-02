@@ -22,7 +22,7 @@ import (
 // TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody pins that every
 // variant model a union is distributed into takes the whole body's required
 // list: a declared name is Required on the variant's copy of the property, and
-// one nothing declares is in the variant's Requires. Each variant is a model of
+// one nothing declares is in the variant's RequiredProperties. Each variant is a model of
 // its own, so a variant that lowered the body's properties but not its
 // required list would leave a name required on one reading and not the other.
 func TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody(t *testing.T) {
@@ -48,7 +48,7 @@ func TestDistributedUnion_EachVariantCarriesTheRequiresOfItsBody(t *testing.T) {
 		require.Len(t, model.Properties, 1, "variant %d keeps the body's property", i)
 		assert.Equal(t, "a", model.Properties[0].WireName)
 		assert.True(t, model.Properties[0].Required, "variant %d: a is declared, so it is required on its property", i)
-		assert.Equal(t, []string{"z"}, model.Requires, "variant %d: z is declared nowhere, so it is listed", i)
+		assert.Equal(t, []string{"z"}, model.RequiredProperties, "variant %d: z is declared nowhere, so it is listed", i)
 	}
 }
 
@@ -598,7 +598,7 @@ func TestLower_ConstraintOnlyUnionIsValidationOnly(t *testing.T) {
 	require.Len(t, model.Properties, 3)
 	assert.Equal(t, "common", model.Properties[0].Name.Source)
 	assert.True(t, model.Properties[0].Required)
-	assert.Equal(t, ir.AdditionalClosed, model.Additional)
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 	raw, ok := model.Unmodeled["openapi:oneOf"]
 	require.True(t, ok, "the union is kept verbatim under Unmodeled")
 	assert.Contains(t, string(raw.Value), "required")
@@ -777,7 +777,7 @@ func TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion(t *testing.T) {
 	}
 	// The union routing nothing holds a nil Mapping beside two inline variants
 	// with no name to be routed by, which validation notes, one each.
-	told := map[string][]string{"beside a union, no route": {"pass/discriminator-unrouted-variant", "pass/discriminator-unrouted-variant"}}
+	told := map[string][]string{"beside a union, no route": {"pass/discriminator-unmapped-variant", "pass/discriminator-unmapped-variant"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

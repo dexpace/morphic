@@ -101,7 +101,7 @@ func TestKindInference_AnInferredCollectionKeepsItsMemberTypes(t *testing.T) {
 				list, ok := kindNode(t, doc, componentID("Elements")).(*ir.List)
 				require.True(t, ok)
 				assert.Equal(t, primitive(ir.PrimitiveString), list.ElementType.Target)
-				mapped, ok := kindNode(t, doc, componentID("AddlOnly")).(*ir.MapT)
+				mapped, ok := kindNode(t, doc, componentID("AddlOnly")).(*ir.Map)
 				require.True(t, ok)
 				assert.Equal(t, primitive(ir.PrimitiveString), mapped.Value.Target)
 			})
@@ -410,7 +410,7 @@ func TestKindInference_AKindReadThroughAnInferredBranchIsMarked(t *testing.T) {
 			variants := distributedOver(t, on, componentID(name))
 			require.Len(t, variants, 1, name)
 			for _, model := range variants {
-				assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+				assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode, name)
 				assert.True(t, markedKindInference(model), "%s: its branch is an object only as the policy reads it", name)
 			}
 		}

@@ -247,7 +247,7 @@ func visibilityParameterCase() retentionCase {
 		spec: carrierParamSpec(`{type: string, readOnly: true}`),
 		assert: func(t *testing.T, doc *ir.Document) {
 			entry := unmodeledEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/readOnly")
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, `true`, string(entry.Value))
 		},
 		assertDiags: func(t *testing.T, diags []ir.Diagnostic) {
@@ -303,7 +303,7 @@ func xmlHintsParameterCase() retentionCase {
 		spec: carrierParamSpec(`{type: string, xml: {name: AtCarrier}}`),
 		assert: func(t *testing.T, doc *ir.Document) {
 			entry := unmodeledEntry(t, carriedParameter(t, doc).Unmodeled, "openapi:schema/xml")
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason)
 			assert.JSONEq(t, `{"name":"AtCarrier"}`, string(entry.Value))
 		},
 		assertDiags: func(t *testing.T, diags []ir.Diagnostic) {

@@ -43,7 +43,7 @@ func (a *decoratorAliases) alias(id ir.TypeID) ir.TypeID {
 			break
 		}
 		typeDef := a.types[at]
-		base, decorator := ir.Decorated(typeDef)
+		base, decorator := ir.UnwrapDecorator(typeDef)
 		if !decorator {
 			if len(chain) > 0 && !ir.IsNilTypeDef(typeDef) {
 				end = at

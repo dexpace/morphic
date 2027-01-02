@@ -142,7 +142,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -359,7 +359,7 @@
                       "clientOptional": false,
                       "defaultAdded": false,
                       "visibility": {
-                        "invisibleInEveryLifecycle": false
+                        "none": false
                       },
                       "flatten": false,
                       "eventHeader": false,
@@ -858,7 +858,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1124,7 +1124,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1165,7 +1165,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -1382,10 +1382,10 @@
         "source": "byKey",
         "canonical": "by_key"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
       "deprecation": {},
-      "in": "header",
+      "location": "header",
       "keyName": "X-By-Key",
       "unmodeled": {
         "openapi:x-fern-availability": {
@@ -1409,12 +1409,12 @@
         "source": "k",
         "canonical": "k"
       },
-      "kind": "apiKey",
+      "kind": "api_key",
       "docs": {},
       "deprecation": {
         "message": "rotate to oauth"
       },
-      "in": "header",
+      "location": "header",
       "keyName": "X-Key",
       "unmodeled": {
         "openapi:x-deprecated-reason": {
@@ -1440,7 +1440,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

@@ -1,7 +1,7 @@
 # Values
 
 `MaterializeValues` renders defaults, consts, enum values, literals, and examples as language
-literals. `Number` (`BigVal` decimal string) parses straight to the target numeric/decimal
+literals. `Number` (`DecimalLiteral` decimal string) parses straight to the target numeric/decimal
 type — **never through float64** ([T-5](../testing/mandatory-tests.md)). `symbol` renders as a
 string only *explicitly* and diagnosed (Erlang atoms: `ok ≠ <<"ok">>`); `Ref` renders as an
 `Enum.Member` reference, not an inlined copy; `Constructor` renders as a constructor *call*

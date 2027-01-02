@@ -26,7 +26,7 @@ const walkLimit = 200
 // walkLimit of them.
 func walkBounded(root any) []string {
 	var paths []string
-	ir.WalkValues(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+	ir.WalkDocument(root, "document", ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
 		paths = append(paths, at.String())
 		return len(paths) < walkLimit
 	}))
@@ -44,7 +44,7 @@ type valueCycle struct {
 // cap truncated the walk.
 func valueCycles(root any) ([]valueCycle, bool) {
 	var recorder recorder
-	truncated := ir.WalkValues(root, "document", &recorder)
+	truncated := ir.WalkDocument(root, "document", &recorder)
 	return recorder.cycles, truncated
 }
 
@@ -57,11 +57,11 @@ type kidMap map[string]kidMap
 // ptrNode is a struct that can point at itself.
 type ptrNode struct{ Next *ptrNode }
 
-// TestWalkValues_SelfContainingSliceIsNotEnteredAgain holds the walk to ending on
+// TestWalkDocument_SelfContainingSliceIsNotEnteredAgain holds the walk to ending on
 // a list that contains itself (GitHub #736). Two elements make the descent
 // exponential, which is what hung Verify. The visitor still sees the slice at
 // the second meeting, as it sees a pointer, and nothing below it.
-func TestWalkValues_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
+func TestWalkDocument_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
 	t.Parallel()
 	kids := make([]kidTree, 2)
 	kids[0].Kids, kids[1].Kids = kids, kids
@@ -73,9 +73,9 @@ func TestWalkValues_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
 	}, walkBounded(kidTree{Kids: kids}))
 }
 
-// TestWalkValues_SelfContainingMapIsNotEnteredAgain is the same claim for a map,
+// TestWalkDocument_SelfContainingMapIsNotEnteredAgain is the same claim for a map,
 // the third kind of reference the encoder follows.
-func TestWalkValues_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
+func TestWalkDocument_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
 	t.Parallel()
 	kidMap := kidMap{}
 	kidMap["a"], kidMap["b"] = kidMap, kidMap
@@ -85,10 +85,10 @@ func TestWalkValues_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
 	}, walkBounded(kidMap))
 }
 
-// TestWalkValues_ASliceReachedTwiceIsWalkedFromEach pins what stays as it was: a
+// TestWalkDocument_ASliceReachedTwiceIsWalkedFromEach pins what stays as it was: a
 // slice is not entered once, as a pointer is, since each way in is a place the
 // encoder writes it out. Only a way in from inside itself is cut.
-func TestWalkValues_ASliceReachedTwiceIsWalkedFromEach(t *testing.T) {
+func TestWalkDocument_ASliceReachedTwiceIsWalkedFromEach(t *testing.T) {
 	t.Parallel()
 	shared := []kidTree{{}}
 	paths := walkBounded(struct{ A, B []kidTree }{A: shared, B: shared})
@@ -97,10 +97,10 @@ func TestWalkValues_ASliceReachedTwiceIsWalkedFromEach(t *testing.T) {
 	assert.Contains(t, paths, "document.B[0].Kids")
 }
 
-// TestWalkValues_APrefixOfASliceIsAnotherReference holds the length in a slice's
+// TestWalkDocument_APrefixOfASliceIsAnotherReference holds the length in a slice's
 // identity. A prefix shares its backing array, and holding it is not holding the
 // whole: the encoder writes the prefix and what is in it, and ends.
-func TestWalkValues_APrefixOfASliceIsAnotherReference(t *testing.T) {
+func TestWalkDocument_APrefixOfASliceIsAnotherReference(t *testing.T) {
 	t.Parallel()
 	kids := make([]kidTree, 2)
 	kids[1].Kids = kids[:1]
@@ -122,11 +122,11 @@ type firstField struct {
 
 type headStruct struct{ Name string }
 
-// TestWalkValues_AReferenceIsIdentifiedByTypeAsWellAsAddress holds the walk to
+// TestWalkDocument_AReferenceIsIdentifiedByTypeAsWellAsAddress holds the walk to
 // entering a struct reached after a pointer to its own first field. The two
 // share an address and nothing else. A walk that keys a pointer by address alone
 // takes the second for the first and skips everything beneath it.
-func TestWalkValues_AReferenceIsIdentifiedByTypeAsWellAsAddress(t *testing.T) {
+func TestWalkDocument_AReferenceIsIdentifiedByTypeAsWellAsAddress(t *testing.T) {
 	t.Parallel()
 	whole := &firstField{}
 	root := struct {
@@ -137,10 +137,10 @@ func TestWalkValues_AReferenceIsIdentifiedByTypeAsWellAsAddress(t *testing.T) {
 	assert.Contains(t, walkBounded(root), "document.Whole.Tail")
 }
 
-// TestWalkValues_AnArrayOfReferencesIsWalkedElementByElement holds an array to
+// TestWalkDocument_AnArrayOfReferencesIsWalkedElementByElement holds an array to
 // being a value rather than a reference: it has no address of its own to track,
 // and what it holds is walked as anything is.
-func TestWalkValues_AnArrayOfReferencesIsWalkedElementByElement(t *testing.T) {
+func TestWalkDocument_AnArrayOfReferencesIsWalkedElementByElement(t *testing.T) {
 	t.Parallel()
 	root := struct {
 		Pointers [2]*ptrNode
@@ -248,10 +248,10 @@ func TestCycleVisitor_WalkReportsTruncation(t *testing.T) {
 	root := irtest.NestedListValue(ir.MaxWalkDepth)
 
 	deep := walkDeepList(func(listVisits *listVisits) bool {
-		return ir.WalkValues(root, "document", ir.CycleVisitor(deepListCycles{listVisits}))
+		return ir.WalkDocument(root, "document", ir.CycleVisitor(deepListCycles{listVisits}))
 	})
 
-	assert.True(t, deep.truncated, "WalkValues with a CycleVisitor must report truncation at ir.MaxWalkDepth")
+	assert.True(t, deep.truncated, "WalkDocument with a CycleVisitor must report truncation at ir.MaxWalkDepth")
 	deep.requireDeepestRendered(t)
 }
 
@@ -262,7 +262,7 @@ type nodeKind int
 const (
 	constructorNode nodeKind = iota // a *ir.ConstructorValue, holding its arguments
 	listNode                        // a []ir.Value, holding its elements
-	objectNode                      // a []ir.Field, holding its members' values
+	objectNode                      // a []ir.ObjectField, holding its members' values
 )
 
 // graphNode is one node of the random graphs the encoder comparison builds: a
@@ -279,7 +279,7 @@ type graphNode struct {
 func buildGraph(nodes []graphNode) []ir.Value {
 	constructors := make([]*ir.ConstructorValue, len(nodes))
 	lists := make([][]ir.Value, len(nodes))
-	objects := make([][]ir.Field, len(nodes))
+	objects := make([][]ir.ObjectField, len(nodes))
 	for i, graphNode := range nodes {
 		switch {
 		case graphNode.kind == constructorNode:
@@ -288,7 +288,7 @@ func buildGraph(nodes []graphNode) []ir.Value {
 		case graphNode.kind == listNode:
 			lists[i] = make([]ir.Value, len(graphNode.out))
 		case graphNode.kind == objectNode:
-			objects[i] = make([]ir.Field, len(graphNode.out))
+			objects[i] = make([]ir.ObjectField, len(graphNode.out))
 		}
 	}
 	ref := func(i int) ir.Value {
@@ -309,7 +309,7 @@ func buildGraph(nodes []graphNode) []ir.Value {
 			case listNode:
 				lists[i][k] = ref(j)
 			case objectNode:
-				objects[i][k] = ir.Field{Name: "f", Value: ref(j)}
+				objects[i][k] = ir.ObjectField{Name: "f", Value: ref(j)}
 			}
 		}
 	}
@@ -428,7 +428,7 @@ func TestCycleVisitor_AgreesWithTheEncoder(t *testing.T) {
 		cycles, truncated := valueCycles(doc)
 		require.False(t, truncated, "%+v", nodes)
 		require.Equal(t, want, len(cycles) > 0, "the walk disagrees with the graph drawn: %+v", nodes)
-		require.Equal(t, want, irtest.RefusedAsCyclic(doc), "the encoder disagrees with the graph drawn: %+v", nodes)
+		require.Equal(t, want, irtest.MarshalRejectsCycle(doc), "the encoder disagrees with the graph drawn: %+v", nodes)
 		constructors := unfoldedConstructors(nodes)
 		require.Equal(t, constructors, countEdges(model, constructors),
 			"TypeEdges does not end where the graph drawn does: %+v", nodes)

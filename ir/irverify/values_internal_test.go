@@ -75,7 +75,7 @@ func TestValuePayloads_NameValueFields(t *testing.T) {
 
 // valueCarriers derives, from the ir package, every struct field that holds an
 // ir.Value — a Value, a pointer to one, or a slice, array or map of either —
-// named "Type.Field", sorted. Value, Field and ConstructorValue are left out:
+// named "Type.Field", sorted. Value, ObjectField and ConstructorValue are left out:
 // they are a value's own payload, reached only below a value the walk has
 // already found, which TestVerify_NestedStrayPayloadIsReportedAtItsPath covers.
 // So is a field of an unexported type, a reader's own state, which no Document
@@ -84,7 +84,7 @@ func valueCarriers(t *testing.T) []string {
 	t.Helper()
 	value, err := irDecls(t).Named("Value")
 	require.NoError(t, err)
-	payloadTypes := map[string]bool{"Value": true, "Field": true, "ConstructorValue": true}
+	payloadTypes := map[string]bool{"Value": true, "ObjectField": true, "ConstructorValue": true}
 
 	var out []string
 	for _, declaredField := range declaredFields(t) {

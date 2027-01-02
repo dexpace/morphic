@@ -197,8 +197,8 @@ func commonHolds(common *ir.TypeCommon) bool {
 // modelHolds reports whether model holds a field of its own beside its Base,
 // the use it names.
 func modelHolds(model *ir.Model) bool {
-	return len(model.Properties) > 0 || len(model.Requires) > 0 || len(model.Implements) > 0 || len(model.Mixins) > 0 ||
-		model.AdditionalProperties != nil || model.Additional != ir.AdditionalUnspecified || model.Constraints != nil ||
+	return len(model.Properties) > 0 || len(model.RequiredProperties) > 0 || len(model.Implements) > 0 || len(model.Mixins) > 0 ||
+		model.AdditionalProperties != nil || model.AdditionalPropertiesMode != ir.AdditionalUnspecified || model.Constraints != nil ||
 		model.Abstract || model.Positional || len(model.ExtensionRanges) > 0 || model.Discriminator != nil ||
 		model.DiscriminatorValue != "" || model.InputOnly
 }

@@ -159,7 +159,7 @@ func composeModel(loweringContext lowering.Ctx, types *compile.Types, depth int,
 // value, which schema writes, are reported at pointer.
 func composeBottom(loweringContext lowering.Ctx, schema *statement.Schema, common ir.TypeCommon, comp allOfComposition, pointer jsontext.Pointer,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	model := &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}
+	model := &ir.Model{TypeCommon: common, AdditionalPropertiesMode: ir.AdditionalClosed}
 	diags := diagDisjointConjuncts(loweringContext, schema, comp.disjoint, comp.pointer, bottomShape)
 	whole := map[jsontext.Pointer]bool{}
 	for _, entry := range comp.entries {
@@ -624,10 +624,10 @@ func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 // nothing.
 func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, catchAll catchAllSource, entries []allOfEntry) []ir.Diagnostic {
 	if slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) {
-		model.Additional = ir.AdditionalClosed
+		model.AdditionalPropertiesMode = ir.AdditionalClosed
 	}
 	var diags []ir.Diagnostic
-	if catchAll.schema != nil && model.Additional == ir.AdditionalClosed && model.AdditionalProperties != nil && model.AdditionalProperties.Value != nil {
+	if catchAll.schema != nil && model.AdditionalPropertiesMode == ir.AdditionalClosed && model.AdditionalProperties != nil && model.AdditionalProperties.Value != nil {
 		_, keptDiags := keepSchemaKeyword(loweringContext, &model.Unmodeled, catchAll.schema, "additionalProperties",
 			ir.ReasonDegradedLowering, catchAll.at)
 		diags = append(diags, keptDiags...)

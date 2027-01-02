@@ -21,7 +21,7 @@ import (
 // purpose (compilers/openapi/internal/annotation, dialectAt).
 var allReasons = []ir.UnmodeledReason{
 	ir.ReasonVendorExtension, ir.ReasonValidationOnly, ir.ReasonDegradedLowering,
-	ir.ReasonNoIRHome, ir.ReasonOutOfScope,
+	ir.ReasonUnimplemented, ir.ReasonOutOfScope,
 }
 
 // docWithUnmodeled hangs unmodeled off validDoc's model, an Unmodeled site the
@@ -44,7 +44,7 @@ func TestVerify_EveryDeclaredReasonIsClean(t *testing.T) {
 }
 
 // TestVerify_EmptyUnmodeledReasonIsAViolation pins the defect every other check
-// let through: an entry that round-trips clean and passes pass.Validate while
+// let through: an entry that round-trips clean and passes passes.Validate while
 // carrying a reason no consumer's switch can route.
 func TestVerify_EmptyUnmodeledReasonIsAViolation(t *testing.T) {
 	doc := docWithUnmodeled(ir.Unmodeled{

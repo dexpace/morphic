@@ -153,7 +153,7 @@ func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
 	case edge.alone != nil:
 		return lacksOwnRequired(edge.alone, &search.members)
 	default:
-		return edge.requires != nil && requiredAnswer(edge.requires, &search.members, nil).admission == AdmitsNo
+		return edge.requires != nil && requiredAnswer(edge.requires, &search.members, nil).admission == MatchInvalid
 	}
 }
 
@@ -220,12 +220,12 @@ func unionAnswer(union *Union, variants []admissionAnswer) admissionAnswer {
 	unevaluated := false
 	for _, judged := range variants {
 		switch judged.admission {
-		case AdmitsYes:
+		case MatchValid:
 			yes++
-		case AdmitsNo:
+		case MatchInvalid:
 			no++
 			unevaluated = unevaluated || judged.unevaluatedOnly
-		case AdmitsUnknown:
+		case MatchUnknown:
 		}
 	}
 	switch {

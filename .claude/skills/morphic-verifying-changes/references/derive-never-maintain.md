@@ -56,7 +56,7 @@ two together both ways.
   deliverer's predicate stays
   (`.claude/skills/morphic-reviewing-prs/references/testing.md#guard-no-input-observes`).
 - **Why.** A lone `/` read as a token by one walk and as the root by another, and `irverify`
-  accepted strings the encoder refuses (#362, #508). `irverify` and `pass` each kept a copy of the
+  accepted strings the encoder refuses (#362, #508). `irverify` and `passes` each kept a copy of the
   reference visitor, in step by hand (#1133).
 - **Probe.** Run both over empty, lone-separator, missing-leading-separator and length-bound inputs
   and diff; feed the writer's refused inputs to the checker.

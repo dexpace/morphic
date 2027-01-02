@@ -175,21 +175,21 @@ func TestParseDecimal_ReadsTheSignAndIntegralityPastTheRange(t *testing.T) {
 }
 
 // TestParseDecimal_ErrorNamesItsReader pins each refusal's text: the reader, the
-// literal and the reason. ParseDecimal and NewBigVal share one scan, and an error
-// from the first must not claim a BigVal it never built.
+// literal and the reason. ParseDecimal and NewDecimalLiteral share one scan, and an error
+// from the first must not claim a DecimalLiteral it never built.
 func TestParseDecimal_ErrorNamesItsReader(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		in, decimal, bigVal string
+		in, decimal, decimalLiteral string
 	}{
-		{"1p4", `decimal: "1p4": not a decimal numeric literal`, `bigval: "1p4": not a decimal numeric literal`},
+		{"1p4", `decimal: "1p4": not a decimal numeric literal`, `decimal literal: "1p4": not a decimal numeric literal`},
 		{"1e1000000000000000000", `decimal: "1e1000000000000000000": exponent out of range`,
-			`bigval: "1e1000000000000000000": exponent out of range`},
+			`decimal literal: "1e1000000000000000000": exponent out of range`},
 	} {
 		_, err := ir.ParseDecimal(tc.in)
 		assert.EqualError(t, err, tc.decimal)
-		_, err = ir.NewBigVal(tc.in)
-		assert.EqualError(t, err, tc.bigVal)
+		_, err = ir.NewDecimalLiteral(tc.in)
+		assert.EqualError(t, err, tc.decimalLiteral)
 	}
 }
 
@@ -311,19 +311,19 @@ func TestParseDecimal_ReadsAHugeLiteralWithoutAllocating(t *testing.T) {
 	}
 }
 
-// TestBigVal_DecimalReadsWhatNewBigValBuilt holds the two to one grammar: a
-// BigVal NewBigVal built always reads back, and a BigVal that was never built
+// TestDecimalLiteral_DecimalReadsWhatNewDecimalLiteralBuilt holds the two to one grammar: a
+// DecimalLiteral NewDecimalLiteral built always reads back, and a DecimalLiteral that was never built
 // through it, such as one a decoder produced, is refused rather than guessed at.
-func TestBigVal_DecimalReadsWhatNewBigValBuilt(t *testing.T) {
+func TestDecimalLiteral_DecimalReadsWhatNewDecimalLiteralBuilt(t *testing.T) {
 	t.Parallel()
-	for _, s := range bigValDecimalForms {
-		bigVal, err := ir.NewBigVal(s)
+	for _, s := range decimalLiteralDecimalForms {
+		decimalLiteral, err := ir.NewDecimalLiteral(s)
 		require.NoError(t, err, s)
 
-		_, err = bigVal.Decimal()
+		_, err = decimalLiteral.Decimal()
 		assert.NoError(t, err, s)
 	}
 
-	_, err := ir.BigVal("1p4").Decimal()
+	_, err := ir.DecimalLiteral("1p4").Decimal()
 	assert.ErrorIs(t, err, ir.ErrNotDecimal)
 }

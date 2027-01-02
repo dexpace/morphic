@@ -54,8 +54,8 @@ func TestEnum_NullMemberNormalizesToNullable(t *testing.T) {
 		{Kind: ir.ValueString, String: "green"},
 	}
 	numberMembers := []ir.Value{
-		{Kind: ir.ValueNumber, Number: ir.BigVal("1")},
-		{Kind: ir.ValueNumber, Number: ir.BigVal("2")},
+		{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1")},
+		{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("2")},
 	}
 	cases := []struct {
 		name, version, schema string
@@ -155,7 +155,7 @@ func TestEnum_NullMemberNormalizesToNullable(t *testing.T) {
 // and not another, and a repeated null leaves the union exclusive.
 func TestEnum_NullIsNeverAMember(t *testing.T) {
 	t.Parallel()
-	one := ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal("1")}
+	one := ir.Value{Kind: ir.ValueNumber, Number: ir.DecimalLiteral("1")}
 	a := ir.Value{Kind: ir.ValueString, String: "a"}
 	cases := []struct {
 		name, version, schema string
@@ -318,7 +318,7 @@ func enumValuesAt(t *testing.T, doc *ir.Document, id ir.TypeID) ([]ir.Value, boo
 		}
 		assert.True(t, n.Exclusive, "no two variants hold one value")
 		return got, true
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	require.Failf(t, "the enum lowers to an Enum or a Union", "got %T", td)
@@ -866,11 +866,11 @@ func TestEnumMemberIDs_OneNumberSpelledTwiceIsARepeat(t *testing.T) {
 `))
 	members := enumOf(t, doc, componentID("N"))
 	assert.Equal(t, []string{"number:1e1", "number:1e1/2", "number:1e1/3", "number:1e2"}, memberKeys(members))
-	spelled := make([]ir.BigVal, 0, len(members))
+	spelled := make([]ir.DecimalLiteral, 0, len(members))
 	for _, enumMember := range members {
 		spelled = append(spelled, enumMember.Value.Number)
 	}
-	assert.Equal(t, []ir.BigVal{"10", "10.0", "1e1", "100"}, spelled, "the value is kept as written")
+	assert.Equal(t, []ir.DecimalLiteral{"10", "10.0", "1e1", "100"}, spelled, "the value is kept as written")
 	assert.Equal(t, 2, openapitest.CountDiagsAt(diags, diag.DuplicateEnumValue, ir.SeverityWarning))
 }
 

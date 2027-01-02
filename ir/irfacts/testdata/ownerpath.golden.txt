@@ -15,10 +15,10 @@ Document.Messages/Message.Payload/Payload.Contents/Content.ItemEncoding/PartEnco
 Document.Messages/Message.Payload/Payload.Contents/Content.Type	message payload
 List.ElementType	holder item
 List.Encoding/Encoding.Schema	holder content
-MapT.Key	holder key
-MapT.Value	holder value
+Map.Key	holder key
+Map.Value	holder value
 Model.AdditionalProperties/AdditionalProperties.Key	holder key
-Model.AdditionalProperties/AdditionalProperties.Patterns/PatternProperties.Value	holder pattern
+Model.AdditionalProperties/AdditionalProperties.Patterns/PatternProperty.Value	holder pattern
 Model.AdditionalProperties/AdditionalProperties.Value	holder value
 Model.Base	holder base
 Model.Discriminator/Discriminator.DecodeOnlyRoutes	holder decode_only_tag

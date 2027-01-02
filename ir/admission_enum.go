@@ -66,7 +66,7 @@ func (read *enumMembers) add(value *Value) {
 		}
 		read.composite[spelled] = true
 		read.shallowest = min(read.shallowest, spelledTo(value))
-	case ValueBytes, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+	case ValueBytes, ValueSymbol, ValueReference, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
 		read.foreign = true
 	default:
 		read.foreign = true
@@ -102,7 +102,7 @@ func (read *enumMembers) judge(value *Value, depth int, judgmentsLeft *int) admi
 			return read.found(false, len(read.numbers) > 0 || read.unparsed || len(read.composite) > 0, depth)
 		}
 		return read.found(read.numbers[decimal], read.unparsed, depth)
-	case ValueList, ValueObject, ValueBytes, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity,
+	case ValueList, ValueObject, ValueBytes, ValueSymbol, ValueReference, ValueConstructor, ValueInfinity,
 		ValueNegativeInfinity, ValueNaN:
 		return read.foundSpelled(value, depth, judgmentsLeft)
 	default:

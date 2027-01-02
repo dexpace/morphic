@@ -22,7 +22,7 @@ func TestNumericLiteral_AnIntegerNoCoreFormSpellsKeepsTheParsersDecode(t *testin
 	t.Parallel()
 	got, err := value.NumericLiteral(openapitest.ScalarNode("!!int", "18_446_744_073_709_551_615"))
 	require.NoError(t, err)
-	assert.Equal(t, ir.BigVal("18446744073709551615"), got)
+	assert.Equal(t, ir.DecimalLiteral("18446744073709551615"), got)
 }
 
 // digitsOf is n digits, none a leading zero.

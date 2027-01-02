@@ -81,11 +81,11 @@ string. The payload carries the tag, which an open variant admits whether or not
 OpenAPI asks that the payload hold the property and says only that a schema should require it, and
 a variant typing it as a number owns the tags whose text is that number's literal ([the tag a
 variant's value carries](../emitters/refine/unions.md#the-tag-a-variants-value-carries)). So
-`pass.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
-nothing a variant declares of the tag. It warns, `pass/discriminator-variant-refuses-tag`, only at
-a variant no payload carrying the tag can be, where the tag is a property inline: the variant's
-flattening holds no member of the tag's name, and a model or map of its composition along `Base`
-and `Mixins` refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
+`passes.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
+nothing a variant declares of the tag. It warns, `pass/discriminator-tag-not-admitted`, only at
+a variant no payload carrying the tag can be, where the tag is a property inline: a model or map
+of the variant's composition along `Base` and `Mixins`, itself included, holds no member of the
+tag's name and refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
 refuses it; a catch-all writing no pattern refuses it where its key type refuses the tag's name, or
 its value type every tag a route names the variant by, which none does where `Default` routes to
 it; and a model closed after composition refuses it where nothing its own composition holds, a
@@ -99,7 +99,7 @@ integer error code its `mapping` routes.
 A union whose source declares no discriminator may still name its variant in the payload: where
 every variant requires one property and pins it to values no other variant admits, that value tells
 them apart as validation does. A compiler policy may read such a tag in, as a `Discriminator` with
-`Inferred` set ([models](./models.md#discriminator)), and the union is then `WireTagged`, since the
+`IsInferred` set ([models](./models.md#discriminator)), and the union is then `WireTagged`, since the
 payload does name its variant. The mark keeps the reading auditable: a consumer taking only what the
 source declares reads such a union as untagged, which validation still decodes.
 
@@ -110,7 +110,7 @@ key-tagged union: a payload tag routes to a type, which both variants name. Such
 both, so an exclusive union refuses every value of the type, and in an inclusive one neither variant
 admits a value the other does not, a `null` aside where only one is nullable. A source can write
 either, as `oneOf: [{$ref: A}, {$ref: A}]` or an `anyOf` listing `{type: string}` twice, so the IR
-keeps both variants, as it keeps every branch, and `pass.Validate` reports the later: as a warning
+keeps both variants, as it keeps every branch, and `passes.Validate` reports the later: as a warning
 `pass/exclusive-union-repeated-variant` where the union is exclusive, which then admits less than
 the source seems to say, and as an info `pass/inclusive-union-redundant-variant` where it is not.
 Each case has a code of its own, so a consumer selecting findings by code can take the redundant

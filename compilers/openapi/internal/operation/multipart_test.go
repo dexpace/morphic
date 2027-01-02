@@ -249,7 +249,7 @@ func TestPartEncodings_APartTheBodysTypeHoldsNoPropertyForKeysNothing(t *testing
 			at := mfd + "/encoding/file"
 			assert.Equal(t, []string{"file"}, keptEncodingNames(content.Unmodeled), "the entry is kept whole, and nothing else")
 			rec := content.Unmodeled["openapi:encoding/file"]
-			assert.Equal(t, ir.ReasonNoIRHome, rec.Reason)
+			assert.Equal(t, ir.ReasonUnimplemented, rec.Reason)
 			assert.JSONEq(t, pngEntry, string(rec.Value))
 			assert.Equal(t, jsontext.Pointer(at), rec.Provenance.Pointer)
 			assert.Equal(t, unkeyedPartMessage("file"), openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at))
@@ -1222,7 +1222,7 @@ func encodingTypes(enc map[ir.PropertyID]ir.PartEncoding) map[ir.PropertyID][]st
 // TestPartEncodings_AnEntryNamingNoPartIsKeptWhole holds every encoding entry
 // whose key the part walk finds no part for to one outcome, whatever the body
 // is: the entry is kept whole, as written, under the content's Unmodeled at
-// openapi:encoding/<key>, reason no_ir_home, located at the entry, with one info
+// openapi:encoding/<key>, reason unimplemented, located at the entry, with one info
 // at the entry and no error, and, where the body's schema leaves no key
 // undecided, a warning that it names no property; the parts the walk does find
 // stay keyed with no record of their own; and entries are announced in source
@@ -1488,7 +1488,7 @@ components:
 				// of a home.
 				wantReason := ir.ReasonOutOfScope
 				if tc.open {
-					wantReason = ir.ReasonNoIRHome
+					wantReason = ir.ReasonUnimplemented
 				}
 				assert.Equal(t, wantReason, rec.Reason, "%s: reason", unkeyedEntry.name)
 				assert.JSONEq(t, unkeyedEntry.value, string(rec.Value), "%s: kept as written", unkeyedEntry.name)

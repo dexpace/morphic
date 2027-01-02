@@ -14,11 +14,11 @@ import (
 // Exposes reports whether the type id names exposes the property property, as
 // ir.ExposedProperties answers it: id, or a type its composition or its alias
 // scalars lead to, declares property. Its first questions are walked, as
-// [DocumentFacts.IsSubtype]'s are. After that a question is a few comparisons
+// [Index.IsSubtype]'s are. After that a question is a few comparisons
 // when one model declares property, unless the comparisons leave the pair open
 // as IsSubtype's may be. A property several models declare and an open pair are
 // walked.
-func (x *DocumentFacts) Exposes(id ir.TypeID, property ir.PropertyID) bool {
+func (x *Index) Exposes(id ir.TypeID, property ir.PropertyID) bool {
 	if limit := x.exposureWalks.Load(); limit > 0 {
 		exposed, spent, ok := ir.ExposesWithin(x.doc, id, property, int(limit))
 		x.exposureWalks.Add(-int64(spent))
@@ -79,7 +79,7 @@ func mostSources(types ir.TypeRegistry) int {
 			}
 		case *ir.Scalar:
 			most++
-		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// No other kind names a part source.
 		default:
 		}
@@ -113,7 +113,7 @@ func (e *exposure) read(dst []ir.TypeID, i int, typeDef ir.TypeDef) []ir.TypeID 
 		if node.Base != nil {
 			dst = append(dst, node.Base.Target)
 		}
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind declares a property or says where one comes from.
 	default:
 	}
@@ -130,7 +130,7 @@ func (e *exposure) own(property ir.PropertyID, i int) {
 	e.owner[property] = i
 }
 
-// exposes answers [DocumentFacts.Exposes] from the intervals, with settled
+// exposes answers [Index.Exposes] from the intervals, with settled
 // false when they cannot: several models declare property, or the intervals
 // leave open whether id reaches the one that does.
 func (e *exposure) exposes(id ir.TypeID, property ir.PropertyID) (exposed, settled bool) {

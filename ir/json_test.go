@@ -41,11 +41,11 @@ func sampleDocument(t *testing.T) ir.Document {
 	for _, entry := range []ir.TypeDef{
 		&ir.Primitive{PrimitiveKind: "string"},
 		&ir.Scalar{Base: &ir.TypeRef{Target: "type/p/string"}},
-		&ir.Model{Additional: "closed"},
+		&ir.Model{AdditionalPropertiesMode: "closed"},
 		&ir.Union{Exclusive: true},
 		&ir.Enum{ValueType: "string", Closed: true},
 		&ir.List{ElementType: ir.TypeRef{Target: "type/p/string"}},
-		&ir.MapT{Key: &ir.TypeRef{Target: "type/p/string"}, Value: ir.TypeRef{Target: "type/p/string"}},
+		&ir.Map{Key: &ir.TypeRef{Target: "type/p/string"}, Value: ir.TypeRef{Target: "type/p/string"}},
 		&ir.Tuple{ElementTypes: []ir.TypeRef{{Target: "type/p/string"}}},
 		&ir.Literal{Value: ir.Value{Kind: ir.ValueString, String: "fixed"}},
 		&ir.External{Identity: "erlang:pid"},
@@ -321,7 +321,7 @@ func TestDocument_UnmarshalRefusesMalformedInput(t *testing.T) {
 			name:    "no irVersion",
 			data:    `{"name":"x"}`,
 			wantSub: "no irVersion",
-			wantErr: ir.ErrVersionAbsent,
+			wantErr: ir.ErrMissingIRVersion,
 		},
 		{
 			// stringMember scans the raw bytes for the literal key "irVersion";
@@ -330,13 +330,13 @@ func TestDocument_UnmarshalRefusesMalformedInput(t *testing.T) {
 			name:    "irVersion spelled in a different case is still absent",
 			data:    `{"IRVERSION":"0.5.0"}`,
 			wantSub: "no irVersion",
-			wantErr: ir.ErrVersionAbsent,
+			wantErr: ir.ErrMissingIRVersion,
 		},
 		{
 			name:    "incompatible irVersion",
 			data:    `{"irVersion":"9.9.9"}`,
 			wantSub: `declares irVersion "9.9.9"`,
-			wantErr: ir.ErrVersionIncompatible,
+			wantErr: ir.ErrIncompatibleIRVersion,
 		},
 		{
 			name: "incompatible irVersion wins over an unknown member",
@@ -345,7 +345,7 @@ func TestDocument_UnmarshalRefusesMalformedInput(t *testing.T) {
 			// incompatible version is reported even though "bogus" would also
 			// fail RejectUnknownMembers — never an unknown-member error instead.
 			wantSub: `declares irVersion "9.9.9"`,
-			wantErr: ir.ErrVersionIncompatible,
+			wantErr: ir.ErrIncompatibleIRVersion,
 		},
 		{
 			name:    "null document",
@@ -689,7 +689,7 @@ func TestDocument_ForeignVersionIsQuotedBounded(t *testing.T) {
 	t.Parallel()
 	var doc ir.Document
 	err := json.Unmarshal([]byte(`{"irVersion":"`+strings.Repeat("9", 100_000)+`"}`), &doc)
-	require.ErrorIs(t, err, ir.ErrVersionIncompatible)
+	require.ErrorIs(t, err, ir.ErrIncompatibleIRVersion)
 	assert.Less(t, len(err.Error()), 300, "the error must not echo the whole stamp")
 }
 

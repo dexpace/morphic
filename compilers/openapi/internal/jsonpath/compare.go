@@ -135,7 +135,7 @@ func readScalar(node *yaml.Node) scalar {
 	case value.ScalarBool:
 		return scalar{kind: kindBool, b: valueScalar.Bool}
 	case value.ScalarNumber:
-		number, _ := newNumber(string(valueScalar.Number)) // a BigVal is a decimal in range
+		number, _ := newNumber(string(valueScalar.Number)) // a DecimalLiteral is a decimal in range
 		return scalar{kind: kindNumber, number: number, size: len(node.Value)}
 	default:
 		return scalar{kind: kindString, text: valueScalar.Text, size: len(valueScalar.Text)}

@@ -106,7 +106,7 @@ func TestPruneUnreferencedTypes_RemovesOnlySeededUnreachableAnonymousNodes(t *te
 		primStr:  true, // non-anonymous: ignored
 	}
 
-	pruned, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, discarded, ir.WalkValuesContext)
+	pruned, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, discarded, ir.WalkDocumentContext)
 	assert.Empty(t, diags)
 	for _, want := range []ir.TypeID{primStr, rootModelID, liveFrom, liveDeep, liveOp, liveUnm, liveViaU, liveDisc, unseeded, nilEntry} {
 		assert.Contains(t, pruned.Types, want, "live, non-anonymous, or unseeded type %s stays", want)
@@ -128,7 +128,7 @@ func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 	t.Run("no discarded seeds", func(t *testing.T) {
 		t.Parallel()
 		doc := &ir.Document{Types: ir.TypeRegistry{rootModelID: rootModel(), anonID: anonModel(anonID)}}
-		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, nil, ir.WalkValuesContext)
+		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, nil, ir.WalkDocumentContext)
 		assert.Same(t, doc, got)
 		assert.Empty(t, diags)
 		assert.Contains(t, got.Types, anonID)
@@ -137,7 +137,7 @@ func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 	t.Run("no anonymous seeds", func(t *testing.T) {
 		t.Parallel()
 		doc := &ir.Document{Types: ir.TypeRegistry{rootModelID: rootModel()}}
-		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, map[ir.TypeID]bool{rootModelID: true}, ir.WalkValuesContext)
+		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, map[ir.TypeID]bool{rootModelID: true}, ir.WalkDocumentContext)
 		assert.Same(t, doc, got)
 		assert.Empty(t, diags)
 	})
@@ -148,7 +148,7 @@ func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 			rootModelID: rootModel(prop("a", anonID)),
 			anonID:      anonModel(anonID),
 		}}
-		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, seed, ir.WalkValuesContext)
+		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, seed, ir.WalkDocumentContext)
 		assert.Same(t, doc, got)
 		assert.Empty(t, diags)
 	})
@@ -172,7 +172,7 @@ func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 			if calls == 2 {
 				return true, nil
 			}
-			return ir.WalkValuesContext(ctx, root, path, visitors...)
+			return ir.WalkDocumentContext(ctx, root, path, visitors...)
 		}
 		got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, seed, stub)
 		assert.Same(t, doc, got)
@@ -185,7 +185,7 @@ func TestPruneUnreferencedTypes_FastPathsAndStoppedWalks(t *testing.T) {
 		doc := &ir.Document{Types: ir.TypeRegistry{anonID: anonModel(anonID)}}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		got, diags := openapi.PruneUnreferencedTypesWith(ctx, doc, seed, ir.WalkValuesContext)
+		got, diags := openapi.PruneUnreferencedTypesWith(ctx, doc, seed, ir.WalkDocumentContext)
 		assert.Same(t, doc, got)
 		assert.Empty(t, diags)
 		assert.Contains(t, got.Types, anonID)
@@ -206,7 +206,7 @@ func TestPruneUnreferencedTypes_ValueCarriers(t *testing.T) {
 		rootModelID: root,
 		valID:       anonModel(valID),
 	}}
-	got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, map[ir.TypeID]bool{valID: true}, ir.WalkValuesContext)
+	got, diags := openapi.PruneUnreferencedTypesWith(t.Context(), doc, map[ir.TypeID]bool{valID: true}, ir.WalkDocumentContext)
 	require.Empty(t, diags)
 	assert.Contains(t, got.Types, valID)
 }

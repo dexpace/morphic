@@ -13,13 +13,13 @@ import (
 )
 
 // checkFindings returns nil for findings of the target keyed key that
-// irverify.VerifyFindings admits against sources, and that are each coded in
+// irverify.VerifyDiagnostics admits against sources, and that are each coded in
 // a namespace the target may report (checkCode); otherwise an error naming a
 // rule broken, which a checked call reports as the target's breach
 // (docs/emitters/contract/emitter.md#the-codes-a-target-reports). Against no
 // sources, a provenance is in range only where it is ir.NoSource.
 func checkFindings(key TargetKey, diags []ir.Diagnostic, sources []ir.SourceInfo) error {
-	if violations := irverify.VerifyFindings(diags, sources); len(violations) > 0 {
+	if violations := irverify.VerifyDiagnostics(diags, sources); len(violations) > 0 {
 		return fmt.Errorf("finding breaks %s at %s", violations[0].Code, violations[0].Path)
 	}
 	for index, diag := range diags {

@@ -169,7 +169,7 @@ func scaledDocument(t *testing.T, count int) *ir.Document {
 func verifyingAllocs(doc *ir.Document) float64 {
 	verifying := testing.AllocsPerRun(5, func() { _ = irverify.Verify(doc) })
 	walking := testing.AllocsPerRun(5, func() {
-		ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
+		ir.WalkDocument(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
 	})
 	return verifying - walking
 }

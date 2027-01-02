@@ -101,7 +101,7 @@ func TestModel_DefaultBigLiteral(t *testing.T) {
 	model := doc.Types[componentID("S")].(*ir.Model)
 	require.NotNil(t, model.Properties[0].Default)
 	assert.Equal(t, ir.ValueNumber, model.Properties[0].Default.Kind)
-	assert.Equal(t, ir.BigVal("9007199254740993"), model.Properties[0].Default.Number)
+	assert.Equal(t, ir.DecimalLiteral("9007199254740993"), model.Properties[0].Default.Number)
 }
 
 func TestFillPropertyDetail_UnconvertibleExampleDiagnosed(t *testing.T) {
@@ -141,7 +141,7 @@ func TestModel_ReadOnlyWriteOnlyVisibility(t *testing.T) {
 // property whose schema writes both flags: they admit disjoint lifecycle sets,
 // so the property is admitted by none. Declaring both used to lower exactly as
 // declaring readOnly alone did, in silence, while the same pairing spread over
-// two allOf entries already intersected to InvisibleInEveryLifecycle and warned
+// two allOf entries already intersected to None and warned
 // (GitHub #276).
 func TestModel_ReadOnlyAndWriteOnlyTogetherAreVisibleNowhere(t *testing.T) {
 	t.Parallel()
@@ -156,7 +156,7 @@ func TestModel_ReadOnlyAndWriteOnlyTogetherAreVisibleNowhere(t *testing.T) {
 	model := doc.Types[componentID("S")].(*ir.Model)
 	byName := openapitest.PropertiesByWire(model.Properties)
 
-	assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, byName["both"].Visibility)
+	assert.Equal(t, ir.Visibility{None: true}, byName["both"].Visibility)
 	assert.NotEqual(t, byName["r"].Visibility, byName["both"].Visibility,
 		"declaring both flags must not lower exactly as declaring readOnly alone does")
 	message := openapitest.DiagMessageAt(t, diags, diag.DisjointVisibility, ir.SeverityWarning,

@@ -26,11 +26,11 @@ func nestedGroupsDoc(depth int) *ir.Document {
 	return doc
 }
 
-// TestIndex_PartialSaysTheFactsReadPartOfTheDocument holds the index to telling
-// a caller when what it derives from operations, Usage, Correlation and
-// OwnerPath, answers for part of the document: operations nested past the groups' depth bound are
-// not read.
-func TestIndex_PartialSaysTheFactsReadPartOfTheDocument(t *testing.T) {
+// TestIndex_OperationsTruncatedSaysTheFactsReadPartOfTheDocument holds the index
+// to telling a caller when what it derives from operations, Usage,
+// CorrelationKey and OwnerPath, answers for part of the document: operations
+// nested past the groups' depth bound are not read.
+func TestIndex_OperationsTruncatedSaysTheFactsReadPartOfTheDocument(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
@@ -42,13 +42,13 @@ func TestIndex_PartialSaysTheFactsReadPartOfTheDocument(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, irfacts.New(nestedGroupsDoc(tc.depth)).Partial(), "asked first")
+			assert.Equal(t, tc.want, irfacts.New(nestedGroupsDoc(tc.depth)).OperationsTruncated(), "asked first")
 
 			facts := irfacts.New(nestedGroupsDoc(tc.depth))
 			facts.Usage("type/x/M")
-			facts.Correlation("operation/x/o")
+			facts.CorrelationKey("operation/x/o")
 			facts.OwnerPath("type/x/M")
-			assert.Equal(t, tc.want, facts.Partial(), "asked after the facts that read operations")
+			assert.Equal(t, tc.want, facts.OperationsTruncated(), "asked after the facts that read operations")
 		})
 	}
 }

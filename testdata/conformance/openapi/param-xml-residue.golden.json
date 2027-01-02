@@ -81,7 +81,7 @@
                   "secret": false,
                   "unmodeled": {
                     "openapi:schema/xml": {
-                      "reason": "no_ir_home",
+                      "reason": "unimplemented",
                       "value": {
                         "name": "Tag",
                         "namespace": "urn:example:docs"
@@ -112,7 +112,7 @@
                   "secret": false,
                   "unmodeled": {
                     "openapi:content/application~1xml/schema/xml": {
-                      "reason": "no_ir_home",
+                      "reason": "unimplemented",
                       "value": {
                         "attribute": true,
                         "name": "Body"
@@ -214,7 +214,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

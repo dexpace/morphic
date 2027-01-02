@@ -204,7 +204,7 @@
       "deprecation": {},
       "unmodeled": {
         "openapi:default": {
-          "reason": "no_ir_home",
+          "reason": "unimplemented",
           "value": "0",
           "provenance": {
             "source": 0,
@@ -255,7 +255,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "string",
@@ -290,7 +290,7 @@
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "invisibleInEveryLifecycle": false
+            "none": false
           },
           "default": {
             "kind": "string",
@@ -339,7 +339,7 @@
         "hint": "server"
       },
       "urlTemplate": "/",
-      "description": {},
+      "docs": {},
       "provenance": {
         "source": 0
       }

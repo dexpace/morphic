@@ -21,10 +21,10 @@ func boundsRelation(a, b *ir.Constraints) relation {
 		return relSame
 	}
 	intersected := ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b))
-	if len(intersected.DisagreeingKeywords()) > 0 {
+	if len(intersected.ConflictingKeywords()) > 0 {
 		return relIntersect
 	}
-	aHolds, bHolds := sameBounds(intersected.AgreedConstraints(), a), sameBounds(intersected.AgreedConstraints(), b)
+	aHolds, bHolds := sameBounds(intersected.ConsistentConstraints(), a), sameBounds(intersected.ConsistentConstraints(), b)
 	switch {
 	case aHolds && bHolds:
 		return relSame
@@ -94,7 +94,7 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 		return node.Constraints
 	case *ir.List:
 		return node.Constraints
-	case *ir.MapT:
+	case *ir.Map:
 		return node.Constraints
 	case *ir.Tuple:
 		return node.Constraints
@@ -125,7 +125,7 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 		own := *node
 		own.Constraints = constraints
 		return &own
-	case *ir.MapT:
+	case *ir.Map:
 		own := *node
 		own.Constraints = constraints
 		return &own

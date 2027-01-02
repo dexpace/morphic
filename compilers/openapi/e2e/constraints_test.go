@@ -33,7 +33,7 @@ func compileComponentSpec(t *testing.T, spec string) *ir.Document {
 
 // TestCompile_ComponentScalarConstraintsPreserved pins that a top-level scalar
 // component keeps its numeric constraints losslessly: a magnitude beyond float64
-// range and a valid leading-dot spelling both survive to the exact BigVal,
+// range and a valid leading-dot spelling both survive to the exact DecimalLiteral,
 // whether the component declares a type or not. A float64 path silently dropped
 // the first and rejected the second, and the attachment path dropped both.
 func TestCompile_ComponentScalarConstraintsPreserved(t *testing.T) {
@@ -42,7 +42,7 @@ func TestCompile_ComponentScalarConstraintsPreserved(t *testing.T) {
 	cases := []struct {
 		name    string
 		body    string
-		wantMin ir.BigVal
+		wantMin ir.DecimalLiteral
 	}{
 		{"typeless-beyond-float64", "{minimum: 1.8e308}}}", "1.8e308"},
 		{"leading-dot-canonicalized", "{minimum: .5}}}", "0.5"},
@@ -63,8 +63,8 @@ func TestCompile_ComponentScalarConstraintsPreserved(t *testing.T) {
 
 // TestCompile_ANumericFieldIsReadPastARationalsRange pins the validation table's
 // reading of a numeric field through the compiler's front door: a magnitude
-// math/big will not build as a rational, or no BigVal holds, is judged by its
-// sign and integrality alone, and a bound past what a BigVal holds is the
+// math/big will not build as a rational, or no DecimalLiteral holds, is judged by its
+// sign and integrality alone, and a bound past what a DecimalLiteral holds is the
 // load phase's to refuse, at the keyword, and a count past it the compiler's,
 // as no entry can hold it. Only diagnostic codes are asserted.
 func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
@@ -80,11 +80,11 @@ func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
 		pointer    string   // suffix of the first error's pointer, when there is one
 	}{
 		{"an integer length past a rational", "{type: string, maxLength: 1e1000001}}}", nil, ""},
-		{"an integer length past what a BigVal holds", "{type: string, maxLength: 1e1000000000000000000}}}",
+		{"an integer length past what a DecimalLiteral holds", "{type: string, maxLength: 1e1000000000000000000}}}",
 			[]string{"openapi/unpreservable-construct"}, "/schemas/N/maxLength"},
 		{"a negative step past a rational", "{type: number, multipleOf: -1e1000001}}}", []string{mismatch}, "/multipleOf"},
 		{"a bound past a binary float", "{type: number, minimum: 1e2000000000}}}", nil, ""},
-		{"a bound past what a BigVal holds", "{type: number, minimum: 1e1000000000000000000}}}", []string{invalid}, "/schemas/N/minimum"},
+		{"a bound past what a DecimalLiteral holds", "{type: number, minimum: 1e1000000000000000000}}}", []string{invalid}, "/schemas/N/minimum"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,7 +110,7 @@ func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
 	require.True(t, ok, "N lowers to a scalar")
 	require.NotNil(t, sc.Constraints)
 	require.NotNil(t, sc.Constraints.Min)
-	assert.Equal(t, ir.BigVal("1e2000000000"), *sc.Constraints.Min)
+	assert.Equal(t, ir.DecimalLiteral("1e2000000000"), *sc.Constraints.Min)
 }
 
 // TestCompile_HoistedSubSchemaConstraintsPreserved pins that a $ref to an internal
@@ -150,8 +150,8 @@ func TestCompile_HoistedSubSchemaConstraintsPreserved(t *testing.T) {
 	require.NotNil(t, sc.Constraints, "the hoisted scalar keeps its constraints")
 	require.NotNil(t, sc.Constraints.Min)
 	require.NotNil(t, sc.Constraints.Max)
-	assert.Equal(t, ir.BigVal("5"), *sc.Constraints.Min)
-	assert.Equal(t, ir.BigVal("10"), *sc.Constraints.Max)
+	assert.Equal(t, ir.DecimalLiteral("5"), *sc.Constraints.Min)
+	assert.Equal(t, ir.DecimalLiteral("10"), *sc.Constraints.Max)
 }
 
 // TestDialectShapes_AreReportedWhereverTheCheckReadsASchema pins where a

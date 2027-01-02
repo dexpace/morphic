@@ -121,7 +121,7 @@ func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testi
 	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, "type/ghost"}}), "a node the registry lacks")
 
 	odd := *reg[q3].(*ir.Scalar)
-	odd.Unmodeled = ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}
+	odd.Unmodeled = ir.Unmodeled{"openapi:x": {Reason: ir.ReasonUnimplemented, Value: ir.RawValue(`{`)}}
 	reg["type/odd"] = &odd
 	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, "type/odd"}}), "a node that does not encode")
 

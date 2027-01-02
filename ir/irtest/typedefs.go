@@ -65,7 +65,7 @@ func ConstraintsOf(typeDef ir.TypeDef) *ir.Constraints {
 		if node != nil {
 			return node.Constraints
 		}
-	case *ir.MapT:
+	case *ir.Map:
 		if node != nil {
 			return node.Constraints
 		}

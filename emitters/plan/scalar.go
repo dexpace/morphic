@@ -85,7 +85,7 @@ type constraintsFacts struct {
 	stated *ir.Constraints
 	// unparsedModulus is the nearest MultipleOf that does not parse, which the
 	// chain keeps only where none parses, as a bound is.
-	unparsedModulus *ir.BigVal
+	unparsedModulus *ir.DecimalLiteral
 	// entries are the chain's distinct patterns, precisions and scales and
 	// the moduli that parse, nearest first, a scalar's in ir.ConstraintKeyword
 	// order.
@@ -106,7 +106,7 @@ type constraintsFacts struct {
 // parsedBound is a numeric bound as an intersection reads it: the text a scalar
 // wrote, nil = none, and the value it parses to where parsed says it does.
 type parsedBound struct {
-	text   *ir.BigVal
+	text   *ir.DecimalLiteral
 	value  ir.Decimal
 	parsed bool
 }
@@ -239,7 +239,7 @@ func (c *scalarChains) intersectEntries(near, far []keywordEntry) []keywordEntry
 
 // tighterBound returns the tighter of near and far, the bound tightening as
 // direction says, near on a tie. A bound that does not parse is passed over,
-// as pass's are, since irverify reports it; near is kept where neither parses.
+// as passes's are, since irverify reports it; near is kept where neither parses.
 func tighterBound(near, far parsedBound, direction tightening) parsedBound {
 	if near.text == nil {
 		return far

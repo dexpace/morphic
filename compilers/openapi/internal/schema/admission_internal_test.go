@@ -403,7 +403,7 @@ func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 			return kindArray
 		case *ir.Model:
 			return kindObject
-		case *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Union, *ir.Enum, *ir.Map, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}
 		t.Fatalf("%s lowers to %T", id, td)

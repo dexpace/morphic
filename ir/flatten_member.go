@@ -3,15 +3,15 @@
 
 package ir
 
-// MemberReader reads single members of the flattenings of one registry's
+// PropertyLookup reads single members of the flattenings of one registry's
 // models, for a reader asking a model for a name or two rather than for its
 // whole shape. It runs the walk [FlattenedProperties] runs, so the two take the
 // same declaration, but reads each model's own properties through an index of
 // them by wire name, made at the model's first read and kept. A read costs the
 // root's composition, and each model's properties once per reader. Like a
-// [Flattening], it describes the registry as it was when it read it. A
-// MemberReader is not safe for concurrent use.
-type MemberReader struct {
+// [FlattenedModel], it describes the registry as it was when it read it. A
+// PropertyLookup is not safe for concurrent use.
+type PropertyLookup struct {
 	types TypeRegistry
 	// own places, for each model read, each wire name among its own
 	// properties: the index of each declaring it, in source order.
@@ -25,16 +25,16 @@ type MemberReader struct {
 	steps int
 }
 
-// NewMemberReader returns a MemberReader over types that has read nothing.
-func NewMemberReader(types TypeRegistry) *MemberReader {
-	return &MemberReader{types: types, own: map[TypeID]map[string][]int{}}
+// NewPropertyLookup returns a PropertyLookup over types that has read nothing.
+func NewPropertyLookup(types TypeRegistry) *PropertyLookup {
+	return &PropertyLookup{types: types, own: map[TypeID]map[string][]int{}}
 }
 
-// Member returns the declaration FlattenedProperties(types, root) takes for
+// Property returns the declaration FlattenedProperties(types, root) takes for
 // wire, and false where that flattening holds no such member: where root
 // names no model, read through alias scalars, or none it composes declares
 // the name.
-func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
+func (r *PropertyLookup) Property(root TypeID, wire string) (PropertyDecl, bool) {
 	query := memberQuery{reader: r, wire: wire}
 	walk := flattener{
 		types:      r.types,
@@ -52,10 +52,10 @@ func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
 	return taken(query.reads), true
 }
 
-// memberQuery is the one wire name a MemberReader's walk reads, and the
+// memberQuery is the one wire name a PropertyLookup's walk reads, and the
 // declarations of it the walk has read, in its order.
 type memberQuery struct {
-	reader *MemberReader
+	reader *PropertyLookup
 	wire   string
 	reads  []PropertyDecl
 }
@@ -71,7 +71,7 @@ func (q *memberQuery) emit(id TypeID, model *Model) {
 
 // ownIndex returns the index of the model model, which id names, by the wire
 // names of its own properties, made at its first read.
-func (r *MemberReader) ownIndex(id TypeID, model *Model) map[string][]int {
+func (r *PropertyLookup) ownIndex(id TypeID, model *Model) map[string][]int {
 	if own, read := r.own[id]; read {
 		return own
 	}

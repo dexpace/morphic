@@ -229,7 +229,7 @@ func TestIndex_SubtypesIsSortedFreshAndNilWhenEmpty(t *testing.T) {
 
 func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 	t.Parallel()
-	for name, facts := range map[string]*irfacts.DocumentFacts{
+	for name, facts := range map[string]*irfacts.Index{
 		"a nil document": irfacts.New(nil),
 		"the zero value": {},
 	} {
@@ -242,8 +242,8 @@ func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 			assert.False(t, facts.Exposes("a", "p"))
 			assert.Zero(t, facts.Usage("a"))
 			assert.False(t, facts.Recursive("a"))
-			assert.Nil(t, facts.Component("a"))
-			assert.False(t, facts.Partial())
+			assert.Nil(t, facts.TypeSCC("a"))
+			assert.False(t, facts.OperationsTruncated())
 			_, ok := facts.OwnerPath("a")
 			assert.False(t, ok)
 		})
@@ -274,7 +274,7 @@ func factsChain(count int, mutate func(i int, model *ir.Model)) []ir.TypeDef {
 // return how many came out true.
 type factsWorkShape struct {
 	doc func(n int) *ir.Document
-	ask func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) int
+	ask func(documentFacts *irfacts.Index, ids factsIDs, n int) int
 }
 
 // factsIDs are the IDs a work shape's questions name at one size, made before
@@ -321,7 +321,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 				}
 				return irtest.DocOf(defs...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := 1; i <= count; i++ {
 					yes += factsCount(documentFacts.CompositionReaches(ids.chain[i-1], ids.bases[i-1]))
 				}
@@ -336,7 +336,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 				}
 				return irtest.DocOf(defs...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for k := range count {
 					yes += factsCount(documentFacts.IsSubtype(ids.chain[count], ids.bases[k]))
 				}
@@ -345,7 +345,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 		},
 		"each model of a chain routing to the next": {
 			doc: func(count int) *ir.Document { return irtest.DocOf(factsChain(count, nil)...) },
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := range count {
 					yes += factsCount(documentFacts.IsSubtype(ids.chain[i+1], ids.chain[i]))
 				}
@@ -370,7 +370,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 					}
 				})...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := 1; i <= count; i++ {
 					yes += factsCount(documentFacts.Exposes(ids.chain[i], ids.properties[0]))
 				}
@@ -381,7 +381,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 			doc: func(count int) *ir.Document {
 				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) { model.Properties = []ir.Property{{ID: factsPropertyID(i)}} })...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := range count {
 					yes += factsCount(documentFacts.Exposes(ids.chain[count], ids.properties[i]))
 				}
@@ -397,7 +397,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 					}
 				})...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				if path, _ := documentFacts.OwnerPath(ids.chain[count]); len(path) == count+1 {
 					return count
 				}
@@ -413,7 +413,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 					}
 				})...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				if path, _ := documentFacts.OwnerPath(ids.chain[count]); len(path) == 2 {
 					return count
 				}
@@ -430,7 +430,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 				}
 				return irtest.DocOf(append(defs, conjunct)...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := range count {
 					_, ok := documentFacts.OwnerPath(ids.bases[i])
 					yes += factsCount(ok)
@@ -443,7 +443,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 				defs := factsChain(count, func(_ int, model *ir.Model) { model.Discriminator = &ir.Discriminator{PropertyName: "k"} })
 				return useDoc(ir.Operation{Responses: []ir.Response{{Payload: useBody("application/json", factsChainID(0))}}}, defs...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+			ask: func(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 				for i := 0; i <= count; i++ {
 					yes += factsCount(documentFacts.Usage(ids.chain[i]) == irfacts.UsageOutput)
 				}
@@ -455,7 +455,7 @@ func factsWorkShapes() map[string]factsWorkShape {
 
 // factsAskTopOfChain asks whether each model of a chain of n below its top is
 // a subtype of the top.
-func factsAskTopOfChain(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+func factsAskTopOfChain(documentFacts *irfacts.Index, ids factsIDs, count int) (yes int) {
 	for i := 1; i <= count; i++ {
 		yes += factsCount(documentFacts.IsSubtype(ids.chain[i], ids.chain[0]))
 	}
@@ -621,12 +621,12 @@ var factsConcurrentProperties = []ir.PropertyID{"property/kind", "property/side"
 // factsAsk collects everything facts says about id, asking IsSubtype and
 // CompositionReaches of each type in universe and Exposes of each of
 // factsConcurrentProperties.
-func factsAsk(facts *irfacts.DocumentFacts, id ir.TypeID, universe []ir.TypeID) factsAnswers {
+func factsAsk(facts *irfacts.Index, id ir.TypeID, universe []ir.TypeID) factsAnswers {
 	got := factsAnswers{
 		usage:          facts.Usage(id),
 		recursive:      facts.Recursive(id),
-		partial:        facts.Partial(),
-		component:      facts.Component(id),
+		partial:        facts.OperationsTruncated(),
+		component:      facts.TypeSCC(id),
 		subtypes:       facts.Subtypes(id),
 		directSubtypes: facts.DirectSubtypes(id),
 		supers:         map[ir.TypeID]bool{},
@@ -640,8 +640,8 @@ func factsAsk(facts *irfacts.DocumentFacts, id ir.TypeID, universe []ir.TypeID) 
 	for _, property := range factsConcurrentProperties {
 		got.exposes[property] = facts.Exposes(id, property)
 	}
-	got.key, _ = facts.Correlation(string(id))
-	got.keyed, _ = facts.Correlated(got.key)
+	got.key, _ = facts.CorrelationKey(string(id))
+	got.keyed, _ = facts.EntityByCorrelationKey(got.key)
 	got.ownerPath, _ = facts.OwnerPath(id)
 	return got
 }
@@ -655,19 +655,19 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		want[id] = factsAsk(sequential, id, universe)
 	}
 
-	// Race each lazy index from a cold DocumentFacts without Usage() serializing
+	// Race each lazy index from a cold Index without Usage() serializing
 	// dependent indexes first.
-	for _, trigger := range []func(*irfacts.DocumentFacts){
-		func(facts *irfacts.DocumentFacts) { _ = facts.DirectSubtypes("sub") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.Subtypes("sub") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.Exposes("deep", "property/kind") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.Recursive("loopA") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.Component("loopA") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.CompositionReaches("deep", "mid") },
-		func(facts *irfacts.DocumentFacts) { _, _ = facts.Correlation("base") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.Partial() },
-		func(facts *irfacts.DocumentFacts) { _, _ = facts.OwnerPath("plan") },
-		func(facts *irfacts.DocumentFacts) { _ = facts.Usage("base") },
+	for _, trigger := range []func(*irfacts.Index){
+		func(facts *irfacts.Index) { _ = facts.DirectSubtypes("sub") },
+		func(facts *irfacts.Index) { _ = facts.Subtypes("sub") },
+		func(facts *irfacts.Index) { _ = facts.Exposes("deep", "property/kind") },
+		func(facts *irfacts.Index) { _ = facts.Recursive("loopA") },
+		func(facts *irfacts.Index) { _ = facts.TypeSCC("loopA") },
+		func(facts *irfacts.Index) { _ = facts.CompositionReaches("deep", "mid") },
+		func(facts *irfacts.Index) { _, _ = facts.CorrelationKey("base") },
+		func(facts *irfacts.Index) { _ = facts.OperationsTruncated() },
+		func(facts *irfacts.Index) { _, _ = facts.OwnerPath("plan") },
+		func(facts *irfacts.Index) { _ = facts.Usage("base") },
 	} {
 		cold := irfacts.New(doc)
 		start := make(chan struct{})

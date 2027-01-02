@@ -180,12 +180,12 @@ var instanceValues = [...]ir.Value{
 }
 
 // keywordBoundKinds is the set of JSON instance kinds keyword binds, as
-// ir.ConstraintKeyword.Binds reads it: the kind (typeformat.KindsOfValue) of
+// ir.ConstraintKeyword.AppliesTo reads it: the kind (typeformat.KindsOfValue) of
 // each of instanceValues it binds.
 func keywordBoundKinds(keyword ir.ConstraintKeyword) typeformat.JSONInstanceKinds {
 	var kinds typeformat.JSONInstanceKinds
 	for _, value := range instanceValues {
-		if keyword.Binds(value.Kind) {
+		if keyword.AppliesTo(value.Kind) {
 			valueKinds, _ := typeformat.KindsOfValue(value)
 			kinds |= valueKinds
 		}

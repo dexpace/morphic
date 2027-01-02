@@ -154,7 +154,7 @@ func TestUnknownKeys_UnreferencedComponents(t *testing.T) {
 	} {
 		entry, ok := doc.Unmodeled["openapi:components/"+kind]
 		if assert.True(t, ok, "component %s is kept whole; have %v", kind, slices.Sorted(maps.Keys(doc.Unmodeled))) {
-			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, kind)
+			assert.Equal(t, ir.ReasonUnimplemented, entry.Reason, kind)
 			assert.Contains(t, string(entry.Value), `"bogus":`, kind)
 		}
 	}

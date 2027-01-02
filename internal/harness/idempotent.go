@@ -11,20 +11,20 @@ import (
 
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // idempotent compiles data with no pass, then runs the sweep's passes in order
 // through the engine's RunDocument, each over what the run of the one before
 // it returned, and each twice: the second time over what its first run
-// returned, findings and all, which it must return again (pass.Pass). Then it
+// returned, findings and all, which it must return again (passes.Pass). Then it
 // holds result, what the sweep's run of every pass returned, to being settled.
 // No run that turns passes off is swept on its own.
 //
 // RunDocument holds the pass to the rest of its contract on every run.
 // Diagnostics are not compared (encodeOwn).
 func idempotent(ctx context.Context, spec string, data []byte, result *ir.Document) (string, bool) {
-	alone, err := eachAlone(passes())
+	alone, err := eachAlone(defaultPasses())
 	if err != nil {
 		return err.Error(), false
 	}
@@ -53,10 +53,10 @@ type solo struct {
 }
 
 // eachAlone returns, for each of ps in order, an engine running it alone.
-func eachAlone(ps []pass.Pass) ([]solo, error) {
+func eachAlone(ps []passes.Pass) ([]solo, error) {
 	alone := make([]solo, 0, len(ps))
 	for _, passValue := range ps {
-		compileEngine, err := newEngine([]pass.Pass{passValue})
+		compileEngine, err := newEngine([]passes.Pass{passValue})
 		if err != nil {
 			return nil, err
 		}

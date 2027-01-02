@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 func assertDeprecation(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
@@ -100,7 +100,7 @@ func assertResponseExamples(t *testing.T, doc *ir.Document) {
 	require.Len(t, headers, 1)
 	require.Len(t, headers[0].Examples, 1)
 	require.NotNil(t, headers[0].Examples[0].Value)
-	assert.Equal(t, ir.BigVal("5"), headers[0].Examples[0].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("5"), headers[0].Examples[0].Value.Number)
 }
 
 // assertSelfURI pins that a declared `$self` reaches the source's entry rather
@@ -119,7 +119,7 @@ func assertDocsSummaryDesc(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, "Ping the server", operation.Docs.Summary)
 	assert.Equal(t, "Returns pong", operation.Docs.Description)
 	require.Len(t, operation.Docs.ExternalDocs, 1)
-	assert.Equal(t, ir.Link{URL: "https://example.com/docs/ping", Description: "Ping reference"},
+	assert.Equal(t, ir.ExternalDoc{URL: "https://example.com/docs/ping", Description: "Ping reference"},
 		operation.Docs.ExternalDocs[0])
 
 	// A documented scalar alias is documented too: its docs must not depend on
@@ -134,7 +134,7 @@ func assertDocsSummaryDesc(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, "A one-line summary of the API.", doc.Docs.Summary)
 	assert.Equal(t, "The long-form description of the API.", doc.Docs.Description)
 	require.Len(t, doc.Docs.ExternalDocs, 1)
-	assert.Equal(t, ir.Link{URL: "https://example.com/docs", Description: "Full guide"},
+	assert.Equal(t, ir.ExternalDoc{URL: "https://example.com/docs", Description: "Full guide"},
 		doc.Docs.ExternalDocs[0])
 	require.NotNil(t, doc.License)
 	assert.Equal(t, ir.License{Name: "MIT", Identifier: "MIT"}, *doc.License,
@@ -278,14 +278,14 @@ func assertExamples32(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	require.True(t, ok)
 	require.Len(t, limit.Examples, 1)
 	require.NotNil(t, limit.Examples[0].Value, "a parameter's dataValue reaches Example.Value")
-	assert.Equal(t, ir.BigVal("5"), limit.Examples[0].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("5"), limit.Examples[0].Value.Number)
 
 	// headers
 	require.Len(t, operation.Responses, 1)
 	require.Len(t, operation.Responses[0].Headers, 1)
 	headerExample := operation.Responses[0].Headers[0].Examples
 	require.Len(t, headerExample, 1)
-	assert.Equal(t, ir.ReasonNoIRHome, headerExample[0].Unmodeled["openapi:serializedValue"].Reason,
+	assert.Equal(t, ir.ReasonUnimplemented, headerExample[0].Unmodeled["openapi:serializedValue"].Reason,
 		"a header's serializedValue keeps the entry verbatim")
 
 	// content, and through it components/examples
@@ -296,13 +296,13 @@ func assertExamples32(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		byName[example.Name] = example
 	}
 	require.NotNil(t, byName["five"].Value)
-	assert.Equal(t, ir.BigVal("5"), byName["five"].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("5"), byName["five"].Value.Number)
 	require.NotNil(t, byName["one"].Value, "a $ref'd components/examples entry lowers its dataValue")
-	assert.Equal(t, ir.BigVal("1"), byName["one"].Value.Number)
-	assert.Equal(t, ir.ReasonNoIRHome, byName["serial"].Unmodeled["openapi:serializedValue"].Reason)
+	assert.Equal(t, ir.DecimalLiteral("1"), byName["one"].Value.Number)
+	assert.Equal(t, ir.ReasonUnimplemented, byName["serial"].Unmodeled["openapi:serializedValue"].Reason)
 	assert.Nil(t, byName["serial"].Value)
 	require.NotNil(t, byName["both"].Value, "a dataValue beside a serializedValue still lowers")
-	assert.Equal(t, ir.BigVal("2"), byName["both"].Value.Number)
+	assert.Equal(t, ir.DecimalLiteral("2"), byName["both"].Value.Number)
 	assert.JSONEq(t, `"\"2\""`, string(byName["both"].Unmodeled["openapi:serializedValue"].Value),
 		"...and the serialized form beside it is kept too")
 
@@ -359,7 +359,7 @@ func assertReplacementInference(t *testing.T, doc *ir.Document, diags []ir.Diagn
 }
 
 // assertParameterSerializedExamples pins a parameter's examples as written, a
-// list's text beside the list itself, and that pass.Validate holds none of them
+// list's text beside the list itself, and that passes.Validate holds none of them
 // outside its type: form writes a list as text, and a JSON content type's
 // example is its data (docs/ir/values.md#values-held-to-their-type).
 func assertParameterSerializedExamples(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
@@ -384,7 +384,7 @@ func assertParameterSerializedExamples(t *testing.T, doc *ir.Document, _ []ir.Di
 		assert.Equal(t, tc.want, got, tc.name)
 	}
 
-	found, err := pass.Validate(t.Context(), doc)
+	found, err := passes.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	assert.Empty(t, found)
 }

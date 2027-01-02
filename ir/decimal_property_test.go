@@ -19,45 +19,45 @@ const maxRationalExp = 4096
 
 // decimalSeeds returns every spelling the decimal fuzz targets start from: the
 // spellings of one value, the adversarial grammar cases and the canonical forms
-// NewBigVal stores unchanged. Taking them from the slices their own tests keep
+// NewDecimalLiteral stores unchanged. Taking them from the slices their own tests keep
 // means a spelling added there reaches here.
 func decimalSeeds() []string {
 	seeds := append([]string{}, decimalSpellings...)
-	seeds = append(seeds, bigValAdversarialSeeds...)
-	return append(seeds, bigValDecimalForms...)
+	seeds = append(seeds, decimalLiteralAdversarialSeeds...)
+	return append(seeds, decimalLiteralDecimalForms...)
 }
 
-// FuzzParseDecimal_ReadsWhatNewBigValKeeps searches for a literal the two
-// readers split on: NewBigVal and ParseDecimal must refuse the same inputs for
-// the same reason, and what NewBigVal stores must read to the value its input
-// read to. A BigVal is a JSON spelling of the value, so storing it a second
+// FuzzParseDecimal_ReadsWhatNewDecimalLiteralKeeps searches for a literal the two
+// readers split on: NewDecimalLiteral and ParseDecimal must refuse the same inputs for
+// the same reason, and what NewDecimalLiteral stores must read to the value its input
+// read to. A DecimalLiteral is a JSON spelling of the value, so storing it a second
 // time changes nothing.
-func FuzzParseDecimal_ReadsWhatNewBigValKeeps(f *testing.F) {
+func FuzzParseDecimal_ReadsWhatNewDecimalLiteralKeeps(f *testing.F) {
 	for _, seed := range decimalSeeds() {
 		f.Add(seed)
 	}
 
 	f.Fuzz(func(t *testing.T, text string) {
-		bigVal, newErr := ir.NewBigVal(text)
+		decimalLiteral, newErr := ir.NewDecimalLiteral(text)
 		decimal, parseErr := ir.ParseDecimal(text)
 		if (newErr == nil) != (parseErr == nil) {
-			t.Fatalf("NewBigVal(%q) error %v, ParseDecimal error %v", text, newErr, parseErr)
+			t.Fatalf("NewDecimalLiteral(%q) error %v, ParseDecimal error %v", text, newErr, parseErr)
 		}
 		if newErr != nil {
 			for _, sentinel := range []error{ir.ErrNotDecimal, ir.ErrExponentRange} {
 				if errors.Is(newErr, sentinel) != errors.Is(parseErr, sentinel) {
-					t.Fatalf("%q: NewBigVal says %v, ParseDecimal says %v", text, newErr, parseErr)
+					t.Fatalf("%q: NewDecimalLiteral says %v, ParseDecimal says %v", text, newErr, parseErr)
 				}
 			}
 			return
 		}
-		kept, err := ir.ParseDecimal(string(bigVal))
+		kept, err := ir.ParseDecimal(string(decimalLiteral))
 		if err != nil || kept != decimal {
-			t.Fatalf("NewBigVal(%q) = %q reads to %v (%v), but the input reads to %v", text, bigVal, kept, err, decimal)
+			t.Fatalf("NewDecimalLiteral(%q) = %q reads to %v (%v), but the input reads to %v", text, decimalLiteral, kept, err, decimal)
 		}
-		again, err := ir.NewBigVal(string(bigVal))
-		if err != nil || again != bigVal {
-			t.Fatalf("NewBigVal(%q) = %q, and storing it again gives %q (%v)", text, bigVal, again, err)
+		again, err := ir.NewDecimalLiteral(string(decimalLiteral))
+		if err != nil || again != decimalLiteral {
+			t.Fatalf("NewDecimalLiteral(%q) = %q, and storing it again gives %q (%v)", text, decimalLiteral, again, err)
 		}
 	})
 }
@@ -140,15 +140,15 @@ func checkAgainstRationals(t *testing.T, a, b string, da, db ir.Decimal) {
 	}
 }
 
-// rationalOf builds the rational NewBigVal's spelling of x denotes, and reports
+// rationalOf builds the rational NewDecimalLiteral's spelling of x denotes, and reports
 // false when the value is past maxRationalExp powers of ten from one.
 func rationalOf(x string, decimal ir.Decimal) (*big.Rat, bool) {
 	if decimal.Exponent() > maxRationalExp || decimal.Exponent() < -maxRationalExp {
 		return nil, false
 	}
-	bigVal, err := ir.NewBigVal(x)
+	decimalLiteral, err := ir.NewDecimalLiteral(x)
 	if err != nil {
 		return nil, false
 	}
-	return new(big.Rat).SetString(string(bigVal))
+	return new(big.Rat).SetString(string(decimalLiteral))
 }

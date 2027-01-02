@@ -464,7 +464,7 @@ compilers/openapi/                  the public face, and nothing else
     scan/        cycle and amplification refusal over raw source
     nodeview/    the raw source read the way the resolver reads it
     ids/         OpenAPI pointer arithmetic and ID derivation
-    value/       value and BigVal lowering
+    value/       value and DecimalLiteral lowering
     annotation/  the site model, the facet readers (+ constraints, from 3.2), and the
                  pending keeps a node holds until it settles (PendingKeeps)
     merge/       allOf property reconciliation
@@ -674,7 +674,7 @@ missed it.
 **An ID-collision oracle.** Nothing in the repo asserts that two distinct source constructs cannot
 mint the same `ir.TypeID`. Invariant 3's corollary — a minted node needs a namespace of its own —
 is currently held by reading alone, and CLAUDE.md records the failure mode precisely: violating it
-produces no diagnostic in either order, with `pass/validate` clean on both.
+produces no diagnostic in either order, with `passes.Validate` clean on both.
 
 This is the most likely way the refactor breaks something no existing guard sees, because moving
 lowering between packages is exactly when an ID derivation gets rewritten.

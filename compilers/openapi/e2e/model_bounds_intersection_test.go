@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/pass"
+	"github.com/dexpace/morphic/passes"
 )
 
 // modelBoundsSchemas is GitHub #2043's reproduction with a mixin beside it:
@@ -33,7 +33,7 @@ var modelBoundsSchemas = []string{
 }
 
 // TestModelBounds_ValidateIntersectsTheBoundsOfWhatAModelComposes holds
-// pass.Validate to an instance meeting the bounds of every model it composes
+// passes.Validate to an instance meeting the bounds of every model it composes
 // along Base and Mixins: a composition whose joined bounds cross admits no
 // object, as a model writing them crossed does, and a default under the
 // composed minimum lies outside the bounds, as under its flat twin's, in either
@@ -43,15 +43,15 @@ func TestModelBounds_ValidateIntersectsTheBoundsOfWhatAModelComposes(t *testing.
 	const at = "/components/schemas/"
 	inBothOrders(t, modelBoundsSchemas, func(t *testing.T, schemas []string) {
 		doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
-		found, err := pass.Validate(t.Context(), doc)
+		found, err := passes.Validate(t.Context(), doc)
 		require.NoError(t, err)
 		requireErrorsAndWarnings(t, found, []wantFinding{
-			{code: "pass/bounds-admit-no-value", pointer: at + "Direct", contains: []string{"at least 3 members and at most 1"}},
-			{code: "pass/bounds-admit-no-value", pointer: at + "Empty", contains: []string{"at least 2 members and at most 1"}},
-			{code: "pass/bounds-admit-no-value", pointer: at + "Both", contains: []string{"at least 2 members and at most 1"}},
-			{code: "pass/default-outside-type", pointer: at + "Holder/properties/own", contains: []string{"outside the bounds"}},
-			{code: "pass/default-outside-type", pointer: at + "Holder/properties/viaBase", contains: []string{"outside the bounds"}},
-			{code: "pass/default-outside-type", pointer: at + "Holder/properties/flat", contains: []string{"outside the bounds"}},
+			{code: "pass/unsatisfiable-bounds", pointer: at + "Direct", contains: []string{"at least 3 members and at most 1"}},
+			{code: "pass/unsatisfiable-bounds", pointer: at + "Empty", contains: []string{"at least 2 members and at most 1"}},
+			{code: "pass/unsatisfiable-bounds", pointer: at + "Both", contains: []string{"at least 2 members and at most 1"}},
+			{code: "pass/invalid-default-value", pointer: at + "Holder/properties/own", contains: []string{"outside the bounds"}},
+			{code: "pass/invalid-default-value", pointer: at + "Holder/properties/viaBase", contains: []string{"outside the bounds"}},
+			{code: "pass/invalid-default-value", pointer: at + "Holder/properties/flat", contains: []string{"outside the bounds"}},
 		})
 	})
 }

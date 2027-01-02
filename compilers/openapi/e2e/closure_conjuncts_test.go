@@ -142,7 +142,7 @@ func TestEntryClosure_TwoEntriesWritingAClosureTypeNeither(t *testing.T) {
 				requireErrorsAndWarnings(t, diags, nil)
 				for _, at := range conjunctionPositions {
 					model := closureModelAt(t, doc, at)
-					assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "open at %s", at)
+					assert.Equal(t, ir.AdditionalUnspecified, model.AdditionalPropertiesMode, "open at %s", at)
 					assert.Nil(t, model.AdditionalProperties, "no catch-all at %s", at)
 					assert.Equal(t, entryKept("openapi:allOf/0", "openapi:allOf/1"), keptOn(model), "both entries at %s", at)
 					assert.Len(t, degradedUnder(diags, at), 2, "one info each at %s", at)
@@ -197,7 +197,7 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	))
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
-		mapT, ok := kindNode(t, doc, usedAt(t, doc, at)).(*ir.MapT)
+		mapT, ok := kindNode(t, doc, usedAt(t, doc, at)).(*ir.Map)
 		require.True(t, ok, "a map of the entry's catch-all at %s", at)
 		assert.Equal(t, primitive(ir.PrimitiveInteger), mapT.Value.Target, at)
 		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:unevaluated": ir.ReasonValidationOnly}, keptOn(mapT), at)
@@ -208,7 +208,7 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
-		assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional, at)
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, model.AdditionalPropertiesMode, at)
 		require.NotNil(t, model.AdditionalProperties, at)
 		assert.Nil(t, model.AdditionalProperties.Value, "a key no pattern matches is the composition's at %s", at)
 		assert.Len(t, model.AdditionalProperties.Patterns, 1, at)
@@ -288,7 +288,7 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 				for _, irVariant := range union.Variants {
 					variant, ok := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
 					require.True(t, ok, "a composed variant at %s", at)
-					assert.Equal(t, ir.AdditionalClosed, variant.Additional, "closed at %s", at)
+					assert.Equal(t, ir.AdditionalClosed, variant.AdditionalPropertiesMode, "closed at %s", at)
 					assert.Empty(t, keptOn(variant), "no variant keeps the closure at %s", at)
 				}
 				kept := map[string]ir.UnmodeledReason{}

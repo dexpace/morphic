@@ -148,7 +148,7 @@ func TestFold_ANarrowingAdoptsTheBroaderDeclarationsDetail(t *testing.T) {
 				WireName:    "x",
 				Type:        primitiveRef(ir.PrimitiveNumber),
 				Default:     &ir.Value{Kind: ir.ValueNumber, Number: "1"},
-				Constraints: &ir.Constraints{Min: new(ir.BigVal("0"))},
+				Constraints: &ir.Constraints{Min: new(ir.DecimalLiteral("0"))},
 				Provenance:  ptrAt("/allOf/0/properties/x"),
 			}
 			narrow := ir.Property{WireName: "x", Type: primitiveRef(ir.PrimitiveInteger), Provenance: ptrAt("/allOf/1/properties/x")}
@@ -161,9 +161,9 @@ func TestFold_ANarrowingAdoptsTheBroaderDeclarationsDetail(t *testing.T) {
 
 			assert.Equal(t, primitiveRef(ir.PrimitiveInteger).Target, dst.Type.Target)
 			require.NotNil(t, dst.Constraints)
-			assert.Equal(t, new(ir.BigVal("0")), dst.Constraints.Min, "the broader declaration's bound lands on the merged field")
+			assert.Equal(t, new(ir.DecimalLiteral("0")), dst.Constraints.Min, "the broader declaration's bound lands on the merged field")
 			require.NotNil(t, dst.Default)
-			assert.Equal(t, ir.BigVal("1"), dst.Default.Number, "and so does its default")
+			assert.Equal(t, ir.DecimalLiteral("1"), dst.Default.Number, "and so does its default")
 			assert.Empty(t, *recorded)
 		})
 	}

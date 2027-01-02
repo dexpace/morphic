@@ -19,12 +19,12 @@ import (
 	"github.com/dexpace/morphic/ir/irverify"
 )
 
-// TestModel_PlainRequiredUndeclaredPropertyLandsInRequires pins the plain,
+// TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties pins the plain,
 // non-allOf path to the composition's rule: a required name no declared
 // property matches is legal JSON Schema (required does not imply declaration),
-// so it lands in Model.Requires, silently, with no property invented for it,
+// so it lands in Model.RequiredProperties, silently, with no property invented for it,
 // while one a property declares marks that property.
-func TestModel_PlainRequiredUndeclaredPropertyLandsInRequires(t *testing.T) {
+func TestModel_PlainRequiredUndeclaredPropertyLandsInRequiredProperties(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Plain:
       type: object
@@ -37,7 +37,7 @@ func TestModel_PlainRequiredUndeclaredPropertyLandsInRequires(t *testing.T) {
 	require.True(t, ok, "Plain should be a model")
 	require.Len(t, model.Properties, 1)
 	assert.True(t, model.Properties[0].Required, "id is declared, so it is required on its property")
-	assert.Equal(t, []string{"ghost"}, model.Requires, "ghost is listed once, however often it is written")
+	assert.Equal(t, []string{"ghost"}, model.RequiredProperties, "ghost is listed once, however often it is written")
 	for _, diagnostic := range diags {
 		assert.True(t, strings.HasPrefix(diagnostic.Code, diag.Validation),
 			"the repeat draws the validation's finding, and the lowering adds none: %+v", diagnostic)
@@ -81,16 +81,16 @@ func TestModel_AdditionalPropertiesFalseClosed(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	model := doc.Types[componentID("S")].(*ir.Model)
-	assert.Equal(t, ir.AdditionalClosed, model.Additional)
+	assert.Equal(t, ir.AdditionalClosed, model.AdditionalPropertiesMode)
 }
 
-// TestObject_MapAndNothingElseLowersToMapT pins docs/ir/containers.md at the
-// lowering: an object whose one member fact is its catch-all is a MapT with
+// TestObject_MapAndNothingElseLowersToMap pins docs/ir/containers.md at the
+// lowering: an object whose one member fact is its catch-all is a Map with
 // string keys, however it is spelled, and reports nothing. `true` and `{}` are
 // one schema, so they lower alike; the entry bounds land on the map; an empty
 // property, pattern or required list declares no member; and an allOf that
 // composes nothing structural leaves a map as a plain object does.
-func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
+func TestObject_MapAndNothingElseLowersToMap(t *testing.T) {
 	t.Parallel()
 	i64 := func(v int64) *int64 { return &v }
 	for _, testCase := range []struct {
@@ -112,8 +112,8 @@ func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
 			assert.Empty(t, diags, "a map holds everything the position declared")
-			mt, ok := doc.Types[componentID("S")].(*ir.MapT)
-			require.True(t, ok, "a map and nothing else is a MapT; got %T", doc.Types[componentID("S")])
+			mt, ok := doc.Types[componentID("S")].(*ir.Map)
+			require.True(t, ok, "a map and nothing else is a Map; got %T", doc.Types[componentID("S")])
 			assert.Nil(t, mt.Key, "JSON object keys are strings, which a nil Key states")
 			assert.Equal(t, ir.TypeRef{Target: testCase.value}, mt.Value)
 			assert.Empty(t, cmp.Diff(testCase.bounds, mt.Constraints), "(-want +got)")
@@ -121,7 +121,7 @@ func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
 	}
 }
 
-// TestObject_MapKeepsItsDeclaration pins that converting to a MapT keeps what
+// TestObject_MapKeepsItsDeclaration pins that converting to a Map keeps what
 // the position declared about the type: its docs, deprecation and extensions
 // ride on TypeCommon unchanged.
 func TestObject_MapKeepsItsDeclaration(t *testing.T) {
@@ -134,7 +134,7 @@ func TestObject_MapKeepsItsDeclaration(t *testing.T) {
       additionalProperties: {type: string}
 `))
 	assert.Empty(t, diags)
-	mt, ok := doc.Types[componentID("S")].(*ir.MapT)
+	mt, ok := doc.Types[componentID("S")].(*ir.Map)
 	require.True(t, ok, "got %T", doc.Types[componentID("S")])
 	assert.Equal(t, "Labels by key.", mt.Docs.Description)
 	assert.NotNil(t, mt.Deprecation)
@@ -143,7 +143,7 @@ func TestObject_MapKeepsItsDeclaration(t *testing.T) {
 
 // TestObject_ACatchAllBesideARequiredNameStaysAModel pins an object whose one
 // member fact beside its catch-all is a required name, plain or composed: the
-// name lands in Model.Requires, which keeps it a Model, since a map requires no
+// name lands in Model.RequiredProperties, which keeps it a Model, since a map requires no
 // key, and nothing is kept verbatim or reported.
 func TestObject_ACatchAllBesideARequiredNameStaysAModel(t *testing.T) {
 	t.Parallel()
@@ -156,7 +156,7 @@ func TestObject_ACatchAllBesideARequiredNameStaysAModel(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(spec))
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
-			assert.Equal(t, []string{"a"}, model.Requires)
+			assert.Equal(t, []string{"a"}, model.RequiredProperties)
 			require.NotNil(t, model.AdditionalProperties)
 			assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, model.AdditionalProperties.Value)
 			assert.NotContains(t, model.Unmodeled, "openapi:required")
@@ -181,12 +181,12 @@ func TestObject_CatchAllBesideAnotherFactStaysModel(t *testing.T) {
 	}{
 		{"properties", `{type: object, properties: {a: {type: string}}, additionalProperties: true}`, anyRef},
 		{"patterns", `{type: object, patternProperties: {"^x-": {type: string}}, additionalProperties: {type: string}}`,
-			&ir.AdditionalProperties{Value: &stringRef, Patterns: []ir.PatternProperties{{Pattern: "^x-", Value: stringRef}}}},
+			&ir.AdditionalProperties{Value: &stringRef, Patterns: []ir.PatternProperty{{Pattern: "^x-", Value: stringRef}}}},
 		{"patterns beside no catch-all", `{type: object, patternProperties: {"^x-": {type: string}}}`,
-			&ir.AdditionalProperties{Value: anyRef.Value, Patterns: []ir.PatternProperties{{Pattern: "^x-", Value: stringRef}}}},
+			&ir.AdditionalProperties{Value: anyRef.Value, Patterns: []ir.PatternProperty{{Pattern: "^x-", Value: stringRef}}}},
 		// A closed object admits no key the patterns miss, so nothing types one (#987).
 		{"patterns beside a closure", `{type: object, patternProperties: {"^x-": {type: string}}, additionalProperties: false}`,
-			&ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Pattern: "^x-", Value: stringRef}}}},
+			&ir.AdditionalProperties{Patterns: []ir.PatternProperty{{Pattern: "^x-", Value: stringRef}}}},
 		{"discriminator", `{type: object, additionalProperties: {type: string}, discriminator: {propertyName: kind}}`,
 			&ir.AdditionalProperties{Value: &stringRef}},
 		{"base", `{allOf: [{$ref: '#/components/schemas/B'}], additionalProperties: {type: string}}`,
@@ -249,7 +249,7 @@ func TestModel_PatternPropertiesOrder(t *testing.T) {
 func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 	t.Parallel()
 	stringType, top := ir.TypeRef{Target: "type/primitive/string"}, ir.TypeRef{Target: "type/primitive/any"}
-	patterns := []ir.PatternProperties{{Pattern: "^x-", Value: stringType}}
+	patterns := []ir.PatternProperty{{Pattern: "^x-", Value: stringType}}
 	const properties, pattern = "properties: {a: {type: string}}", `patternProperties: {"^x-": {type: string}}`
 	for _, testCase := range []struct {
 		name, schema string
@@ -285,7 +285,7 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 			assert.Empty(t, irverify.Verify(doc), "the IR holds its invariants")
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
-			assert.Equal(t, testCase.mode, model.Additional)
+			assert.Equal(t, testCase.mode, model.AdditionalPropertiesMode)
 			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties), "(-want +got)")
 			if testCase.kept == "" {
 				assert.NotContains(t, model.Unmodeled, "openapi:unevaluated", "a closure the model holds is kept nowhere else")
@@ -299,14 +299,14 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 
 // TestObject_AClosureSayingNothingLeavesAMap pins that a closure saying nothing
 // leaves a map a map: an object whose one member fact is its catch-all is a
-// MapT, which holds the keyword beside the catch-all that leaves it saying
+// Map, which holds the keyword beside the catch-all that leaves it saying
 // nothing.
 func TestObject_AClosureSayingNothingLeavesAMap(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    S: {type: object, additionalProperties: {type: integer}, unevaluatedProperties: false}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	mt, ok := doc.Types[componentID("S")].(*ir.MapT)
+	mt, ok := doc.Types[componentID("S")].(*ir.Map)
 	require.True(t, ok, "got %T", doc.Types[componentID("S")])
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/integer"}, mt.Value)
 	require.Contains(t, mt.Unmodeled, "openapi:unevaluated")

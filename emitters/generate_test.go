@@ -364,7 +364,7 @@ func TestGenerate_ReturnsACopy(t *testing.T) {
 	said.Artifacts[0].Path = "changed.json"
 	said.Artifacts[0].Content[0] = '['
 	said.Diagnostics[0].Message = "changed once Generate returned"
-	said.Diagnostics[0].Related[0].Role = ir.RelatedDecided
+	said.Diagnostics[0].Related[0].Role = ir.RelatedAffectedNode
 	said.Diagnostics[0].Related[0].Provenance = ir.Provenance{Source: 0, Node: "changed"}
 
 	want := petOutput()
@@ -502,21 +502,21 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/-x" }),
 			words:  `diagnostic 1: code "emitters/go/-x": segment "-x" begins with "-"`},
 		{name: "a severity the IR does not declare", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Severity = "fatal" }),
-			words: "finding breaks ir/unknown-severity at findings[1].Severity"},
+			words: "finding breaks ir/unknown-severity at diagnostics[1].Severity"},
 		{name: "a provenance at source 1, past the table",
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 1 }),
-			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
+			words:  "finding breaks ir/provenance-source-out-of-range at diagnostics[1].Provenance"},
 		{name: "a related entry at source 1, past the table",
 			output: petOutputWith(withRelated(func(related *ir.Related) { related.Provenance.Source = 1 })),
-			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"},
+			words:  "finding breaks ir/provenance-source-out-of-range at diagnostics[1].Related[0].Provenance"},
 		{name: "a provenance at source 0, against no sources", noSources: true,
 			output: noSourceOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 0 }),
-			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
+			words:  "finding breaks ir/provenance-source-out-of-range at diagnostics[1].Provenance"},
 		{name: "a related entry at source 0, against no sources", noSources: true,
 			output: noSourceOutputWith(withRelated(func(related *ir.Related) { related.Provenance.Source = 0 })),
-			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"},
+			words:  "finding breaks ir/provenance-source-out-of-range at diagnostics[1].Related[0].Provenance"},
 		{name: "a message that is not UTF-8", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
-			words: "finding breaks ir/invalid-utf8 at findings[1].Message"},
+			words: "finding breaks ir/invalid-utf8 at diagnostics[1].Message"},
 		{name: "a code of a hundred unprintable runes",
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, 100) }),
 			words:  `diagnostic 1: code "emitters/go/\U0010fffd`},
@@ -531,7 +531,7 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			words:  "diagnostic 0 is coded emitters/go/no-artifacts at error, where that code is a warning"},
 		{name: "no artifact and no-artifacts at a severity of a thousand bytes",
 			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.Severity(strings.Repeat("x", 1000)))}},
-			words:  "finding breaks ir/unknown-severity at findings[0].Severity"},
+			words:  "finding breaks ir/unknown-severity at diagnostics[0].Severity"},
 		{name: "no artifact and nothing said", output: emitters.EmitterOutput{}, words: nothingSaid},
 		{name: "no artifact and a warning coded no-artifacts in another namespace",
 			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{relayedNoArtifacts()}}, words: nothingSaid},
@@ -574,11 +574,11 @@ func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 		{name: "a source appended",
 			write:  func(doc *ir.Document) { doc.Sources = append(doc.Sources, secondSource) },
 			change: func(diag *ir.Diagnostic) { diag.Provenance.Source = 1 },
-			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
+			words:  "finding breaks ir/provenance-source-out-of-range at diagnostics[1].Provenance"},
 		{name: "a source rewritten as an overlay", sources: []ir.SourceInfo{secondSource},
 			write:  func(doc *ir.Document) { doc.Sources[1].Format = "overlay@1.0.0" },
 			change: func(diag *ir.Diagnostic) { diag.Provenance.WrittenBy = 1 },
-			words:  "finding breaks ir/provenance-writer at findings[1].Provenance.WrittenBy"},
+			words:  "finding breaks ir/provenance-writer at diagnostics[1].Provenance.WrittenBy"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -593,7 +593,7 @@ func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 
 			generation, err := bound.Generate(t.Context(), inputOf(t, doc))
 
-			require.Empty(t, irverify.VerifyFindings(petOutputWith(tc.change).Diagnostics, doc.Sources),
+			require.Empty(t, irverify.VerifyDiagnostics(petOutputWith(tc.change).Diagnostics, doc.Sources),
 				"the finding breaks a rule against the table the target left")
 			assertBreach(t, generation, err, tc.words)
 		})

@@ -61,7 +61,7 @@ func verifyDeclared(doc *ir.Document) []irverify.Violation {
 	if declared.IDSpaces == nil {
 		// A walk cut short found some of the spaces, and Verify, which reads the
 		// same document, reports the cut, so what it found is not declared.
-		if spaces, cut := irtest.SpacesUsed(&declared); !cut {
+		if spaces, cut := irtest.UsedIDSpaces(&declared); !cut {
 			declared.IDSpaces = spaces
 		}
 	}
@@ -80,7 +80,7 @@ func serviceSpace(spaces map[string][]string) string {
 
 // declaringService returns spaces with space declared for services, so the
 // service verifyDeclared added draws no undeclared-namespace violation. A nil
-// declaration stays nil, for irtest.SpacesUsed to fill, and the fixture's own
+// declaration stays nil, for irtest.UsedIDSpaces to fill, and the fixture's own
 // map is never written.
 func declaringService(spaces map[string][]string, space string) map[string][]string {
 	if spaces == nil {
