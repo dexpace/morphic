@@ -227,14 +227,14 @@ otherwise break on a generated site.
 A handler reads a request body as the SDK's types decode it in the shape its operation sends it in
 ([a shape reaches what it holds](plan/types.md#a-shape-reaches-what-it-holds)), and holds it to what
 `Build` holds a declared example to ([below](#one-set-of-examples)): admission in that shape
-([unions](refine/unions.md#a-value-several-variants-admit)), then the constraints of every
-declaration of each member the value lands on, the one its flattening takes and those that one
-overrides. A member's type is the taken declaration's, but an instance carries what each declaration
-asks of it ([the flattening](../ir/models.md#the-flattening)): the third variant of the golden
-spec's `realtimekit_StorageConfig` redeclares `access_key` with no bound over a declaration bounding
-it to one character at least, and a handler reading the taken one alone accepts `""` (spec
-@bc6fad24, morphic @fa253fe19). So an example the plan keeps for a request is a body the mock
-accepts, and a body the mock refuses is one the plan would refuse as an example.
+([unions](refine/unions.md#variant-admission)), then the constraints of every declaration of each
+member the value lands on, the one its flattening takes and those that one overrides. A member's
+type is the taken declaration's, but an instance carries what each declaration asks of it ([the
+flattening](../ir/models.md#the-flattening)): the third variant of the golden spec's
+`realtimekit_StorageConfig` redeclares `access_key` with no bound over a declaration bounding it to
+one character at least, and a handler reading the taken one alone accepts `""` (spec @bc6fad24,
+morphic @fa253fe19). So an example the plan keeps for a request is a body the mock accepts, and a
+body the mock refuses is one the plan would refuse as an example.
 
 A request carrying parameters of two variants of a choice, or none of a required one, is answered
 as one failing validation is.

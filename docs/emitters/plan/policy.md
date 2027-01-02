@@ -181,8 +181,7 @@ refused and the rules proving two union variants apart
 `Model.AdditionalPropertiesMode` still, so opening a model moves no declaration.
 
 In a union a closed variant reads a value the same way, and [one
-rule](../refine/unions.md#when-a-variant-admits-a-value) says which variant takes it, with the
-policy on or off.
+rule](../refine/unions.md#variant-admission) says which variant takes it.
 
 On the golden spec 745 models are closed, and the success response of 348 of its 4,159 operations
 reaches one (spec @5b7e5e40, morphic @dafb5a08).

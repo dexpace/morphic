@@ -70,8 +70,7 @@ of one holding the body ([the body](../../refine/requests.md#the-body)). A body 
 with its length and sent again as any such body is, as is a multipart body whose parts are all held,
 and any other is a stream its caller writes, whose length the runtime reads off a `FileInputStream`
 as what its channel has left, where it has one that gives a position ([a stated
-length](../../refine/requests.md#the-body)). The client fails a call given more than it was told
-(`Too many bytes in request body`). A file part is the runtime's `FilePart(source, name,
+length](../../refine/requests.md#the-body)).  A file part is the runtime's `FilePart(source, name,
 contentType)`, the last two nullable. A choice among parameters adds no property and no type, and
 `validate()` checks it.
 

@@ -60,8 +60,8 @@ named type would ([Go](../targets/go/operations.md#streaming),
 header is, was refused: an initial response's members would reach no typed field. T-24 holds this
 paragraph.
 
-A stream on which no byte moves either way for `Timeout.Idle` ends with a timeout ([runtime
-policy](../contract/runtime-policy.md#what-a-layer-writes)).
+A stream the runtime waits on ends with a timeout once no byte has moved either way for
+`Timeout.Idle` ([runtime policy](../contract/runtime-policy.md#what-a-layer-writes)).
 
 The stream *runtime* is boilerplate behind the `Transport` interface: one template, and one per
 framing the document uses, which refine picks rather than a template branching on it ([structure and

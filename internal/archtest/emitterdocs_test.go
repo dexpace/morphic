@@ -256,7 +256,7 @@ func checkGoBlock(block goBlock) error {
 		}
 		for _, group := range file.Comments {
 			for _, comment := range group.List {
-				if strings.Contains(comment.Text, " // ") {
+				if strings.Contains(comment.Text+" ", " // ") {
 					return fmt.Errorf("a Go block holds a comment in a comment, as one rewrapped as prose does: %s", comment.Text)
 				}
 			}
@@ -572,6 +572,7 @@ func TestCheckGoBlock_BlockForms(t *testing.T) {
 		{"another spelling of the fence", "```golang", "var a int\n", "not on ```go"},
 		{"a comment wrapped into code", "```go", "type A struct {\n\tB bool // on: a\n\tdecoder C bool // off\n}\n", "does not parse"},
 		{"a field in a comment", "```go", "type A struct {\n\tB bool // on C bool // off\n}\n", "a comment in a comment"},
+		{"a comment folded before its marker", "```go", "type A struct {\n\tB bool // on C bool //\n\t// off\n}\n", "a comment in a comment"},
 		{"a declaration in a comment's second line", "```go", "var a int\n\n// A is\n// one var b int // off\ntype A struct{}\n", "a comment in a comment"},
 	}
 	for _, tc := range tests {

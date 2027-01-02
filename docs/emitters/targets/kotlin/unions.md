@@ -24,9 +24,9 @@ sealed interface Payment {
 - **A wrapper, and never the variant itself.** Only a class of the interface's own package and
   module can implement it, a model several unions hold would declare each as a supertype, and a
   string or a list has no declaration to do so in.
-- **Each wrapper compares by its value**, and its `toString` shows a variant the union redacts as
-  `[REDACTED]`, as it does each element, key and value it holds whose type is sensitive, as
-  `Unknown`'s shows its whole value where any variant is or holds a redacted position
+- **Each wrapper compares by its value**, and its `toString` shows `[REDACTED]` for a variant the
+  union redacts and for each element, key and value whose type is sensitive, and `Unknown`'s for its
+  whole value where any variant is or holds a redacted position
   ([redaction](../../refine/redaction.md#a-redacted-value)).
 - **A wrapper takes its variant's name**, most often the name of the type it wraps, so the union's
   file imports that type under a name of its own ([imports](naming.md#imports)).
@@ -48,10 +48,10 @@ value](types.md#a-json-value) is. It has no factory.
 
 The serializer writes a variant's tag as [the shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. A model's properties are
-`val`s, so it encodes a variant with one own tag to a `JsonObject` under the encoder's `Json` and
-writes that object with the tag at its member, in the member's place or first where the object has
-none. A variant with several tags or none is written as it is once its tag is checked. T-56 holds
-this section.
+`val`s, so it encodes a variant with one own tag, a base's own shape aside, to a `JsonObject` under
+the encoder's `Json` and writes that object with the tag at its member, in the member's place or
+first where the object has none. A variant with several tags or none is written as it is once its
+tag is checked. T-56 holds this section.
 
 ## An inclusive union
 

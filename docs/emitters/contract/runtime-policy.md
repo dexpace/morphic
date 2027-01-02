@@ -196,15 +196,16 @@ func Merge(base Policy, over Override) Policy // a leaf written replaces the bas
   @bc6fad24, morphic @fa253fe19).
 - **What a call can cost** follows from the members, each of which a server's responses push
   against: at most `MaxAttempts` attempts, each following at most `Redirects.Max` redirects and
-  bounded with them by `Timeout.Request`, with no wait between attempts past the longer `Max`, a
-  failure's body read no further than `Errors.MaxBody`, and a body handed over unread waiting no
-  longer than `Timeout.Idle` for its next bytes. A walk fetches at most `Pagination.MaxPages` pages
-  and a poller polls at most `Polling.MaxPolls` times, each a call so bounded. Every one has an
-  upper bound of its own, so no configuration removes a limit by writing a large one. A success body
-  the method decodes has no bound in bytes: it becomes the value the call returns, so what it holds
-  is the caller's answer, which a bound below it would refuse, while `Timeout.Request` bounds its
-  time and `Nesting` its depth and its count of values. No document states any of these limits, so
-  each default is a choice, measured on no input.
+  bounded with them by `Timeout.Request`, but for an upload from a source the caller gives, which
+  ends by its silences alone, with no wait between attempts past the longer `Max`, a failure's body
+  read no further than `Errors.MaxBody`, and a body handed over unread waiting no longer than
+  `Timeout.Idle` for its next bytes. A walk fetches at most `Pagination.MaxPages` pages and a poller
+  polls at most `Polling.MaxPolls` times, each a call so bounded. Every one has an upper bound of
+  its own, so no configuration removes a limit by writing a large one. A success body the method
+  decodes has no bound in bytes: it becomes the value the call returns, so what it holds is the
+  caller's answer, which a bound below it would refuse, while `Timeout.Request` bounds its time and
+  `Nesting` its depth and its count of values. No document states any of these limits, so each
+  default is a choice, measured on no input.
 - **A redirect** is followed where following it keeps what the request asks, as RFC 9110 §15.4
   allows: 307 and 308 send the method and body again, 303 sends a `GET`, or a `HEAD` for a `HEAD`,
   and 301 and 302 send the request again as it was. A 301 or 302 to a `POST` is returned as the
@@ -477,10 +478,10 @@ handed the caller's context alone was measured first and fails: the span it keep
 of the wrapper's reach, which propagates the caller's span, so the server's span is a sibling of the
 call's; and a Kotlin hook that does not suspend cannot read `coroutineContext`, so it is handed one.
 Whatever a hook returns, the call ends when its caller's context does: Go cancels the request with
-the caller's, and Kotlin drops the `Job` of what the hook returns. The runtime calls the hook where
-the step happens and waits for it, and a hook changes nothing of the request but the context it goes
-in. `Call` pairs a call's events where calls overlap: the count is that of the client its caller
-built, which its sub-clients and every client derived from it share
+the caller's, and Kotlin drops the dispatcher and the `Job` of what the hook returns. The runtime
+calls the hook where the step happens and waits for it, and a hook changes nothing of the request
+but the context it goes in. `Call` pairs a call's events where calls overlap: the count is that of
+the client its caller built, which its sub-clients and every client derived from it share
 ([Go](../targets/go/operations.md#the-client),
 [TypeScript](../targets/typescript/operations.md#the-client),
 [Kotlin](../targets/kotlin/operations.md#the-client)), so no two of their calls draw one number, and

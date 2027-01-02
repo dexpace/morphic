@@ -67,11 +67,11 @@ below, which keeps its bytes as they arrived — a degrade, never a whole-docume
 seam buys and the fused-pipeline generator cannot have.
 
 A `oneOf` value is valid in exactly one variant, yet two variants can admit it, since admitting
-leaves constraints to validation ([below](#a-value-several-variants-admit)) and a `pattern` may be
-all that tells two string variants apart. So the variant recognition names holds the value where it
-admits it and meets its constraints. Otherwise each variant is tried in declaration order, as an
-inclusive union's are, and the value is held by the first that admits it and meets its constraints,
-or, where none meets them, by the first that admits it. Under `plan.Type.StrictOneOf` ([plan
+leaves constraints to validation ([below](#variant-admission)) and a `pattern` may be all that tells
+two string variants apart. So the variant recognition names holds the value where it admits it and
+meets its constraints. Otherwise each variant is tried in declaration order, as an inclusive union's
+are, and the value is held by the first that admits it and meets its constraints, or, where none
+meets them, by the first that admits it. Under `plan.Type.StrictOneOf` ([plan
 policy](../plan/policy.md)) the variants are tried so whatever recognition names, and a value two of
 them admit is a coded decode error unless its constraints single one out. A `pattern` a target drops
 ([constraints](constraints.md)) counts as met there, as its validation counts it.
@@ -103,7 +103,7 @@ golden spec's single-result envelope declares `result` as `anyOf: [{type: object
 In an envelope or under a key, `null` is a variant's payload rather than the union's value, as in
 `{kind, value}` whose `value` is `null`: the tag names that variant, which keeps it.
 
-## When a variant admits a value
+## Variant admission
 
 A variant **reads** a value that fits it at every position it reaches, as the JSON wire lays it out
 ([plan.Type](../plan/types.md#variants-that-can-share-a-value)). Its JSON kind is one the position's
@@ -121,15 +121,16 @@ a variant, its fallback aside.
 
 **A variant admits a value it reads, unless it would drop a member, at any depth, that another
 variant names there and could hold.** Another could hold it where the value has each member that
-variant requires, asked of its own members alone, a list's of each element, and whatever they hold,
-but for one listing a single value, which holds that value. In an inclusive union, a member another
-variant holds beside it is not dropped.
+variant requires, whatever it holds, and at each member both name for which that variant lists a
+single value, as a `type` often does, that value. Both are asked of the variant's own members alone,
+a list's of each element. In an inclusive union, a member another variant holds beside it is not
+dropped.
 
-So a value an API changed is never read as a variant that loses part of it: it stays with its own,
-or is unrecognized and kept whole. Changing one place of a full value of each variant of the golden
-spec's untagged unions had 1,073 of 5,802 values lose a member to the first variant that read them,
-and has 28 under this rule, each given a new value for a member that lists one; a user of a new
-`type` was read as a team, and a host of two addresses as one of the first alone (spec @490dda2e).
+So a value an API changed stays with its own variant, or is unrecognized and kept whole. Changing
+one place of a full value of each variant of the golden spec's untagged unions had 1,073 of 5,802
+values lose a member to the first variant that read them, and 2 under this rule, of a new kind no
+variant lists; a user of a new `type` was read as a team, and a host of two addresses as one of the
+first alone (spec @490dda2e). T-29 holds this section.
 
 A model names what it declares, what it requires with no property declared and, where it has a
 catch-all, every other member. A map and an `any` name every member, and a [free-form
@@ -372,12 +373,11 @@ holds the rule.
 does.** Encoding writes that variant's tag into the value, so a guess among several would send a tag
 nobody gave it: of the golden spec's rules, one that arrived with no `action` was read as the first
 its union lists, a rule that blocks, and went back out as one. Where several [admit
-it](#when-a-variant-admits-a-value), it is the first of those that own no tag, a polymorphic base's
+it](#variant-admission), it is the first of those that own no tag, a polymorphic base's
 own shape counted among them whatever routes to it, and where none does, a value no variant
 recognizes. A union with a `Default` gives it that variant before any that owns a tag, as OpenAPI
-3.2 has a missing tag read. Most values of the golden spec's variants that leave the tag optional
-fit several without it. Each user GitHub's description gives with no `user_view_type` does, and
-reads as the variant it is. T-56 holds this section.
+3.2 has a missing tag read. Each user GitHub's description gives with no `user_view_type` fits one
+variant alone, and reads as it. T-56 holds this section.
 
 ## A discriminated union
 

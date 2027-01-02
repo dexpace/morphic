@@ -332,10 +332,10 @@ entries: `rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`,
 
 An `any_of` union is inclusive in a shape when two of its variants can admit one value there, and a
 union of any other wire shape is inclusive nowhere. The plan decides it for each shape the union is
-projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's `ProjectedShape.Inclusive`, and
-for the declaration no shape projects, as `plan.Type.Inclusive`. What admitting a value means is in
-[unions](../refine/unions.md#a-value-several-variants-admit). The plan proves two variants disjoint,
-admitting no value in common, by these rules, and a pair none of them separates can share one:
+projected in ([below](#a-shape-reaches-what-it-holds)), as that shape's `ProjectedShape.Inclusive`,
+and for the declaration no shape projects, as `plan.Type.Inclusive`. What admitting a value means is
+in [unions](../refine/unions.md#variant-admission). The plan proves two variants disjoint, admitting
+no value in common, by these rules, and a pair none of them separates can share one:
 
 - **Kinds.** Their JSON kinds have none in common. A variant's kinds are its type's: object for a
   model or a map, array for a list, a tuple or a `Positional` model, its surviving members' wire
