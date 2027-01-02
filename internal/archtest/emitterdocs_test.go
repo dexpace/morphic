@@ -571,7 +571,7 @@ func TestCheckGoBlock_BlockForms(t *testing.T) {
 		{"another spelling of the fence", "```golang", "var a int\n", "not on ```go"},
 		{"a comment wrapped into code", "```go", "type A struct {\n\tB bool // on: a\n\tdecoder C bool // off\n}\n", "does not parse"},
 		{"a field in a comment", "```go", "type A struct {\n\tB bool // on C bool // off\n}\n", "a comment in a comment"},
-		{"a field in a comment's second line", "```go", "// A is\n// one var b int // off\ntype A struct{}\n", "a comment in a comment"},
+		{"a field in a comment's second line", "```go", "var a int\n\n// A is\n// one var b int // off\ntype A struct{}\n", "a comment in a comment"},
 	}
 	for _, tc := range tests {
 		err := checkGoBlock(goBlock{line: 1, fence: tc.fence, source: tc.source})
