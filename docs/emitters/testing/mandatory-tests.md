@@ -570,9 +570,10 @@ them.
     upload from a source its caller gives that outlasts `Timeout.Request` completes, and ends by
     `Timeout.Idle` at the latest where its source gives nothing, its server takes nothing, over
     HTTP/2 with the response's head sent too, or its host answers no TLS handshake; one answered
-    before its source ends returns that answer, but on Kotlin/JVM and on Multiplatform's JS and
-    Wasm, which hand over no response while they send; in Go and Kotlin/JVM a file that grows while
-    it is sent arrives at the length it had and its call succeeds, an empty one arrives with a
+    once its source has given some, and before it ends, returns that answer, and one whose answer is
+    cut short leaves in TypeScript no rejection unhandled, but on Kotlin/JVM and on Multiplatform's
+    JS and Wasm, which hand over no response while they send; in Go and Kotlin/JVM a file that grows
+    while it is sent arrives at the length it had and its call succeeds, an empty one arrives with a
     length of 0, and one of `/proc` with what it holds, and in Go the writer of a pipe a refused
     upload read from, an `io.Pipe`'s or a command's `StdoutPipe`, is unblocked; a call whose
     `Authenticator` fails with the runtime's `ErrNotFound` does not answer it; in Kotlin/JVM a call
@@ -1974,7 +1975,7 @@ In the place of the clauses these tests state of a decoder or an encoder:
 | T-32 | as written, the flag read from the body and a success whose flag is not among `Succeeds` a failure, whose `body` is `unknown`; the member at `Value` is taken out as it came |
 | T-29 | a value several variants admit is the one object it arrived as, so nothing of it is written twice, merged or refused |
 | T-30 | a member a shape a caller writes leaves out, but the tags and the names [its rule](../targets/typescript/models.md#a-shape-per-lifecycle) leaves out, is declared `?: never`, so a value holding it does not compile |
-| T-37 | as written, with `Timeout.Request` and `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
+| T-37 | as written, with `Timeout.Idle` no longer than 5m, a configured one past it reported as `emitters/typescript/setting-not-applied` and a client's refused |
 | T-38 | an enum is a union of its members' wire forms, each a literal of the value type's JSON kind and written once, and a value is the wire form that arrived, compared by `===`; a date's or a UUID's is its text, and no other form of it is offered; an integer a `number` cannot hold is a `bigint` literal, so no member is reported |
 | T-43 | what the SDK writes, an event, a hook's argument and a failure in each of its forms, shows no redacted value; a value of a body is the caller's own object and shows what it holds, which each redacted member's documentation says |
 | T-45 | as written, but that an offset past an `int32` input's range is sent, exact, a `number` holding it |

@@ -410,11 +410,11 @@ apply](#a-setting-that-cannot-apply)).
   timeout**, whichever side is quiet: a source that gives nothing, a server that takes or sends
   nothing, a connection not made. Each byte starts the count again, and not each frame, so a
   server's keep-alive, the comment line of an event stream among them, holds a quiet stream open.
-  `Request` counts from the source's end, or from the response's headers where those come first, so
-  an upload may outlast it. A body the runtime holds, bytes and a `Blob` among them, is sent within
-  `Request`, which a caller sending a large one raises. Each target times both itself and sets no
-  timeout of its HTTP library on a request or a read, whose own would end a stream with its request
-  and whose messages quote the request ([Go](../targets/go/operations.md#streaming),
+  `Request` counts from the source's end, so an upload may outlast it. A body the runtime holds,
+  bytes and a `Blob` among them, is sent within `Request`, which a caller sending a large one
+  raises. Each target times both itself and sets no timeout of its HTTP library on a request or a
+  read, whose own would end a stream with its request and whose messages quote the request
+  ([Go](../targets/go/operations.md#streaming),
   [TypeScript](../targets/typescript/operations.md#streaming),
   [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
   send nothing, so the default is a choice, and 60m is the longest such stretch a configuration
@@ -642,8 +642,8 @@ passes the tests is as good, and one that misses a case they hold is corrected t
 error's and a stream's frame, and writes a request's
 ([models](../refine/models.md#how-deep-a-value-nests)). Its default is what each target was shown to
 decode and encode from a small stack of its platform, and to print, hash and compare on it: a
-goroutine's, which grows, 256 KB on the JVM, where the runtime decodes and encodes what nests deep
-on a thread of its own, and 512 KB there to print a model of 200 members or a union of unions
+goroutine's, which grows, 256 KB on the JVM, where the runtime decodes and encodes on threads of its
+own, and 512 KB there to print a model of 200 members or a union of unions
 ([Kotlin](../targets/kotlin/models.md#nesting)), on Kotlin/Native the 512 KB an Apple platform gives
 a thread, the runtime moving to a stack it sizes where a value needs more than the thread has left,
 and on JS and Wasm node's own ([Go](../targets/go/models.md#nesting),

@@ -90,25 +90,27 @@ record names and no other.
 
 `options.signal` ends a call at any point, a wait between attempts included. The method then rejects
 with the signal's own `reason`, which is the caller's value and no failure of the runtime's. The
-runtime ends a body the caller was writing itself, erroring the request's stream and calling the
-source's `return()`, whenever the call ends, or for a method returning a stream, the stream does,
-and hands `fetch` a large chunk in pieces of 64 KB, since `fetch` takes one of any size at once and
-says nothing of what it has sent: left to `fetch`, an endless source was still being read 300 ms
-after its call was aborted, and its `finally` never ran (Node.js 22.24.0).
+runtime ends a body the caller was writing itself, whenever the call ends, or for a method returning
+a stream, the stream does: it aborts the attempt's controller, gives `fetch` no more and calls the
+source's `return()`. It never errors the request's stream, since an abort after that rejects a
+promise nobody holds, which ends the caller's process (Node.js 22.24.0). It hands `fetch` a large
+chunk in pieces of 64 KB, since `fetch` takes one of any size at once and says nothing of what it
+has sent: left to `fetch`, an endless source was still being read 300 ms after its call was aborted,
+and its `finally` never ran (Node.js 22.24.0).
 
 A timeout is the runtime's: a timer and an `AbortController` per attempt, both released when the
 attempt ends. It rejects with a `TimeoutError`. Node.js's `fetch` has three bounds of its own: 10 s
 to connect, 300 s without a response's head and 300 s without a body's next byte, the last counted
 while the caller works on what it has read too. The runtime makes each a `TimeoutError`, by its code
 (`UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`, 22.24.0), and the
-client's documentation says that on Node.js a stream quiet for 300 s ends whatever its reader is
-doing. So `Timeout.Request` and `Timeout.Idle` hold to 5m at most here: a configured one past it is
-reported as [a setting that cannot
-apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option, or
-`Timeout.RequestEnvVar`'s value, past it is refused, but for a client given a `transport` of its
-own, whose documentation says that one calling `fetch` keeps these bounds unless it passes a
-`dispatcher` setting them that the release of Node.js takes. Joining the two signals with
-`AbortSignal.any` would raise the browser floor and leave the runtime to guess which one fired.
+client's documentation says that on Node.js a response whose head takes 300 s, and a stream quiet
+for 300 s, whatever its reader is doing, each end. So `Timeout.Idle` holds to 5m at most here: a
+configured one past it is reported as [a setting that cannot
+apply](../../contract/runtime-policy.md#a-setting-that-cannot-apply), and a client's option past it
+is refused, but for a client given a `transport` of its own, whose documentation says that one
+calling `fetch` keeps these bounds unless it passes a `dispatcher` setting them that the release of
+Node.js takes. Joining the two signals with `AbortSignal.any` would raise the browser floor and
+leave the runtime to guess which one fired.
 
 ## Redirects
 
@@ -149,6 +151,10 @@ binds](../../contract/runtime-policy.md#what-a-targets-document-says-of-its-http
   `accept-language: *`, `connection: keep-alive`, `sec-fetch-mode: cors` and, beside a conditional
   header, `cache-control: no-cache` and `pragma: no-cache`, and a `Sec-Fetch-Mode` parameter is
   reported with the others.
+- **An upload is held in memory.** Node.js's keeps each byte of one until its call ends, 755 MB of
+  750 (22.24.0), and sends a request's head with the first of them. The client's documentation says
+  so, and that a caller sending more than its memory holds gives the client a `transport` over
+  `node:http`.
 - **A head it does not read.** One past 16 KB, and a `100 Continue` no request asked for, each reach
   the runtime as a closed connection does (`UND_ERR_HEADERS_OVERFLOW`, `UND_ERR_SOCKET`, 22.24.0), a
   transport's failure.

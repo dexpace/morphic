@@ -119,7 +119,8 @@ is **the JDK's `java.net.http.HttpClient`**:
 ```kotlin
 fun interface Transport { suspend fun send(request: TransportRequest): TransportResponse }
 fun interface Authenticator { suspend fun authenticate(request: TransportRequest) }
-interface BodySource : AutoCloseable {
+interface BodySource : AutoCloseable {           // closed once the call has ended, and with it
+                                                 // the InputStream it was built over
     suspend fun read(): ByteArray?               // null at the body's end
     val length: Long? get() = null               // null where it is not known
 }
