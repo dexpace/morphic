@@ -146,7 +146,7 @@ const (
 	// of two or more is the sequence-order oracle's to reverse.
 	SkipNothingToPermute SkipReason = "nothing to permute"
 	// SkipReencodingNoSpec: the source re-encoded reads as no spec any
-	// registered compiler takes, so there is no baseline to compare with.
+	// registered compiler takes, so there is nothing to compare with.
 	SkipReencodingNoSpec SkipReason = "re-encoding is no spec"
 	// SkipReencodingRefused: the source compiles to a document and its
 	// re-encoding to none, so the two orders would compare a refusal the

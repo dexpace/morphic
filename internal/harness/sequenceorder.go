@@ -24,7 +24,7 @@ import (
 // sequence of three it tries one other order, and it compiles at the default
 // options alone.
 func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compiled bool) OracleResult {
-	baseline, why := reencodeMappings(data)
+	reencoded, why := reencodeMappings(data)
 	if why != "" {
 		return skipped(OracleSequenceOrder, why)
 	}
@@ -32,10 +32,10 @@ func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compi
 	if why != "" {
 		return skipped(OracleSequenceOrder, why)
 	}
-	if bytes.Equal(reversed, baseline) {
+	if bytes.Equal(reversed, reencoded) {
 		return skipped(OracleSequenceOrder, SkipNothingToPermute)
 	}
-	return comparePermuted(ctx, OracleSequenceOrder, spec, baseline, reversed, compiled,
+	return comparePermuted(ctx, OracleSequenceOrder, spec, reencoded, reversed, compiled,
 		func(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) OracleResult {
 			detail, ok, why := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
 			if why != "" {

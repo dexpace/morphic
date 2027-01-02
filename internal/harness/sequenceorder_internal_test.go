@@ -1672,7 +1672,7 @@ func TestSequenceOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(fixtureX), true)
 
 	assert.Equal(t, failed(OracleSequenceOrder, "recompile permuted: boom"), got)
-	assert.Equal(t, 2, compiles, "the oracle compiles its baseline and the permutation, and no more")
+	assert.Equal(t, 2, compiles, "the oracle compiles the re-encoding and the permutation, and no more")
 }
 
 // TestSequenceOrderInvariant_DeclinesWhatItCannotPermute pins the oracle's

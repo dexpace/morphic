@@ -267,7 +267,7 @@ components:
 		{"an anchor name given twice", "openapi: 3.1.0\ninfo: {title: &t T, version: &t \"1\"}\npaths: {}\n",
 			SkipAnchorRedefined},
 		{"a source with nothing to permute", "a: 1\n", SkipNothingToPermute},
-		{"an unparseable source excludes the baseline too", "a: [unclosed\n", SkipNotYAML},
+		{"an unparseable source excludes the re-encoding too", "a: [unclosed\n", SkipNotYAML},
 		{"a stream longer than the rewrite reads", strings.Repeat("a: 1\n---\n", maxPermutedDocuments+1),
 			SkipTooManyDocuments},
 		{"a re-encoding that reads as no spec", "a: 1\nb: 2\n", SkipReencodingNoSpec},
@@ -284,19 +284,19 @@ components:
 // two compiles the oracle makes, which a correct compiler never produces on a
 // source that already compiled.
 //
-// The seam answers for the baseline and fails only for the permutation, and
-// then fails the baseline alone with a Go error, which is never the spec's
-// and so is reported too, where a baseline that reads as no spec is skipped
+// The seam answers for the re-encoding and fails only for the permutation, and
+// then fails the re-encoding alone with a Go error, which is never the spec's
+// and so is reported too, where a re-encoding that reads as no spec is skipped
 // (the test below).
 func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	const src = "a: 1\nb: 2\n"
 
-	baseline, why := reencodeMappings([]byte(src))
+	reencoded, why := reencodeMappings([]byte(src))
 	require.Empty(t, why)
 
 	onlyPermutedFails := func(fail func() (*ir.Document, []ir.Diagnostic, error)) {
 		swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
-			if bytes.Equal(data, baseline) {
+			if bytes.Equal(data, reencoded) {
 				return &ir.Document{}, nil, nil
 			}
 			return fail()
@@ -310,18 +310,18 @@ func TestOrderInvariant_CompileFailureIsReported(t *testing.T) {
 	assert.Equal(t, failed(OracleOrder, "recompile permuted: boom"), got)
 
 	swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
-		if bytes.Equal(data, baseline) {
-			return nil, nil, errors.New("baseline boom")
+		if bytes.Equal(data, reencoded) {
+			return nil, nil, errors.New("re-encoding boom")
 		}
 		return &ir.Document{}, nil, nil
 	})
 	got = orderInvariant(context.Background(), "spec", []byte(src), true)
-	assert.Equal(t, failed(OracleOrder, "compile re-encoded: baseline boom"), got)
+	assert.Equal(t, failed(OracleOrder, "compile re-encoded: re-encoding boom"), got)
 }
 
 // TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined pins the skip the
 // test above depends on: when the re-encoded source reads as no spec, the
-// oracle has no baseline to evaluate, so it skips rather than reporting the
+// oracle has no re-encoding to evaluate, so it skips rather than reporting the
 // permutation.
 func TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined(t *testing.T) {
 	swapCompile(t, func(context.Context, string, []byte, []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
@@ -340,7 +340,7 @@ func TestOrderInvariant_AReencodingNoCompilerTakesIsDeclined(t *testing.T) {
 // is the rewrite's, so the oracle skips rather than compare two refusals.
 func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 	const src = "a: 1\nb: 2\n"
-	baseline, why := reencodeMappings([]byte(src))
+	reencoded, why := reencodeMappings([]byte(src))
 	require.Empty(t, why)
 	refusal := func(code string) []ir.Diagnostic {
 		return []ir.Diagnostic{{Severity: ir.SeverityError, Code: code, Provenance: ir.Provenance{Pointer: "/a"}}}
@@ -364,7 +364,7 @@ func TestOrderInvariant_RefusalsCompareTheirFindings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swapCompile(t, func(_ context.Context, _ string, data []byte, _ []passes.Pass) (*ir.Document, []ir.Diagnostic, error) {
-				if bytes.Equal(data, baseline) {
+				if bytes.Equal(data, reencoded) {
 					return tc.asWritten, tc.writtenDiags, nil
 				}
 				return tc.permuted, tc.permDia, nil
@@ -955,12 +955,12 @@ func TestOrderInvariant_LineAndColumnCaseMovesItsFinding(t *testing.T) {
 		require.Len(t, diags, 1, "the fixture must draw exactly one finding")
 		return diags[0].Provenance.Position
 	}
-	baseline, why := reencodeMappings([]byte(positionedFindingSpec))
+	reencoded, why := reencodeMappings([]byte(positionedFindingSpec))
 	require.Empty(t, why, "the fixture must re-encode")
 	reversed, why := reverseMappings([]byte(positionedFindingSpec))
 	require.Empty(t, why, "the fixture must be permutable")
 
-	asWritten, permuted := positionIn(baseline), positionIn(reversed)
+	asWritten, permuted := positionIn(reencoded), positionIn(reversed)
 	assert.NotEqual(t, asWritten.Line, permuted.Line, "the permutation must move the finding to another line")
 	assert.NotEqual(t, asWritten.Column, permuted.Column, "the permutation must move the finding to another column")
 }
@@ -989,7 +989,8 @@ func TestReverseMappings_EncodeFailureIsRefused(t *testing.T) {
 }
 
 // TestReencodeMappings_EncodeFailureIsRefused drives the defensive re-encode
-// path on the baseline arm, the counterpart of the reverseMappings case above.
+// path on the re-encoding arm, the counterpart of the reverseMappings case
+// above.
 func TestReencodeMappings_EncodeFailureIsRefused(t *testing.T) {
 	orig := encodeYAML
 	t.Cleanup(func() { encodeYAML = orig })
