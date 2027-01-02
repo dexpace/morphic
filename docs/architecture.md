@@ -399,9 +399,9 @@ Built, and in the default list:
   ([models](./ir/models.md)). Structural problems are errors, which fail the run at the default
   threshold (§4); style issues are warnings.
 - **names** — what a document's names leave to its targets, which no IR rule forbids: two entities
-  of one scope whose names a target may render alike, which it can then tell apart only by rank, a
-  name the source declared and nothing shaped first, and then by ID, as a warning, and a name with
-  no word character, which a target names from its characters, as an info
+  of one scope whose names a target may render alike, which only its collision rule can then tell
+  apart ([collisions](./emitters/refine/naming.md#collisions-and-the-names-a-generation-shipped)), as a
+  warning, and a name with no word character, which a target names from its characters, as an info
   ([naming](./ir/naming.md#names-one-scope-shares)), among them the headers of one response and the
   properties a model exposes. An analysis, it renames nothing, and it runs after every transform,
   before `validate`, which stays last.
@@ -914,9 +914,10 @@ SDK built on it is something a caller asks for with `none`, never a default.
 1. **IR + OpenAPI 3.x compiler** — `ir` package, validate pass, golden corpus, JSON round-trip.
 2. **Swagger 2.0 lift** — normalization into the OpenAPI compiler; proves the
    format-version-normalization seam.
-3. **First emitters** — Go, Kotlin/JVM and Kotlin Multiplatform end-to-end from one plan; proves the
-   plan/refine/emit boundary, the plan's neutrality across three targets, and that the IR retains
-   everything a refiner needs ([the milestone plan](./emitters/milestones.md)).
+3. **First emitters** — Go, TypeScript and Kotlin/JVM in parallel, each end-to-end from one plan;
+   proves the plan/refine/emit boundary, the plan's neutrality across three targets, nominal types
+   and structural, and that the IR retains everything a refiner needs ([the milestone
+   plan](./emitters/milestones.md)). Kotlin Multiplatform follows on Kotlin/JVM's package.
 4. **Second family compiler (TypeSpec or Smithy)** — proves the spec-agnostic claim: richer-than-
    OpenAPI concepts (interfaces, custom scalars, lifecycle visibility, declared pagination) flow
    through untouched IR code.

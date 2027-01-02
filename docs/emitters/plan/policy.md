@@ -103,7 +103,7 @@ summarizes only the streams an operation's success responses declare, so no `Str
 
 An API that adds a variant must not break every SDK already deployed on the first response carrying
 it, so under `OpenUnions` a closed union, a polymorphic base, or a model narrowing a closed union,
-which the three targets lower as that union ([inheritance](../refine/models.md#inheritance)), is
+which the first targets lower as that union ([inheritance](../refine/models.md#inheritance)), is
 `Open`, marked `Inferred`, whichever way it travels. A value no variant recognizes is then kept
 rather than refused ([unions](../refine/unions.md)). The policy leaves closed only what the IR marks
 `InputOnly`, a union, a base or a narrowing model: its identity is a request's alone, so no response

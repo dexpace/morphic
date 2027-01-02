@@ -16,8 +16,8 @@ configuration gave it ([below](#a-target-is-configured-once)).
 ```go
 package emitters
 
-// TargetKey identifies an emitter in the registry: "go", "kotlin-jvm", "kotlin-multiplatform",
-// "docs", "mock/go", …
+// TargetKey identifies an emitter in the registry: "go", "typescript", "kotlin-jvm",
+// "kotlin-multiplatform", "docs", "mock/go", …
 type TargetKey string
 
 // Emitter is one target — a language SDK, a docs site, a mock server, a validator.
@@ -429,7 +429,7 @@ oracle reads, since a member with neither is held by no test:
 
 | Struct | At landing | Lands later, with |
 |---|---|---|
-| `EmitterInput` | `Doc`, `Facts`, `Plan` | `Policy` and `Hints`: the first runtime templates. `Snapshot`, `Samples`, `Routes`: the docs target. `Scope`: the first scoped run. `Prior`: the manifest's entities (M4) |
+| `EmitterInput` | `Doc`, `Facts`, `Plan` | `Policy` and `Hints`: their layers (M3c). `Snapshot`, `Samples`, `Routes`: the docs target. `Scope`: the first scoped run. `Prior`: the manifest's entities (M4) |
 | `EmitterOutput` | `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
 | `Generation` | `Target`, `Configuration`, `Artifacts`, `Diagnostics` | `Samples`: the docs target. `Manifest`, `Surface`: M4 |
 | `Artifact` | `Path`, `Content`, `Header` | `Kind`: the first reader of a kind. `Spans`: the build check. `SkipIfExists`: the first scaffolding file. `Overwrite`, `Integration`, `Origins`: M4 |

@@ -597,19 +597,20 @@ throughout these documents.
     words, `=` beside `==`, and in a scope compared folded two that render apart, types `Straße` and
     `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
     suffix, naming both and what each was given, two of one neutral name drawing none; members are
-    named rank by rank, each rank's own names before any suffix and the source's own before a
-    heuristic's or a hint's, whatever order they arrive in, so a type `UserCreate` keeps its name
-    beside the declaration a type `User`'s create shape takes, whose key sorts first and which is
-    `UserCreate2`, an operation `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a
-    property spelled `field_1000` keeps `Field1000` beside a property `1000`, `user_i_d` keeps
-    `UserID` beside `user_id` under an acronym `ID`, and a declared type
-    keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; an anonymous
-    type is named by its owner path, so in either declaration order an operation added, with inline
-    bodies or using what two operations share, a member added and a status added above the lowest
-    rename no type ([what an edit renames](../../ir/derived-facts.md#owner-paths)); a thousand
-    names rendering alike in one scope resolve in work that grows as their count does, the search
-    for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
-    its ID sorting first, leaves an incumbent's Objective-C name as it shipped
+    named rank by rank, each rank's own names before any suffix, the source's before a hint's and,
+    of each, those neither inferred nor suffixed first, whatever order they arrive in, so a type
+    `UserCreate` keeps its name beside the declaration a type `User`'s create shape takes, whose key
+    sorts first and which is `UserCreate2`, as does an anonymous type hinted so, an operation
+    `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a property spelled `field_1000`
+    keeps `Field1000` beside a property `1000`, `user_i_d` keeps `UserID` beside `user_id` under an
+    acronym `ID`, both declared or both hints, and a declared type keeps its name beside an
+    anonymous type whose hint repeats it, whose ID sorts first, under an acronym that cases both
+    too; an anonymous type is named by its owner path, so in either declaration order an operation
+    added, with inline bodies or using what two operations share, a member added and a status added
+    above the lowest rename no type ([what an edit renames](../../ir/derived-facts.md#owner-paths));
+    a thousand names rendering alike in one scope resolve in work that grows as their count does,
+    the search for a suffix never starting again from `2`; and on Multiplatform a type added in
+    another unit, its ID sorting first, leaves an incumbent's Objective-C name as it shipped
     ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped),
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
