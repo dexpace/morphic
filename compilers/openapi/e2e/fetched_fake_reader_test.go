@@ -69,10 +69,10 @@ func (f *fetchedReader) ReadDocument(ctx context.Context, req compilers.Document
 	switch {
 	case !ok:
 		return compilers.DocumentRead{}, fmt.Errorf("no such document %s", req.Location)
-	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && (f.unhookable || doc.proxied && doc.space == compilers.AddressSpaceUnspecified):
+	case req.MaxAddressSpace != compilers.AddressSpaceUnset && (f.unhookable || doc.proxied && doc.space == compilers.AddressSpaceUnset):
 		f.refused = append(f.refused, read)
 		return compilers.DocumentRead{}, compilers.ErrUnverifiableAddressSpace
-	case req.MaxAddressSpace != compilers.AddressSpaceUnspecified && doc.space > req.MaxAddressSpace:
+	case req.MaxAddressSpace != compilers.AddressSpaceUnset && doc.space > req.MaxAddressSpace:
 		f.refused = append(f.refused, read)
 		return compilers.DocumentRead{}, &compilers.DisallowedAddressError{Address: req.Location, Space: doc.space}
 	}
@@ -80,7 +80,7 @@ func (f *fetchedReader) ReadDocument(ctx context.Context, req compilers.Document
 	switch {
 	case !doc.proxied:
 		return compilers.DocumentRead{Data: []byte(doc.data), AddressSpace: doc.space}, nil
-	case req.MaxAddressSpace == compilers.AddressSpaceUnspecified:
+	case req.MaxAddressSpace == compilers.AddressSpaceUnset:
 		return compilers.DocumentRead{Data: []byte(doc.data)}, nil
 	}
 	return compilers.DocumentRead{Data: []byte(doc.data), MaxDialedSpace: doc.space}, nil

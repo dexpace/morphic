@@ -269,7 +269,7 @@ func TestNoString_IsTrueForANodeThatIsAMappingAListOrANull(t *testing.T) {
 					node = root.Content[i+1]
 				}
 			}
-			assert.Equal(t, tc.want, yamltree.IsNonString(node))
+			assert.Equal(t, tc.want, yamltree.IsNullOrCollection(node))
 		})
 	}
 }

@@ -71,7 +71,7 @@ dial (`compilers.DocumentRequest.MaxAddressSpace`), and the reader states two th
 answered lies, where it dialled it itself (`compilers.DocumentRead.AddressSpace`), which bounds what the
 document's own references may dial, and the most private address the read can have dialled
 (`compilers.DocumentRead.MaxDialedSpace`), by which a bounded reference to the document read before is
-judged. It refuses a dial past the reach with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
+judged. It refuses a dial to a more private address with `compilers.ErrDisallowedAddressSpace`, and a bounded read it
 cannot judge with `compilers.ErrUnverifiableAddressSpace`, so a document read from the network makes the
 compile dial no address more private than its own. A read keeps the route its
 transport chose; through a proxy a bounded read is judged by the host the URL writes and every

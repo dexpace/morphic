@@ -482,9 +482,9 @@ func writePathDocs(docs *ir.Docs, pi *soa.PathItem, isOverridden func(string) bo
 // operation the item mounts (itemParams), and here there is none.
 //
 // Each entry is kept as written, a $ref included, under the item's scope and
-// the path ids.ParamPath gives its slot, numbered for a repeat as a parameter's
+// the path ids.ParamPath gives its key, numbered for a repeat as a parameter's
 // ID would be, less what isOverridden says a nearer layer keeps. An entry whose $ref
-// resolves to nothing has no slot: it is reported where the reference is
+// resolves to nothing has no key: it is reported where the reference is
 // written, and lowers nowhere, as on an operation.
 func keepItemParams(serviceContext servicectx.Context, into pathItemTarget, pi *soa.PathItem, mountPtr, declPtr jsontext.Pointer,
 	isOverridden func(string) bool,

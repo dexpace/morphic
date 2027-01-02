@@ -58,7 +58,7 @@ func lowerUnder(t *testing.T, spec string, limit budget.Limit) ([]ir.Operation, 
 	for _, operationGroup := range lowered.Service.Groups {
 		operations = append(operations, operationGroup.Operations...)
 	}
-	_, refused := serviceContext.ExpansionBudgetError()
+	_, refused := serviceContext.ExpansionBudgetDiagnostic()
 	return operations, refused
 }
 

@@ -24,7 +24,7 @@ func kept(value string) ir.UnmodeledEntry {
 // kinds and the applies-to reading's, and what a primitive's values are.
 func TestInstanceKinds_ReadEachKindOnce(t *testing.T) {
 	t.Parallel()
-	for kind, want := range map[JSONTypeKeyword]typeformat.JSONInstanceKinds{
+	for kind, want := range map[JSONInstanceType]typeformat.JSONInstanceKinds{
 		InstanceString: typeformat.InstanceString, InstanceInteger: typeformat.InstanceInteger,
 		InstanceNumber: typeformat.InstanceInteger | typeformat.InstanceFraction, InstanceBoolean: typeformat.InstanceBoolean,
 		InstanceArray: typeformat.InstanceArray, InstanceObject: typeformat.InstanceObject, InstanceNull: typeformat.InstanceNull,

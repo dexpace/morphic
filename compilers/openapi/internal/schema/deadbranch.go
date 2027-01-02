@@ -56,7 +56,7 @@ func deadOf(loweringContext schemactx.Context, schema, holder *schemaast.Schema,
 
 // keepDeadBranches keeps each branch of holder, written at holderPointer for
 // the union distributed over position at pointer, that dead marks verbatim
-// under unmodeled, the Union's Unmodeled (unionBranchKey), and reports them
+// under keptMap, the Union's Unmodeled (unionBranchKey), and reports them
 // once at position (diagDeadBranches), the report of a branch it cannot keep
 // paired with its key. Such a branch is no variant and lowers nowhere, so this
 // is its one home.
@@ -274,7 +274,7 @@ func deadRoutesOf(loweringContext schemactx.Context, schema, holder *schemaast.S
 	return out
 }
 
-// keepDeadRoutes keeps on unmodeled each route of deadRoutes that the
+// keepDeadRoutes keeps on keptMap each route of deadRoutes that the
 // discriminator of union at discriminatorPointer writes to a dead branch, which
 // union's Discriminator leaves out: verbatim, keyed by its path from union's
 // position as the discriminator's extensions are (discriminatorScope),

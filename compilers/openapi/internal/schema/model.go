@@ -221,7 +221,7 @@ func (f modelFields) lowered() loweredNodes {
 // holding it (variantHolders). A site it cannot read, or a read a keyword it
 // does not follow could narrow (logicKinds), is not exact, which keeps the
 // answer a structure had before its source was read.
-func (f modelFields) InstanceTypeAcceptance(provenance ir.Provenance, kind merge.JSONTypeKeyword) (admits merge.TypeAcceptance, exact bool) {
+func (f modelFields) InstanceTypeAcceptance(provenance ir.Provenance, kind merge.JSONInstanceType) (admits merge.TypeAcceptance, exact bool) {
 	in, at, placed := f.place(provenance)
 	if !placed {
 		return merge.AdmitsSomeOfKind, false

@@ -232,7 +232,7 @@ func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
 		schemaObject := componentSchema(t, lowerer, "T")
-		site := UseSite{FlattenedAllOfEntries: positionFlattenedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
+		site := PositionAnnotationSources{FlattenedAllOfEntries: positionFlattenedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
 		require.Len(t, site.FlattenedAllOfEntries, flattenedEntryCount)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)

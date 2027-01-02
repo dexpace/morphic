@@ -130,7 +130,7 @@ func draftLink(serviceContext servicectx.Context, link *soa.Link, ptr jsontext.P
 	return draft, append(diags, unmodeled.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
 }
 
-// keep records d verbatim in unmodeled, under openapi:links/<name>, reporting
+// keep records d verbatim in keptMap, under openapi:links/<name>, reporting
 // whether it wrote the entry and what preserving it reports. A link that does
 // not lower is kept whole, as it resolved, so nothing of it is lost, a $ref'd
 // one included; one that lowers is not converted at all, so nothing about its

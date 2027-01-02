@@ -118,7 +118,7 @@ func keepEntryUnreadKeywords(loweringContext schemactx.Context, pendingKeeps *un
 	return diags
 }
 
-// diagDistributedCatchAll keeps and says once, on unmodeled, the Union's, what
+// diagDistributedCatchAll keeps and says once, on keptMap, the Union's, what
 // the closure each variant takes reads of the members it brings, and reports a
 // model a $ref entry brings closed by its own closure.
 func diagDistributedCatchAll(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, pointer jsontext.Pointer, catchAll catchAllSource, entries []allOfEntry, branches []schemaast.Subschema, dead []bool,
@@ -202,7 +202,7 @@ func mintUnion(loweringContext schemactx.Context, types *compilerkit.TypeInterne
 	return id, slices.Concat(diags, unionDiags, keptDiags)
 }
 
-// keepMixinPassedUnions keeps on unmodeled, that of the Union a subtype
+// keepMixinPassedUnions keeps on keptMap, that of the Union a subtype
 // written at pointer composes for holder's union of schema, each union the
 // subtype's conjunction passes over that holder does not write, as it keeps
 // the other union holder writes, so the Model keeps neither

@@ -119,7 +119,7 @@ type builtKeeps struct {
 	positionPointer jsontext.Pointer
 }
 
-// keep runs write, one keeping of the build, on unmodeled, the node's own
+// keep runs write, one keeping of the build, on keptMap, the node's own
 // Unmodeled, or on a scratch it adds to (addBuiltPendingKeeps), and returns the
 // reports it added with no entry.
 func (k builtKeeps) keep(loweringContext schemactx.Context, keptMap *ir.Unmodeled, write func(*ir.Unmodeled) unmodeled.KeptReports) []ir.Diagnostic {

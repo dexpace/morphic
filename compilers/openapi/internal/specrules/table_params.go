@@ -137,13 +137,13 @@ func headerObject() Object {
 			count(Always(), Must, "content", 1, cite(V30, "The map MUST only contain one entry.")),
 			// Each is a key the Header Object does not define, which the engine
 			// reports as an unknown key where it is written (walker.unknown) and the
-			// annotation census keeps verbatim, so the rule draws no second finding.
+			// unmodeled census keeps verbatim, so the rule draws no second finding.
 			forbiddenWhen(Always(), fields("name", "in"), nil,
-				cite(V30, "`name` MUST NOT be specified, it is given in the corresponding `headers` map.")).owned(ownerAnnotation),
+				cite(V30, "`name` MUST NOT be specified, it is given in the corresponding `headers` map.")).owned(ownerUnmodeled),
 			forbiddenWhen(Through(V31), fields("allowEmptyValue", "allowReserved"), nil,
-				cite(V30, "This means that `allowEmptyValue` and `allowReserved` MUST NOT be used")).owned(ownerAnnotation),
+				cite(V30, "This means that `allowEmptyValue` and `allowReserved` MUST NOT be used")).owned(ownerUnmodeled),
 			forbiddenWhen(From(V32), fields("allowEmptyValue"), nil,
-				cite(V32, "This means that `allowEmptyValue` MUST NOT be used")).owned(ownerAnnotation),
+				cite(V32, "This means that `allowEmptyValue` MUST NOT be used")).owned(ownerUnmodeled),
 			besideContent(cite, "header", "style", when(writing("content"))),
 			besideContent(cite, "header", "explode", when(writing("content"))),
 		},

@@ -105,7 +105,7 @@ func TestDefault_ABoundedReadIsJudgedBeforeAnythingIsRequested(t *testing.T) {
 	assert.Empty(t, got.Data)
 	assert.Zero(t, srv.requests.Load(), "the address was refused before the request was sent")
 
-	for _, reach := range []compilers.AddressSpace{compilers.AddressSpacePrivate, compilers.AddressSpaceUnspecified} {
+	for _, reach := range []compilers.AddressSpace{compilers.AddressSpacePrivate, compilers.AddressSpaceUnset} {
 		got, err = disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: srv.URL, MaxAddressSpace: reach})
 		require.NoError(t, err, "reach %d", reach)
 		assert.Equal(t, "document", string(got.Data), "reach %d", reach)
@@ -186,8 +186,8 @@ func TestDefault_ARedirectedReadIsBoundedByEveryHop(t *testing.T) {
 		compilers.DocumentRequest{Location: "http://name.example/x"})
 	require.NoError(t, err)
 	assert.Equal(t, "document", string(got.Data), "the proxy's redirect was followed directly")
-	assert.Equal(t, compilers.AddressSpaceUnspecified, got.AddressSpace, "a hop out of sight leaves the read unranked")
-	assert.Equal(t, compilers.AddressSpaceUnspecified, got.MaxDialedSpace, "a hop out of sight leaves the read unbounded")
+	assert.Equal(t, compilers.AddressSpaceUnset, got.AddressSpace, "a hop out of sight leaves the read unranked")
+	assert.Equal(t, compilers.AddressSpaceUnset, got.MaxDialedSpace, "a hop out of sight leaves the read unbounded")
 }
 
 // TestDefault_NoConnectionIsKeptBetweenReads pins that the guard judges every
@@ -268,7 +268,7 @@ func TestDefault_AReadThroughAProxyIsJudgedByTheHostTheURLWrites(t *testing.T) {
 	got, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: "http://name.example/x", MaxAddressSpace: compilers.AddressSpacePublic})
 	require.NoError(t, err)
 	assert.Equal(t, "proxied", string(got.Data))
-	assert.Equal(t, compilers.AddressSpaceUnspecified, got.AddressSpace, "the address the proxy dialled is out of sight")
+	assert.Equal(t, compilers.AddressSpaceUnset, got.AddressSpace, "the address the proxy dialled is out of sight")
 	assert.Equal(t, compilers.AddressSpacePublic, got.MaxDialedSpace, "a name resolving to public addresses alone is bounded there")
 }
 
@@ -284,7 +284,7 @@ func TestTextSpace_ReadsAHostAsTheGuardDoes(t *testing.T) {
 		"a.localhost": compilers.AddressSpaceLoopback, "127.1": compilers.AddressSpaceLoopback, "0177.0.0.1": compilers.AddressSpaceLoopback,
 		"2130706433": compilers.AddressSpaceLoopback, "0x7f.1": compilers.AddressSpaceLoopback, "::ffff:10.0.0.1": compilers.AddressSpacePrivate,
 		"1.1.1.1": compilers.AddressSpacePublic, "1.1": compilers.AddressSpaceLoopback, "999.1": compilers.AddressSpaceLoopback,
-		"a_b.example": compilers.AddressSpaceLoopback, "Name.Example.": compilers.AddressSpaceUnspecified, "a..b": compilers.AddressSpaceLoopback,
+		"a_b.example": compilers.AddressSpaceLoopback, "Name.Example.": compilers.AddressSpaceUnset, "a..b": compilers.AddressSpaceLoopback,
 		"127.0.0.0xff": compilers.AddressSpaceLoopback, "1.2.3.4.0": compilers.AddressSpaceLoopback, "1.256.3.4": compilers.AddressSpaceLoopback,
 		"0x": compilers.AddressSpaceLoopback, "ab.c-": compilers.AddressSpaceLoopback, strings.Repeat("a", 64) + ".example": compilers.AddressSpaceLoopback,
 		strings.Repeat("a.", 127) + "aa": compilers.AddressSpaceLoopback,
@@ -292,7 +292,7 @@ func TestTextSpace_ReadsAHostAsTheGuardDoes(t *testing.T) {
 	for host, want := range tests {
 		got, said := textSpace(host)
 		assert.Equal(t, want, got, host)
-		assert.Equal(t, want != compilers.AddressSpaceUnspecified, said, host)
+		assert.Equal(t, want != compilers.AddressSpaceUnset, said, host)
 	}
 }
 
@@ -358,7 +358,7 @@ func TestDefault_AReadThroughATransportItCannotHookFailsBeforeDialling(t *testin
 		got, err := disk.ReadDocument(t.Context(), compilers.DocumentRequest{Location: srv.URL})
 		require.NoError(t, err, name)
 		assert.Equal(t, "document", string(got.Data), name)
-		assert.Equal(t, compilers.AddressSpaceUnspecified, got.AddressSpace, "%s: an unbounded read through it states no space", name)
+		assert.Equal(t, compilers.AddressSpaceUnset, got.AddressSpace, "%s: an unbounded read through it states no space", name)
 		assert.Positive(t, calls.Load(), "%s: the caller's own transport was used", name)
 	}
 }
@@ -417,9 +417,9 @@ func TestDefault_AProxiedReadStatesNoSpaceItCannotSee(t *testing.T) {
 	assert.Equal(t, compilers.DocumentRead{Data: []byte("proxied")}, got, "a name read unbounded states nothing")
 
 	got = read("http://private.example/x", compilers.AddressSpacePrivate)
-	assert.Equal(t, compilers.AddressSpaceUnspecified, got.AddressSpace)
+	assert.Equal(t, compilers.AddressSpaceUnset, got.AddressSpace)
 	assert.Equal(t, compilers.AddressSpacePrivate, got.MaxDialedSpace)
-	for _, reach := range []compilers.AddressSpace{compilers.AddressSpaceUnspecified, compilers.AddressSpacePrivate} {
+	for _, reach := range []compilers.AddressSpace{compilers.AddressSpaceUnset, compilers.AddressSpacePrivate} {
 		got = read("http://10.0.0.5/x", reach)
 		assert.Equal(t, compilers.AddressSpacePrivate, got.AddressSpace, "a literal is dialled as written")
 		assert.Equal(t, compilers.AddressSpacePrivate, got.MaxDialedSpace)

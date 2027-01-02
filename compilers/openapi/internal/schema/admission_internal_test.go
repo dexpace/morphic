@@ -300,7 +300,7 @@ func TestAdmissionOf_MergesWhatGrowsWithTheDocument(t *testing.T) {
 // the null answer reads.
 func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 	t.Parallel()
-	for kind, want := range map[merge.JSONTypeKeyword]kindSet{
+	for kind, want := range map[merge.JSONInstanceType]kindSet{
 		merge.InstanceString: kindString, merge.InstanceInteger: kindInteger, merge.InstanceNumber: kindNumber,
 		merge.InstanceBoolean: kindBoolean, merge.InstanceArray: kindArray, merge.InstanceObject: kindObject,
 		merge.InstanceNull: 0,

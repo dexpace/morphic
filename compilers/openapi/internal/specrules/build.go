@@ -266,11 +266,11 @@ func when(terms ...Term) []Term { return terms }
 
 // The packages that report a rule the table also states.
 const (
-	ownerOperation  = "operation"
-	ownerLoad       = "load"
-	ownerAuth       = "auth"
-	ownerSchema     = "schema"
-	ownerAnnotation = "annotation"
+	ownerOperation = "operation"
+	ownerLoad      = "load"
+	ownerAuth      = "auth"
+	ownerSchema    = "schema"
+	ownerUnmodeled = "unmodeled"
 )
 
 // contentTypeDefault returns the value an Encoding Object's contentType takes

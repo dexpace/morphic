@@ -26,24 +26,24 @@ import (
 type binaryKind uint8
 
 const (
-	// binaryOther is the zero default: a schema saying the value is something
+	// schemaNotBinary is the zero default: a schema saying the value is something
 	// other than raw bytes: another type, a format, contentEncoding or
 	// constraint naming a text, a composition, or false.
-	binaryOther binaryKind = iota
-	// binaryString is a schema saying no more than that the value is a string,
+	schemaNotBinary binaryKind = iota
+	// schemaPlainString is a schema saying no more than that the value is a string,
 	// which leaves its media type to say how it travels.
-	binaryString
-	// binaryUntyped is a schema writing no type and nothing else that constrains
+	schemaPlainString
+	// schemaUntyped is a schema writing no type and nothing else that constrains
 	// the value: absent, true, or annotations alone.
-	binaryUntyped
-	// binaryExplicit is a schema declaring raw bytes: format binary on a string
+	schemaUntyped
+	// schemaBinary is a schema declaring raw bytes: format binary on a string
 	// or on a schema writing no type.
-	binaryExplicit
+	schemaBinary
 )
 
 // open reports whether r leaves the media type to decide whether the value is
 // a file.
-func (r binaryKind) open() bool { return r == binaryString || r == binaryUntyped }
+func (r binaryKind) open() bool { return r == schemaPlainString || r == schemaUntyped }
 
 // readFile reads js, a body's or a part's schema, as a file: through a $ref to
 // the schema its chain ends on, and through the branches of a union it writes
@@ -63,7 +63,7 @@ func readSchema(serviceContext servicectx.Context, js *oas3.JSONSchema[oas3.Refe
 		return head
 	}
 	if !besideRefsOpen(serviceContext, js) {
-		return binaryOther
+		return schemaNotBinary
 	}
 	own := readOpen(serviceContext, statementSchema, true /* unions */)
 	union := slices.Concat(schemaast.Parsed(statementSchema).GetAnyOf(), schemaast.Parsed(statementSchema).GetOneOf())
@@ -75,10 +75,10 @@ func readSchema(serviceContext servicectx.Context, js *oas3.JSONSchema[oas3.Refe
 	read := schemactx.Memoize(serviceContext.Context, unionFileKey{schema: statementSchema, part: branch.part}, func() binaryKind {
 		return readUnion(serviceContext, union, branch.read)
 	})
-	if own != binaryString || read != binaryUntyped {
+	if own != schemaPlainString || read != schemaUntyped {
 		return read
 	}
-	return binaryString
+	return schemaPlainString
 }
 
 // branchReader reads one branch of a union as a file.
@@ -110,7 +110,7 @@ func readBranch(serviceContext servicectx.Context, js *oas3.JSONSchema[oas3.Refe
 		return head
 	}
 	if !besideRefsOpen(serviceContext, js) {
-		return binaryOther
+		return schemaNotBinary
 	}
 	return readOpen(serviceContext, statementSchema, false /* unions */)
 }
@@ -150,15 +150,15 @@ func readHead(serviceContext servicectx.Context, js *schemaast.NormalizedSchema)
 	end := serviceContext.Statements().Of(refEnd(serviceContext.Bindings(), schemaast.ParsedAt(js)))
 	switch {
 	case end.Form.IsFalseSchema():
-		return nil, binaryOther, true
+		return nil, schemaNotBinary, true
 	case end.Form != schemaast.FormObject:
-		return nil, binaryUntyped, true
+		return nil, schemaUntyped, true
 	}
 	statementSchema = end.Schema
 	if declaresBinary(schemaast.Parsed(schema.DecidingSchema(serviceContext.Context, statementSchema))) {
-		return nil, binaryExplicit, true
+		return nil, schemaBinary, true
 	}
-	return statementSchema, binaryOther, false
+	return statementSchema, schemaNotBinary, false
 }
 
 // refEnd returns the schema position the chain of $refs from js ends on, as
@@ -191,16 +191,16 @@ func declaresBinary(oasSchema *oas3.Schema) bool {
 func readOpen(serviceContext servicectx.Context, statementSchema *schemaast.Schema, unions bool) binaryKind {
 	parsed := schemaast.Parsed(statementSchema)
 	if !writesOnlyOpenKeywords(serviceContext, statementSchema, unions) {
-		return binaryOther
+		return schemaNotBinary
 	}
 	types := withoutNull(parsed.GetType())
 	switch {
 	case len(parsed.GetType()) == 0:
-		return binaryUntyped
+		return schemaUntyped
 	case len(types) == 1 && types[0] == oas3.SchemaTypeString:
-		return binaryString
+		return schemaPlainString
 	default:
-		return binaryOther
+		return schemaNotBinary
 	}
 }
 
@@ -255,24 +255,24 @@ func readUnion(serviceContext servicectx.Context, branches []*oas3.JSONSchema[oa
 	if !slices.ContainsFunc(branches, func(branch *oas3.JSONSchema[oas3.Referenceable]) bool {
 		return !admitsNoBytes(serviceContext, branch)
 	}) {
-		return binaryOther
+		return schemaNotBinary
 	}
 	return leastOf(serviceContext, branches, func(branchContext servicectx.Context, branch *oas3.JSONSchema[oas3.Referenceable]) binaryKind {
 		if admitsNoBytes(branchContext, branch) {
-			return binaryExplicit // the top, which leaves the least of the others
+			return schemaBinary // the top, which leaves the least of the others
 		}
 		return read(branchContext, branch)
 	})
 }
 
-// leastOf returns the least reading read gives any of items, binaryExplicit for
-// none. It stops at binaryOther, which no item read later can lower, so a wide
+// leastOf returns the least reading read gives any of items, schemaBinary for
+// none. It stops at schemaNotBinary, which no item read later can lower, so a wide
 // union that one branch decides is read no further than that branch.
 func leastOf[T any](serviceContext servicectx.Context, items []T, read func(servicectx.Context, T) binaryKind) binaryKind {
-	least := binaryExplicit
+	least := schemaBinary
 	for _, item := range items {
-		if least = min(least, read(serviceContext, item)); least == binaryOther {
-			return binaryOther
+		if least = min(least, read(serviceContext, item)); least == schemaNotBinary {
+			return schemaNotBinary
 		}
 	}
 	return least
@@ -309,7 +309,7 @@ func withoutNull(types []oas3.SchemaType) []oas3.SchemaType {
 func bodyFile(serviceContext servicectx.Context, mediaType string, reading binaryKind) *ir.FileInfo {
 	file := &ir.FileInfo{IsText: false, ContentTypes: []string{mediaType}}
 	switch {
-	case reading == binaryExplicit:
+	case reading == schemaBinary:
 		return file
 	case !reading.open():
 		return nil

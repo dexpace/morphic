@@ -317,7 +317,7 @@ func run(ctx context.Context, serviceContext servicectx.Context, policies infere
 	// what the lowering found depends on which copy came first: the refusal is
 	// reported alone, the same in any order. It is asked once every lowering has
 	// returned, so none charges after it.
-	if refusal, past := serviceContext.ExpansionBudgetError(); past {
+	if refusal, past := serviceContext.ExpansionBudgetDiagnostic(); past {
 		return nil, []ir.Diagnostic{refusal}, nil
 	}
 	out.IRVersion = ir.IRVersion

@@ -278,7 +278,7 @@ func hoistScalar(loweringContext schemactx.Context, types *compilerkit.TypeInter
 	return built, diags
 }
 
-// keepOwnText keeps on unmodeled the value bounds of homes.otherText schema,
+// keepOwnText keeps on keptMap the value bounds of homes.otherText schema,
 // written at pointer, writes on its own Scalar carrying text of another kind,
 // but those homes says a flattened entry's value, or the value its conjuncts
 // intersect in, replaces, and that value where no conjunct writes it
@@ -489,7 +489,7 @@ func declaresContentVocabulary(schema *schemaast.Schema) bool {
 	return text.ContentEncoding != "" || text.ContentMediaType != "" || written(text.ContentSchema)
 }
 
-// recordUnplacedContent keeps each content keyword verbatim on unmodeled, for a
+// recordUnplacedContent keeps each content keyword verbatim on keptMap, for a
 // position whose lowering produced no ir.Encoding to hold it.
 //
 // A string position lowers them (scalarEncoding), and a type array listing a
@@ -499,7 +499,7 @@ func declaresContentVocabulary(schema *schemaast.Schema) bool {
 // turns out to be a string, so they are kept rather than dropped. It asks the
 // node the position lowered to (holdsContent), not lower()'s dispatch.
 func recordUnplacedContent(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) unmodeled.KeptReports {
-	// Called directly, never through a keeping: unmodeled is a carrier's field
+	// Called directly, never through a keeping: keptMap is a carrier's field
 	// on most calls, which a call through a function value would move to the
 	// heap.
 	keys, why := unplacedContentKeys(loweringContext, schema, typeDef, pointer)
@@ -579,7 +579,7 @@ func principalEncoding(loweringContext schemactx.Context, schema *schemaast.Sche
 }
 
 // keepContentKeyword keeps the content keyword schema, the schema at pointer,
-// writes under keyword verbatim on unmodeled, as unimplemented, and reports it at
+// writes under keyword verbatim on keptMap, as unimplemented, and reports it at
 // the keyword, where no ir.Encoding holds it, for why (noEncodingField).
 func keepContentKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string, pointer jsontext.Pointer, why string,
 ) []ir.Diagnostic {

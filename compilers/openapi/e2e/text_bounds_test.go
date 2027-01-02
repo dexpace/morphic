@@ -107,7 +107,7 @@ func TestTextBounds_AKeywordOfTheTextBindsOnlyText(t *testing.T) {
 		for _, key := range row.kept {
 			pointer := "/components/schemas/" + row.name + "/" + key[len("openapi:"):]
 			assert.Equal(t, 1, infosAt(diags, diag.UnmodeledConstruct, pointer, ""), "one info at %s", pointer)
-			assert.Zero(t, infosAt(diags, diag.DegradedConstruct, pointer, ""), "under the unhomed code at %s", pointer)
+			assert.Zero(t, infosAt(diags, diag.DegradedConstruct, pointer, ""), "under the unmodeled-construct code at %s", pointer)
 		}
 	}
 	intLength, ok := doc.Types["type/openapi/components/schemas/IntLength"].(*ir.Scalar)

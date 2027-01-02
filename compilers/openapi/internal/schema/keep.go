@@ -25,7 +25,7 @@ import (
 // keywords, under which reason, announced how. KeepUnknownKeywords is one
 // such decision, reading the dialect a schema is read in. A preservation
 // function that decides nothing and only keys, locates or converts belongs in
-// annotation, or the same call gains a second spelling.
+// unmodeled, or the same call gains a second spelling.
 //
 // ReadAnnotations, keepNode, keepSchemaKeyword, and
 // keepValidationOnlyKeyword are deliberate departures from calling
@@ -49,7 +49,7 @@ func ReadAnnotations(loweringContext schemactx.Context, site annotation.SchemaPo
 	return set, reports
 }
 
-// keepNode converts node into unmodeled at at and records at as a
+// keepNode converts node into keptMap at at and records at as a
 // discarded site when conversion fails.
 func keepNode(loweringContext schemactx.Context, keptMap *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, at jsontext.Pointer,
@@ -65,7 +65,7 @@ func keepNode(loweringContext schemactx.Context, keptMap *ir.Unmodeled, key stri
 	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, keptMap, at)...)
 }
 
-// keepSchemaKeyword keeps keyword of schema at pointer in unmodeled and
+// keepSchemaKeyword keeps keyword of schema at pointer in keptMap and
 // records the keyword's provenance as a discarded site when conversion fails.
 func keepSchemaKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer,
@@ -81,7 +81,7 @@ func keepSchemaKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled,
 }
 
 // keepValidationOnlyKeyword keeps a validation-only keyword of schema at
-// pointer in unmodeled and records the keyword's provenance as a discarded
+// pointer in keptMap and records the keyword's provenance as a discarded
 // site when conversion fails.
 func keepValidationOnlyKeyword(loweringContext schemactx.Context, keptMap *ir.Unmodeled, schema *schemaast.Schema, keyword string,
 	pointer jsontext.Pointer,

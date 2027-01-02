@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/yamltree"
 )
 
-// Source is what a Table reads: the bindings holding each schema of the
+// Source is what a SchemaCache reads: the bindings holding each schema of the
 // documents and where it was read, and the rows each position's schema is read
 // with, those of the dialect in force there (dialect.Table.RulesAt).
 type Source struct {
@@ -54,7 +54,7 @@ type SchemaCache struct {
 	reads, lookups int
 }
 
-// NewSchemaCache returns a table reading from src, which has read nothing yet. The
+// NewSchemaCache returns a SchemaCache reading from src, which has read nothing yet. The
 // zero Rules reads every key with the zero rows, which define none.
 func NewSchemaCache(src Source) *SchemaCache {
 	return &SchemaCache{

@@ -21,7 +21,7 @@ import (
 )
 
 // KeepDiscriminatorsWithin keeps whole each discriminator written at at or
-// beneath it, which a keeping storing the value at at verbatim on unmodeled
+// beneath it, which a keeping storing the value at at verbatim on keptMap
 // keeps with it. One no model holds is read as the binding reads it
 // (schemaast.WrittenDiscriminator).
 func KeepDiscriminatorsWithin(loweringContext schemactx.Context, keptMap *ir.Unmodeled, at jsontext.Pointer) []ir.Diagnostic {
@@ -52,7 +52,7 @@ func keepWritten(loweringContext schemactx.Context, keptMap *ir.Unmodeled, writt
 	return keepDiscriminator(loweringContext, keptMap, discriminator, schemaAt.Pointer)
 }
 
-// keepNodeDiscriminators keeps whole each discriminator unmodeled, the entries
+// keepNodeDiscriminators keeps whole each discriminator keptMap, the entries
 // a node settled on, keeps under an entry of its own: an entry holding it whole
 // holds its extensions, so none takes an entry of its own beside it.
 func keepNodeDiscriminators(loweringContext schemactx.Context, keptMap *ir.Unmodeled) []ir.Diagnostic {
@@ -76,7 +76,7 @@ func keepNodeDiscriminators(loweringContext schemactx.Context, keptMap *ir.Unmod
 }
 
 // keepDiscriminator keeps whole discriminator, the one the schema written at
-// pointer writes, which its caller keeps verbatim on unmodeled: unmodeled drops
+// pointer writes, which its caller keeps verbatim on keptMap: keptMap drops
 // the entries written within it, and each mapping value and the defaultMapping
 // is read as the reference it is (docs/compilers/openapi.md#discriminator). It
 // promises nothing itself (promiseKeptTargets), so a settlement may call it.

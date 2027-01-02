@@ -70,9 +70,9 @@ func TestDefault_AProxiedHostWithATrailingDotIsRankedAsWithout(t *testing.T) {
 		space, bound   compilers.AddressSpace
 		wantAddressErr bool
 	}{
-		{name: "a name, unbounded", host: "name.example.", space: compilers.AddressSpaceUnspecified, bound: compilers.AddressSpaceUnspecified},
+		{name: "a name, unbounded", host: "name.example.", space: compilers.AddressSpaceUnset, bound: compilers.AddressSpaceUnset},
 		{name: "a name, bounded", host: "name.example.", reach: compilers.AddressSpacePublic,
-			space: compilers.AddressSpaceUnspecified, bound: compilers.AddressSpacePublic},
+			space: compilers.AddressSpaceUnset, bound: compilers.AddressSpacePublic},
 		{name: "a loopback literal, unbounded", host: "127.0.0.1.", space: compilers.AddressSpaceLoopback, bound: compilers.AddressSpaceLoopback},
 		{name: "a loopback literal, bounded to it", host: "127.0.0.1.", reach: compilers.AddressSpaceLoopback,
 			space: compilers.AddressSpaceLoopback, bound: compilers.AddressSpaceLoopback},

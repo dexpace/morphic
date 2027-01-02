@@ -889,7 +889,7 @@ func dispatchOf(schema *schemaast.Schema) dispatch {
 	return dispatched
 }
 
-// recordSkippedFamilies keeps verbatim on unmodeled, typeDef's map, nil for an
+// recordSkippedFamilies keeps verbatim on keptMap, typeDef's map, nil for an
 // entry owning no node, the keyword families lower()'s dispatch passed over,
 // and reports them once.
 //

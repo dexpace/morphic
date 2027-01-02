@@ -432,7 +432,7 @@ func addUseBoundPendingKeeps(loweringContext schemactx.Context, pendingKeeps *un
 	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordUseBound(loweringContext, &kept, schema, pointer), unmodeled.KeptByReader, nil, false)
 }
 
-// recordUseBound keeps each declared use-bound keyword verbatim in unmodeled and
+// recordUseBound keeps each declared use-bound keyword verbatim in keptMap and
 // reports it at the keyword's own pointer.
 //
 // The message says the keyword is applied wherever a carrier has a field for
@@ -463,7 +463,7 @@ func recordUseBoundKeyword(loweringContext schemactx.Context, keptMap *ir.Unmode
 
 // useBoundScope says where the use-bound keyword schema writes reaches: each
 // referencing carrier with a field for it, but for a default no ir.Value
-// holds, which no carrier takes (UseSite.Default, which reports it).
+// holds, which no carrier takes (PositionAnnotationSources.Default, which reports it).
 func useBoundScope(schema *schemaast.Schema, keyword string) string {
 	if keyword == "default" {
 		if _, err := value.FromNode(schema.Default()); err != nil {

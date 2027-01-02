@@ -263,7 +263,7 @@ func TestTextSpace_ReadsANumberNoAddressSpellsAsLocal(t *testing.T) {
 	for _, host := range []string{"0x", "1.2.3.4.5", "1.2.3.256", "1.09", "a.0x1g"} {
 		want := compilers.AddressSpaceLoopback
 		if host == "a.0x1g" {
-			want = compilers.AddressSpaceUnspecified
+			want = compilers.AddressSpaceUnset
 		}
 		got, _ := textSpace(host)
 		assert.Equal(t, want, got, host)
@@ -281,7 +281,7 @@ func TestGuard_AnAddressItCannotReadIsRefusedToABoundedRead(t *testing.T) {
 	t.Parallel()
 	guardValue := &guard{reach: compilers.AddressSpacePublic}
 	require.ErrorIs(t, guardValue.control(t.Context(), "tcp", "not-an-address", nil), compilers.ErrDisallowedAddressSpace)
-	guardValue.reach = compilers.AddressSpaceUnspecified
+	guardValue.reach = compilers.AddressSpaceUnset
 	assert.NoError(t, guardValue.control(t.Context(), "tcp", "not-an-address", nil))
 }
 

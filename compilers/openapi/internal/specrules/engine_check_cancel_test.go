@@ -341,7 +341,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Later on Start Schema",
+			name:     "OnDeferredSchema on Start Schema",
 			callback: "OnDeferredSchema",
 			minAsks:  1,
 			run: func(ctx *ctxtest.Countdown, record func()) {
@@ -352,7 +352,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 			},
 		},
 		{
-			name:     "Later on components schemas map",
+			name:     "OnDeferredSchema on components schemas map",
 			callback: "OnDeferredSchema",
 			minAsks:  10,
 			run: func(ctx *ctxtest.Countdown, record func()) {

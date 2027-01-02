@@ -405,7 +405,7 @@ func (judge siteJudge) classify(firstRef ir.TypeRef, firstType ir.TypeDef,
 // every string, so a string is narrower. A literal of another kind is disjoint
 // from the other type.
 func (judge siteJudge) againstOtherInstance(typeDef ir.TypeDef, sites []ir.Provenance, depth int,
-	other JSONTypeKeyword, otherWhole bool,
+	other JSONInstanceType, otherWhole bool,
 ) relation {
 	// A $ref carries the docs, deprecation and redaction of what it reaches
 	// down to the property, so a field's own type the declaration written at
@@ -479,7 +479,7 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 // of kind, by a read of walk's (FieldDeclarationContext.InstanceTypeAcceptance), and whether
 // that read follows all the source writes: one that does not decides nothing,
 // read as admitting some.
-func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSONTypeKeyword) (admission TypeAcceptance, exact bool) {
+func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSONInstanceType) (admission TypeAcceptance, exact bool) {
 	admission, exact = walk.InstanceTypeAcceptance(place, kind)
 	if !exact {
 		return AdmitsSomeOfKind, false
@@ -490,7 +490,7 @@ func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSO
 // primitiveInstance returns the kind of JSON instance a value of primitiveKind
 // is: a boolean, an integer, a number, or a string, which every other primitive
 // is written as.
-func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONTypeKeyword {
+func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONInstanceType {
 	switch {
 	case primitiveKind == ir.PrimitiveBool:
 		return InstanceBoolean
@@ -507,7 +507,7 @@ func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONTypeKeyword {
 // being a literal or a structure (saysItsValues): an object for a model or a
 // map, an array for a list or a tuple, and a literal's value's own
 // (valueInstance).
-func nodeInstance(typeDef ir.TypeDef) JSONTypeKeyword {
+func nodeInstance(typeDef ir.TypeDef) JSONInstanceType {
 	kind := instanceKind(typeDef)
 	literal, ok := typeDef.(*ir.Literal)
 	switch {
@@ -527,7 +527,7 @@ func nodeInstance(typeDef ir.TypeDef) JSONTypeKeyword {
 // it may be (instanceKindsOf), so an integer is an integer and any other
 // number a number. A value no JSON instance spells is asked as a string, the
 // text a symbol or bytes is written as.
-func valueInstance(value ir.Value) JSONTypeKeyword {
+func valueInstance(value ir.Value) JSONInstanceType {
 	kinds, isInstance := typeformat.KindsOfValue(value)
 	if !isInstance {
 		return InstanceString
@@ -553,7 +553,7 @@ func structureAddsNothingBeyondBase(typeDef ir.TypeDef, carried bool) bool {
 	return reflect.DeepEqual(typeCommon, ir.TypeCommon{})
 }
 
-// keptReferences returns the entries of unmodeled keeping a reference verbatim,
+// keptReferences returns the entries of entries keeping a reference verbatim,
 // one naming no schema, which lowers as the schema written without it does
 // (unmodeled.KeptReferenceKey): a $ref's, or a $dynamicRef's resolving as the
 // $ref it spells.
@@ -570,7 +570,7 @@ func keptReferences(entries ir.Unmodeled) ir.Unmodeled {
 	return out
 }
 
-// withoutKeptReferences returns unmodeled less its kept references
+// withoutKeptReferences returns keptMap less its kept references
 // (keptReferences), nil where nothing else is left.
 func withoutKeptReferences(keptMap ir.Unmodeled) ir.Unmodeled {
 	kept := keptReferences(keptMap)

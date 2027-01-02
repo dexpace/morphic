@@ -260,10 +260,10 @@ type ResolutionStep struct {
 }
 
 // ResolutionPlan is the pure data result of Collector.Resolve. Unmodeled
-// holds every entry settled directly (plain keeps without an WriterID and
+// holds every entry settled directly (plain keeps without a WriterID and
 // whole or apart allOf entries); Steps carries every keeping write, entry
 // report, and pre-rendered diagnostic in exact settlement order; RelocatedKeys
-// lists keys written by an WriterID whose Provenance must be set to Position
+// lists keys written by a WriterID whose Provenance must be set to Position
 // after all Steps run.
 type ResolutionPlan struct {
 	Unmodeled     ir.Unmodeled

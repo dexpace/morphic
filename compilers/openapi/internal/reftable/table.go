@@ -43,7 +43,7 @@ type Config struct {
 	Map func(name string) string
 	// Open returns the tree of the document named name, as a reference
 	// written in the document named from reads it, under the compile's
-	// budgets, or a *ParseError *ParseError for one that was read a *ParseErrord does not
+	// budgets, or a *ParseError for one that was read and does not
 	// parse, ErrEmptyDocument for one that holds nothing, or an *AccessDeniedError
 	// for one refused to from alone. It is asked again of a document read
 	// before, for each asker read over http(s), which it may refuse. Nil

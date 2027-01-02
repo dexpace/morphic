@@ -50,7 +50,7 @@ func diskTree(t *testing.T) string {
 
 // diskCase is one request to a Default and what it must answer: the bytes want,
 // or an error that wraps wantIs and names names. A row with fails set is
-// refused with some error. (field Within is RootDir) Location, RootDir and names may hold the
+// refused with some error. location, within and names may hold the
 // placeholders expander reads.
 type diskCase struct {
 	name, within, location string

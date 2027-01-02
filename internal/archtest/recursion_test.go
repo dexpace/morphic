@@ -247,10 +247,17 @@ type typedPkg struct {
 	info  *types.Info
 }
 
-// loweringCallGraphs maps each lowering package to the call graph of its
-// functions. Each package is graphed alone so two packages declaring the same
-// name (such as auth.NewRegistry and servers.NewRegistry) stay apart; no cycle
-// can cross packages because Go forbids import cycles.
+// loweringCallGraphs maps each lowering package to its call graph, which maps
+// every lowering the package declares to the ones it depends on.
+//
+// A node is a function declared with a body, keyed "name" or "Recv.name". An
+// edge is any identifier the type checker resolves to another node: a call, a
+// function handed on as a value, or a method reached through a value. A call
+// through an interface method names no declaration, so it records nothing.
+// Each package is graphed alone, so one name two of them declare, as auth and
+// servers do NewRegistry, stays apart; an edge between packages could close no
+// cycle, as Go refuses the import that would let the callee's package name the
+// caller.
 func loweringCallGraphs(t *testing.T) map[string]map[string]map[string]bool {
 	t.Helper()
 	pkgs := typedPackages(t, loweringPackages)

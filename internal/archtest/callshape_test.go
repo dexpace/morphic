@@ -42,8 +42,8 @@ var callShapeBaseline = map[string]map[string]int{
 		// The settlement queue runs what a lowering deferred, once the registry
 		// is whole and in order (#898), as operation's form parts and item
 		// defaults and its stream elements are, and
-		// Types.ReserveNodeAtCoordinate's queue builds a node a reference names
-		// that no lowering built: designed seams. Types.Intern also calls the
+		// TypeInterner.ReserveNodeAtCoordinate's queue builds a node a reference names
+		// that no lowering built: designed seams. TypeInterner.Intern also calls the
 		// build schema hands it before it returns: an immediate callback.
 		"compilers/openapi/internal/operation": 3,
 		"compilers/openapi/internal/schema":    7,

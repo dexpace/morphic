@@ -119,7 +119,7 @@ func examplesSubsumption(first, second []ir.Example) (subsumption, bool) {
 	}
 }
 
-// judgedEntries returns the entries of unmodeled an answer on values reads:
+// judgedEntries returns the entries of entries an answer on values reads:
 // every one but a kept readOnly or writeOnly, which binds a use of the type and
 // says nothing of what it admits. It writes to no map it was given.
 func judgedEntries(entries ir.Unmodeled) ir.Unmodeled {

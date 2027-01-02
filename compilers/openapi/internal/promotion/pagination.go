@@ -128,7 +128,7 @@ func pageStatement(promoter Promoter, target ExtensionTarget, src ExtensionSourc
 	st := PaginationExtension{At: entry.Provenance, Written: true}
 	raw, at, held, located := src.value(entry)
 	switch {
-	case located == extValuePresent && listsWord(src, raw):
+	case located == extValueStated && listsWord(src, raw):
 		st.At, st.Stated = at, true
 		return st, nil
 	case entry.Value.Kind() == 'f':
@@ -136,7 +136,7 @@ func pageStatement(promoter Promoter, target ExtensionTarget, src ExtensionSourc
 	case located == extValueInvalid:
 		return st, []ir.Diagnostic{unreadPage(src, src.Key, at,
 			"is "+ShapeOf(entry.Value)+", not an object", "value of a walk")}
-	case located == extValueAbsent:
+	case located == extValueUnstated:
 		return st, promoter.unreadMembers(src, held, at)
 	case len(src.Values) > 0:
 		return st, promoter.unlistedWord(src, raw, at)

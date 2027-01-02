@@ -284,8 +284,8 @@ func (handlers *pendingSettlementHandlers) addMute(filter func(ir.Diagnostic) bo
 	return unmodeled.MuteGroup(len(handlers.muteFilters))
 }
 
-// ResolveUnmodeled settles pendingKeeps onto unmodeled, a node's or a carrier's,
-// reading what unmodeled already holds as written at the position at, its
+// ResolveUnmodeled settles pendingKeeps onto keptMap, a node's or a carrier's,
+// reading what keptMap already holds as written at the position at, its
 // reports already drawn.
 func ResolveUnmodeled(loweringContext schemactx.Context, keptMap *ir.Unmodeled, pendingKeeps *unmodeled.Collector, at jsontext.Pointer) []ir.Diagnostic {
 	if pendingKeeps.Empty() {

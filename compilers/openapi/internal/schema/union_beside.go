@@ -360,7 +360,7 @@ func keepLiftedNulls(loweringContext schemactx.Context, schema *schemaast.Schema
 // into that warning wherever the position draws one itself (lowerNoLiveUnion).
 const noLiveBranchWhy = "none of its branches shares a kind with the rest of this schema, so no instance satisfies them together"
 
-// keepOwnUnions keeps on unmodeled, that of the node schema, written at
+// keepOwnUnions keeps on keptMap, that of the node schema, written at
 // pointer, lowered to, each union schema writes that its conjunction does not
 // lower, the union it chooses being an entry's or none: as the union reading
 // keeps it (keptUnionReason), and reports those kept degraded once.
@@ -695,7 +695,7 @@ func lowerBesideUnmodeledUnion(loweringContext schemactx.Context, types *compile
 	return built, diags
 }
 
-// keepUnionSiblingsAt stores the raw oneOf/anyOf of schema under unmodeled, the
+// keepUnionSiblingsAt stores the raw oneOf/anyOf of schema under keptMap, the
 // Unmodeled of the node at the position. A validation-only union is kept with
 // the validation-only keywords and is reported with it; anything else is a
 // degraded lowering and says so where why, the caller's complete sentence, says

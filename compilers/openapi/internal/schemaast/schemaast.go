@@ -246,7 +246,7 @@ type Reference struct {
 // FormObject schema has keys.
 type SchemaValueForm uint8
 
-// The truths of a schema value.
+// The forms of a schema value.
 const (
 	FormObject SchemaValueForm = iota
 	FormTrue

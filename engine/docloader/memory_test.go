@@ -368,7 +368,7 @@ func TestMemory_AHeldURLStatesTheSpaceItsHostNames(t *testing.T) {
 	for location, want := range map[string]compilers.AddressSpace{
 		"https://pub.example/a.yaml":     compilers.AddressSpacePublic,
 		"http://10.0.0.5/b.yaml":         compilers.AddressSpacePrivate,
-		"specs/c.yaml":                   compilers.AddressSpaceUnspecified,
+		"specs/c.yaml":                   compilers.AddressSpaceUnset,
 		"http://1.1/d.yaml":              compilers.AddressSpaceLoopback,
 		"http://a_b.example/e.yaml":      compilers.AddressSpaceLoopback,
 		"http://intranet.invalid/f.yaml": compilers.AddressSpacePublic,

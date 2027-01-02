@@ -444,7 +444,7 @@ func TestModelHolders_NoOtherPackageHoldsAParserSchema(t *testing.T) {
 	}
 }
 
-// TestModelReads_StatementReadsTheModelInItsAdapterAlone holds the statement
+// TestModelReads_StatementReadsTheModelInItsAdapterAlone holds the schemaast
 // package's selections on the parser's schema types to model.go, the one file
 // that reads the model for it: every other file of the package reads a
 // statement.
@@ -465,7 +465,7 @@ func TestModelReads_StatementReadsTheModelInItsAdapterAlone(t *testing.T) {
 		assert.Positive(t, inside, "model.go reads none of the parser's schema types")
 		for member, at := range outside {
 			for _, pos := range at {
-				t.Errorf("statement selects %s on a parser schema at %s: only model.go reads the model",
+				t.Errorf("schemaast selects %s on a parser schema at %s: only model.go reads the model",
 					member, relPosition(pos, root))
 			}
 		}

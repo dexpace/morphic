@@ -75,9 +75,9 @@ func (e external) readAs(ctx context.Context, id, key, location, from string) an
 // dial the compile was not told of (docs/compilers/openapi.md#references).
 func (e external) reachOf(from string) compilers.AddressSpace {
 	if !reftable.OverNetwork(from) {
-		return compilers.AddressSpaceUnspecified
+		return compilers.AddressSpaceUnset
 	}
-	if space := e.read.spaceOf(e.documentID(from)); space != compilers.AddressSpaceUnspecified {
+	if space := e.read.spaceOf(e.documentID(from)); space != compilers.AddressSpaceUnset {
 		return space
 	}
 	return compilers.AddressSpacePublic
@@ -92,11 +92,11 @@ func (e external) reachOf(from string) compilers.AddressSpace {
 // the reader did not say.
 func (e external) admits(ctx context.Context, id, location string, a answer, reach compilers.AddressSpace) error {
 	switch {
-	case reach == compilers.AddressSpaceUnspecified, !reftable.OverNetwork(id):
+	case reach == compilers.AddressSpaceUnset, !reftable.OverNetwork(id):
 		return nil
 	case a.err != nil && (!a.read || !wider(a.reach, reach)):
 		return nil
-	case a.bound != compilers.AddressSpaceUnspecified:
+	case a.bound != compilers.AddressSpaceUnset:
 		return beyond(id, a.bound, reach)
 	case !wider(a.reach, reach):
 		return unsaid(id)
@@ -115,10 +115,10 @@ func (e external) admits(ctx context.Context, id, location string, a answer, rea
 func (e external) judgement(ctx context.Context, id, location string, reach compilers.AddressSpace) (compilers.AddressSpace, error) {
 	got, err := e.request(ctx, location, reach)
 	if err != nil {
-		return compilers.AddressSpaceUnspecified, readFailure(e.opts, id, err, reach)
+		return compilers.AddressSpaceUnset, readFailure(e.opts, id, err, reach)
 	}
 	bound := got.MostPrivate()
-	if bound == compilers.AddressSpaceUnspecified {
+	if bound == compilers.AddressSpaceUnset {
 		return bound, unsaid(id)
 	}
 	return bound, beyond(id, bound, reach)

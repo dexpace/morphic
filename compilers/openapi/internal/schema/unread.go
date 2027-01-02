@@ -310,7 +310,7 @@ func isKind(typeDef ir.TypeDef, typeKind ir.TypeKind) bool {
 	return !ir.IsNilTypeDef(typeDef) && typeDef.Kind() == typeKind
 }
 
-// recordUnread keeps each unhomed keyword verbatim in unmodeled and reports
+// recordUnread keeps each unhomed keyword verbatim in keptMap and reports
 // them once (keepUnreadKeys), saying what the position lowered to, its shape,
 // unless one report already names them: that of a bound cutting the read of
 // schema's allOf (outcomeKeeps.reportCutRead), or the warning that no value
@@ -341,7 +341,7 @@ func recordUnread(loweringContext schemactx.Context, keptMap *ir.Unmodeled, sche
 const unreadReport = "this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled"
 
 // keepUnreadKeys keeps each unhomed keyword schema, written at pointer, writes
-// verbatim in unmodeled as degraded_lowering, reports a collection count no
+// verbatim in keptMap as degraded_lowering, reports a collection count no
 // field states (keptCount) apart, as keptCounts reports a value count, and
 // returns the rest it kept, for its caller to report once.
 //

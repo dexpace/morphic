@@ -181,7 +181,7 @@ func keepUnkeyedEncodings(serviceContext servicectx.Context, media *soa.MediaTyp
 }
 
 // keepEntry keeps entry, the encoding entry named name written at at, whole
-// under unmodeled at unmodeled.EntryKey("encoding", name) for reason, with one
+// under keptMap at unmodeled.EntryKey("encoding", name) for reason, with one
 // info saying, as why completes it, why Content.Encoding has no key for it. The
 // model reads an entry that is no mapping as one with no node, so nothing is
 // kept for it and load's error is its one finding. written reports whether the
