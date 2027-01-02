@@ -12,16 +12,16 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   intra-doc links via the *same* IR-ID lookup the Go emitter uses for doc comments, so a link
   follows what its target renders as. Examples use the schema arm (`Value/Headers`) vs the operation
   arm (`Input/Output/Error`) correctly. A union, a model narrowing one ([what the docs
-  render](#what-the-docs-render)) or an enum `TypePlan.Open` marks is documented as one whose value
-  in a response may be a variant or a value the document does not list, which the SDK keeps, while a
-  request carries only what the document lists unless the IR declares the type open ([plan
-  policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)), a union inclusive in a shape,
-  or a model narrowing it there, as one whose value may be several variants at once, and every
-  `PlannedError` and `PlannedResponse` as the body and headers it declares. An enveloped response is
-  documented as the `Type` a method returns and the `Envelope.Body` the wire carries, and an example
-  of it as both: the member at `Value` of the response's example for the first, and that example
-  whole for the second. An operation is documented as safe or idempotent where its `Effects` say so.
-  Its README is returned as blocks a user writes around ([write /
+  render](#what-the-docs-render)) or an enum `plan.Type.AllowUnknown` marks is documented as one
+  whose value in a response may be a variant or a value the document does not list, which the SDK
+  keeps, while a request carries only what the document lists unless the IR declares the type open
+  ([plan policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)), a union inclusive in a
+  shape, or a model narrowing it there, as one whose value may be several variants at once, and
+  every `PlannedError` and `PlannedResponse` as the body and headers it declares. An enveloped
+  response is documented as the `Type` a method returns and the `Envelope.Body` the wire carries,
+  and an example of it as both: the member at `Value` of the response's example for the first, and
+  that example whole for the second. An operation is documented as safe or idempotent where its
+  `Effects` say so. Its README is returned as blocks a user writes around ([write /
   integrate](write-integrate.md#a-document-the-user-writes-around)). No runtime `Policy` is
   consulted — proving the IR/policy split pays off.
 - **Mock-server emitter (`emitters/mock`).** Reuses `PrimaryResponse`, the content `Return` chooses
@@ -30,13 +30,13 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   declares, bar the links and totals a walk states of itself, sending the whole `Envelope.Body`
   where a response is enveloped, `OtherResponses` to answer as each declared response does, the error
   taxonomy to simulate declared failures, the declared `Closed` of a union or an enum to say whether
-  a request may carry a variant or a value the document does not list, `TypePlan.Composed` to read a
-  body narrowing a union ([what a mock accepts](#what-a-mock-accepts)), `TypePlan.Strict` to refuse
-  a `oneOf` value as the SDK does, the binding it lowers ([bindings](plan/bindings.md)) to route
-  requests, `Stream` to answer each stream as its sides frame it and `Page` to end each page walk a
-  pager makes ([the mock's streams and page walks](#the-mocks-streams-and-page-walks)), and the
-  visibility projections to honor the same wire shapes an SDK sends/receives. Refine lowers into a
-  server-routing AST (routes from `HTTPBinding.URITemplate`, handlers validating against
+  a request may carry a variant or a value the document does not list, `plan.Type.Composed` to read
+  a body narrowing a union ([what a mock accepts](#what-a-mock-accepts)), `plan.Type.StrictOneOf` to
+  refuse a `oneOf` value as the SDK does, the binding it lowers ([bindings](plan/bindings.md)) to
+  route requests, `Stream` to answer each stream as its sides frame it and `Page` to end each page
+  walk a pager makes ([the mock's streams and page walks](#the-mocks-streams-and-page-walks)), and
+  the visibility projections to honor the same wire shapes an SDK sends/receives. Refine lowers into
+  a server-routing AST (routes from `HTTPBinding.URITemplate`, handlers validating against
   constraints). Because the same plan feeds SDK and mock, the two are **wire-consistent by
   construction** — the mock can *be* the interception target the SDK's wire-conformance harness
   ([mandatory tests](testing/mandatory-tests.md)) is diffed against. A response content whose
@@ -65,7 +65,7 @@ the docs needs every answer the API gives, so the docs emitter renders every ans
 ([responses](plan/responses.md)), the `Default` once, with the statuses it answers, wherever the
 plan places it, and every `Content` each declares, the primary response first and the chosen
 content first within each, and those choices order the page and decide nothing else. A type is
-rendered once for each projection its `TypePlan.Shapes` gives it
+rendered once for each projection its `plan.Type.Shapes` gives it
 ([ProjectedShape](plan/types.md#projectedshape--visibility-projection)), each table holding the members
 visible in that shape and marking those it requires, and shapes whose projections coincide share one
 table, which names each declaration an SDK gives them ([the declaration a shape
@@ -87,50 +87,52 @@ holds](plan/types.md#a-shape-reaches-what-it-holds)).
 Each choice among an operation's parameters is rendered with them: its name, whether one variant is
 required, and each variant's parameters.
 
-A table lists every member its model's flattening holds, each name `TypePlan.Undeclared` lists among
-them as a row typed as the catch-all types it, required save in a patch shape's table, which relaxes
-it as it relaxes any member, with no anchor since it has no `PropertyID`, and anchors a member only
-where the model declaring it is rendered; another table holding it, a subtype's for an inherited
-member, links there. A model rendered as several tables anchors each member in the first of them, in
-`TypePlan.Shapes`' order, that holds it, and the others link there, since a route holds one anchor
-for each `PropertyID`. A member no table of its declaring model holds, as one of a base reached only
-in shapes that leave the member out while a subtype's table holds it, is anchored in the first
-table, in the byte order of their `TypeID`s, of a model whose flattening holds it. Each table has an
-anchor of its own for each shape it shows, a table coinciding shapes share carrying one for each of
-them, named through the page's ID-keyed resolution from its model and its shape, as identifiers are
-([naming](refine/naming.md)), so it never takes a member's or another table's anchor, as a member
-named `create` beside a create table would; a shape's words are its key's, its lifecycles and its
-patch ([the declaration a shape takes](plan/types.md#the-declaration-a-shape-takes)). A switcher
-links a model's page in another version, never one of its tables, since a table's anchor is resolved
-within its own page and a version's page may resolve it otherwise, and links the page holding an
-anonymous model's table where that version gives the model no page of its own, and a link to the
-model names the shape it shows, so an operation's patch body links to the patch table, never to one
-marking required what the patch relaxes. An anonymous model another composes in place is no table of
-its own: its members are rows of the composing model's table, anchored there, so no member is
-anchored twice.
+A table lists every member its model's flattening holds, each name `plan.Type.UndeclaredRequired`
+lists among them as a row typed as the catch-all types it, required save in a patch shape's table,
+which relaxes it as it relaxes any member, with no anchor since it has no `PropertyID`, and anchors
+a member only where the model declaring it is rendered; another table holding it, a subtype's for an
+inherited member, links there. A model rendered as several tables anchors each member in the first
+of them, in `plan.Type.Shapes`' order, that holds it, and the others link there, since a route holds
+one anchor for each `PropertyID`. A member no table of its declaring model holds, as one of a base
+reached only in shapes that leave the member out while a subtype's table holds it, is anchored in
+the first table, in the byte order of their `TypeID`s, of a model whose flattening holds it. Each
+table has an anchor of its own for each shape it shows, a table coinciding shapes share carrying one
+for each of them, named through the page's ID-keyed resolution from its model and its shape, as
+identifiers are ([naming](refine/naming.md)), so it never takes a member's or another table's
+anchor, as a member named `create` beside a create table would; a shape's words are its key's, its
+lifecycles and its patch ([the declaration a shape
+takes](plan/types.md#the-declaration-a-shape-takes)). A switcher links a model's page in another
+version, never one of its tables, since a table's anchor is resolved within its own page and a
+version's page may resolve it otherwise, and links the page holding an anonymous model's table where
+that version gives the model no page of its own, and a link to the model names the shape it shows,
+so an operation's patch body links to the patch table, never to one marking required what the patch
+relaxes. An anonymous model another composes in place is no table of its own: its members are rows
+of the composing model's table, anchored there, so no member is anchored twice.
 
 A model narrowing a union is rendered as the union it narrows, as the SDK targets declare it
-([inheritance](refine/models.md#inheritance)): a table for each entry of its `TypePlan.Composed`, by
-the rules above with the entry's `Flattened`, `Required`, `Undeclared` and `Shapes` in place of the
-model's, so each lists every member an instance of that shape carries, as the entry's flattening
-takes it ([TypePlan](plan/types.md#a-model-narrowing-a-union)). A table names the variants its
-entry's `SelectedVariants` lists, each linked where it is rendered, and the tags routing to it where its unions
-are discriminated — the tags `Discrim.Mapping` writes and any decode-only aliases in
-`Discrim.DecodeOnlyRoutes`, marked as accepted on decode alone — its anchor named from the model,
-that `SelectedVariants` and its shape, and the model is documented as its union is (above). A member is anchored where the model declaring it is rendered,
-one the model declares in the first of its tables that holds it, in `Composed`'s order and then
-`Shapes`', and one a variant declares where that variant is rendered, which the table links as a
-subtype's links an inherited member; the rule for a member no table of its declaring model holds
-reads these tables as the model's. An anonymous union no reference but the model's composition
-reaches is rendered by those tables alone, so an anonymous variant of it no other reference reaches
-is composed in place, no table of its own, named unlinked since no route reaches it, its members
-anchored in the first of the model's tables holding them. A value of the model is redacted at each
-member the `Redacted` of any entry admitting it lists, an inclusive value being several of them at
-once ([a value several variants admit](refine/unions.md#a-value-several-variants-admit)), and whole
-where a variant such an entry's `SelectedVariants` lists is sensitive, as a union's variant is. A model adding
-nothing to its union, which the SDK targets alias, has no table: it is shown as the union it names,
-linked, on its page or, where it has none, where it is referenced. One the plan composes no entry
-for otherwise, which they degrade, lists its flattening's members and names its union, linked.
+([inheritance](refine/models.md#inheritance)): a table for each entry of its `plan.Type.Composed`,
+by the rules above with the entry's `FlattenedProperties`, `RequiredProperties`,
+`UndeclaredRequired` and `Shapes` in place of the model's, so each lists every member an instance of
+that shape carries, as the entry's flattening takes it
+([`plan.Type`](plan/types.md#a-model-narrowing-a-union)). A table names the variants its entry's
+`SelectedVariants` lists, each linked where it is rendered, and the tags routing to it where its
+unions are discriminated — the tags `Discriminator.Mapping` writes and any decode-only aliases in
+`Discriminator.DecodeOnlyRoutes`, marked as accepted on decode alone — its anchor named from the
+model, that `SelectedVariants` and its shape, and the model is documented as its union is (above). A
+member is anchored where the model declaring it is rendered, one the model declares in the first of
+its tables that holds it, in `Composed`'s order and then `Shapes`', and one a variant declares where
+that variant is rendered, which the table links as a subtype's links an inherited member; the rule
+for a member no table of its declaring model holds reads these tables as the model's. An anonymous
+union no reference but the model's composition reaches is rendered by those tables alone, so an
+anonymous variant of it no other reference reaches is composed in place, no table of its own, named
+unlinked since no route reaches it, its members anchored in the first of the model's tables holding
+them. A value of the model is redacted at each member the `Redacted` of any entry admitting it
+lists, an inclusive value being several of them at once ([a value several variants
+admit](refine/unions.md#a-value-several-variants-admit)), and whole where a variant such an entry's
+`SelectedVariants` lists is sensitive, as a union's variant is. A model adding nothing to its union,
+which the SDK targets alias, has no table: it is shown as the union it names, linked, on its page
+or, where it has none, where it is referenced. One the plan composes no entry for otherwise, which
+they degrade, lists its flattening's members and names its union, linked.
 
 One table of the model's own members headed by its union, linked, would be shorter: 107 rows for the
 golden spec's 23 such models, where a table for each entry holds 1,671 in one shape (spec @bc6fad24,
@@ -140,7 +142,7 @@ its union's 21 variants leaves optional, so a reader joining its table with a va
 the variant's declaration where an instance takes the model's, and no page would show a shape the
 SDK declares.
 
-A reference is read through `TypePlan.Alias`, as every consumer reads one
+A reference is read through `plan.Type.Alias`, as every consumer reads one
 ([decorators](refine/decorators.md)). A decorator has no page, table or anchor: a reference to it, a
 `DocRef` naming it among them, renders and links as one to its `Alias`, and its annotations fold
 onto the position holding it as `CollapseAliases` folds them, the docs reading from the IR those no
@@ -236,33 +238,34 @@ accepts, and a body the mock refuses is one the plan would refuse as an example.
 A request carrying parameters of two variants of a choice, or none of a required one, is answered
 as one failing validation is.
 
-- **A union** is read by its `TypePlan.Union`: a discriminated one by the variant its tag routes to
-  — by `Discrim.Mapping`, then `Discrim.DecodeOnlyRoutes`, then recognition, then `Default`, taking
-  the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives — and an untagged one by
-  the variants admitting the value, which is refused where two do and the union is `Strict`, and
-  held by each where the shape's `ProjectedShape.Inclusive` is set.
-- **A model narrowing a union** is read as that union, each entry of its `TypePlan.Composed` a
+- **A union** is read by its `plan.Type.Union`: a discriminated one by the variant its tag routes to
+  — by `Discriminator.Mapping`, then `Discriminator.DecodeOnlyRoutes`, then recognition, then
+  `Default`, taking the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives — and
+  an untagged one by the variants admitting the value, which is refused where two do and the union
+  is `StrictOneOf`, and held by each where the shape's `ProjectedShape.Inclusive` is set.
+- **A model narrowing a union** is read as that union, each entry of its `plan.Type.Composed` a
   variant ([inheritance](refine/models.md#inheritance)). The tag routes to the entry over the
   variant it names, through each union the entry's `SelectedVariants` passes by `Mapping` then
   `DecodeOnlyRoutes`, and the body is held to the
   members the entry's `Shapes` hold and require in the request's shape and to the constraints of
-  every declaration of each member its `Flattened` holds, taken and overridden. The model's own
-  `Flattened` holds only what it adds, so a handler reading it alone accepts what the API refuses.
-  The golden spec's `rulesets_Rule` request body adds `position` to a `oneOf` of 21 rules that
-  `action` routes, and the rule `block` routes to bounds a response's `status_code` to 400 through
-  499 and requires `content` and `content_type` beside it, none of which the body's own member says
-  (spec @bc6fad24, morphic @fa253fe19). There 15 models a client writes narrow a union beside a
-  member of their own, 3 of them over a discriminated one.
+  every declaration of each member its `FlattenedProperties` holds, taken and overridden. The
+  model's own `FlattenedProperties` holds only what it adds, so a handler reading it alone accepts
+  what the API refuses. The golden spec's `rulesets_Rule` request body adds `position` to a `oneOf`
+  of 21 rules that `action` routes, and the rule `block` routes to bounds a response's `status_code`
+  to 400 through 499 and requires `content` and `content_type` beside it, none of which the body's
+  own member says (spec @bc6fad24, morphic @fa253fe19). There 15 models a client writes narrow a
+  union beside a member of their own, 3 of them over a discriminated one.
 - **What the document lists is all a request carries.** A handler refuses a variant or an enum value
-  the document does not list wherever the IR declares the type closed, whatever `TypePlan.Open`
-  says: `Open` is what a client survives in a response, and the API accepts what `Closed` states
-  ([plan policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). A mock built to accept
-  what the SDK keeps would pass a test sending a member the API has never listed.
+  the document does not list wherever the IR declares the type closed, whatever
+  `plan.Type.AllowUnknown` says: `AllowUnknown` is what a client survives in a response, and the API
+  accepts what `Closed` states ([plan
+  policy](plan/policy.md#a-union-keeps-a-variant-it-does-not-know)). A mock built to accept what the
+  SDK keeps would pass a test sending a member the API has never listed.
 
 A handler reads a body once and tries an entry at most once, so a body narrowing an untagged union
 costs no more than its size times the entries its model composes, which `plan.MaxComposedSize`
-bounds when the plan is built ([TypePlan](plan/types.md#a-model-narrowing-a-union)), and one a tag
-routes is read by one entry. T-57 holds these rules.
+bounds when the plan is built ([`plan.Type`](plan/types.md#a-model-narrowing-a-union)), and one a
+tag routes is read by one entry. T-57 holds these rules.
 
 ## Routes and links
 
@@ -345,13 +348,13 @@ a way to show one entity across API versions. Each is decided by data, never by 
   snapshot's route table through that interface, before any snapshot's
   `Generate`, handing it the input it will hand that `Generate` but for `Samples` and `Routes`,
   which no page's or anchor's route reads, and hands each run the tables of all of them in
-  `EmitterInput.Routes`, keyed by the label `Document.Versions` gives each version. An agent
+  `emitters.Input.Routes`, keyed by the label `Document.Versions` gives each version. An agent
   document's route, one for each target and language a run's samples name, is that run's own and in
   no table, though the collision check reads it. A label's directory is percent-encoded where a link
   writes it, since a `#` or `%` in it would otherwise end or alter the URL, and a switcher shows the
   label as written though its directory takes a suffix. A switcher lists the labels `Routes` keys,
   in the order `Document.Versions` gives them, never one no snapshot was made for. A run finds its
-  own entry under `EmitterInput.Snapshot`, the label of the snapshot it was handed, which is also
+  own entry under `emitters.Input.Snapshot`, the label of the snapshot it was handed, which is also
   the version its switcher marks current: nothing in a snapshot's document says which version it is.
   The engine cannot plan the routes itself, since the catalog and the templates are the target's. A
   run plans its own routes by the same pure function, so its pages agree with its snapshot's entry.
@@ -378,11 +381,12 @@ disagree about a URL:
   it writes.
 - **`llms.txt` indexes** at site, service, version and target scope, each a Markdown index linking
   the agent documents of its scope rather than the pages.
-- **Facts, not guesses.** An operation is marked safe, or safe to retry, from `OpPlan.Effects`
-  ([OpPlan](plan/operations.md)). A warning that it destroys something comes only from its
-  `Destructive` hint ([shaping hints](contract/shaping-hints.md)), which a document's own extension
-  can set through the [embedded reader](contract/embedded-policy.md). No IR fact states it, and a
-  method cannot: `DELETE` and `PUT` are idempotent and may destroy.
+- **Facts, not guesses.** An operation is marked safe, or safe to retry, from
+  `plan.Operation.Effects` ([`plan.Operation`](plan/operations.md)). A warning that it destroys
+  something comes only from its `Destructive` hint ([shaping hints](contract/shaping-hints.md)),
+  which a document's own extension can set through the [embedded
+  reader](contract/embedded-policy.md). No IR fact states it, and a method cannot: `DELETE` and
+  `PUT` are idempotent and may destroy.
 - **Spec text is escaped.** A heading or a list item built from a summary or a description is
   escaped for Markdown, a description is parsed as CommonMark and written back out within its list
   item, so an unclosed fence closes at its end and a link reference definition reaches no other
@@ -396,7 +400,7 @@ How a call is spelled in one language — the client accessor, the method name, 
 model's constructor — is that SDK emitter's refine output, and an emitter never sees another's code
 ([emitters](README.md)). A docs emitter that spelled calls itself would re-derive them and could
 disagree with the SDK it documents. So each SDK emitter returns its usage samples per operation in
-`EmitterOutput.Samples`, one for each language its callers write: a Multiplatform target's callers
+`emitters.Output.Samples`, one for each language its callers write: a Multiplatform target's callers
 write Kotlin and Swift ([Swift](targets/kotlin/swift.md)). A target that shows samples names in
 its options the targets whose samples it shows, and its generator implements `SampleConsumer`, which
 the engine reads them through ([the contract](contract/emitter.md#a-target-is-configured-once)),
@@ -404,41 +408,42 @@ and the engine runs each of them on every snapshot before it, whether or not the
 with the configuration that target would run with, which the engine finds in the project's
 configuration as it finds any target's ([the project](contract/project.md)), and
 the prior manifest of that target's own output, as a run naming it would read it, writing none of
-its artifacts unless the run names it too, and hands it their samples in `EmitterInput.Samples`. So
-what a docs run shows depends on its options and never on which other targets share the run: a docs
-target whose options name `go`, run alone, shows the samples a run of both would. A named target the
-registry lacks, one whose `Capabilities.WritesSamples` is unset, or one that reads samples itself,
-is an error `engine/sample-target-invalid`, which the engine reports since the docs target cannot
-see the registry, and one with no configuration is refused as an absent configuration always is. The
-engine runs a named target for its samples even when its generation writes nothing ([write /
-integrate](write-integrate.md#what-the-manifest-records)), since a docs run handed none would drop
-them, and, when the run names it too, runs it once with its artifacts, on a sliced document on the
-one snapshot such a target writes ([the contract](contract/emitter.md)). An SDK so written holds
-that one version, and a call spelled from another may not exist in it, so on a document stating
-versions each page shows a sample under its own snapshot's label, as the version of the SDK that
-spells the call. The label is on every version's pages, the written one's among them, since a docs
-target cannot tell which versions' SDKs are published: a pipeline running once per label publishes
-each, and a run naming a target for samples alone names no version. Showing samples on the written
-snapshot's pages alone was rejected for dropping what such a pipeline ships, and labelling only the
-others for making a docs page depend on which targets share its run (T-69). A run made for samples
-alone reports what any run of that target reports, and the engine decides as for any run whether
-that is fatal: the docs show that SDK's calls, so an SDK that fails to generate fails the docs
-showing it. A target returns a sample for every operation its callers call, whatever its `Scope`,
-which gates its artifacts alone, since its names are the whole document's: a scoped SDK run's docs
-keep every sample. It returns none, with no diagnostic, for an operation the API starts, a webhook,
-a callback or a message the client receives, since no call spells it. A docs generation is a new one
-whenever the samples it is handed change, as an SDK target's own options can change them. A sample a
-target cannot render is a warning `emitters/<target>/sample-unrendered`, never an empty code block
-on the page, and so is one for an operation whose required input holds no example. A sample shows a
-call that succeeds, so its values are the `Input` of its operation's first success scenario (below):
-one ending in no `Error`, since an `Error` scenario's input is chosen to fail, and perhaps in no
-`Output`, as an operation answering with no body does. Its values are shown through the shape the
-operation sends them in, and where `ProjectExample` cannot complete them the sample takes the next success
-scenario. That is one the operation declares in `Operation.Examples`, as a Smithy or TypeSpec
-document can, else the one the plan assembles. An operation with neither has no sample: where
-`Assemble` is off it draws no diagnostic, whatever its inputs hold, since the policy chose it, and
-where `Assemble` is on and a required input holding no example kept one from being assembled, it
-draws the warning above. A redacted value is written as the target's placeholder for it (above).
+its artifacts unless the run names it too, and hands it their samples in `emitters.Input.Samples`.
+So what a docs run shows depends on its options and never on which other targets share the run: a
+docs target whose options name `go`, run alone, shows the samples a run of both would. A named
+target the registry lacks, one whose `Capabilities.WritesSamples` is unset, or one that reads
+samples itself, is an error `engine/sample-target-invalid`, which the engine reports since the docs
+target cannot see the registry, and one with no configuration is refused as an absent configuration
+always is. The engine runs a named target for its samples even when its generation writes nothing
+([write / integrate](write-integrate.md#what-the-manifest-records)), since a docs run handed none
+would drop them, and, when the run names it too, runs it once with its artifacts, on a sliced
+document on the one snapshot such a target writes ([the contract](contract/emitter.md)). An SDK so
+written holds that one version, and a call spelled from another may not exist in it, so on a
+document stating versions each page shows a sample under its own snapshot's label, as the version of
+the SDK that spells the call. The label is on every version's pages, the written one's among them,
+since a docs target cannot tell which versions' SDKs are published: a pipeline running once per
+label publishes each, and a run naming a target for samples alone names no version. Showing samples
+on the written snapshot's pages alone was rejected for dropping what such a pipeline ships, and
+labelling only the others for making a docs page depend on which targets share its run (T-69). A run
+made for samples alone reports what any run of that target reports, and the engine decides as for
+any run whether that is fatal: the docs show that SDK's calls, so an SDK that fails to generate
+fails the docs showing it. A target returns a sample for every operation its callers call, whatever
+its `Scope`, which gates its artifacts alone, since its names are the whole document's: a scoped SDK
+run's docs keep every sample. It returns none, with no diagnostic, for an operation the API starts,
+a webhook, a callback or a message the client receives, since no call spells it. A docs generation
+is a new one whenever the samples it is handed change, as an SDK target's own options can change
+them. A sample a target cannot render is a warning `emitters/<target>/sample-unrendered`, never an
+empty code block on the page, and so is one for an operation whose required input holds no example.
+A sample shows a call that succeeds, so its values are the `Input` of its operation's first success
+scenario (below): one ending in no `Error`, since an `Error` scenario's input is chosen to fail, and
+perhaps in no `Output`, as an operation answering with no body does. Its values are shown through
+the shape the operation sends them in, and where `ProjectExample` cannot complete them the sample
+takes the next success scenario. That is one the operation declares in `Operation.Examples`, as a
+Smithy or TypeSpec document can, else the one the plan assembles. An operation with neither has no
+sample: where `Assemble` is off it draws no diagnostic, whatever its inputs hold, since the policy
+chose it, and where `Assemble` is on and a required input holding no example kept one from being
+assembled, it draws the warning above. A redacted value is written as the target's placeholder for
+it (above).
 
 ## One set of examples
 
@@ -467,26 +472,27 @@ member, operation and message:
   `8` of a list of integers under `form` is the list of `8`. Shown through a shape, an example drops
   the members that shape does not hold, keeping a key no member declares that the model's catch-all
   admits, checked against the catch-all's type, and takes, for each member the shape requires and
-  the example lacks, the value a synthesized model gives that member (below), an `Undeclared` name's
-  from its catch-all type's set, which marks what is shown `Inferred` and labels it generated, its
-  declared members kept as written; with `Assemble` off it fills nothing, and an example missing a
-  member the shape requires gives way as one it cannot complete does. So a response-form example
-  serves a create shape, a patch body's may leave out a required member, and, with `Assemble` on,
-  every required member's set holding a value and no `Strict` union left ambiguous by the shape, no
-  shape is left without one. `Build` refuses a union value several variants admit where the union is
-  `TypePlan.Strict`, which decodes it as no variant, reporting it once as above, and a value of a
-  discriminated union that the variant its tag routes to does not admit, whichever other variant
-  does, since decoding reads it by its tag
+  the example lacks, the value a synthesized model gives that member (below), an
+  `UndeclaredRequired` name's from its catch-all type's set, which marks what is shown `Inferred`
+  and labels it generated, its declared members kept as written; with `Assemble` off it fills
+  nothing, and an example missing a member the shape requires gives way as one it cannot complete
+  does. So a response-form example serves a create shape, a patch body's may leave out a required
+  member, and, with `Assemble` on, every required member's set holding a value and no `StrictOneOf`
+  union left ambiguous by the shape, no shape is left without one. `Build` refuses a union value
+  several variants admit where the union is `plan.Type.StrictOneOf`, which decodes it as no variant,
+  reporting it once as above, and a value of a discriminated union that the variant its tag routes
+  to does not admit, whichever other variant does, since decoding reads it by its tag
   ([unions](refine/unions.md#the-tag-a-variants-value-carries)), and `ProjectExample` shows such a value
   elsewhere through all of them, keeping each member one of them holds in the shape, since an
   inclusive value may be several variants at once. A shape can make a value two variants of a
-  `Strict` union admit, by dropping the member that kept one of them out, so `ProjectExample` checks
-  admission again in the shape it shows and is false there, as for a member it cannot fill. A model
-  narrowing a union is checked and shown as that union, the entries of its `TypePlan.Composed` its
-  variants, each in its entry's shape and filled from what that entry requires there, strict and
-  inclusive where the union is ([TypePlan](plan/types.md#a-model-narrowing-a-union)), so a value no
-  entry admits is refused, and a model adding nothing to its union as that union. `plan.ProjectExample` does
-  this, the one projection every consumer reads an example through, reading `Assemble` from
+  `StrictOneOf` union admit, by dropping the member that kept one of them out, so `ProjectExample`
+  checks admission again in the shape it shows and is false there, as for a member it cannot fill. A
+  model narrowing a union is checked and shown as that union, the entries of its
+  `plan.Type.Composed` its variants, each in its entry's shape and filled from what that entry
+  requires there, strict and inclusive where the union is
+  ([`plan.Type`](plan/types.md#a-model-narrowing-a-union)), so a value no entry admits is refused,
+  and a model adding nothing to its union as that union. `plan.ProjectExample` does this, the one
+  projection every consumer reads an example through, reading `Assemble` from
   `Plan.Policy.Examples`, and returns false for an example it cannot complete, a required member's
   set being empty, so the consumer takes the set's next one; with none left the position has no
   example there, which the docs show as none, a sample reports as `sample-unrendered` and the mock
@@ -532,52 +538,52 @@ member, operation and message:
   keeps for it (`not`, `oneOf`, `anyOf` and their kin), evaluated as the JSON Schema they are, since
   the API holds a value to them: a synthesized value failing one is left out and reported, and a
   declared one failing one is refused, as the golden spec's 34 types carrying one require, marked
-  `Inferred` and labelled generated. A model synthesized holds, for each member, an `Undeclared`
-  name among them, the first value of that member's own set, and then of the set of each declaration
-  its flattening overrides, in the order the walk reads them, that every declaration of the member
-  admits, else the first of its own set, as the declaration a flattening takes governs where its
-  declarations admit no value in common ([the flattening](../ir/models.md#the-flattening)): each of
-  the golden spec's 355 error bodies composing a success shape and then a failure schema keeps the
-  failure's `success: false`, which the success shape's `true` admits no value in common with (spec
-  @bc6fad24, morphic @ea70eba79). A list or map holds, for its k-th item or entry, the k-th, its
-  set's values taken in turn and, once they run out, synthesized values seeded by index, so items
-  differ where `uniqueItems` or a map's keys require it, a map's keys being distinct values of its
-  key type; a `uniqueItems` list holds no more items than distinct values exist, and one left below
-  its minimum is unsynthesizable. Each such value is a declared one whole, or a synthesized one cut
-  to the depth the bound leaves, so a property's value is the same alone and inside its model
-  wherever the bound leaves it whole and no other declaration of it refuses it, and an optional
-  recursive member ends. The bounds cut only what validity leaves optional ([plan
-  policy](plan/policy.md)): an optional member more than `ExamplePolicy.MaxDepth` models deep, and
-  the entries of a list or map past the larger of `MaxItems` and its minimum, or past its minimum
-  alone once deeper than that or on a recurrence of its own type along the value, so a recursion
-  through no model, as the golden spec's `cws_JSONValue` map and list recur, ends too, so a required
-  list of its own model ends: the golden spec's `cloudforce-one_TreeNode` requires `children`, a
-  list of `TreeNode`, which holds none past that depth. A required member is filled as deep as its
-  schema requires, one whose reference is `Nullable` ending a cycle with `null`, and a `minItems`
-  above `MaxItems` is met: on the golden spec 250 models reach a model four or more deep through
-  their own or inherited required, non-null members, and one list requires four items, which the
-  default bounds would otherwise leave without an example. A value the synthesizer cannot make
-  valid, as a `pattern` it cannot satisfy or a required cycle no value ends, or one holding more
-  values than `plan.MaxExampleValues`, a fixed limit the plan package states, 10,000, which bounds
-  what a hostile schema can make one example cost, is reported as a warning
-  `emitters/plan/example-unsynthesized` and left out, never emitted invalid. A model narrowing a
-  union is synthesized as a value of one entry of its `TypePlan.Composed`, chosen as a union's
-  variant is (below), holding what that entry's flattening holds as a model's value does, and a
-  model adding nothing to its union takes the union's set where it adds no constraint to it, and is
-  otherwise synthesized as that union. So `rulesets_ResponseRule`'s value is one of its union's
-  rules carrying the five members it requires, its `action`, which the model redeclares as a plain
-  string, taking the value the variant's own declaration pins, the tag routing to that variant. A
-  value synthesized as a variant of a discriminated union, whatever unions lie between, holds at the
-  tag's member one of that variant's own tags
-  ([unions](refine/unions.md#the-tag-a-variants-value-carries)): the first of them in the member's
-  own set where its declarations pin one, and otherwise the first in the byte order of their texts,
-  as a value of the member's type, and `plan.ProjectExample` fills a tag a shape requires and an example
-  lacks the same way. A variant with no own tag takes the first value of its member's set that
-  routes to no variant, and has no example where the member is required and its set holds none,
-  which is reported as `emitters/plan/example-unsynthesized`. So a synthesized `nsc_Interconnect`
-  carries `direct` or `gcp_partner` as its `type`, which its variants leave a plain string, and a
-  value of either variant of `infra_ServiceConfig`, whose shared base lists both tags, the one
-  routing to it.
+  `Inferred` and labelled generated. A model synthesized holds, for each member, an
+  `UndeclaredRequired` name among them, the first value of that member's own set, and then of the
+  set of each declaration its flattening overrides, in the order the walk reads them, that every
+  declaration of the member admits, else the first of its own set, as the declaration a flattening
+  takes governs where its declarations admit no value in common ([the
+  flattening](../ir/models.md#the-flattening)): each of the golden spec's 355 error bodies composing
+  a success shape and then a failure schema keeps the failure's `success: false`, which the success
+  shape's `true` admits no value in common with (spec @bc6fad24, morphic @ea70eba79). A list or map
+  holds, for its k-th item or entry, the k-th, its set's values taken in turn and, once they run
+  out, synthesized values seeded by index, so items differ where `uniqueItems` or a map's keys
+  require it, a map's keys being distinct values of its key type; a `uniqueItems` list holds no more
+  items than distinct values exist, and one left below its minimum is unsynthesizable. Each such
+  value is a declared one whole, or a synthesized one cut to the depth the bound leaves, so a
+  property's value is the same alone and inside its model wherever the bound leaves it whole and no
+  other declaration of it refuses it, and an optional recursive member ends. The bounds cut only
+  what validity leaves optional ([plan policy](plan/policy.md)): an optional member more than
+  `ExamplePolicy.MaxDepth` models deep, and the entries of a list or map past the larger of
+  `MaxItems` and its minimum, or past its minimum alone once deeper than that or on a recurrence of
+  its own type along the value, so a recursion through no model, as the golden spec's
+  `cws_JSONValue` map and list recur, ends too, so a required list of its own model ends: the golden
+  spec's `cloudforce-one_TreeNode` requires `children`, a list of `TreeNode`, which holds none past
+  that depth. A required member is filled as deep as its schema requires, one whose reference is
+  `Nullable` ending a cycle with `null`, and a `minItems` above `MaxItems` is met: on the golden
+  spec 250 models reach a model four or more deep through their own or inherited required, non-null
+  members, and one list requires four items, which the default bounds would otherwise leave without
+  an example. A value the synthesizer cannot make valid, as a `pattern` it cannot satisfy or a
+  required cycle no value ends, or one holding more values than `plan.MaxExampleValues`, a fixed
+  limit the plan package states, 10,000, which bounds what a hostile schema can make one example
+  cost, is reported as a warning `emitters/plan/example-unsynthesized` and left out, never emitted
+  invalid. A model narrowing a union is synthesized as a value of one entry of its
+  `plan.Type.Composed`, chosen as a union's variant is (below), holding what that entry's flattening
+  holds as a model's value does, and a model adding nothing to its union takes the union's set where
+  it adds no constraint to it, and is otherwise synthesized as that union. So
+  `rulesets_ResponseRule`'s value is one of its union's rules carrying the five members it requires,
+  its `action`, which the model redeclares as a plain string, taking the value the variant's own
+  declaration pins, the tag routing to that variant. A value synthesized as a variant of a
+  discriminated union, whatever unions lie between, holds at the tag's member one of that variant's
+  own tags ([unions](refine/unions.md#the-tag-a-variants-value-carries)): the first of them in the
+  member's own set where its declarations pin one, and otherwise the first in the byte order of
+  their texts, as a value of the member's type, and `plan.ProjectExample` fills a tag a shape
+  requires and an example lacks the same way. A variant with no own tag takes the first value of its
+  member's set that routes to no variant, and has no example where the member is required and its
+  set holds none, which is reported as `emitters/plan/example-unsynthesized`. So a synthesized
+  `nsc_Interconnect` carries `direct` or `gcp_partner` as its `type`, which its variants leave a
+  plain string, and a value of either variant of `infra_ServiceConfig`, whose shared base lists both
+  tags, the one routing to it.
 - **Stable.** Each choice the synthesizer makes, such as which enum member, which variant or which
   entry of a model narrowing a union, is seeded from the entity's [correlation
   key](../ir/derived-facts.md#correlation-keys), or from its ID where no key identifies it, save on
@@ -598,11 +604,11 @@ saving that churn.
 
 ## The mock's streams and page walks
 
-An operation whose answer is no single body, a stream (`OpPlan.Stream`) or a page of a walk
-(`OpPlan.Page`), is answered so that each method an SDK generates for it meets the shape it asks for
-and ends, through the code a real server's answer takes. Each frame and page is a function of the
-document, the plan's policy, the mock's options and the request alone, its values drawn from the
-[example set](#one-set-of-examples), so the mock keeps no state between calls and answers one
+An operation whose answer is no single body, a stream (`plan.Operation.Stream`) or a page of a walk
+(`plan.Operation.Page`), is answered so that each method an SDK generates for it meets the shape it
+asks for and ends, through the code a real server's answer takes. Each frame and page is a function
+of the document, the plan's policy, the mock's options and the request alone, its values drawn from
+the [example set](#one-set-of-examples), so the mock keeps no state between calls and answers one
 request with the same bytes on every run (INV7). The [behavior server](testing/behavior-server.md)
 is no second copy of these rules: it is written by hand so that a test can disagree with the
 generator, which a mock generated from the same plan cannot. T-66 and T-67 run an SDK's streams and
@@ -900,14 +906,14 @@ depends on it. What it needs is almost all IR and plan facts:
 
 | CLI behavior | Read from |
 |---|---|
-| `--dry-run` on a call that changes something; no confirmation on a safe one | `OpPlan.Effects` |
+| `--dry-run` on a call that changes something; no confirmation on a safe one | `plan.Operation.Effects` |
 | A confirmation before a destructive call | the `Destructive` hint, which no method implies |
-| Streamed output for a list | `OpPlan.Page` |
+| Streamed output for a list | `plan.Operation.Page` |
 | Choices and defaults on a flag | `Enum`, `Parameter.Default`, `Property.Default` |
-| Body fields as flags, with the path to put each back | the request `Payload`'s model, by `PropertyID`, and each `TypePlan.Undeclared` name, typed as its catch-all, and for a model narrowing a union, the `PropertyID`s its `TypePlan.Composed` entries hold |
+| Body fields as flags, with the path to put each back | the request `Payload`'s model, by `PropertyID`, and each `plan.Type.UndeclaredRequired` name, typed as its catch-all, and for a model narrowing a union, the `PropertyID`s its `plan.Type.Composed` entries hold |
 | Flags that exclude or require each other | the branches of a request body's `Union`, or the entries of a body narrowing one |
-| A flag whose value is never echoed | `TypePlan.Redacted`, `TypePlan.Sensitive`, `Parameter.Secret` ([redaction](refine/redaction.md#a-redacted-value)), and for a body narrowing a union each `PropertyID` the `Redacted` of one of its `TypePlan.Composed` entries lists |
-| A command's help naming its tier and what it means, and an `alpha` command run only with a flag acknowledging it | `OpPlan.Stability` ([stability](operations/stability.md)) |
+| A flag whose value is never echoed | `plan.Type.Redacted`, `plan.Type.Sensitive`, `Parameter.Secret` ([redaction](refine/redaction.md#a-redacted-value)), and for a body narrowing a union each `PropertyID` the `Redacted` of one of its `plan.Type.Composed` entries lists |
+| A command's help naming its tier and what it means, and an `alpha` command run only with a flag acknowledging it | `plan.Operation.Stability` ([stability](operations/stability.md)) |
 | Completing an ID from a list call | `ResourceInfo` and its collection operations |
 
 A CLI's help reads a description as the pages do, through the same tokenizer and link rule, and

@@ -44,13 +44,14 @@ Read the documents for your layer, and skip the rest until you need them.
 
 - **A unit test sits beside the code it tests,** in its package, in the `_test.go` named after the
   file that declares what the test's name says it tests, as `TestTypes_RegisterTakesNoCoordinate`,
-  of `Types` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's tests split by
-  topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside `load.go`. A
-  scenario several files of a package decide together goes in a file named for the scenario, as
-  `passes/validate_propids_test.go` is, a check over a whole package in one named for what it checks,
-  as `ir/nofloat_test.go` is, and in a package of one source file a test file needs no prefix.
-  *Fails if missed:* `make coverage`, for a test in another package than its code, since coverage
-  counts only a package's own tests. Nothing fails for a test in the wrong file of its package.
+  of `TypeInterner` in `compilers/compilerkit/types.go`, sits in `types_test.go`. Once a file's
+  tests split by topic, each part keeps that prefix, as `load_entry_internal_test.go` does beside
+  `load.go`. A scenario several files of a package decide together goes in a file named for the
+  scenario, as `passes/validate_propids_test.go` is, a check over a whole package in one named for
+  what it checks, as `ir/nofloat_test.go` is, and in a package of one source file a test file needs
+  no prefix. *Fails if missed:* `make coverage`, for a test in another package than its code, since
+  coverage counts only a package's own tests. Nothing fails for a test in the wrong file of its
+  package.
 - **A test is external, `package x_test`, unless it cannot be.** It reaches what it must of the
   package's internals through the package's `export_test.go`, which names each one once, under its
   exported spelling or, where that is taken, a name that says what it adds, as
@@ -85,8 +86,8 @@ Read the documents for your layer, and skip the rest until you need them.
   *Fails if missed:* nothing. A copy compiles beside the original.
 - **Code only tests call is test code.** A production function no binary reaches, itself or
   through what calls it, is deleted or moved into the tests it serves: into the test file that
-  calls it, or into the package's `export_test.go` when an external test does, as `compile`'s
-  `Types.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
+  calls it, or into the package's `export_test.go` when an external test does, as `compilerkit`'s
+  `TypeInterner.Len` is. One kept for a caller the module does not have yet, such as `ir`'s
   `ExposedProperties` for the emitters to come, is named with that caller in
   `internal/archtest`'s `uncalledLibraryRoots`, and a package whose production files exist for tests, such as
   `openapitest`, in its `testHelperPackages`.
@@ -335,10 +336,10 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    A schema rule shares three readings with every other rule, and goes through each rather than
    reading for itself:
 
-   - **What a node keeps.** Record each keyword the rule keeps as a pending unmodeled entry on the node's
-     `unmodeled.PendingUnmodeled`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
-     once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
-     conjuncts keep would then be kept twice, or under the wrong conjunct's key.
+   - **What a node keeps.** Record each keyword the rule keeps as a pending unmodeled entry in the
+     node's `unmodeled.Collector`, through `schema`'s `pendingkeeps.go`. Where each is kept is
+     decided once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a
+     keyword two conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.

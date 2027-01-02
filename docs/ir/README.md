@@ -77,27 +77,24 @@ compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-l
 
 ## Words
 
-These documents, and the compilers' rules that cite them, use each term below in one fixed sense. A
-change that needs a new term adds it here, to the Words table opening the
-[OpenAPI compiler's rules](../compilers/openapi.md), or to the [emitter
+These documents, and the compilers' rules that cite them, give each term below one fixed sense, and
+the last column names the word they still write for it, in that same sense: a change that edits such
+a sentence writes the term. A change that needs a new term adds it here, to the Words table opening
+the [OpenAPI compiler's rules](../compilers/openapi.md), or to the [emitter
 glossary](../emitters/README.md#words) using standard compiler, type-system, OpenAPI, JSON Schema,
 or Go terminology.
 
-| Word | Meaning |
-|---|---|
-| type node | A `TypeDef` entry stored in `Document.Types`, of any `TypeKind`. A node in a parsed YAML/JSON AST is always a *YAML node*. |
-| matches | A type accepts a `Value` that satisfies its kind and constraints (`ir.ValueChecker`). |
-| match result | The tri-state `ir.MatchResult` returned by `ir.ValueChecker`: valid, invalid, or unknown when an unmodeled constraint or missing lookup could decide. |
-| alias chain | The sequence of `Scalar` nodes traversed from a `Scalar` by following `Base` while each node is a `Scalar` with a non-empty `Base` ([scalars](./scalars.md#aliases)). |
-| chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. |
-| Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). Always written in full so it stays distinct from an `allOf` entry. |
-| typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). |
-| precedent, affected node | When declarations conflict, a diagnostic's `Related` entries tag the winning declaration with `ir.RelatedPrecedent` (`"precedent"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). |
-| intersection | Conjoined constraints, as in JSON Schema's `allOf`. The IR has no intersection type node ([boundaries](./boundaries.md#deliberate-exclusions)). |
-
-Retired from IR docs and Go identifiers: *admits* (use *matches*), *answer* (use *match result*),
-*home* / *homed* / *unhomed* (use *typed field* / *unimplemented*), *chosen* / *decided* (use
-*precedent* / *affected node*), and *met* / *meeting* (use *traversed* / *collision*).
+| Term | Meaning | Still written |
+|---|---|---|
+| type node | A `TypeDef` entry stored in `Document.Types`, of any `TypeKind`. A node in a parsed YAML/JSON AST is always a *YAML node*. | node |
+| matches | A type accepts a `Value` that satisfies its kind and constraints (`ir.ValueChecker`). | admits |
+| match result | The tri-state `ir.MatchResult` returned by `ir.ValueChecker`: valid, invalid, or unknown where a fact the checker does not read might decide ([values](./values.md#admission-answers)). | answer |
+| alias chain | The sequence of `Scalar` nodes traversed from a `Scalar` by following `Base` while each node is a `Scalar` with a non-empty `Base` ([scalars](./scalars.md#aliases)). | |
+| chain target | The first non-alias node reached at the end of an alias chain: the underlying type the chain resolves to. | chain end, chain's end |
+| Unmodeled entry | One key-value entry in an `Unmodeled` map, carrying its raw JSON payload, `UnmodeledReason`, and `Provenance` ([unmodeled](./unmodeled.md#what-an-entry-carries)). Always written in full so it stays distinct from an `allOf` entry. | |
+| typed field, unimplemented | A structured IR field representing a source-format capability. A capability without a typed field yet is preserved verbatim in `Unmodeled` under `ir.ReasonUnimplemented` (`"unimplemented"`). | home; no home, unhomed |
+| precedent, affected node | When declarations conflict, a diagnostic's `Related` entries tag the winning declaration with `ir.RelatedPrecedent` (`"precedent"`) and each affected entity with `ir.RelatedAffectedNode` (`"affected_node"`). | chosen, decided |
+| intersection | Conjoined constraints, as in JSON Schema's `allOf`. The IR has no intersection type node ([boundaries](./boundaries.md#deliberate-exclusions)). | |
 
 ## Design rules
 

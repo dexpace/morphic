@@ -82,7 +82,7 @@ if res.Failed {
 }
 
 // Canonical, deterministic bytes, replacing the file atomically as `-o` does.
-return output.ReplaceDocument(ctx, "api.ir.json", res.Document, output.Compact)
+return irwrite.WriteDocumentFile(ctx, "api.ir.json", res.Document, irwrite.Compact)
 ```
 
 [Morphic as a Go library](docs/library.md) covers compiling a spec held in memory, typed options,

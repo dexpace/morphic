@@ -12,11 +12,11 @@ only the first would print in the clear every value the IR marks through its typ
 type is a sensitive component, a list of `format: password` strings, a parameter or a header whose
 type is sensitive. So the plan reads both once:
 
-- `TypePlan.Sensitive` is true of a type that is `Sensitive` or whose `Base`, a scalar's or a
+- `plan.Type.Sensitive` is true of a type that is `Sensitive` or whose `Base`, a scalar's or a
   model's, reaches one, read as the IR's flattening reads it for `FlatProperty.Secret`: a `Base`
   cycle the IR permits ends at a type already on the chain. Collapsing a decorator never hides one,
   as a `Sensitive` node is no decorator ([decorators](decorators.md)).
-- `TypePlan.Redacted` lists the flattened members of a model a value is redacted at: each whose
+- `plan.Type.Redacted` lists the flattened members of a model a value is redacted at: each whose
   `FlatProperty.Secret` is set, which the IR accumulates over every declaration of the member, an
   `Overridden` one included, as it does requiredness ([the
   flattening](../../ir/models.md#the-flattening)). A member a later conjunct redeclares without
@@ -29,11 +29,11 @@ variant is redacted when its type is. The docs and a command-line target read wh
 as an SDK does, so none shows a value another hides.
 
 A parameter is redacted as well where it sits in the slot a scheme of the document writes its
-credential to, whatever its declaration marks: the header, query parameter or cookie an `apiKey`
-scheme's `In` and `KeyName` name, a header's name compared without case, and the `Authorization`
-header where `Document.Auth` holds an `http_basic`, an `http_bearer`, an `oauth2` or an
-`openid_connect` scheme, or a `custom` one stating an HTTP `Scheme`, as OpenAPI's `scheme: digest`
-lowers. No other kind's credential sits where a parameter can
+credential to, whatever its declaration marks: the header, query parameter or cookie an `api_key`
+scheme's `Location` and `KeyName` name, a header's name compared without case, and the
+`Authorization` header where `Document.Auth` holds an `http_basic`, an `http_bearer`, an `oauth2` or
+an `openid_connect` scheme, or a `custom` one stating an HTTP `HTTPScheme`, as OpenAPI's `scheme:
+digest` lowers. No other kind's credential sits where a parameter can
 ([auth](../operations/auth.md#where-a-credential-can-be-read)). A document may declare such a
 parameter beside its scheme, and the compiler keeps an `Authorization` header parameter OpenAPI says
 to ignore ([`reserved-header-names`](../../compilers/openapi.md#reserved-header-names)), so the

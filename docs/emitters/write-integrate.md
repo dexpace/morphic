@@ -27,7 +27,7 @@ blocks and staleness. The contract is designed so it bolts on with **no IR chang
   matches nothing, which the generation reports ([a key that matches
   nothing](#a-key-that-matches-nothing)). A symbol derived from an entity keys under it, as
   `User.ID#create` does ([`User`](targets/go/models.md#user-in-go)), a shape's declaration under its
-  lifecycles and its patch ([TypePlan](plan/types.md#the-declaration-a-shape-takes)), a union's
+  lifecycles and its patch ([`plan.Type`](plan/types.md#the-declaration-a-shape-takes)), a union's
   wrappers, fallback and inclusive fields among them. An ID keeps its source's text, a `#` included,
   so every key writes its entity's ID with `%` and `#` percent-encoded and a derivation follows the
   one `#` left: the `create` shape of a property `x`'s type keys apart from the type of a property
@@ -82,39 +82,41 @@ root as `morphic.manifest.json`:
 package manifest
 
 type Manifest struct {
-    Schema             int              // this format's version; an older one is migrated forward
+    SchemaVersion      int              // this format's version; an older one is migrated forward
     Target             string           // the emitter's TargetKey
-    Options            int              // Configuration.Version, the behavior pinned for this SDK
+    OptionsVersion     int              // Configuration.Version, the behavior pinned for this SDK
                                         // (contract/options.md)
     Inputs             Inputs           // what the generation was built from
-    Files              []File           // every file of the SDK, sorted by path, written by this run
-                                        // or kept from the prior manifest (below)
-    Entities           map[string]Entry // every entity the SDK declares and each symbol derived from
-                                        // one, keyed by EntityID (contract/emitter.md)
+    Files              []File           // every file of the SDK, sorted by path, written by this
+                                        // run or kept from the prior manifest (below)
+    Entities           map[string]Entry // every entity the SDK declares and each symbol derived
+                                        // from one, keyed by EntityID (contract/emitter.md)
     CorrelationVersion int              // irfacts.CorrelationVersion, the derivation of every
-                                        // CorrelationKey here (ir/derived-facts.md#correlation-keys)
-    Regions            []Region         // the hand-written regions found, sorted by entity, then name
+                                        // CorrelationKey here
+                                        // (ir/derived-facts.md#correlation-keys)
+    Regions            []Region         // the hand-written regions found, sorted by entity, then
+                                        // name
 }
 
 // Generations is a cross-version target's manifest, in the place any target's lies: each run's
 // Manifest by the label of its snapshot, "" for an unsliced document (contract/emitter.md).
 type Generations struct {
-    Schema    int                 // as Manifest.Schema, this format's version
-    Snapshots map[string]Manifest // the last label's holds the files spanning versions
+    SchemaVersion int                 // as Manifest.SchemaVersion, this format's version
+    Snapshots     map[string]Manifest // the last label's holds the files spanning versions
 }
 
 type Inputs struct {
-    Doc           string          // the document's digest, which Plan.Version takes
-                                  // (plan/overview.md)
-    Plan          string          // Plan.Version
-    Emitter       string          // the Morphic version and the Go release that built it, from
-                                  // its build information
-    Config        string          // SHA-256 of the decoded options (Configuration.Canonical),
-                                  // resolved policy and resolved hints, each as options.Canonical
-                                  // writes it (contract/options.md)
-    ContextDigest string          // SHA-256 of the snapshot label, samples and routes the engine
-                                  // handed the run beside its document (contract/emitter.md), as
-                                  // options.Canonical writes them; "" = none
+    DocumentDigest string // the document's digest, which Plan.Digest takes
+                          // (plan/overview.md)
+    PlanDigest     string // Plan.Digest
+    MorphicBuild   string // the Morphic version and the Go release that built it, from
+                          // its build information
+    ConfigDigest   string // SHA-256 of the decoded options (Configuration.Canonical),
+                          // resolved policy and resolved hints, each as options.Canonical
+                          // writes it (contract/options.md)
+    ContextDigest  string // SHA-256 of the snapshot label, samples and routes the engine
+                          // handed the run beside its document (contract/emitter.md), as
+                          // options.Canonical writes them; "" = none
 }
 
 type File struct {
@@ -137,19 +139,19 @@ type Entry struct {
 }
 ```
 
-- **What the first write records.** `Schema`, `Target`, `Options`, `Inputs` and `Files`, a file's
-  `Path` and `Digest`, are written from the first generation on. `Entities`, `CorrelationVersion`, `Regions`, a
-  file's `Origins` and `SkipIfExists`, `Inputs.ContextDigest` and `Generations` each join with the code that fills
-  and reads it: the entities and regions with M4, `SkipIfExists` with the first scaffolding file, and
-  `ContextDigest` and `Generations` with the docs target. `Inputs.Config` digests the decoded options
-  alone until policy and hints are resolved. A manifest is decoded strictly, so each member that
-  joins is a new `Schema`, whose migration from the one before adds nothing: an older Morphic
-  meeting it refuses the manifest as newer, where it would otherwise refuse a member it does not
-  know and say nothing of why.
-- **The document, not the spec text.** `Inputs.Doc` is the IR's digest, canonical JSON with
-  `sources` and `diagnostics` left out. Reformatting a spec, or moving it to another path, changes
-  the spec's bytes and where its reports point, and leaves the rest of the IR whole, so it is no new
-  generation.
+- **What the first write records.** `SchemaVersion`, `Target`, `OptionsVersion`, `Inputs` and
+  `Files`, a file's `Path` and `Digest`, are written from the first generation on. `Entities`,
+  `CorrelationVersion`, `Regions`, a file's `Origins` and `SkipIfExists`, `Inputs.ContextDigest` and
+  `Generations` each join with the code that fills and reads it: the entities and regions with M4,
+  `SkipIfExists` with the first scaffolding file, and `ContextDigest` and `Generations` with the
+  docs target. `Inputs.ConfigDigest` digests the decoded options alone until policy and hints are
+  resolved. A manifest is decoded strictly, so each member that joins is a new `SchemaVersion`,
+  whose migration from the one before adds nothing: an older Morphic meeting it refuses the manifest
+  as newer, where it would otherwise refuse a member it does not know and say nothing of why.
+- **The document, not the spec text.** `Inputs.DocumentDigest` is the IR's digest, canonical JSON
+  with `sources` and `diagnostics` left out. Reformatting a spec, or moving it to another path,
+  changes the spec's bytes and where its reports point, and leaves the rest of the IR whole, so it
+  is no new generation.
 - **A file as written.** `Digest` covers the bytes after formatting, each keep region's text left
   out and its markers kept, with one leading UTF-8 byte-order mark stripped, every carriage return
   in a run that ends at a `\n` dropped, and trailing `\n` then dropped, so an edit inside a region,
@@ -157,7 +159,7 @@ type Entry struct {
   are not mistaken for an edit. A carriage return no `\n` ends the run of, and a second byte-order
   mark, are content: no checkout adds or removes either, and a file taken for unedited is
   overwritten. Every later release compares a recorded digest, so this reading changes only with
-  `Schema`. A tracked file whose bytes on disk, normalized alike, match neither a digest
+  `SchemaVersion`. A tracked file whose bytes on disk, normalized alike, match neither a digest
   recorded for it nor what this run generates was edited outside its regions. The writer leaves it
   as it is, neither overwriting nor pruning it, reports it as a warning `engine/file-edited`, since
   nothing is lost, and keeps an entry for it in the new manifest
@@ -170,13 +172,14 @@ type Entry struct {
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
   where no file is written or pruned, no directory is removed, no pending manifest exists, no file
   exists at the manifests' temporary path and the manifest the run would write is the one the root
-  holds, its `Options` and every `Inputs` field included, nothing is written, so a regeneration that
-  changes nothing touches nothing and leaves every modification time. A file written once or marked
-  `@morphic:ignore-file` is set aside. `Emitter` is a version, not the hash of the executable the
-  plan and IR caches key on, since a team's machines share the manifest and must agree on what it
-  holds, and it holds the Go release beside Morphic's, since its `go/format` shapes Go's output
-  ([emit rules](emit/rules.md)). The run generates whatever the manifest says: what is compared is
-  what it generated, so a change being developed, whose version names no one tree, is never skipped.
+  holds, its `OptionsVersion` and every `Inputs` field included, nothing is written, so a
+  regeneration that changes nothing touches nothing and leaves every modification time. A file
+  written once or marked `@morphic:ignore-file` is set aside. `MorphicBuild` is a version, not the
+  hash of the executable the plan and IR caches key on, since a team's machines share the manifest
+  and must agree on what it holds, and it holds the Go release beside Morphic's, since its
+  `go/format` shapes Go's output ([emit rules](emit/rules.md)). The run generates whatever the
+  manifest says: what is compared is what it generated, so a change being developed, whose version
+  names no one tree, is never skipped.
 - **A scoped run.** A run under a `Scope` writes what the scope selects, removes and prunes nothing
   outside it, a README block among them, and keeps the prior manifest's entry of every entity, file
   and region it leaves out, so its manifest is the whole SDK's: the next run's names, staleness
@@ -211,37 +214,39 @@ type Entry struct {
   renamed while its key holds, as a `Rename` hint renames one, is not written a second time under
   its new name.
 - **Its own version.** Unlike the IR, a manifest holds choices that cannot be recomputed, so an
-  older `Schema` is never refused: each version step has a migration, applied in order, and a
+  older `SchemaVersion` is never refused: each version step has a migration, applied in order, and a
   manifest from a newer Morphic is refused as an error `engine/unsupported-manifest-version` and nothing is
   written, since its fields cannot be read and a generation run without them would rename what was
   shipped. A manifest whose `Target` is another target's is an error `engine/manifest-target-mismatch`, and
   nothing is written: the root belongs to another target. A manifest whose bytes are no manifest of
-  any `Schema`, or a directory or a symlink at its path, is an error `engine/invalid-manifest`
-  naming the path and quoting why on one bounded line (`panicguard.FormatOneLine`), and nothing is written,
-  since what it held cannot be read and a generation run without it would treat the root as a first
-  one. The finding says what to do: put back the manifest the last run wrote, or copy out each file
-  edited under the root and move away what is there. Without it, what no readable pending manifest
-  beside it tracks is untracked, its user's edits indistinguishable from the generation's own bytes:
-  a file carrying the marker is rewritten at a generated path and pruned at a colliding one, one
-  that carries none refuses the root where the run generates other bytes, and one at a path no
-  generated path collides with stays. A read the disk fails is a Go error, as any I/O is. Planning
-  reads at most 64 MiB of either manifest, and one holding more is `engine/invalid-manifest`
-  saying so. A file's entry is its path and 121 bytes, so the bound holds about 500,000 files of
-  11-byte paths and 435,000 of 33-byte ones. Decoding and reconciling a path costs its own bytes
-  however deep it is, since a path is walked by its segments down the listings of the directories it
-  passes through, and a prefix's fold is a slice of its path's, neither a string of its own. The two
-  manifests are read together, so what they cost is their sum: planning a manifest and a pending
-  manifest of 8 MiB each, no path in both, allocated 85 to 112 times their bytes where each path was
-  a file on disk and 33 to 47 where none was, and over a third less where both recorded the same
-  ones (33-byte paths of 2 to 17 segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound,
-  their files there, cost up to about 15 GB. A directory or a symlink at the manifests' temporary
-  path, `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
-  `engine/invalid-manifest` too, since those writes would meet it after the verdict; a file
-  there, which an interrupted run left after creating that file, is work in progress, so the next
-  run removes it first before writing its pending manifest. A pending manifest states its `Schema`
-  and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is
-  refused by each rule the same way, so a root where another target's first generation was
-  interrupted is refused, and none of that target's files is pruned.
+  any `SchemaVersion`, or a directory or a symlink at its path, is an error
+  `engine/invalid-manifest` naming the path and quoting why on one bounded line
+  (`panicguard.FormatOneLine`), and nothing is written, since what it held cannot be read and a
+  generation run without it would treat the root as a first one. The finding says what to do: put
+  back the manifest the last run wrote, or copy out each file edited under the root and move away
+  what is there. Without it, what no readable pending manifest beside it tracks is untracked, its
+  user's edits indistinguishable from the generation's own bytes: a file carrying the marker is
+  rewritten at a generated path and pruned at a colliding one, one that carries none refuses the
+  root where the run generates other bytes, and one at a path no generated path collides with stays.
+  A read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either
+  manifest, and one holding more is `engine/invalid-manifest` saying so. A file's entry is its path
+  and 121 bytes, so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte
+  ones. Decoding and reconciling a path costs its own bytes however deep it is, since a path is
+  walked by its segments down the listings of the directories it passes through, and a prefix's fold
+  is a slice of its path's, neither a string of its own. The two manifests are read together, so
+  what they cost is their sum: planning a manifest and a pending manifest of 8 MiB each, no path in
+  both, allocated 85 to 112 times their bytes where each path was a file on disk and 33 to 47 where
+  none was, and over a third less where both recorded the same ones (33-byte paths of 2 to 17
+  segments, 3293eb1e, go1.27.5, linux/amd64). So two at the bound, their files there, cost up to
+  about 15 GB. A directory or a symlink at the manifests' temporary path,
+  `.morphic.manifest.pending.json.tmp`, which either manifest is written through, is
+  `engine/invalid-manifest` too, since those writes would meet it after the verdict; a file there,
+  which an interrupted run left after creating that file, is work in progress, so the next run
+  removes it first before writing its pending manifest. A pending manifest states its
+  `SchemaVersion` and `Target` as the manifest does
+  ([below](#every-write-is-planned-before-the-verdict)) and is refused by each rule the same way, so
+  a root where another target's first generation was interrupted is refused, and none of that
+  target's files is pruned.
 
 ## A file is reconciled by its digest
 
@@ -304,7 +309,7 @@ the same way.
   contract](contract/emitter.md#the-generated-by-line)) is rewritten; any other is an error
   `engine/artifact-would-overwrite`, and nothing is written. Planning reads at most
   `emitters.MaxHeaderBytes` of such a file, which may be of any size, for its marker, and calls
-  `HeaderPlacement.Marked`; it digests every file it reconciles as the bytes stream
+  `HeaderPlacement.HasMarker`; it digests every file it reconciles as the bytes stream
   (`manifest.Digester`), so a file of any size is reconciled without buffering it. The checked call
   holds each artifact's marker to that predicate 4 bytes inside the bound, leaving room for a BOM
   and the `\r` a checkout may add before it ([the
@@ -422,7 +427,7 @@ stopped ([emit rules](emit/rules.md)), which says nothing of what the SDK holds,
 continue would otherwise prune every file of it. A generation of no artifact that reports a warning
 in its place has nothing to emit, and its files are pruned as any dropped file is. One that reports
 neither breaks the contract, which planning holds a generation to as the checked call does, since
-its caller may have built it (`emitters.CheckGeneration`). A generation that
+its caller may have built it (`emitters.ValidateGeneration`). A generation that
 reports an error beside some artifacts is planned as it is, a file it lacks pruned as a dropped one:
 nothing ties a finding to the file it kept from being emitted, and leaving the root of every
 generation that reports an error would keep an SDK whose owner rated one down from ever being
@@ -441,16 +446,17 @@ Applying a `Changeset`, in order:
    behind.
 2. **A pending manifest is written**, `morphic.manifest.pending.json`, through a temporary file of
    the fixed name `.morphic.manifest.pending.json.tmp`, removing any file left there by an
-   interrupted run first as its own operation. It holds the `Schema` and `Target` the manifest will
-   state and, for each path, every recorded digest for the generation: those in the manifest and any
-   earlier pending manifest, the digest read at an untracked file the plan overwrites or prunes (a
-   marked file or colliding path), and the new digest where the plan writes the path or finds it up
-   to date (never at a user-edited path kept as is). At a path the plan writes or finds up to date,
-   an earlier pending manifest's digest is kept only if it is the manifest's or the one read there:
-   no other can remain once what planning read there is synced, which this step does first.
-   Recording the read digest makes its path tracked: without it, a run interrupted before that
-   file's write or prune would leave it with an unknown digest at a tracked path (reported as
-   user-edited) or at a colliding path a later generation that drops the path would never revisit.
+   interrupted run first as its own operation. It holds the `SchemaVersion` and `Target` the
+   manifest will state and, for each path, every recorded digest for the generation: those in the
+   manifest and any earlier pending manifest, the digest read at an untracked file the plan
+   overwrites or prunes (a marked file or colliding path), and the new digest where the plan writes
+   the path or finds it up to date (never at a user-edited path kept as is). At a path the plan
+   writes or finds up to date, an earlier pending manifest's digest is kept only if it is the
+   manifest's or the one read there: no other can remain once what planning read there is synced,
+   which this step does first. Recording the read digest makes its path tracked: without it, a run
+   interrupted before that file's write or prune would leave it with an unknown digest at a tracked
+   path (reported as user-edited) or at a colliding path a later generation that drops the path
+   would never revisit.
 3. **Prunes come before writes.** Each file the plan prunes — including each temporary file an
    interrupted write left ([below](#every-write-is-planned-before-the-verdict)) — is removed in byte
    order of path, each followed by removing empty ancestor directories; then, in byte order, the

@@ -32,12 +32,12 @@ type Dependency struct {
 
 func Decode(raw []byte) (Table, error)            // strict, by options.DecodeLayer (options.md)
 func Merge(builtIn, user Table) Table             // a user row replaces the built-in row whole
-func Moved(stated, current, user Table) MovedRows // the built-in rows differing between two
+func Diff(stated, current, user Table) RowDiff    // the built-in rows differing between two
                                                   // versions that user does not replace
-func Missing(table Table) []ir.PrimitiveKind      // the kinds with no default row, sorted
+func MissingDefaults(table Table) []ir.PrimitiveKind // the kinds with no default row, sorted
 
-// MovedRows is what Moved found, each list sorted.
-type MovedRows struct {
+// RowDiff is what Diff found, each list sorted.
+type RowDiff struct {
     Primitives []PrimitiveKey // by primitive, then encoding name
     Externals  []string       // identities
 }
@@ -54,15 +54,16 @@ type Encoding struct {
     WireType ir.PrimitiveKind
 }
 
-// Found says how Lookup found its row: under the key's own entry (Exact), under the default row of
-// the primitive the value travels as where that is not the key's primitive (TravelsAs), or under
-// the key primitive's own default row (Primitive). The zero Found is none, which a miss returns.
-type Found uint8 // Exact | TravelsAs | Primitive
+// MatchKind says how Lookup found its row: under the key's own entry (MatchExact), under the default
+// row of the primitive the value travels as where that is not the key's primitive (MatchWireType),
+// or under the key primitive's own default row (MatchPrimitiveDefault). The zero MatchKind is none,
+// which a miss returns.
+type MatchKind uint8 // MatchExact | MatchWireType | MatchPrimitiveDefault
 
 // Key is the key a value of primitive is typed by under encoding: a string whose encoding has a
 // name and a WireType of string is text to encode, keyed as bytes under that name.
 func Key(primitive ir.PrimitiveKind, encoding Encoding) PrimitiveKey
-func Lookup(table Table, primitive ir.PrimitiveKind, encoding Encoding) (Row, Found, bool)
+func Lookup(table Table, primitive ir.PrimitiveKind, encoding Encoding) (Row, MatchKind, bool)
 func LookupExternal(table Table, identity string) (Row, bool)
 ```
 
@@ -72,7 +73,7 @@ no plan: resolving a reference to its key through the plan's scalar chain is a r
 refine layer](../refine/pipeline.md)), so a table is tested with no plan and no target.
 
 - **The key is the IR's, never a source format's.** A reference resolves to a key through the plan's
-  scalar chain ([TypePlan](../plan/types.md)): the primitive at its root, and the name of the
+  scalar chain ([`plan.Type`](../plan/types.md)): the primitive at its root, and the name of the
   encoding declared nearest the reference — a property's own `Encoding`, which overrides its type's
   ([constraints](../../ir/constraints.md#encodings)), then `ScalarChain.Encoding` — or `""` where
   none is. A compiler already gives every format it recognizes a primitive of its own — OpenAPI's
@@ -86,14 +87,15 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
 - **Lookup.** The key `Key` gives, then the default row of the primitive the value travels as: the
   one its encoding's `WireType` names, else `string` where the key's primitive is a string-spelled
   kind ([below](#what-a-built-in-row-writes)), whose encoding names another spelling of it, else the
-  key's primitive itself. `Lookup` says which it found: `Exact`, `TravelsAs` where the primitive the
-  value travels as is another than the key's, or `Primitive` where it is the key's, so `Found` alone
-  tells the warning below from the info. It finds none only in a table missing a primitive's default
-  row, which no built-in table is (T-17). So an encoding with no row of its own stays in the IR and
-  the SDK types the value as the wire carries it, never writing it in a spelling the encoding did
-  not name ([a row keyed by an encoding](#a-row-keyed-by-an-encoding)). It is reported once per key
-  as `emitters/<target>/unmapped-encoding` at the first type in ID order that uses it, a warning
-  where that primitive is not the key's and an info where it is. An `External` with no row takes the
+  key's primitive itself. `Lookup` says which it found: `MatchExact`, `MatchWireType` where the
+  primitive the value travels as is another than the key's, or `MatchPrimitiveDefault` where it is
+  the key's, so `MatchKind` alone tells the warning below from the info. It finds none only in a
+  table missing a primitive's default row, which no built-in table is (T-17). So an encoding with no
+  row of its own stays in the IR and the SDK types the value as the wire carries it, never writing
+  it in a spelling the encoding did not name ([a row keyed by an
+  encoding](#a-row-keyed-by-an-encoding)). It is reported once per key as
+  `emitters/<target>/unmapped-encoding` at the first type in ID order that uses it, a warning where
+  that primitive is not the key's and an info where it is. An `External` with no row takes the
   opaque strategy of [external types](../refine/scalars.md), with a warning.
 - **Built-in rows are defaults of an options version.** Every target's built-in table has a row for
   every `PrimitiveKind` at every options version, so the fallback always lands, and for every key [a
@@ -117,13 +119,13 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
   back for its own: a spelling it cannot parse, a name `Type` or `Codec` imports that `Imports`
   does not bind, a key of `Imports` neither spells, and on Go a `Codec`. Each is an options error.
 - **The rows a version moved.** A configuration behind the current options version keeps the
-  built-in table of the version it states. `Moved` lists the built-in rows that differ between
+  built-in table of the version it states. `Diff` lists the built-in rows that differ between
   that table and the current one, a row changed, added or removed, and that the user's table does
   not replace, and the target reports each in its upgrade report, as it reports a setting whose
   default moved ([target options](options.md)).
 - **Where it lives.** The target's `Configure` builds the merged table — the stated version's
   built-in rows under the user's — and the generator it returns holds it, for its refine steps to
-  read ([the refine layer](../refine/pipeline.md)). It is not an `EmitterInput` field beside
+  read ([the refine layer](../refine/pipeline.md)). It is not an `emitters.Input` field beside
   `Policy`, because every row is one target's: a Go type means nothing to Kotlin, and options
   already give a per-target setting a strict decode, a version and defaults per version, which a
   separate input would need all over again. The naming tables live in options for the same reason
@@ -168,8 +170,8 @@ text](../refine/text.md#reading-a-text)): `120.0` in a `Retry-After` typed `inte
 
 A JSON number is its value and not its digits, which is how JSON Schema counts `1.0` an integer and
 how the plan already compares values when it separates a union's variants
-([TypePlan](../plan/types.md#variants-that-can-share-a-value)). Producers write these spellings for
-whole numbers held as floats: Python's and Ruby's JSON encoders write `1.0` and `1e+16`, and
+([`plan.Type`](../plan/types.md#variants-that-can-share-a-value)). Producers write these spellings
+for whole numbers held as floats: Python's and Ruby's JSON encoders write `1.0` and `1e+16`, and
 JavaScript's `1e+21`. Neither first target's library reads them unaided, and the two disagree (Go
 1.27.3; kotlinx-serialization-json 1.11.0 on Kotlin 2.4.0):
 
@@ -336,7 +338,7 @@ weighed against:
 - **The primitive's row with an info**, as the lookup once fell back: Go's `[]byte` row writes the
   bytes `fb ff` under `base64url` as `+/8=`, where the encoding names `-_8=`, and the plan reads
   such a scalar's JSON kinds from its `WireType` while the codec writes its primitive's
-  ([TypePlan](../plan/types.md#variants-that-can-share-a-value)).
+  ([`plan.Type`](../plan/types.md#variants-that-can-share-a-value)).
 - **The same fallback at warning**: the severity changes nothing a server receives.
 - **A row for every name the IR documents**: a name a compiler invents later would still fall to the
   wrong spelling, where typing by the wire form is right for a name no table knows.

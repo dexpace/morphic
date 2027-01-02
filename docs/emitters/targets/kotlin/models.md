@@ -54,7 +54,7 @@ Kotlin holds every class by reference, so a cycle asks nothing of either Kotlin 
 ## A shape that is an alias
 
 A shape whose projection coincides with the read one
-([TypePlan](../../plan/types.md#the-declaration-a-shape-takes)) is a `typealias` of the type's
+([`plan.Type`](../../plan/types.md#the-declaration-a-shape-takes)) is a `typealias` of the type's
 class, `typealias UserCreate = User`, and nothing more. Kotlin reaches a companion through an alias,
 and a companion holds each factory: a model's `invoke`, and for a union one function for each
 variant bar the fallback, named for the variant as a property is, `Payment.card(value)`. So a caller

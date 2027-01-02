@@ -51,9 +51,9 @@ its own, and answers every construct of the [lowering table](refine/lowering-tab
 
 - [The plan layer](plan/overview.md), and [plan fact or refine fact](plan/plan-or-refine.md), the
   test a candidate field must pass.
-- [OpPlan](plan/operations.md), [responses](plan/responses.md), [streams](plan/streams.md) and
-  [bindings](plan/bindings.md): what is decided per operation.
-- [TypePlan](plan/types.md): what is decided per type.
+- [`plan.Operation`](plan/operations.md), [responses](plan/responses.md), [streams](plan/streams.md)
+  and [bindings](plan/bindings.md): what is decided per operation.
+- [`plan.Type`](plan/types.md): what is decided per type.
 - [plan.Policy](plan/policy.md): the plan's injectable heuristics.
 
 **Refine: what every target's lowering does**
@@ -120,18 +120,14 @@ new term adds it here, as compilers, SDK generators, OpenAPI or Go already use i
 | target AST | The typed, data-only tree of the code a target emits, each node carrying the IR ID it came from ([the target AST](refine/target-ast.md)). |
 | artifact | One generated file (`emitters.Artifact`) returned by `Generate`, with its root-relative path, bytes, header placement, and optional integration directives ([the contract](contract/emitter.md)). |
 | output unit | What a target divides its declarations across: a package, and in Kotlin also a Gradle module of its own unless it is the root ([output units](refine/output-units.md)). `emitters/layout` says which one a declaration lands in. |
-| projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([TypePlan](plan/types.md#projectedshape--visibility-projection)). |
+| projected shape | A `plan.ProjectedShape`: a type's wire projection for a visibility filter and optional patch relaxation (`UserCreate`, `UserUpdatePatch`) ([`plan.Type`](plan/types.md#projectedshape--visibility-projection)). |
 | runtime policy | How a generated SDK's runtime behaves, such as its retries, timeouts, error classes and telemetry (`emitters/runtimepolicy`): an emitter input beside the IR, set for the whole document and, for some members, for one operation ([runtime policy](contract/runtime-policy.md)). |
 | shaping hints | Per-entity SDK ergonomics overrides (`emitters/hints`: renames, remounts, client parameters, destructive flags), kept separate from the IR ([shaping hints](contract/shaping-hints.md)). |
 | vendor extension | A key outside a format's own vocabulary, `x-…` in OpenAPI, in which a document can state SDK settings: `emitters/vendorextensions` reads those a mapping names into the lowest layer of runtime policy and of shaping hints ([embedded policy](contract/embedded-policy.md)). |
-| manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and preserved user regions ([write / integrate](write-integrate.md)). |
+| manifest | The JSON record (`emitters/manifest`, `morphic.manifest.json`) at a target's output root tracking inputs, file digests, shipped symbols, and kept regions ([write / integrate](write-integrate.md)). |
 | surface | The language-neutral projection of an SDK's public API (`emitters/surface`), which a generation returns and an extractor reads from source, compared to find breaking changes ([surface verification](surface-verification.md)). |
 | symbol key | What the manifest, a span and a surface record name a declared symbol by: its entity's IR ID and, for a symbol derived from one, the derivation after it (`emitters/symbolkey`) ([write / integrate](write-integrate.md)). |
-| changeset | The writes, prunes and directory removals a generation needs under its output root, computed before the run's outcome decision and applied after it (`engine/filesync.Changeset`) ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). |
-
-Retired from emitter docs and code: *write plan* (use *changeset*; reserve *plan* for `emitters/plan`),
-*handed* (use *context digest* / *passed*), *shown* (use *project example*), and *verdict* (use
-*outcome decision* or *triage evaluation*).
+| changeset | The writes, prunes and directory removals a generation needs under its output root, computed before the run's verdict and applied after it (`filesync.Changeset`, in `engine/filesync`) ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)). The documents still write it *write plan*, and that one *the plan*. |
 
 ## Where the emitter sits
 
@@ -300,7 +296,7 @@ Three rules keep it open, each met from a target's first node:
 
 | INV | Where satisfied |
 |---|---|
-| 1 IR is the ABI | `EmitterInput.Doc` is the only structural input; each package under `emitters/` imports what its row of the package layout lists, never `compiler`/`engine`/a sibling target ([the contract](contract/emitter.md), [package layout](packages.md)) |
+| 1 IR is the ABI | `emitters.Input.Doc` is the only structural input; each package under `emitters/` imports what its row of the package layout lists, never `compiler`/`engine`/a sibling target ([the contract](contract/emitter.md), [package layout](packages.md)) |
 | 2 Lossless, lowered late | all lowering is in `refine` steps building a fresh target AST; the IR is never mutated; unions/enums/discriminators/visibility/pagination/streaming/LRO arrive un-lowered and the step list is the acceptance test ([refine](refine/pipeline.md), [operations](operations/returns.md)) |
 | 3 Stable IDs, names presentation | plan, AST `Origin`, manifest, surface, hints, and the collision table are all keyed by IR stable ID; a rename that keeps an entity's pointer is a lookup, and one that moves it the correlation key's where the key's own source holds, as an operation's route does when a path variable is renamed; collisions never touch identity; a name with no words is named from its own characters alone, and placement reads no count, so neither moves when something else changes ([the plan](plan/overview.md), [naming](refine/naming.md), [output units](refine/output-units.md), [write / integrate](write-integrate.md)) |
 | 4 Names neutral, emitter cases | `Ident` starts as the `Naming.Canonical` word sequence, the source spelling beside each word for its letter case only; `RenderCasing`/`EscapeReservedWords` are the only casing steps; struct tags come from `WireName`/`WireID`, a separate channel ([naming](refine/naming.md), [emit](emit/printing.md)) |
@@ -309,4 +305,4 @@ Three rules keep it open, each met from a target's first node:
 | 7 Serializable/deterministic | `Plan` + manifest are JSON-serializable, and `Facts` is rebuilt from the document; maps walked sorted, slices source order; identical input ⇒ identical bytes ([who computes the plan](contract/emitter.md#who-computes-the-plan), [the plan](plan/overview.md), [determinism](emit/printing.md#determinism-and-the-velocity-answer), [mandatory tests](testing/mandatory-tests.md)) |
 | 8 Optionality ≠ nullability | `LowerOptionality` renders all four states plus protobuf `Presence` as a third axis; collapses are diagnosed ([optionality](refine/models.md#optionality--nullability--presence-inv8)) |
 | 9 Capability surface designed against every format | every `ir.TypeKind` and every operation facet (pagination/streaming/LRO/one-way/messaging) has a lowering path or diagnosed degrade ([step list](refine/steps.md), [lowering table](refine/lowering-table.md)); docs/mock/validation are registry entries over the same `Doc + Plan`; a new language forces no IR or plan change ([docs and mocks](docs-and-mock.md), [M5](milestones.md)) |
-| 10 Runtime policy separate | `runtimepolicy.Policy` trees, resolved per operation, in `EmitterInput.Policy`, never on `ir.Document`; it parameterises only boilerplate; declared IR facts win over its defaults ([runtime policy](contract/runtime-policy.md)) |
+| 10 Runtime policy separate | `runtimepolicy.Policy` trees, resolved per operation, in `emitters.Input.Policy`, never on `ir.Document`; it parameterises only boilerplate; declared IR facts win over its defaults ([runtime policy](contract/runtime-policy.md)) |
